@@ -113,9 +113,13 @@ function expectedOutput(inputText: string, spans: readonly VerifySpan[]): string
 // The privacy-gate residual core (ticket 11): a fresh deterministic-rule pass
 // plus a ledger-surface scan over a delivered text. Shared by the delivery
 // check and the MD export residual check — one whitelist semantic, two gates.
+// extraMaskRenderings (ticket 21): mask renderings a job expects but has not
+// booked yet (a reviewed submission arrives before any render pass) — the
+// same fragment semantic as the ledger's own mask records.
 export function scanSurfaceResiduals(
   outputText: string,
   ledger: CodeLedger,
+  extraMaskRenderings: readonly string[] = [],
 ): { ruleResidual: number; ledgerSurfaceResidual: number } {
   let ruleResidual = 0;
   const keepSurfaces = new Set<string>();
@@ -124,6 +128,9 @@ export function scanSurfaceResiduals(
     if (record.track === "keep") keepSurfaces.add(record.surface);
     if (record.track === "mask") maskedRenderings.push(record.masked);
   }
+  // Only star-carrying renderings may enter the exemption (an empty erase
+  // rendering would exempt everything by substring match).
+  maskedRenderings.push(...extraMaskRenderings.filter((masked) => masked.length > 0 && masked.includes("*")));
   const canon = loadCanon();
   for (const hit of scanCanon(outputText, canon)) {
     const category = canon.categories.get(hit.type);

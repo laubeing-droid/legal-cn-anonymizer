@@ -200,6 +200,9 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
     // without an apply (the decision archive is write-through already).
     if (options.ledgerPath !== undefined) session.saveLedger(options.ledgerPath);
     server.close();
+    // A keep-alive panel connection must not hold the close (and the caller's
+    // shutdown) open — drop attached sockets unconditionally.
+    server.closeAllConnections();
   };
   return { url: `http://${host}:${address.port}`, port: address.port, close, closed };
 }

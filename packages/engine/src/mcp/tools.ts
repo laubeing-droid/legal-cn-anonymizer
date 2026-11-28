@@ -1,0 +1,1095 @@
+// The MCP tool face (ticket 21): the 12-tool capability set preserved as an
+// MCP form, fully de-branded — every tool name is pii_*, every internal word
+// functional. The privacy discipline is absorbed wholesale:
+//   - AI context is allowed CATEGORIES (plus counts/ids/hashes/modes); party
+//     names, document names/paths, content and chat titles never enter a tool
+//     argument or a response payload.
+//   - profile/record/document lookups error out NAMED, never silently
+//     degrade to an empty success.
+//   - capability queries return no private parameters (no vault/model paths,
+//     no session material).
+//   - restoration answers COUNTS ONLY — restored content stays inside the
+//     vault boundary; mask/erase classes are declared irreversible.
+//   - every backfill is round-scoped (jobId + roundId) with a submission
+//     hash check (anti-tamper); a round answers one submission and one
+//     receive (anti-double-backfill); replacing a result slot requires a NEW
+//     job identifier.
+//   - batch jobs on one matter share one restorable project mapping
+//     (derived reports reuse the original pseudonym table).
+
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { VERSION, createEngine, type Engine, type DetectResult } from "../index.ts";
+import { MODES, isMode, type Mode } from "../modes.ts";
+import { CodeLedger, matterLedgerPath } from "../ledger/ledger.ts";
+import {
+  acquireMatterLock,
+  releaseMatterLock,
+  MatterBusyError,
+} from "../ledger/matterlock.ts";
+import { verifyDelivery, scanSurfaceResiduals } from "../verify/verify.ts";
+import { renderMask } from "../writeback/text.ts";
+import { loadCanon } from "../rules/canon.ts";
+import { ReviewSession } from "../review/session.ts";
+import { ReviewArchive, reviewEventsPath } from "../review/archive.ts";
+import { startReviewServer, type ReviewServerHandle } from "../review/server.ts";
+import { defaultVaultRoot } from "../dist/vault.ts";
+import {
+  McpToolError,
+  MCP_JOB_SCHEMA,
+  appendJobEvent,
+  findJobRecord,
+  listMatterRecords,
+  mcpJobDir,
+  newJobId,
+  resolveWorkspaceDoc,
+  saveJobRecord,
+  scanWorkspace,
+  sha256Hex,
+  vaultRelative,
+  type McpJobRecord,
+} from "./jobs.ts";
+
+// ── tool surface ────────────────────────────────────────────────────────────
+
+export interface McpToolDef {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+}
+
+export interface McpToolResult {
+  content: Array<{ type: "text"; text: string }>;
+  isError?: boolean;
+}
+
+export interface McpCoreOptions {
+  /** Vault root override (tests use temp vaults); default is the vault. */
+  vaultRoot?: string;
+  /** NER wiring for the engine behind the tools (default on). */
+  ner?: boolean;
+  /** Review panel host (default 127.0.0.1 — the local human step). */
+  reviewHost?: string;
+}
+
+export interface McpCore {
+  readonly vaultRoot: string;
+  listTools(): McpToolDef[];
+  callTool(name: string, args: Record<string, unknown> | undefined): Promise<McpToolResult>;
+  /** Review jobs still open in this process (job ids). */
+  openReviewJobs(): string[];
+  /** Close review panels, dispose engines, release this process's locks. */
+  close(): Promise<void>;
+}
+
+interface ReviewContext {
+  record: McpJobRecord;
+  ledgerPath: string;
+  ledger: CodeLedger;
+  engine: Engine;
+  session: ReviewSession;
+  server: ReviewServerHandle;
+  lockPath: string;
+  outPath: string;
+  /** Vault-relative workspace file name of the job's input document. */
+  docFileName: string;
+}
+
+const IRREVERSIBLE_ACTIONS = ["partialMask", "fullMask", "erase"] as const;
+
+export function toolNames(): string[] {
+  return [
+    "pii_get_capabilities",
+    "pii_list_saved_settings",
+    "pii_start_redaction",
+    "pii_start_redaction_for_review",
+    "pii_continue_review",
+    "pii_submit_reviewed_document",
+    "pii_check_delivery",
+    "pii_receive_sanitized_document",
+    "pii_start_restoration",
+    "pii_open_restore",
+    "pii_check_restore_completion",
+    "pii_resume_task",
+  ];
+}
+
+// ── argument helpers (named errors, never silent) ───────────────────────────
+
+function requireString(args: Record<string, unknown> | undefined, key: string): string {
+  const value = args?.[key];
+  if (typeof value !== "string" || value.length === 0) {
+    throw new McpToolError("missing_argument", `${key} (string) is required`);
+  }
+  return value;
+}
+
+function optionalString(args: Record<string, unknown> | undefined, key: string): string | undefined {
+  const value = args?.[key];
+  if (value === undefined) return undefined;
+  if (typeof value !== "string" || value.length === 0) {
+    throw new McpToolError("bad_argument", `${key} must be a non-empty string`);
+  }
+  return value;
+}
+
+function optionalRound(args: Record<string, unknown> | undefined, key = "roundId"): number {
+  const value = args?.[key];
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 1) {
+    throw new McpToolError("bad_argument", `${key} must be a positive integer`);
+  }
+  return value;
+}
+
+function optionalCategories(args: Record<string, unknown> | undefined): string[] | null {
+  const value = args?.["categories"];
+  if (value === undefined) return null;
+  if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) {
+    throw new McpToolError("bad_argument", "categories must be an array of category keys");
+  }
+  const canon = loadCanon();
+  for (const key of value as string[]) {
+    // Task targets are categories — an unknown or disabled one is named,
+    // never silently accepted as an empty result.
+    const category = canon.categories.get(key);
+    if (category === undefined) throw new McpToolError("category_unknown", key);
+    if (!category.enabled) throw new McpToolError("category_disabled", key);
+  }
+  return value as string[];
+}
+
+function modeOrDefault(args: Record<string, unknown> | undefined): Mode {
+  const value = optionalString(args, "mode");
+  if (value === undefined) return "partial"; // light tier: mask first, then send
+  if (!isMode(value)) throw new McpToolError("mode_unknown", value);
+  return value;
+}
+
+/** Validate the matter namespace through the ledger-path guard. */
+function guardMatterId(vaultRoot: string, matterId: string): string {
+  try {
+    return matterLedgerPath(vaultRoot, matterId);
+  } catch {
+    throw new McpToolError("ledger_bad_matter_id", matterId);
+  }
+}
+
+function readVaultFile(vaultRoot: string, relative: string): string {
+  const path = join(vaultRoot, ...relative.split("/"));
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    throw new McpToolError("job_file_unreadable", relative);
+  }
+}
+
+// ── core ────────────────────────────────────────────────────────────────────
+
+export function createMcpCore(options: McpCoreOptions = {}): McpCore {
+  const vaultRoot = options.vaultRoot ?? defaultVaultRoot();
+  const nerEnabled = options.ner !== false;
+  const reviewHost = options.reviewHost ?? "127.0.0.1";
+  const reviews = new Map<string, ReviewContext>(); // jobId -> live review
+  const reviewsByMatter = new Map<string, string>(); // matterId -> jobId
+  const heldLocks = new Map<string, string>(); // matterId -> lock path
+
+  const releaseLock = (matterId: string): void => {
+    const lockPath = heldLocks.get(matterId);
+    if (lockPath !== undefined) {
+      releaseMatterLock(lockPath);
+      heldLocks.delete(matterId);
+    }
+  };
+
+  /** Mutating ops run under the matter record lock (advisory, vault-bound).
+   *  A live review of the same matter refuses concurrent ops (named busy). */
+  const withMatterLock = async <T>(matterId: string, fn: () => Promise<T>): Promise<T> => {
+    if (reviewsByMatter.has(matterId)) {
+      throw new McpToolError("matter_busy", `${matterId} has a review job in progress in this process`);
+    }
+    if (heldLocks.has(matterId)) return fn();
+    let lockPath: string;
+    try {
+      lockPath = acquireMatterLock(vaultRoot, matterId);
+    } catch (error) {
+      if (error instanceof MatterBusyError) throw new McpToolError("matter_busy", matterId);
+      throw error;
+    }
+    heldLocks.set(matterId, lockPath);
+    try {
+      return await fn();
+    } finally {
+      // A review job claims the lock for its lifetime (registered in
+      // reviewsByMatter); released at submit/adopt/close via releaseReview.
+      if (!reviewsByMatter.has(matterId)) releaseLock(matterId);
+    }
+  };
+
+  function newEngine(mode: Mode, ledger: CodeLedger, file: string): Engine {
+    return createEngine({ mode, ledger, ...(nerEnabled ? {} : { ner: false }), file });
+  }
+
+  function closeReview(context: ReviewContext): void {
+    context.server.close(); // persists the code table through the session
+    void context.server.closed.then(
+      () => {
+        context.engine.dispose().catch(() => {});
+      },
+      () => {},
+    );
+  }
+
+  function releaseReview(matterId: string): void {
+    const jobId = reviewsByMatter.get(matterId);
+    if (jobId !== undefined) {
+      reviews.delete(jobId);
+      reviewsByMatter.delete(matterId);
+    }
+    releaseLock(matterId);
+  }
+
+  /** The human applied through the local panel: adopt the applied output as
+   *  the job's sanitized document (same vault path the panel wrote). */
+  function settleReview(context: ReviewContext): boolean {
+    const { record, session } = context;
+    if (record.state !== "reviewing" || !session.applied) return false;
+    const output = readVaultFile(vaultRoot, vaultRelative(vaultRoot, context.outPath));
+    writeJobFile(vaultRoot, record.matterId, record.jobId, "sanitized", output);
+    record.sanitizedFile = jobFileRelative(record.matterId, record.jobId, "sanitized");
+    record.outputSha256 = sha256Hex(output);
+    record.state = "sanitized";
+    appendJobEvent(record, "panel_apply_adopted", { outputSha256: record.outputSha256 });
+    saveJobRecord(vaultRoot, record);
+    closeReview(context);
+    releaseReview(record.matterId);
+    return true;
+  }
+
+  function reviewContext(jobId: string): ReviewContext {
+    const context = reviews.get(jobId);
+    if (context === undefined) {
+      // The review session lives in the process that started it; a job from
+      // another process/session is resumed, never silently re-created here.
+      throw new McpToolError("job_session_closed_use_resume", jobId);
+    }
+    return context;
+  }
+
+  // ── tool definitions ──────────────────────────────────────────────────────
+
+  const tools: McpToolDef[] = [
+    {
+      name: "pii_get_capabilities",
+      description:
+        "Capability query. Returns modes, category keys (task targets are categories only), " +
+        "delivery gates and restore semantics. Returns no private parameters.",
+      inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    },
+    {
+      name: "pii_list_saved_settings",
+      description:
+        "List saved project settings (matter records): code-table stats and job bookkeeping. " +
+        "Counts only — no surfaces.",
+      inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    },
+    {
+      name: "pii_start_redaction",
+      description:
+        "Start a redaction job over the registered workspace document and deliver-ready " +
+        "sanitized output. Task target = optional category keys (never names/paths/content). " +
+        "Jobs on one matter share one restorable project mapping (derived reports reuse the " +
+        "original pseudonym table). The delivery check runs in-line; a blocked result is " +
+        "reported, never silently delivered.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          matterId: { type: "string", description: "project scope (matter record id)" },
+          mode: { type: "string", enum: [...MODES], description: "default partial (mask first, then send)" },
+          documentRef: { type: "string", description: "opaque content-hash handle; omit for the single registered document" },
+          categories: {
+            type: "array",
+            items: { type: "string" },
+            description: "category keys only; restricts the reported counts — sanitization always follows the canon switch matrix",
+          },
+        },
+        required: ["matterId"],
+        additionalProperties: false,
+      },
+    },
+    {
+      name: "pii_start_redaction_for_review",
+      description:
+        "Start a redaction job that pauses for HUMAN review: detection runs once and a local " +
+        "review panel (127.0.0.1) opens for the human. The AI side receives category counts " +
+        "and the panel URL only — never detection surfaces.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          matterId: { type: "string", description: "project scope (matter record id)" },
+          mode: { type: "string", enum: [...MODES], description: "default partial" },
+          documentRef: { type: "string", description: "opaque content-hash handle; omit for the single registered document" },
+          categories: { type: "array", items: { type: "string" }, description: "category keys only; report filter" },
+        },
+        required: ["matterId"],
+        additionalProperties: false,
+      },
+    },
+    {
+      name: "pii_continue_review",
+      description:
+        "Continue the current document review: status counts by category and decision state " +
+        "(no surfaces). Picks up a panel-side apply.",
+      inputSchema: {
+        type: "object",
+        properties: { jobId: { type: "string" } },
+        required: ["jobId"],
+        additionalProperties: false,
+      },
+    },
+    {
+      name: "pii_submit_reviewed_document",
+      description:
+        "Submit the human-reviewed sanitized document back into the job. Guards: round id " +
+        "must match, sha256(content) must equal contentSha256 (anti-tamper), one submission " +
+        "per round (anti-double-backfill), and the submission must not carry original " +
+        "surfaces (named rejection — never a silent pass).",
+      inputSchema: {
+        type: "object",
+        properties: {
+          jobId: { type: "string" },
+          roundId: { type: "integer", minimum: 1 },
+          sanitizedText: { type: "string" },
+          contentSha256: { type: "string", description: "sha256(sanitizedText), lowercase hex" },
+        },
+        required: ["jobId", "roundId", "sanitizedText", "contentSha256"],
+        additionalProperties: false,
+      },
+    },
+    {
+      name: "pii_check_delivery",
+      description:
+        "Delivery check over the job's sanitized output: privacy / integrity / utility gates " +
+        "with residual counts. A blocked delivery is named, never silently sent.",
+      inputSchema: {
+        type: "object",
+        properties: { jobId: { type: "string" } },
+        required: ["jobId"],
+        additionalProperties: false,
+      },
+    },
+    {
+      name: "pii_receive_sanitized_document",
+      description:
+        "Receive the sanitized deliverable for a completed job (one receive per round; " +
+        "replacing the result slot requires a new job identifier). Returns the sanitized " +
+        "text plus its sha256 binding.",
+      inputSchema: {
+        type: "object",
+        properties: { jobId: { type: "string" } },
+        required: ["jobId"],
+        additionalProperties: false,
+      },
+    },
+    {
+      name: "pii_start_restoration",
+      description:
+        "Start restoration of the job's sanitized output through the matter code table. " +
+        "Mask/erase classes are irreversible at type level. The response carries COUNTS " +
+        "ONLY — restored content stays inside the vault boundary.",
+      inputSchema: {
+        type: "object",
+        properties: { jobId: { type: "string" } },
+        required: ["jobId"],
+        additionalProperties: false,
+      },
+    },
+    {
+      name: "pii_open_restore",
+      description:
+        "Open the completed restore for local human retrieval. Counts and the retrieval " +
+        "pointer only — never restored content.",
+      inputSchema: {
+        type: "object",
+        properties: { jobId: { type: "string" } },
+        required: ["jobId"],
+        additionalProperties: false,
+      },
+    },
+    {
+      name: "pii_check_restore_completion",
+      description: "Restore completion query for a job. Counts only.",
+      inputSchema: {
+        type: "object",
+        properties: { jobId: { type: "string" } },
+        required: ["jobId"],
+        additionalProperties: false,
+      },
+    },
+    {
+      name: "pii_resume_task",
+      description:
+        "Resume a persisted job by id (survives process restarts; job records live under the " +
+        "matter record in the vault). A reviewing job re-opens its local panel; an unknown " +
+        "job id is a named error, never a silent empty task.",
+      inputSchema: {
+        type: "object",
+        properties: { jobId: { type: "string" } },
+        required: ["jobId"],
+        additionalProperties: false,
+      },
+    },
+  ];
+
+  // ── handlers ──────────────────────────────────────────────────────────────
+
+  function capabilitiesPayload(): Record<string, unknown> {
+    const canon = loadCanon();
+    return {
+      schemaVersion: "pii-capabilities-v1",
+      server: { name: "legal-cn-anonymizer", version: VERSION },
+      tools: toolNames(),
+      modes: [...MODES],
+      defaultMode: "partial",
+      inputFormat: "utf8-text",
+      categories: [...canon.categories.values()]
+        .filter((category) => category.enabled)
+        .map((category) => ({ key: category.key, label: category.label, track: category.track })),
+      deliveryGates: ["privacy", "integrity", "utility"],
+      restore: {
+        replaceTrack: "reversible through the matter code table",
+        irreversibleActions: [...IRREVERSIBLE_ACTIONS],
+        responseCarriesCountsOnly: true,
+      },
+      review: { panelHost: "127.0.0.1", decisionsArchived: true },
+      contextDiscipline: {
+        aiContextAllowed: ["categories", "counts", "job ids", "round ids", "content hashes", "modes"],
+        aiContextForbidden: ["party names", "document names", "file paths", "document content", "chat titles"],
+        errorsAreNamed: true,
+        maskedClassesNotRestorable: true,
+        batchMapping: "jobs on one matter share one restorable project mapping",
+        derivedReportsReuseOriginalPseudonymTable: true,
+        rounds: "jobId + roundId with submission hash checks (anti-tamper, anti-double-backfill)",
+        resultSlotReplace: "requires a new job identifier",
+      },
+      // No vault path, no model path, no session material — the capability
+      // query never returns private parameters.
+    };
+  }
+
+  function byCategoryOf(spans: ReadonlyArray<{ type: string }>, filter: string[] | null): Record<string, number> {
+    const counts: Record<string, number> = {};
+    for (const span of spans) {
+      if (filter !== null && !filter.includes(span.type)) continue;
+      counts[span.type] = (counts[span.type] ?? 0) + 1;
+    }
+    return counts;
+  }
+
+  /** Mask renderings the reviewed plan expects (star-carrying only): the
+   *  submission residual scan exempts their fragments exactly like the
+   *  delivery check exempts the ledger's own mask records. */
+  function expectedMaskRenderings(session: ReviewSession): string[] {
+    return session
+      .spansView()
+      .filter((view) => view.status === "active" && (view.action === "partialMask" || view.action === "fullMask"))
+      .map((view) => renderMask(view.action, view.type, view.surface))
+      .filter((masked) => masked.length > 0 && masked.includes("*"));
+  }
+
+  function writeJobFile(
+    vaultRoot: string,
+    matterId: string,
+    jobId: string,
+    kind: "sanitized" | "restored",
+    content: string,
+  ): void {
+    mkdirSync(mcpJobDir(vaultRoot, matterId), { recursive: true });
+    writeFileSync(join(vaultRoot, "matters", matterId, "jobs", `${jobId}.${kind}.txt`), content, "utf8");
+  }
+
+  function jobFileRelative(matterId: string, jobId: string, kind: "sanitized" | "restored"): string {
+    return `matters/${matterId}/jobs/${jobId}.${kind}.txt`;
+  }
+
+  function nextActionsFor(state: McpJobRecord["state"]): string[] {
+    switch (state) {
+      case "reviewing":
+        return ["pii_continue_review", "pii_submit_reviewed_document"];
+      case "sanitized":
+        return ["pii_check_delivery", "pii_receive_sanitized_document", "pii_start_restoration"];
+      case "blocked":
+        return ["pii_check_delivery"];
+      case "delivered":
+        return ["pii_start_restoration"];
+      case "restored":
+        return ["pii_open_restore", "pii_check_restore_completion"];
+    }
+  }
+
+  function jobSummary(record: McpJobRecord): Record<string, unknown> {
+    return {
+      jobId: record.jobId,
+      matterId: record.matterId,
+      round: record.round,
+      state: record.state,
+      mode: record.mode,
+      ...(record.counts !== null ? { counts: record.counts } : {}),
+      ...(record.byCategory !== null ? { byCategory: record.byCategory } : {}),
+      ...(record.outputSha256 !== null ? { outputSha256: record.outputSha256 } : {}),
+      nextActions: nextActionsFor(record.state),
+    };
+  }
+
+  async function startRedaction(args: Record<string, unknown> | undefined, forReview: boolean): Promise<Record<string, unknown>> {
+    const matterId = requireString(args, "matterId");
+    guardMatterId(vaultRoot, matterId);
+    const mode = modeOrDefault(args);
+    const categories = optionalCategories(args);
+    const docRef = optionalString(args, "documentRef");
+    const doc = resolveWorkspaceDoc(vaultRoot, docRef);
+
+    return withMatterLock(matterId, async () => {
+      const ledgerPath = matterLedgerPath(vaultRoot, matterId);
+      const ledger = CodeLedger.loadOrCreate(ledgerPath, matterId);
+      const jobId = newJobId();
+      const engine = newEngine(mode, ledger, doc.handle);
+      try {
+        if (!forReview) {
+          const result = await engine.scrubText(doc.content);
+          const receipt = result.receipt;
+          writeJobFile(vaultRoot, matterId, jobId, "sanitized", result.text);
+          // Full machine receipt for the local side (spans carry offsets and
+          // codes, never surfaces); the AI-side answer stays category/count level.
+          writeFileSync(
+            join(vaultRoot, "matters", matterId, "jobs", `${jobId}.receipt.json`),
+            `${JSON.stringify(receipt, null, 2)}\n`,
+            "utf8",
+          );
+          const record: McpJobRecord = {
+            schemaVersion: MCP_JOB_SCHEMA,
+            jobId,
+            matterId,
+            mode,
+            state: receipt.verify.status === "pass" ? "sanitized" : "blocked",
+            round: 1,
+            docRef: doc.handle,
+            docSha256: doc.sha256,
+            categoryFilter: categories,
+            counts: receipt.counts,
+            byCategory: byCategoryOf(receipt.spans, categories),
+            verify: receipt.verify,
+            maskRenderings: null,
+            outputSha256: receipt.outputSha256,
+            sanitizedFile: jobFileRelative(matterId, jobId, "sanitized"),
+            restoredFile: null,
+            restoredCount: null,
+            leftoverCount: null,
+            receivedRound: null,
+            submittedRound: null,
+            reviewPath: false,
+            reviewUrl: null,
+            events: [],
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+          };
+          appendJobEvent(record, "start_redaction", { docSha256: doc.sha256, round: 1 });
+          ledger.save(ledgerPath);
+          saveJobRecord(vaultRoot, record);
+          return {
+            ...jobSummary(record),
+            docRef: doc.handle,
+            verify: {
+              status: receipt.verify.status,
+              gates: receipt.verify.gates,
+              residuals: receipt.verify.residuals,
+            },
+            ner: receipt.ner,
+            deliveryAvailable: record.state === "sanitized",
+          };
+        }
+
+        // Review path: detection once, local human panel, no surfaces out.
+        const detection: DetectResult = await engine.detectText(doc.content);
+        const archive = ReviewArchive.loadOrCreate(reviewEventsPath(vaultRoot, matterId), matterId);
+        const session = new ReviewSession({
+          text: doc.content,
+          detection,
+          mode,
+          ledger,
+          archive,
+          file: doc.handle,
+        });
+        const outPath = join(vaultRoot, "matters", matterId, "jobs", `${jobId}.sanitized.txt`);
+        const server = await startReviewServer({
+          session,
+          engine,
+          outPath,
+          ledgerPath,
+          ...(reviewHost !== "127.0.0.1" ? { host: reviewHost } : {}),
+        });
+        const record: McpJobRecord = {
+          schemaVersion: MCP_JOB_SCHEMA,
+          jobId,
+          matterId,
+          mode,
+          state: "reviewing",
+          round: 1,
+          docRef: doc.handle,
+          docSha256: doc.sha256,
+          categoryFilter: categories,
+          counts: null,
+          byCategory: byCategoryOf(detection.spans, categories),
+          verify: null,
+          maskRenderings: null,
+          outputSha256: null,
+          sanitizedFile: jobFileRelative(matterId, jobId, "sanitized"),
+          restoredFile: null,
+          restoredCount: null,
+          leftoverCount: null,
+          receivedRound: null,
+          submittedRound: null,
+          reviewPath: true,
+          reviewUrl: server.url,
+          events: [],
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        };
+        appendJobEvent(record, "start_redaction_for_review", { docSha256: doc.sha256, round: 1 });
+        ledger.save(ledgerPath);
+        saveJobRecord(vaultRoot, record);
+        const lockPath = heldLocks.get(matterId);
+        if (lockPath !== undefined) {
+          // Hold the matter record for the lifetime of the review job (the
+          // CLI review command does the same); released at submit/adopt/close.
+          reviews.set(jobId, { record, ledgerPath, ledger, engine, session, server, lockPath, outPath, docFileName: doc.fileName });
+          reviewsByMatter.set(matterId, jobId);
+        }
+        const byType: Record<string, number> = {};
+        for (const span of detection.spans) byType[span.type] = (byType[span.type] ?? 0) + 1;
+        return {
+          jobId,
+          matterId,
+          round: 1,
+          state: "reviewing",
+          mode,
+          docRef: doc.handle,
+          spanTotal: detection.spans.length,
+          byType,
+          reviewUrl: server.url,
+          nextActions: nextActionsFor("reviewing"),
+        };
+      } finally {
+        // The direct path disposed here; the review path keeps its engine
+        // alive in the review context (disposed at submit/adopt/close).
+        if (!forReview) await engine.dispose();
+        if (forReview && !reviews.has(jobId)) await engine.dispose().catch(() => {});
+      }
+    });
+  }
+
+  async function continueReview(args: Record<string, unknown> | undefined): Promise<Record<string, unknown>> {
+    const jobId = requireString(args, "jobId");
+    const context = reviewContext(jobId);
+    settleReview(context);
+    const { record, session } = context;
+    const views = session.spansView();
+    const byStatus = { active: 0, exempt: 0, dropped: 0 } as Record<string, number>;
+    const byType: Record<string, number> = {};
+    for (const view of views) {
+      byStatus[view.status] = (byStatus[view.status] ?? 0) + 1;
+      if (view.status === "active") byType[view.type] = (byType[view.type] ?? 0) + 1;
+    }
+    const snapshot = session.snapshot();
+    return {
+      jobId: record.jobId,
+      matterId: record.matterId,
+      round: record.round,
+      state: record.state,
+      applied: session.applied,
+      spanTotal: views.length,
+      byStatus,
+      byType,
+      codeTableEntries: snapshot.codeTable.length, // counts only
+      eventCount: snapshot.eventCount,
+      ...(record.outputSha256 !== null ? { outputSha256: record.outputSha256 } : {}),
+      ...(record.state === "reviewing" ? { reviewUrl: context.server.url } : {}),
+      nextActions: nextActionsFor(record.state),
+    };
+  }
+
+  async function submitReviewedDocument(args: Record<string, unknown> | undefined): Promise<Record<string, unknown>> {
+    const jobId = requireString(args, "jobId");
+    const roundId = optionalRound(args);
+    const sanitizedText = requireString(args, "sanitizedText");
+    const contentSha256 = requireString(args, "contentSha256").toLowerCase();
+    if (!/^[0-9a-f]{64}$/.test(contentSha256)) {
+      throw new McpToolError("bad_argument", "contentSha256 must be 64 lowercase hex chars");
+    }
+    // Record-level guards first (persisted, session-independent): the
+    // anti-double-backfill answer does not depend on the session being live.
+    const live = reviews.get(jobId);
+    if (live === undefined) {
+      const { record } = findJobRecord(vaultRoot, jobId);
+      if (record.submittedRound !== null) {
+        throw new McpToolError("round_already_submitted", `round ${record.submittedRound} already answered`);
+      }
+      if (record.state !== "reviewing") {
+        throw new McpToolError("job_not_ready", `job state is ${record.state}`);
+      }
+      throw new McpToolError("job_session_closed_use_resume", jobId);
+    }
+    const context = live;
+    settleReview(context);
+    const { record, session, ledger, ledgerPath } = context;
+    if (record.state !== "reviewing") throw new McpToolError("review_already_applied", jobId);
+    if (record.round !== roundId) {
+      throw new McpToolError("round_mismatch", `job is at round ${record.round}, got ${roundId}`);
+    }
+    if (record.submittedRound === roundId) {
+      throw new McpToolError("round_already_submitted", `round ${roundId} already answered`);
+    }
+    const actual = sha256Hex(sanitizedText);
+    if (actual !== contentSha256) {
+      // Anti-tamper: the hash is the submission's identity.
+      throw new McpToolError("submission_hash_mismatch", `expected ${contentSha256.slice(0, 12)}…, computed ${actual.slice(0, 12)}…`);
+    }
+    // The reviewed document must not carry original surfaces — a tampered or
+    // under-sanitized submission is rejected NAMED, never silently accepted.
+    // Fragments of the plan's own mask renderings are the declared partial
+    // style, not leaks (the same semantic as the delivery check).
+    const masks = expectedMaskRenderings(session);
+    const residuals = scanSurfaceResiduals(sanitizedText, ledger, masks);
+    if (residuals.ruleResidual > 0 || residuals.ledgerSurfaceResidual > 0) {
+      throw new McpToolError(
+        "submit_residual_detected",
+        `ruleResidual=${residuals.ruleResidual} ledgerSurfaceResidual=${residuals.ledgerSurfaceResidual}`,
+      );
+    }
+    // Facts are never silently altered: money and legal-event-date multisets
+    // must be conserved between the original and the submission.
+    const invariants = verifyDelivery({
+      inputText: session.text,
+      outputText: sanitizedText,
+      spans: [],
+      ledger,
+    });
+    if (
+      invariants.residuals.moneyInvariantFailures > 0 ||
+      invariants.residuals.legalDateInvariantFailures > 0
+    ) {
+      throw new McpToolError(
+        "submission_utility_invariant_failed",
+        `moneyInvariantFailures=${invariants.residuals.moneyInvariantFailures} legalDateInvariantFailures=${invariants.residuals.legalDateInvariantFailures}`,
+      );
+    }
+    writeJobFile(vaultRoot, record.matterId, jobId, "sanitized", sanitizedText);
+    record.outputSha256 = actual;
+    record.maskRenderings = masks;
+    record.state = "sanitized";
+    record.submittedRound = roundId;
+    appendJobEvent(record, "submission_accepted", { round: roundId, outputSha256: actual });
+    saveJobRecord(vaultRoot, record);
+    session.markApplied(
+      { ruleResidual: residuals.ruleResidual, ledgerSurfaceResidual: residuals.ledgerSurfaceResidual },
+      "submitted_via_mcp",
+    );
+    closeReview(context);
+    releaseReview(record.matterId);
+    return {
+      jobId,
+      roundId,
+      state: "sanitized",
+      outputSha256: actual,
+      residualScan: residuals,
+      deliveryAvailable: true,
+      nextActions: nextActionsFor("sanitized"),
+    };
+  }
+
+  /** Submission-path delivery check: privacy rescan + utility conservation
+   *  over the stored sanitized output; integrity is honestly reported as
+   *  skipped (the reviewed submission has no render plan to re-derive). */
+  function deliveryCheck(record: McpJobRecord): { status: string; gates: Record<string, string>; residuals: Record<string, unknown>; note?: string } {
+    if (record.verify !== null) {
+      return {
+        status: record.verify.status,
+        gates: { ...record.verify.gates },
+        residuals: { ...record.verify.residuals },
+      };
+    }
+    if (record.sanitizedFile === null || record.outputSha256 === null) {
+      throw new McpToolError("job_not_ready", "no sanitized output for this job yet");
+    }
+    const doc = resolveWorkspaceDoc(vaultRoot, record.docRef);
+    const ledger = CodeLedger.load(matterLedgerPath(vaultRoot, record.matterId));
+    const output = readVaultFile(vaultRoot, record.sanitizedFile);
+    // Privacy: the residual scan with the plan's own mask renderings (the
+    // submission path books no render pass, so the ledger alone would flag
+    // its declared fragments). Utility: the money/date multiset conservation
+    // from the independent verify pass. Integrity: skipped, honestly.
+    const scan = scanSurfaceResiduals(output, ledger, record.maskRenderings ?? []);
+    const invariants = verifyDelivery({ inputText: doc.content, outputText: output, spans: [], ledger }).residuals;
+    const privacyPass = scan.ruleResidual === 0 && scan.ledgerSurfaceResidual === 0;
+    const utilityPass =
+      invariants.moneyInvariantFailures === 0 && invariants.legalDateInvariantFailures === 0;
+    return {
+      status: privacyPass && utilityPass ? "pass" : "blocked",
+      gates: { privacy: privacyPass ? "pass" : "fail", integrity: "skipped_submission_path", utility: utilityPass ? "pass" : "fail" },
+      residuals: {
+        ruleResidual: scan.ruleResidual,
+        ledgerSurfaceResidual: scan.ledgerSurfaceResidual,
+        moneyInvariantFailures: invariants.moneyInvariantFailures,
+        legalDateInvariantFailures: invariants.legalDateInvariantFailures,
+      },
+      note: "submission path: the integrity gate rests on the archived review decisions, not on a render-plan re-derivation",
+    };
+  }
+
+  async function checkDelivery(args: Record<string, unknown> | undefined): Promise<Record<string, unknown>> {
+    const jobId = requireString(args, "jobId");
+    const { record } = findJobRecord(vaultRoot, jobId);
+    const check = deliveryCheck(record);
+    return {
+      jobId: record.jobId,
+      round: record.round,
+      state: record.state,
+      ...check,
+      ...(record.sanitizedFile !== null ? { outputSha256: record.outputSha256 } : {}),
+    };
+  }
+
+  async function receiveSanitizedDocument(args: Record<string, unknown> | undefined): Promise<Record<string, unknown>> {
+    const jobId = requireString(args, "jobId");
+    const { record } = findJobRecord(vaultRoot, jobId);
+    if (record.state === "reviewing") throw new McpToolError("job_not_ready", "review in progress");
+    if (record.state === "delivered" || record.receivedRound !== null) {
+      // Anti-double-backfill: the result slot is answered once per round;
+      // replacing it requires a NEW job identifier.
+      throw new McpToolError("job_already_received", `${jobId} round ${record.receivedRound ?? record.round} already received`);
+    }
+    if (record.sanitizedFile === null) throw new McpToolError("job_not_ready", "no sanitized output");
+    const check = deliveryCheck(record);
+    if (check.status !== "pass") {
+      const failed = Object.entries(check.gates)
+        .filter(([, value]) => value === "fail")
+        .map(([name]) => name)
+        .join(",");
+      throw new McpToolError("delivery_blocked", failed.length > 0 ? failed : check.status);
+    }
+    const text = readVaultFile(vaultRoot, record.sanitizedFile);
+    const actual = sha256Hex(text);
+    if (actual !== record.outputSha256) {
+      // The deliverable on disk drifted from its recorded hash — fail closed.
+      throw new McpToolError("sanitized_output_mismatch", jobId);
+    }
+    record.state = "delivered";
+    record.receivedRound = record.round;
+    appendJobEvent(record, "sanitized_document_received", { round: record.round });
+    saveJobRecord(vaultRoot, record);
+    return {
+      jobId: record.jobId,
+      roundId: record.round,
+      state: "delivered",
+      outputSha256: record.outputSha256,
+      document: { text, sha256: record.outputSha256 },
+      ...(record.counts !== null ? { counts: record.counts } : {}),
+      ...(record.byCategory !== null ? { byCategory: record.byCategory } : {}),
+      nextActions: nextActionsFor("delivered"),
+    };
+  }
+
+  async function startRestoration(args: Record<string, unknown> | undefined): Promise<Record<string, unknown>> {
+    const jobId = requireString(args, "jobId");
+    const { record } = findJobRecord(vaultRoot, jobId);
+    if (record.restoredFile !== null || record.state === "restored") {
+      throw new McpToolError("restore_already_done", jobId);
+    }
+    if (record.sanitizedFile === null) throw new McpToolError("restore_not_available", "no sanitized output");
+    return withMatterLock(record.matterId, async () => {
+      const ledger = CodeLedger.load(matterLedgerPath(vaultRoot, record.matterId));
+      const sanitized = readVaultFile(vaultRoot, record.sanitizedFile!);
+      const result = ledger.restore(sanitized);
+      writeJobFile(vaultRoot, record.matterId, jobId, "restored", result.text);
+      record.restoredFile = jobFileRelative(record.matterId, jobId, "restored");
+      record.restoredCount = result.restored;
+      record.leftoverCount = result.leftover.length;
+      record.state = "restored";
+      appendJobEvent(record, "restoration_done", {
+        restored: result.restored,
+        leftover: result.leftover.length,
+      });
+      saveJobRecord(vaultRoot, record);
+      // Counts only — the restored content stays inside the vault boundary.
+      return {
+        jobId,
+        round: record.round,
+        state: record.state,
+        restored: result.restored,
+        leftover: result.leftover.length,
+        irreversible: [...IRREVERSIBLE_ACTIONS],
+        note: "restore responses carry counts only; the restored content stays inside the vault boundary",
+        nextActions: nextActionsFor("restored"),
+      };
+    });
+  }
+
+  async function openRestore(args: Record<string, unknown> | undefined): Promise<Record<string, unknown>> {
+    const jobId = requireString(args, "jobId");
+    const { record } = findJobRecord(vaultRoot, jobId);
+    if (record.state !== "restored" || record.restoredFile === null) {
+      throw new McpToolError(
+        record.sanitizedFile !== null ? "restore_not_complete" : "restore_not_started",
+        jobId,
+      );
+    }
+    return {
+      jobId,
+      round: record.round,
+      state: record.state,
+      restoredCount: record.restoredCount,
+      leftoverCount: record.leftoverCount,
+      irreversible: [...IRREVERSIBLE_ACTIONS],
+      retrieval: "the restored content stays in the vault; retrieve locally (lca restore --matter <id>, or the vault job record)",
+    };
+  }
+
+  async function checkRestoreCompletion(args: Record<string, unknown> | undefined): Promise<Record<string, unknown>> {
+    const jobId = requireString(args, "jobId");
+    const { record } = findJobRecord(vaultRoot, jobId);
+    return {
+      jobId,
+      state: record.state,
+      restore: {
+        started: record.restoredFile !== null,
+        completed: record.state === "restored",
+        restoredCount: record.restoredCount,
+        leftoverCount: record.leftoverCount,
+      },
+    };
+  }
+
+  async function resumeTask(args: Record<string, unknown> | undefined): Promise<Record<string, unknown>> {
+    const jobId = requireString(args, "jobId");
+    const live = reviews.get(jobId);
+    if (live !== undefined) {
+      settleReview(live);
+      return { ...jobSummary(live.record), ...(live.record.state === "reviewing" ? { reviewUrl: live.server.url } : {}) };
+    }
+    const { record, matterId } = findJobRecord(vaultRoot, jobId);
+    if (record.state !== "reviewing") return jobSummary(record);
+    if (reviewsByMatter.has(matterId)) {
+      throw new McpToolError("matter_busy", matterId);
+    }
+    // Re-open the review: lock, ledger, archive, fresh detection, new panel.
+    // The decision archive is write-through, so earlier decisions survive;
+    // the whitelist is inherited by design.
+    return withMatterLock(matterId, async () => {
+      const ledgerPath = matterLedgerPath(vaultRoot, matterId);
+      const ledger = CodeLedger.loadOrCreate(ledgerPath, matterId);
+      const doc = resolveWorkspaceDoc(vaultRoot, record.docRef);
+      const engine = newEngine(record.mode, ledger, doc.handle);
+      try {
+        const detection = await engine.detectText(doc.content);
+        const archive = ReviewArchive.loadOrCreate(reviewEventsPath(vaultRoot, matterId), matterId);
+        const session = new ReviewSession({
+          text: doc.content,
+          detection,
+          mode: record.mode,
+          ledger,
+          archive,
+          file: doc.handle,
+        });
+        const outPath = join(vaultRoot, "matters", matterId, "jobs", `${jobId}.sanitized.txt`);
+        const server = await startReviewServer({ session, engine, outPath, ledgerPath });
+        const lockPath = heldLocks.get(matterId);
+        if (lockPath === undefined) throw new McpToolError("matter_busy", matterId);
+        reviews.set(jobId, { record, ledgerPath, ledger, engine, session, server, lockPath, outPath, docFileName: doc.fileName });
+        reviewsByMatter.set(matterId, jobId);
+        record.reviewUrl = server.url;
+        appendJobEvent(record, "resume_reopened_review", { reviewUrl: server.url });
+        saveJobRecord(vaultRoot, record);
+        return {
+          ...jobSummary(record),
+          reviewUrl: server.url,
+          resumed: true,
+        };
+      } catch (error) {
+        await engine.dispose().catch(() => {});
+        throw error;
+      }
+    });
+  }
+
+  const handlers: Record<string, (args: Record<string, unknown> | undefined) => Promise<Record<string, unknown>>> = {
+    pii_get_capabilities: async () => capabilitiesPayload(),
+    pii_list_saved_settings: async () => {
+      const workspaceCount = scanWorkspace(vaultRoot).length;
+      return { schemaVersion: "pii-saved-settings-v1", matters: listMatterRecords(vaultRoot), workspace: { documents: workspaceCount } };
+    },
+    pii_start_redaction: (args) => startRedaction(args, false),
+    pii_start_redaction_for_review: (args) => startRedaction(args, true),
+    pii_continue_review: (args) => continueReview(args),
+    pii_submit_reviewed_document: (args) => submitReviewedDocument(args),
+    pii_check_delivery: (args) => checkDelivery(args),
+    pii_receive_sanitized_document: (args) => receiveSanitizedDocument(args),
+    pii_start_restoration: (args) => startRestoration(args),
+    pii_open_restore: (args) => openRestore(args),
+    pii_check_restore_completion: (args) => checkRestoreCompletion(args),
+    pii_resume_task: (args) => resumeTask(args),
+  };
+
+  /** Path hygiene: no absolute vault path ever reaches a response. */
+  const scrubPaths = (text: string): string => text.split(vaultRoot).join("<vault>");
+
+  return {
+    vaultRoot,
+    listTools(): McpToolDef[] {
+      return tools.map((tool) => ({ ...tool }));
+    },
+    async callTool(name: string, args?: Record<string, unknown>): Promise<McpToolResult> {
+      let payload: unknown;
+      try {
+        const handler = handlers[name];
+        if (handler === undefined) throw new McpToolError("tool_not_found", name);
+        payload = await handler(args);
+      } catch (error) {
+        const named = error instanceof McpToolError
+          ? { code: error.code, message: scrubPaths(error.message) }
+          : {
+              code: "internal_error",
+              message: scrubPaths(error instanceof Error ? error.message : String(error)),
+            };
+        return {
+          content: [{ type: "text", text: JSON.stringify({ error: named }, null, 2) }],
+          isError: true,
+        };
+      }
+      return {
+        content: [{ type: "text", text: scrubPaths(JSON.stringify(payload, null, 2)) }],
+      };
+    },
+    openReviewJobs(): string[] {
+      return [...reviews.keys()];
+    },
+    async close(): Promise<void> {
+      for (const context of reviews.values()) {
+        try {
+          if (!context.session.applied) {
+            // Session close persists the code table (panel renames survive).
+            context.session.saveLedger(context.ledgerPath);
+          }
+          context.server.close();
+          await context.server.closed.catch(() => {});
+          await context.engine.dispose().catch(() => {});
+        } catch {
+          // Close is best-effort; the matter lock release below is the
+          // contract that matters for the next process.
+        }
+      }
+      reviews.clear();
+      reviewsByMatter.clear();
+      for (const lockPath of heldLocks.values()) releaseMatterLock(lockPath);
+      heldLocks.clear();
+    },
+  };
+}
