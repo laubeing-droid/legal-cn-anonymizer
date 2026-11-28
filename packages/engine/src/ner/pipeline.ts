@@ -14,6 +14,7 @@ import {
   classifyBatch,
   decodeOffsetSpans,
   type BatchInputs,
+  type OffsetSpan,
 } from "./inference.ts";
 import { BertWordPieceTokenizer } from "./tokenizer.ts";
 import {
@@ -71,22 +72,81 @@ interface PassOutcome {
 // One inference pass over a list of segments: encode -> batch 16 with dynamic
 // padding -> argmax labels -> offset-exact span decode, mapped to document
 // offsets.
+//
+// Per-call inference memo (波3 性能整改): a segment's spans depend only on its
+// text (deterministic session, segment-relative decode), and legal documents
+// repeat boilerplate sentences heavily — identical segment texts infer ONCE
+// per call and every occurrence remaps the segment-relative spans by its own
+// offset. The map dies with the pipeline call: no cross-document state, no
+// receipt change (purity/stitch/dedupe still run over the full span list).
+interface Row {
+  text: string;
+  /** Document start offsets of every occurrence of this exact segment text. */
+  segStarts: number[];
+  encoded: BatchInputs & { tokens: string[]; pieceOffsets: Array<[number, number]> };
+}
+
+function emitRelative(
+  out: NerSpan[],
+  rel: readonly OffsetSpan[],
+  segStart: number,
+): void {
+  for (const span of rel) {
+    out.push({
+      start: segStart + span.start,
+      end: segStart + span.end,
+      type: span.label,
+      ...(span.score !== undefined ? { score: span.score } : {}),
+      ...(span.entropy !== undefined ? { entropy: span.entropy } : {}),
+    });
+  }
+}
+
 async function runPass(
   segments: Array<{ start: number; end: number; text: string }>,
   ctx: NerContext,
   batchSize: number,
+  memo: Map<string, OffsetSpan[]>,
 ): Promise<PassOutcome> {
   const padId = ctx.tokenizer.vocab.get("[PAD]") ?? 0;
-  const rows: Array<{ encoded: BatchInputs & { tokens: string[]; pieceOffsets: Array<[number, number]> }; segStart: number }> = [];
+  const spans: NerSpan[] = [];
+  // Group this pass's not-yet-cached segments by exact text (first-occurrence
+  // order): one encode + one inference per unique text.
+  const pending = new Map<
+    string,
+    { segStarts: number[]; encoded: Row["encoded"] }
+  >();
   for (const segment of segments) {
-    // budget+2 = 512: segment construction guarantees the piece budget, the
-    // encode-time truncation stays as the final fail-safe guard.
-    const encoded = ctx.tokenizer.encode(segment.text, BUDGET_TOKENS + 2);
-    if (encoded.inputIds.length <= 2) continue; // no content tokens
-    rows.push({ encoded, segStart: segment.start });
+    const cached = memo.get(segment.text);
+    if (cached !== undefined) {
+      emitRelative(spans, cached, segment.start);
+      continue;
+    }
+    let entry = pending.get(segment.text);
+    if (entry === undefined) {
+      // budget+2 = 512: segment construction guarantees the piece budget, the
+      // encode-time truncation stays as the final fail-safe guard.
+      const encoded = ctx.tokenizer.encode(segment.text, BUDGET_TOKENS + 2);
+      if (encoded.inputIds.length <= 2) {
+        memo.set(segment.text, []); // no content tokens — same skip, remembered
+        continue;
+      }
+      entry = { segStarts: [], encoded };
+      pending.set(segment.text, entry);
+    }
+    entry.segStarts.push(segment.start);
   }
 
-  const spans: NerSpan[] = [];
+  // Length-sorted batching: dynamic padding pads each batch to its longest
+  // row, so grouping similar lengths together removes padding-only compute at
+  // batch-size boundaries. Stable sort keeps first-occurrence order within
+  // equal lengths; downstream dedupe/stitch re-sort by offset, so pass order
+  // never leaks into results.
+  const rows: Row[] = [...pending].map(
+    ([text, entry]) => ({ text, segStarts: entry.segStarts, encoded: entry.encoded }),
+  );
+  rows.sort((a, b) => a.encoded.inputIds.length - b.encoded.inputIds.length);
+
   let batches = 0;
   let inferMs = 0;
   for (let i = 0; i < rows.length; i += batchSize) {
@@ -101,20 +161,14 @@ async function runPass(
     inferMs += result.runMs;
     for (let b = 0; b < batchRows.length; b += 1) {
       const row = batchRows[b]!;
-      for (const span of decodeOffsetSpans(
+      const rel = decodeOffsetSpans(
         row.encoded.tokens,
         result.labels[b]!,
         row.encoded.pieceOffsets,
         { margins: result.margins[b], entropies: result.entropies[b] },
-      )) {
-        spans.push({
-          start: row.segStart + span.start,
-          end: row.segStart + span.end,
-          type: span.label,
-          ...(span.score !== undefined ? { score: span.score } : {}),
-          ...(span.entropy !== undefined ? { entropy: span.entropy } : {}),
-        });
-      }
+      );
+      memo.set(row.text, rel);
+      for (const segStart of row.segStarts) emitRelative(spans, rel, segStart);
     }
   }
   return { spans, units: rows.length, batches, inferMs };
@@ -130,17 +184,22 @@ export async function runNerPipeline(
   const secondPass = options.secondPass ?? true;
   const countTokens = (t: string): number => ctx.tokenizer.tokenizePieces(t).length;
 
+  // Per-call inference memo shared by both passes (dies with this call).
+  const memo = new Map<string, OffsetSpan[]>();
+
   // Pass 1 — 句切分（。！？；+换行）+ 512 超长前向切点回退.
   const segments = splitSentences(text).flatMap((segment) =>
     splitOverlong(segment, BUDGET_TOKENS, countTokens),
   );
-  const pass1 = await runPass(segments, ctx, batchSize);
+  const pass1 = await runPass(segments, ctx, batchSize, memo);
 
   // Pass 2 — 全文档二次回扫 (A11): boundary-ignoring sliding windows.
   let pass2: PassOutcome | null = null;
+  let windowCount = 0;
   if (secondPass) {
     const windows = slidingWindows(text, BUDGET_TOKENS, RESCAN_OVERLAP_CHARS);
-    pass2 = await runPass(windows, ctx, batchSize);
+    windowCount = windows.length;
+    pass2 = await runPass(windows, ctx, batchSize, memo);
   }
 
   // Union both passes, keep the longest non-overlapping set, then purity-gate.
@@ -163,7 +222,7 @@ export async function runNerPipeline(
     },
     pass2: pass2
       ? {
-          windows: pass2.units,
+          windows: windowCount,
           batches: pass2.batches,
           spans: pass2.spans.length,
           inferMs: Math.round(pass2.inferMs * 1000) / 1000,

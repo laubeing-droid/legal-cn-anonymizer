@@ -317,8 +317,12 @@ test("ner pipeline: second pass can be disabled (meta reports null)", async () =
 });
 
 test("ner pipeline: batch 16 splits long documents into multiple batches", async () => {
-  const sentence = "原告张三与被告李四因租赁合同纠纷向本院提起诉讼。";
-  const text = sentence.repeat(40); // > 16 segments after 句切分
+  // 40 distinct segments (>16): identical texts infer once per call via the
+  // per-call memo (波3 性能整改), so batching needs distinct sentences to engage.
+  const text = Array.from(
+    { length: 40 },
+    (_, i) => `原告张三与被告李四因租赁合同纠纷${i}号案向本院提起诉讼。`,
+  ).join("");
   const { meta } = await runNerPipeline(text, await nerContext());
   assert.ok(meta.pass1.segments >= 16, `segments=${meta.pass1.segments}`);
   assert.ok(meta.pass1.batches >= 2, `batches=${meta.pass1.batches}`);
