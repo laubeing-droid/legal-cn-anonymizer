@@ -173,6 +173,19 @@
     ],
     "note": "Ticket 18 comparison winner (ledger A5 视觉：手写签名). Comparison archive: packages/engine/eval/results/signature-comparison.json — shared synthetic fixture set (packages/engine/eval/signature-fixtures.ts, zero real-signature pixels): this candidate F1 0.778 @thr 0.5 (P 1.000, R 0.636, 0 FP on negatives), 26,090,660 bytes, p95 319ms; the vendor-packaged RT-DETR export (80,742,533 bytes, sha256 d315cb1d17423744dc44fb8127c3b41562d495e071c9f44fada2dedf50d70a92, whole-file copy only, never loaded into the engine) produced zero detections on the same set under its documented preprocessing (stretch 640, /255, ImageNet; max sigmoid 0.025 on positives) and under 17 additional preprocessing variants (max 0.127, negatives fire as high as positives) — its self-reported F1 0.502@0.7 applies to real handwriting pages, so the synthetic set is out-of-distribution for it. AGPL-licensed signature-detection candidates are excluded per the workspace asset-ledger license review (2026-11-25). Inference contract: RGB source stretched to 640x640 (fit fill), /255, ImageNet mean [0.485,0.456,0.406] / std [0.229,0.224,0.225], CHW; outputs logits [1,100,2] (softmax, col 0 = signature, col 1 = no-object) and pred_boxes [1,100,4] cxcywh normalized; score gate 0.5 (comparison operating plateau 0.45-0.55), per-class NMS IoU 0.5, box area <= 25% of the canvas. Hash-locked at install time; re-verified on every session init; missing/mismatched model fails closed, never downloads."
   },
+  "seal": {
+    "engine": "ppocrv4-seal-det-onnx",
+    "qualified": true,
+    "engine_source": "PaddleOCR official model zoo (paddle-model-ecology.bj.bcebos.com paddlex/official_inference_model/paddle3.0.0/PP-OCRv4_mobile_seal_det_infer.tar, Apache-2.0). Inference tar SHA256 cc245c1b0ab275dd16ee7a85f10e1d5fae33ad78ddb52d0de58442b4fa2afddc recorded at intake; converted once on the model line to ONNX opset 17 (paddle2onnx 2.1.0, paddlepaddle 3.0.0.dev20250531); redistribution recorded in THIRD_PARTY_NOTICES.md",
+    "files": [
+      {
+        "path": "models/seal/seal_detection_ppocrv4_mobile.onnx",
+        "sha256": "fccdb5bc0301fed14c77a8075578e86a45fdd4a704541a49ab6a020e22c885d7",
+        "repo_path": "seal_detection_ppocrv4_mobile.onnx"
+      }
+    ],
+    "note": "Ticket 19 (ledger A6 视觉：印章). Upstream docs: PP-OCRv4_mobile_seal_det 4.7MB, Hmean 96.36%. Model contract (model inference.yml + PaddleX 3.7 seal_text_detection runner): input [N,3,H,W] dynamic, long side → 736 rounded up to /128, BGR + ImageNet mean/std positionally, CHW; output single prob map [N,1,H,W]; DBPostProcess box_type=poly (thresh 0.2, box_thresh 0.6, unclip_ratio 0.5). Hash-locked at install time; re-verified on every session init; missing/mismatched model fails closed, never downloads. In-repo probe: fires on red synthetic seals (ring+text, max prob 1.0) and seal text alone; stays silent on blank pages; weak on blue seals (trained red-dominant) — recorded as a model capability limit."
+  },
   "face": {
     "engine": "yunet-onnx",
     "qualified": true,

@@ -319,5 +319,20 @@ export { resolveSignatureModel, SignatureModelUnavailableError } from "./signatu
 export type { SignatureModelSource } from "./signature/models.ts";
 export { scrubImageSignatures } from "./signature/redact.ts";
 export type { SignatureRedactOptions, SignatureRedactReceipt, SignatureRedactResult, SignatureRedactSpan } from "./signature/redact.ts";
+export { SealSession, SEAL_DETECT_DEFAULTS } from "./seal/detect.ts";
+export type { Point as SealPoint, SealDetectOptions, SealDetectResult, SealRegion } from "./seal/detect.ts";
+export { resolveSealModel, SealModelUnavailableError } from "./seal/models.ts";
+export type { SealModelSource } from "./seal/models.ts";
+export { scrubImageSeals, SEAL_REDACT_MODES } from "./seal/redact.ts";
+export type {
+  SealRedactEntitySpan,
+  SealRedactLineSpan,
+  SealRedactMode,
+  SealRedactOptions,
+  SealRedactReceipt,
+  SealRedactRegionSpan,
+  SealRedactResult,
+  SealRedactSpan,
+} from "./seal/redact.ts";
 
 export const VERSION = "0.0.0";
