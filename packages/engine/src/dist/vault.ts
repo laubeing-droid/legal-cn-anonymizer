@@ -29,7 +29,11 @@ export interface InstallRecord {
   installedAt: string;
 }
 
+// LCA_VAULT_ROOT overrides the default root (hermetic tests and portable
+// runs); everything this module writes stays under the resolved root.
 export function defaultVaultRoot(): string {
+  const override = process.env.LCA_VAULT_ROOT;
+  if (override !== undefined && override.trim().length > 0) return override;
   return join(homedir(), ".legal-cn-anonymizer", "vault");
 }
 

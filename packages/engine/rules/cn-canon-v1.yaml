@@ -1048,7 +1048,8 @@ rules:
 lexicons:
   - name: role_words
     universe: [引导词（原告/被告/乙方…角色词）]
-    note: 26 procedural role words; NER boundary aid.
+    note: 26 procedural role words + profession roles (code-table role
+      override prefixes, ticket 5); NER boundary aid.
     words:
       - 原告
       - 被告
@@ -1076,6 +1077,14 @@ lexicons:
       - 异议人
       - 被异议人
       - 复议申请人
+      - 律师
+      - 辩护人
+      - 代理人
+      - 证人
+      - 鉴定人
+      - 翻译人
+      - 法定代表人
+      - 负责人
   - name: trade_roles
     universe: [引导词（原告/被告/乙方…角色词）]
     note: transaction role words (contract/letter grammar anchors).

@@ -14,7 +14,24 @@ export type {
 } from "./engine.ts";
 export { MODES, actionFor, isMode } from "./modes.ts";
 export type { Action, Mode, Track } from "./modes.ts";
-export { PlaceholderLedger, letterSequence } from "./ledger/ledger.ts";
+export {
+  CODE_TABLE_SCHEMA,
+  CodeLedger,
+  letterSequence,
+  matterLedgerPath,
+  surfaceKeyId,
+} from "./ledger/ledger.ts";
+export type {
+  CodeEntry,
+  KeepRecord,
+  LedgerRecord,
+  LedgerStats,
+  LedgerTrack,
+  MaskRecord,
+  RestoreResult,
+  SurfaceKey,
+} from "./ledger/ledger.ts";
+export type { ReceiptLedgerStats } from "./engine.ts";
 export { NerWorkerClient } from "./ner/client.ts";
 export type { InferMeta, InferResult } from "./ner/client.ts";
 export { BUDGET_TOKENS, RESCAN_OVERLAP_CHARS, runNerPipeline } from "./ner/pipeline.ts";
@@ -41,7 +58,7 @@ export type {
   CanonRule,
   CanonUniverseEntry,
 } from "./rules/canon.ts";
-export { applyReplacements, renderReplacement } from "./writeback/text.ts";
+export { applyReplacements, renderMask } from "./writeback/text.ts";
 export type { RenderedSpan } from "./writeback/text.ts";
 export {
   applyInPlace,

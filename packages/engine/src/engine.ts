@@ -19,17 +19,26 @@
 //
 // Fail-closed: an unavailable model or a worker failure keeps the rules-only
 // path and the receipt reports the named reason — never a silent pass.
+//
+// Ticket 5 ledger seam: the placeholder ledger becomes the project code
+// table. One writing (SurfaceKey = surface + role tag) = one code; role words
+// governing a name span override the code prefix (原告张三 -> <原告A>, the
+// zero-trust vendor's role-aware naming) and split homonyms into distinct
+// unknowns. The replace track is reversible through the ledger; the mask
+// track is irreversible at type level (declared per span in the receipt);
+// the keep track is booked and untouched. Callers may pass a shared ledger
+// (EngineOptions.ledger) for project-level cross-file consistency.
 
 import { actionFor, type Action, type Mode, type Track } from "./modes.ts";
 import { runRules, type RuleSpan } from "./rules/engine.ts";
 import { loadCanon, type Canon } from "./rules/canon.ts";
-import { PlaceholderLedger } from "./ledger/ledger.ts";
+import { CodeLedger, type LedgerStats, type SurfaceKey } from "./ledger/ledger.ts";
 import { nullReviewSink, type ReviewSink } from "./review/hook.ts";
 import { NerWorkerClient, type InferMeta } from "./ner/client.ts";
 import type { NerSpan } from "./ner/continuation.ts";
 import {
   applyReplacements,
-  renderReplacement,
+  renderMask,
   type RenderedSpan,
 } from "./writeback/text.ts";
 
@@ -39,6 +48,10 @@ export interface ReceiptSpan {
   type: string;
   action: Action;
   provenance: "rule" | "model";
+  /** Type-level reversibility declaration: replace-track codes are
+   *  restorable through the ledger; mask/erase classes are not; keep spans
+   *  were never altered. */
+  reversible: boolean;
   ruleId?: string;
   code?: string;
   // Never the original surface — offsets and actions only.
@@ -55,12 +68,20 @@ export type NerReceipt =
         | "ner_worker_failed";
     };
 
+export interface ReceiptLedgerStats extends LedgerStats {
+  /** "shared" = caller-supplied project ledger (cross-file consistent);
+   *  "run" = fresh per-run ledger. */
+  scope: "shared" | "run";
+}
+
 export interface ScrubReceipt {
   schemaVersion: "engine-receipt-v0";
   mode: Mode;
   ner: NerReceipt;
   spans: ReceiptSpan[];
   counts: Record<Action, number>;
+  /** Code-table bookkeeping numbers (counts only — never surfaces). */
+  ledger: ReceiptLedgerStats;
   /** NER pipeline numbers from the last run (undefined when NER did not run). */
   nerMeta?: InferMeta;
 }
@@ -68,6 +89,10 @@ export interface ScrubReceipt {
 export interface ScrubResult {
   text: string;
   receipt: ScrubReceipt;
+  /** The code table used by this run. When a shared ledger was passed in,
+   *  this is the same instance (cross-file consistency); otherwise it is the
+   *  fresh per-run ledger. Restore: result.ledger.restore(result.text). */
+  ledger: CodeLedger;
 }
 
 export interface NerEngineOptions {
@@ -86,6 +111,11 @@ export interface EngineOptions {
   reviewSink?: ReviewSink;
   /** NER wiring: false disables; omitted/true uses default model resolution. */
   ner?: boolean | NerEngineOptions;
+  /** Shared project code table (C1 cross-file consistency). Omitted = a
+   *  fresh per-run ledger. The mapping never leaves the process/vault. */
+  ledger?: CodeLedger;
+  /** File label recorded in ledger occurrences (rename-sync bookkeeping). */
+  file?: string;
 }
 
 export interface Engine {
@@ -130,6 +160,38 @@ interface MergedSpan {
   provenance: "rule" | "model";
   ruleId?: string;
   codeLabel: string;
+}
+
+// Role-override prefixes (aggregated ledger row C4): a name span governed by
+// a role word takes the role as its code prefix and its split tag (原告张三
+// -> <原告A>; the vendor's role-aware naming, owner-pinned homonym split).
+// The word table is the canon lexicon data (procedural + transaction role
+// words), longest match first; connectors may sit between role and name.
+const ROLE_CONNECTORS = "：:为系即·、,， \t";
+
+function roleTagWords(canon: Canon): string[] {
+  const words: string[] = [];
+  for (const lexicon of canon.lexicons) {
+    if (lexicon.name === "role_words" || lexicon.name === "trade_roles") {
+      words.push(...lexicon.words);
+    }
+  }
+  return words.sort((a, b) => b.length - a.length || a.localeCompare(b));
+}
+
+export function roleTagFor(canon: Canon, text: string, start: number): string | null {
+  return scanRoleTag(roleTagWords(canon), text, start);
+}
+
+function scanRoleTag(words: readonly string[], text: string, start: number): string | null {
+  let head = start;
+  while (head > 0 && ROLE_CONNECTORS.includes(text[head - 1]!)) head -= 1;
+  if (head === 0) return null;
+  const before = text.slice(0, head);
+  for (const word of words) {
+    if (before.endsWith(word)) return word;
+  }
+  return null;
 }
 
 // Minimal deterministic form of the station-3 priority chain: deterministic
@@ -190,6 +252,8 @@ export function mergeRuleAndNerSpans(
 export function createEngine(options: EngineOptions = {}): Engine {
   const mode: Mode = options.mode ?? "alias";
   const reviewSink: ReviewSink = options.reviewSink ?? nullReviewSink;
+  const sharedLedger = options.ledger ?? null;
+  const fileLabel = options.file ?? "";
   const nerDisabled = options.ner === false;
   const nerOptions: NerEngineOptions =
     options.ner === true || options.ner === undefined || options.ner === false
@@ -236,37 +300,65 @@ export function createEngine(options: EngineOptions = {}): Engine {
       const canon = loadCanon();
       const merged = mergeRuleAndNerSpans(ruleSpans, ner.spans, canon);
 
-      const ledger = new PlaceholderLedger();
+      const ledger = sharedLedger ?? new CodeLedger();
+      const roleWords = roleTagWords(canon);
       const rendered = merged.map((span) => {
         const action = actionFor(mode, span.track);
         const surface = text.slice(span.start, span.end);
-        const { replacement, code } = renderReplacement(
-          action,
-          span.type,
-          span.codeLabel,
-          surface,
-          ledger,
-        );
+        const baseKey: SurfaceKey = { surface, splitTag: null };
+        if (action === "code") {
+          // Role override: a name span governed by a role word is its own
+          // unknown (split tag = role) and takes the role as code prefix.
+          const role =
+            span.type === "name" ? scanRoleTag(roleWords, text, span.start) : null;
+          const key: SurfaceKey =
+            role !== null ? { surface, splitTag: role } : baseKey;
+          const prefix = role ?? span.codeLabel;
+          const alloc = ledger.allocateFor(key, prefix, fileLabel);
+          const out: RenderedSpan = {
+            start: span.start,
+            end: span.end,
+            type: span.type,
+            action,
+            replacement: alloc.code,
+          };
+          return { span, action, out, code: alloc.code, reversible: true };
+        }
+        if (action === "keep") {
+          ledger.recordKeep(baseKey, fileLabel);
+          const out: RenderedSpan = {
+            start: span.start,
+            end: span.end,
+            type: span.type,
+            action,
+            replacement: surface,
+          };
+          return { span, action, out, reversible: true };
+        }
+        // Mask track: partial/full/erase — irreversible at type level, booked
+        // in the table and declared so per span in the receipt.
+        const replacement = renderMask(action, span.type, surface);
+        ledger.recordMask(baseKey, action, replacement, fileLabel);
         const out: RenderedSpan = {
           start: span.start,
           end: span.end,
           type: span.type,
           action,
           replacement,
-          ...(code !== undefined ? { code } : {}),
         };
-        return { span, action, out };
+        return { span, action, out, reversible: false };
       });
 
       const receiptSpans: ReceiptSpan[] = rendered.map(
-        ({ span, action, out }) => ({
+        ({ span, action, out, code, reversible }) => ({
           start: span.start,
           end: span.end,
           type: span.type,
           action,
           provenance: span.provenance,
+          reversible,
           ...(span.ruleId !== undefined ? { ruleId: span.ruleId } : {}),
-          ...(out.code !== undefined ? { code: out.code } : {}),
+          ...(code !== undefined ? { code } : {}),
         }),
       );
 
@@ -284,10 +376,12 @@ export function createEngine(options: EngineOptions = {}): Engine {
           schemaVersion: "engine-receipt-v0",
           mode,
           ner: ner.receipt,
+          ledger: { ...ledger.stats(), scope: sharedLedger !== null ? "shared" : "run" },
           ...(ner.meta !== undefined ? { nerMeta: ner.meta } : {}),
           spans: receiptSpans,
           counts,
         },
+        ledger,
       };
     },
     async dispose(): Promise<void> {

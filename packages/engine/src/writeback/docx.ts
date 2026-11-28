@@ -23,8 +23,7 @@
 import JSZip from "jszip";
 
 import type { Action } from "../modes.ts";
-import { PlaceholderLedger } from "../ledger/ledger.ts";
-import { renderReplacement } from "./text.ts";
+import { renderMask } from "./text.ts";
 
 export interface DocxChange {
   start: number;
@@ -454,8 +453,6 @@ export function applyInPlace(
 
 // ─── receipt spans -> changes ───────────────────────────────────────────────
 
-const scratchLedger = new PlaceholderLedger();
-
 // Alias codes come straight from the receipt (allocation order already
 // final); mask renderings are pure functions of (action, type, surface), so
 // no ledger state is shared or mutated.
@@ -473,13 +470,7 @@ export function spansToChanges(
       if (span.code === undefined) throw new Error("docx_span_missing_code");
       replacement = span.code;
     } else {
-      replacement = renderReplacement(
-        span.action,
-        span.type,
-        "",
-        surface,
-        scratchLedger,
-      ).replacement;
+      replacement = renderMask(span.action, span.type, surface);
     }
     changes.push({ start: span.start, end: span.end, replacement });
   }

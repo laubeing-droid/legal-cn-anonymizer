@@ -4,11 +4,13 @@
 // shape produced here.
 //
 // Mask styles: partial keeps head/tail per field class (phone style
-// 138****5678), full masks every character, erase removes the span. The
-// receipt never carries the original surface — offsets and actions only.
+// 138****5678), full masks every character, erase removes the span. Mask
+// rendering is a pure function of (action, type, surface) — no ledger state.
+// Alias codes are allocated by the project code table (ticket 5) and reach
+// the writeback as final replacement strings. The receipt never carries the
+// original surface — offsets and actions only.
 
 import type { Action } from "../modes.ts";
-import type { PlaceholderLedger } from "../ledger/ledger.ts";
 
 export interface RenderedSpan {
   start: number;
@@ -16,7 +18,6 @@ export interface RenderedSpan {
   type: string;
   action: Action;
   replacement: string;
-  code?: string; // set for alias codes
 }
 
 const PARTIAL_STYLES: Record<string, (surface: string) => string> = {
@@ -32,26 +33,20 @@ function partialMask(type: string, surface: string): string {
     : `${surface.slice(0, Math.ceil(surface.length / 4))}****${surface.slice(-Math.ceil(surface.length / 4))}`;
 }
 
-export function renderReplacement(
-  action: Action,
-  type: string,
-  codeLabel: string,
-  surface: string,
-  ledger: PlaceholderLedger,
-): { replacement: string; code?: string } {
+// Pure mask rendering. "keep" passes the surface through; "erase" removes
+// it; "code" never renders here — alias codes come from the ledger seam.
+export function renderMask(action: Action, type: string, surface: string): string {
   switch (action) {
     case "keep":
-      return { replacement: surface };
+      return surface;
     case "erase":
-      return { replacement: "" };
+      return "";
     case "fullMask":
-      return { replacement: "*".repeat(surface.length) };
+      return "*".repeat(surface.length);
     case "partialMask":
-      return { replacement: partialMask(type, surface) };
-    case "code": {
-      const code = ledger.allocate(codeLabel);
-      return { replacement: code, code };
-    }
+      return partialMask(type, surface);
+    case "code":
+      throw new Error("mask_render_for_code_action");
   }
 }
 

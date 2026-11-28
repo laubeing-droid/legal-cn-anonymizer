@@ -9,9 +9,9 @@ import { test } from "node:test";
 
 import { actionFor, isMode, MODES } from "../src/modes.ts";
 import { createEngine } from "../src/engine.ts";
-import { PlaceholderLedger, letterSequence } from "../src/ledger/ledger.ts";
+import { CodeLedger, letterSequence } from "../src/ledger/ledger.ts";
 import { dedupeLongest, runRules } from "../src/rules/engine.ts";
-import { applyReplacements, renderReplacement } from "../src/writeback/text.ts";
+import { applyReplacements, renderMask } from "../src/writeback/text.ts";
 import { nullReviewSink, type ReviewSink } from "../src/review/hook.ts";
 import { NerWorkerClient } from "../src/ner/client.ts";
 
@@ -43,15 +43,17 @@ test("modes: actionFor decision table (mode x track)", () => {
   }
 });
 
-test("ledger: per-type sequential alphabetical codes", () => {
+test("ledger: per-type sequential alphabetical codes, one writing one code", () => {
   assert.equal(letterSequence(1), "A");
   assert.equal(letterSequence(26), "Z");
   assert.equal(letterSequence(27), "AA");
-  const ledger = new PlaceholderLedger();
-  assert.equal(ledger.allocate("电话号码"), "<电话号码A>");
-  assert.equal(ledger.allocate("电话号码"), "<电话号码B>");
-  assert.equal(ledger.allocate("身份证号"), "<身份证号A>");
-  assert.equal(ledger.count("电话号码"), 2);
+  const ledger = new CodeLedger();
+  // Same writing -> same code (one writing = one unknown number).
+  assert.equal(ledger.allocateFor({ surface: "13812345678", splitTag: null }, "电话号码").code, "<电话号码A>");
+  assert.equal(ledger.allocateFor({ surface: "13812345678", splitTag: null }, "电话号码").code, "<电话号码A>");
+  assert.equal(ledger.allocateFor({ surface: "13900000000", splitTag: null }, "电话号码").code, "<电话号码B>");
+  assert.equal(ledger.allocateFor({ surface: "110105199003074210", splitTag: null }, "身份证号").code, "<身份证号A>");
+  assert.equal(ledger.codeEntryCount, 3);
 });
 
 test("rules: canon scan finds phone/id/case spans, sorted and disjoint", () => {
@@ -139,7 +141,7 @@ test("engine: review sink hook receives detected spans", async () => {
   });
 });
 
-test("writeback: replacements apply on disjoint sorted spans", () => {
+test("writeback: replacements apply on disjoint sorted spans; masks are pure", () => {
   assert.equal(applyReplacements("abcdef", [{ start: 1, end: 3, type: "t", action: "erase", replacement: "" }]), "adef");
   assert.throws(() =>
     applyReplacements("abcdef", [
@@ -147,10 +149,11 @@ test("writeback: replacements apply on disjoint sorted spans", () => {
       { start: 1, end: 4, type: "t", action: "erase", replacement: "" },
     ]),
   );
-  const ledger = new PlaceholderLedger();
-  const rendered = renderReplacement("code", "phone", "电话号码", "13812345678", ledger);
-  assert.equal(rendered.replacement, "<电话号码A>");
-  assert.equal(rendered.code, "<电话号码A>");
+  assert.equal(renderMask("partialMask", "phone", "13812345678"), "138****5678");
+  assert.equal(renderMask("fullMask", "phone", "13812345678"), "*".repeat(11));
+  assert.equal(renderMask("erase", "phone", "13812345678"), "");
+  assert.equal(renderMask("keep", "phone", "13812345678"), "13812345678");
+  assert.throws(() => renderMask("code", "phone", "13812345678"), /mask_render_for_code_action/);
 });
 
 test("ner-worker: ping round-trip and real inference (ticket-3 wiring)", async () => {

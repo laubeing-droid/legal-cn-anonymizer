@@ -336,10 +336,14 @@ test("engine scrubText: NER joins the pipeline, receipt records model source", a
     const modelSpans = result.receipt.spans.filter((s) => s.provenance === "model");
     assert.ok(modelSpans.length >= 2, "model spans present");
     assert.ok(modelSpans.every((s) => s.type === "name" || s.type === "org_suffix" || s.type === "address_label"));
-    // Alias mode: names become codes; the phone rule still applies.
+    // Alias mode: names become codes; the phone rule still applies. Role
+    // words governing a name override the code prefix (ticket 5 seam:
+    // 原告张三 -> <原告A>, 被告李四 -> <被告A>).
     assert.ok(!result.text.includes("张三"));
     assert.ok(!result.text.includes("13812345678"));
-    assert.ok(result.text.includes("<姓名"));
+    assert.ok(result.text.includes("<原告"));
+    assert.ok(result.text.includes("<被告"));
+    assert.ok(result.text.includes("<手机号"));
     assert.ok(result.receipt.counts.code >= 2);
     // Receipt never carries original surfaces.
     const receiptJson = JSON.stringify(result.receipt);
