@@ -1,0 +1,71 @@
+{
+  "schemaVersion": "barcode-revalidation-v1",
+  "ticket": "20",
+  "ledgerRow": "A7 (功能聚合台账: 视觉:二维码/条码 — V2, 复用 zxing; 字段宇宙 §8 二维码/条码(可能编码身份)→遮, 视觉 zxing; 站2 路C 感知五路之一)",
+  "implementationCommit": "a4a5c41",
+  "revalidatedAt": "2026-11-29",
+  "revalidation": "independent re-run in the ticket-20 acceptance session; zero code changes, zero new dependencies",
+  "provenance": {
+    "npmPackage": {
+      "name": "zxing-wasm",
+      "version": "3.1.8",
+      "installedVersionChecked": "node_modules/zxing-wasm/package.json → name=zxing-wasm version=3.1.8 license=MIT",
+      "note": "ticket-pinned npm name (the literal npm name `zxing-cpp` does not exist on npm — verified at install in a4a5c41); wrapper MIT, the bound zxing-cpp library Apache-2.0 — THIRD_PARTY_NOTICES.md lines 16-17",
+      "pureLibrary": "no model asset, no session, no download — the wasm instantiates in-process on first call, so no hash-pin provenance applies (unlike tickets 16-19 model assets)"
+    }
+  },
+  "suite": {
+    "command": "node --test --test-reporter=tap test/barcode-detect.test.ts (packages/engine)",
+    "tests": 19,
+    "pass": 19,
+    "fail": 0,
+    "durationMs": 3076.4381,
+    "coverage": [
+      "six-symbology synthetic encode/decode roundtrip identity (QR CJK / DataMatrix / Code128 / Aztec / PDF417 / EAN-13)",
+      "page-level detection GT IoU >= 0.6; two symbols on one page; symbology filter formats:['QRCode']",
+      "inverted-reflectance recall (tryInvert, isInverted=true)",
+      "redaction kill measured by actual decode attempts on masked output: 0 decodes under default AND generous reader options, PNG and JPEG 0.85 containers",
+      "margin quiet-zone annihilation; custom mask color honored; clean page byte-identical passthrough; GIF page named image_unsupported_format; receipt JSON zero payload leakage"
+    ]
+  },
+  "fullRegression": {
+    "command": "node --test test/ (packages/engine)",
+    "tests": 251,
+    "pass": 251,
+    "fail": 0,
+    "durationMs": 38237.2214
+  },
+  "gates": {
+    "tsc": "npm run build → exit 0",
+    "canonGate": "npm run gate → exit 0; v42 contact 12/15 (baseline 9/15), id 2/3 (baseline 0/3), fpr 0, defaultMatrix 48/87 (disabled 35) — matches pinned values",
+    "verifyDist": "npm run verify:dist → ok:true, checks 8, modelReleaseTag 26.11.28, bytes 152952390"
+  },
+  "probe": {
+    "command": "C:/Users/being/AppData/Local/Temp/t20-probe/probe.mjs (outside the repo; engine src imported by absolute file URL; deps resolved via createRequire anchored at packages/engine) → exit 0",
+    "fixtures": "freshly generated, payloads distinct from the suite fixtures; six standalone symbols + composite pages (two-symbol page 1300x1100, 30deg-rotated QR page, JPEG 0.85 re-encode); zero real-case pixels",
+    "roundtrip": {
+      "QR-CJK": { "detected": 1, "payloadIdentity": true, "detectMs": 575.067 },
+      "DataMatrix": { "detected": 1, "payloadIdentity": true, "detectMs": 6.153 },
+      "Code128": { "detected": 1, "payloadIdentity": true, "detectMs": 36.84 },
+      "Aztec": { "detected": 1, "payloadIdentity": true, "detectMs": 6.988 },
+      "PDF417": { "detected": 1, "payloadIdentity": true, "detectMs": 13.204 },
+      "EAN13": { "detected": 1, "payloadIdentity": true, "detectMs": 9.67 }
+    },
+    "kill": [
+      { "name": "kill.twoSymbols.png", "detected": 2, "masked": 2, "decodeDefault": 0, "decodeGenerous": 0, "receiptPayloadLeak": false, "receiptSchema": "barcode-redaction-receipt-v1", "detectMs": 58.859 },
+      { "name": "kill.rotated30.png", "detected": 1, "masked": 1, "decodeDefault": 0, "decodeGenerous": 0, "receiptPayloadLeak": false, "receiptSchema": "barcode-redaction-receipt-v1", "detectMs": 44.295 },
+      { "name": "kill.page.jpeg085", "detected": 2, "masked": 2, "decodeDefault": 0, "decodeGenerous": 0, "receiptPayloadLeak": false, "receiptSchema": "barcode-redaction-receipt-v1", "detectMs": 58.242 }
+    ],
+    "cleanPassthroughByteIdentical": true,
+    "ok": true,
+    "note": "the kill is measured, never assumed: after scrubImageBarcodes the masked output is fed back through zxing's own reader with default options AND the generous recall knobs (tryHarder/tryRotate/tryInvert all on) — 0 decodes in all three probes; receipt carries format+geometry only"
+  },
+  "brandScan": {
+    "command": "\"C:/Users/being/AppData/Local/hermes/node/node.exe\" 施工门禁/gate.mjs brands legal-cn-anonymizer (workspace root)",
+    "scannedFiles": 350,
+    "hitCount": 9,
+    "knownLegacyHits": 9,
+    "newCodeHits": 0,
+    "note": "all 9 hits sit in the known-legacy categories: eval/results fixture/parity/revalidation evidence files (8, of which 2 are self-quotes inside the ticket-19 evidence file seal-revalidation.json recorded there) and the old-repo tests/*.py (1); zero hits in shipped source"
+  }
+}
