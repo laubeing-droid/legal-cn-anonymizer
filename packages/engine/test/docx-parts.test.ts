@@ -338,6 +338,83 @@ test("matrix removeComments ON: parts, markers, overrides, rels gone (in-place p
   }
 });
 
+// ─── matrix: the three middle combinations (full 2^3 = 8 state matrix) ──────
+
+test("matrix headerFooter+watermark ON: removal subsumes watermark, kept comments still scrubbed", async () => {
+  const input = await buildFixtureDocx();
+  const engine = createEngine({ mode: "partial", ner: false });
+  try {
+    const result = await scrubDocxBuffer(input, engine, {
+      removeHeaderFooter: true,
+      removeWatermark: true,
+    });
+    const wb = result.writeback;
+    assert.equal(wb.headerFooter!.removedParts, 2);
+    assert.equal(wb.headerFooter!.keptParts, 0);
+    // the switch was on so its receipt must be present, reporting the subsumed
+    // state honestly: no kept header left to strip or ignore — both counts 0
+    assert.ok(wb.watermark);
+    assert.equal(wb.watermark.removedShapes, 0);
+    assert.equal(wb.watermark.textWatermarksIgnored, 0);
+    // comments stay (not requested) and their text is scrubbed in place
+    assert.ok(wb.comments);
+    assert.equal(wb.comments.removed, false);
+    assert.ok(wb.comments.keptSanitizedSurfaces >= 1);
+    assert.equal(wb.comments.authorSurfacesMasked, 2);
+    const commentsRaw = await partText(result.docx, "word/comments.xml");
+    assert.ok(!commentsRaw.includes(PHONE_COMMENT));
+    assert.equal(wb.residualHits, 0);
+  } finally {
+    await engine.dispose();
+  }
+});
+
+test("matrix headerFooter+comments ON: both removals land, no kept parts remain", async () => {
+  const input = await buildFixtureDocx();
+  const engine = createEngine({ mode: "partial", ner: false });
+  try {
+    const result = await scrubDocxBuffer(input, engine, {
+      removeHeaderFooter: true,
+      removeComments: true,
+    });
+    const wb = result.writeback;
+    assert.equal(wb.headerFooter!.removedParts, 2);
+    assert.equal(wb.comments!.removed, true);
+    assert.equal(wb.removedCommentParts, 1);
+    const zip = await JSZip.loadAsync(result.docx);
+    assert.equal(zip.file("word/header1.xml"), null);
+    assert.equal(zip.file("word/footer1.xml"), null);
+    assert.equal(zip.file("word/comments.xml"), null);
+    assert.ok(!result.text.includes(PHONE));
+    assert.equal(wb.residualHits, 0);
+  } finally {
+    await engine.dispose();
+  }
+});
+
+test("matrix watermark+comments ON: headers kept minus watermark, comments removed", async () => {
+  const input = await buildFixtureDocx();
+  const engine = createEngine({ mode: "partial", ner: false });
+  try {
+    const result = await scrubDocxBuffer(input, engine, {
+      removeWatermark: true,
+      removeComments: true,
+    });
+    const wb = result.writeback;
+    assert.equal(wb.headerFooter!.keptParts, 2);
+    assert.equal(wb.watermark!.removedShapes, 1);
+    assert.equal(wb.comments!.removed, true);
+    const headerRaw = await partText(result.docx, "word/header1.xml");
+    assert.ok(!headerRaw.includes("v:textpath"));
+    assert.ok(headerRaw.includes("138****5678"), "kept header text stays sanitized");
+    const zip = await JSZip.loadAsync(result.docx);
+    assert.equal(zip.file("word/comments.xml"), null);
+    assert.equal(wb.residualHits, 0);
+  } finally {
+    await engine.dispose();
+  }
+});
+
 // ─── matrix: everything ON ──────────────────────────────────────────────────
 
 test("matrix all ON: header/footer and comments removed, watermark subsumed, body intact", async () => {
