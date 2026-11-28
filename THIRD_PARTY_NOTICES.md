@@ -14,6 +14,11 @@
 | pyca/cryptography | Apache-2.0 / BSD-3-Clause | Ed25519 signatures, Scrypt, AES-256-GCM |
 | zxing-cpp/zxing-cpp | Apache-2.0 | QR / DataMatrix / PDF417 decoding |
 | Python Software Foundation | PSF-2.0 | Python runtime |
+| mozilla/pdf.js (pdfjs-dist) | Apache-2.0 | TS engine: PDF text-layer extraction and page rasterization (station 1 / station 5 raster) |
+| Cantoo-Srl/pdf-lib (@cantoo/pdf-lib) | MIT | TS engine: PDF assembly/burn/dual-layer writeback (station 5) |
+| Cantoo-Srl/fontkit (@cantoo/fontkit) | MIT | Font parsing/subsetting for CJK embedding |
+| napi-rs/canvas (@napi-rs/canvas) | MIT | Node canvas backing the PDF page rasterization (烧黑 jpeg 0.85) |
+| Noto Sans CJK SC (Google) | SIL Open Font License 1.1 | Bundled CJK font `packages/engine/assets/fonts/NotoSansSC-Regular.otf`, embedded (subset) for page markers/classification stamps/invisible text layer; unmodified upstream file |
 
 ## Model redistribution records (card 05, V42-R1/R2)
 

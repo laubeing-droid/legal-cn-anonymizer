@@ -129,5 +129,28 @@ export type {
   WritebackSpan,
   WtNode,
 } from "./writeback/docx.ts";
+export {
+  cleanPdfHiddenInfo,
+  inspectPdfHidden,
+  NOTO_SANS_SC_PATH,
+  scrubPdfBuffer,
+} from "./writeback/pdf.ts";
+export type {
+  PdfHiddenInfo,
+  PdfOutputMode,
+  PdfWritebackOptions,
+  PdfWritebackReceipt,
+  ScrubPdfResult,
+} from "./writeback/pdf.ts";
+export { openPdf, spanBoxes, spanItemRanges } from "./writeback/pdf-read.ts";
+export type {
+  PdfOpenOptions,
+  PdfPageInfo,
+  PdfSource,
+  PdfTextItem,
+  RedactionBox,
+  RasterOptions,
+  SpanItemRange,
+} from "./writeback/pdf-read.ts";
 
 export const VERSION = "0.0.0";

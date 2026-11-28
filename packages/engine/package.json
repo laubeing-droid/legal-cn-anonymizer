@@ -16,6 +16,7 @@
     "legal-cn-anonymizer": "./dist/cli/lca.js"
   },
   "files": [
+    "assets",
     "dist",
     "rules"
   ],
@@ -34,9 +35,13 @@
     "bench:ner": "node tools/bench-ner.ts"
   },
   "dependencies": {
+    "@cantoo/fontkit": "^2.0.12",
+    "@cantoo/pdf-lib": "^2.11.1",
+    "@napi-rs/canvas": "^1.2.1",
     "adm-zip": "0.5.18",
     "jszip": "3.10.2",
     "onnxruntime-node": "1.23.2",
+    "pdfjs-dist": "^6.5.438",
     "yaml": "2.6.1"
   },
   "devDependencies": {
