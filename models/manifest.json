@@ -160,6 +160,19 @@
     ],
     "note": "Hash-locked at install time; re-verified on every engine init. Missing/mismatched model fails closed, never downloads. dict = PaddleOCR upstream ppocr/utils/dict/ppocrv6_dict.txt (18708 entries; rec output classes 18710 = blank + dict + space)."
   },
+  "signature": {
+    "engine": "yolos-onnx",
+    "qualified": true,
+    "engine_source": "huggingface.co mdefrance/yolos-tiny-signature-detection @ b788cf7376464453c3dea1e5ee8589adcaa0c634 (Apache-2.0; base model hustvl/yolos-tiny Apache-2.0; training dataset tech4humans/signature-detection). Downloaded safetensors hash re-verified against the HF Git-LFS OID at intake (fe95c5b4651a826f2ce3e4fb21e62445f943eac34950ba87abe5e9e3602b3897), then exported once on the model line to this fixed-shape ONNX [1,3,640,640] (opset 17); redistribution recorded in THIRD_PARTY_NOTICES.md",
+    "files": [
+      {
+        "path": "models/signature/signature_detection_yolos_tiny.onnx",
+        "sha256": "65c57ba21957e6e364baca1f94ead350cd341aa45f00a51f827305c3eb260d2b",
+        "repo_path": "signature_detection_yolos_tiny.onnx"
+      }
+    ],
+    "note": "Ticket 18 comparison winner (ledger A5 视觉：手写签名). Comparison archive: packages/engine/eval/results/signature-comparison.json — shared synthetic fixture set (packages/engine/eval/signature-fixtures.ts, zero real-signature pixels): this candidate F1 0.778 @thr 0.5 (P 1.000, R 0.636, 0 FP on negatives), 26,090,660 bytes, p95 319ms; the vendor-packaged RT-DETR export (80,742,533 bytes, sha256 d315cb1d17423744dc44fb8127c3b41562d495e071c9f44fada2dedf50d70a92, whole-file copy only, never loaded into the engine) produced zero detections on the same set under its documented preprocessing (stretch 640, /255, ImageNet; max sigmoid 0.025 on positives) and under 17 additional preprocessing variants (max 0.127, negatives fire as high as positives) — its self-reported F1 0.502@0.7 applies to real handwriting pages, so the synthetic set is out-of-distribution for it. AGPL-licensed signature-detection candidates are excluded per the workspace asset-ledger license review (2026-11-25). Inference contract: RGB source stretched to 640x640 (fit fill), /255, ImageNet mean [0.485,0.456,0.406] / std [0.229,0.224,0.225], CHW; outputs logits [1,100,2] (softmax, col 0 = signature, col 1 = no-object) and pred_boxes [1,100,4] cxcywh normalized; score gate 0.5 (comparison operating plateau 0.45-0.55), per-class NMS IoU 0.5, box area <= 25% of the canvas. Hash-locked at install time; re-verified on every session init; missing/mismatched model fails closed, never downloads."
+  },
   "face": {
     "engine": "yunet-onnx",
     "qualified": true,

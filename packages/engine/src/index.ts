@@ -313,5 +313,11 @@ export { resolveFaceModels, FaceModelUnavailableError } from "./face/models.ts";
 export type { FaceModelFiles, FaceModelSource } from "./face/models.ts";
 export { scrubImageFaces } from "./face/redact.ts";
 export type { FaceRedactOptions, FaceRedactReceipt, FaceRedactResult, FaceRedactSpan } from "./face/redact.ts";
+export { SignatureSession, SIGNATURE_DETECT_DEFAULTS } from "./signature/detect.ts";
+export type { SignatureBox, SignatureDetectOptions, SignatureDetectResult } from "./signature/detect.ts";
+export { resolveSignatureModel, SignatureModelUnavailableError } from "./signature/models.ts";
+export type { SignatureModelSource } from "./signature/models.ts";
+export { scrubImageSignatures } from "./signature/redact.ts";
+export type { SignatureRedactOptions, SignatureRedactReceipt, SignatureRedactResult, SignatureRedactSpan } from "./signature/redact.ts";
 
 export const VERSION = "0.0.0";
