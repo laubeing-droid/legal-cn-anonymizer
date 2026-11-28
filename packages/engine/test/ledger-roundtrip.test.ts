@@ -227,9 +227,15 @@ test("A7 · persistence: save/load keeps allocation continuity, rename history a
   assert.equal(loaded.allocateFor({ surface: "13998765432", splitTag: null }, "电话号码").code, "<电话号码B>");
   // History aliasing survives: pre-rename outputs still restore.
   assert.equal(loaded.restore("<原告A>出庭，<当事人甲>到庭。").text, "张伟出庭，张伟到庭。");
-  // Corrupt/foreign schema fails closed.
+  // Corrupt/foreign schema fails closed. A NEWER generation is named-refused
+  // as ledger_schema_newer (ticket 25 版本漂移机制 #3: 低版本副本读高版本数据
+  // = 具名拒读, never a silent approximation); anything else stays
+  // ledger_schema_unsupported.
+  const newer = path.replace("code-table.json", "newer.json");
+  writeFileSync(newer, JSON.stringify({ schemaVersion: "code-table-v999", entries: [] }), "utf8");
+  assert.throws(() => CodeLedger.load(newer), /ledger_schema_newer/);
   const foreign = path.replace("code-table.json", "foreign.json");
-  writeFileSync(foreign, JSON.stringify({ schemaVersion: "code-table-v999", entries: [] }), "utf8");
+  writeFileSync(foreign, JSON.stringify({ schemaVersion: "some-other-format", entries: [] }), "utf8");
   assert.throws(() => CodeLedger.load(foreign), /ledger_schema_unsupported/);
   rmSync(dir, { recursive: true, force: true });
 });

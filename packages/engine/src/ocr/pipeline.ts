@@ -10,7 +10,8 @@
 // declared).
 
 import sharp from "sharp";
-import * as ort from "onnxruntime-node";
+import type * as OrtTypes from "onnxruntime-node";
+import { loadOrt } from "../ner/inference.ts";
 import { resolveOcrModels, type OcrModelSource } from "./models.ts";
 import { runDet, DET_DEFAULTS, type DetOptions, type PixelBox } from "./det.ts";
 import { runCls, rotate180 } from "./cls.ts";
@@ -46,16 +47,16 @@ export interface OcrOptions {
 
 export class OcrSession {
   private readonly source: OcrModelSource;
-  private readonly detSession: ort.InferenceSession;
-  private readonly clsSession: ort.InferenceSession | null;
-  private readonly recSession: ort.InferenceSession;
+  private readonly detSession: OrtTypes.InferenceSession;
+  private readonly clsSession: OrtTypes.InferenceSession | null;
+  private readonly recSession: OrtTypes.InferenceSession;
   private readonly charset: Charset;
 
   private constructor(
     source: OcrModelSource,
-    detSession: ort.InferenceSession,
-    clsSession: ort.InferenceSession | null,
-    recSession: ort.InferenceSession,
+    detSession: OrtTypes.InferenceSession,
+    clsSession: OrtTypes.InferenceSession | null,
+    recSession: OrtTypes.InferenceSession,
     charset: Charset,
   ) {
     this.source = source;
@@ -67,6 +68,7 @@ export class OcrSession {
 
   static async create(options: { modelsDir?: string } = {}): Promise<OcrSession> {
     const source = await resolveOcrModels(options);
+    const ort = await loadOrt();
     const detSession = await ort.InferenceSession.create(source.files.det);
     const clsSession = await ort.InferenceSession.create(source.files.cls);
     const recSession = await ort.InferenceSession.create(source.files.rec);

@@ -1,0 +1,7 @@
+# DSH bundle patch (ticket 25): one insert row = this package mounted by the
+# host loader through exports["./dsh"]. The host reads this file because
+# package.json declares dsh.bundle.patch pointing here (a package declaring
+# no bundle patch is not-bundle by the DSH manifest gate).
+- insert:
+    - id: legal-cn-anonymizer
+      name: legal-cn-anonymizer

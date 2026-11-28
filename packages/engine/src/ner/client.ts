@@ -45,7 +45,10 @@ export type InferSuccess = {
 
 export type InferFailure = {
   ok: false;
-  code: "model_unavailable" | "ner_inference_failed";
+  code:
+    | "model_unavailable"
+    | "runtime_dependency_absent"
+    | "ner_inference_failed";
   message: string;
 };
 

@@ -8,7 +8,34 @@
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
-import * as ort from "onnxruntime-node";
+import type * as OrtTypes from "onnxruntime-node";
+
+// The native runtime is an optionalDependencies member (ticket 25): a plain
+// install ships it, `--omit=optional` legitimately does not. The import is
+// therefore lazy and single-flight — the module loads everywhere, and only
+// the session/tensor construction sites touch the native binding. Absence is
+// a named soft failure (release-face honest fallback: rules-only output with
+// receipt reason `runtime_dependency_absent`), never a worker crash that
+// masquerades as a backend outage.
+export class RuntimeDependencyError extends Error {
+  constructor(detail: string) {
+    super(`runtime_dependency_absent: ${detail}`);
+    this.name = "RuntimeDependencyError";
+  }
+}
+
+let ortPromise: Promise<typeof OrtTypes> | null = null;
+export function loadOrt(): Promise<typeof OrtTypes> {
+  if (ortPromise === null) {
+    ortPromise = import("onnxruntime-node").catch((error: unknown) => {
+      ortPromise = null; // an install may complete later; allow a retry
+      throw new RuntimeDependencyError(
+        `onnxruntime-node failed to load: ${(error as Error)?.message ?? String(error)}`,
+      );
+    });
+  }
+  return ortPromise;
+}
 
 export interface ModelManifestFileSpec {
   sha256: string;
@@ -35,7 +62,8 @@ export function verifyModelFiles(modelDir: string, manifest: NerManifest): void 
   }
 }
 
-export async function createNerSession(modelDir: string): Promise<ort.InferenceSession> {
+export async function createNerSession(modelDir: string): Promise<OrtTypes.InferenceSession> {
+  const ort = await loadOrt();
   return ort.InferenceSession.create(join(modelDir, "model_int8pc.onnx"), {
     executionProviders: ["cpu"],
     // Wave-1 memory remediation: the CPU arena accumulates shape-specific
@@ -87,7 +115,7 @@ const FEED_ALIASES: Record<string, "inputIds" | "attentionMask" | "tokenTypeIds"
 // attention_mask 0 so their logits are meaningless and are sliced away before
 // decoding.
 export async function classifyBatch(
-  session: ort.InferenceSession,
+  session: OrtTypes.InferenceSession,
   batch: BatchInputs[],
   padId: number,
   id2label: Record<string, string>,
@@ -95,6 +123,7 @@ export async function classifyBatch(
   if (batch.length === 0) {
     return { logitsDims: [], labelIds: [], labels: [], margins: [], entropies: [], runMs: 0 };
   }
+  const ort = await loadOrt();
   const seqLen = Math.max(...batch.map((row) => row.inputIds.length));
   const shape = [batch.length, seqLen];
 
@@ -110,7 +139,7 @@ export async function classifyBatch(
     source.tokenTypeIds.push(...row.tokenTypeIds, ...Array<number>(pad).fill(0));
   }
 
-  const feeds: Record<string, ort.Tensor> = {};
+  const feeds: Record<string, OrtTypes.Tensor> = {};
   for (const name of session.inputNames) {
     const key = FEED_ALIASES[name];
     if (key === undefined) continue;
@@ -199,7 +228,7 @@ export async function classifyBatch(
 // Single-row convenience kept for the ticket-0 smoke path; delegates to the
 // dynamic-padding batch classifier with a one-row batch.
 export async function classifyTokens(
-  session: ort.InferenceSession,
+  session: OrtTypes.InferenceSession,
   encoded: BatchInputs,
   id2label: Record<string, string>,
   padId = 0,

@@ -47,6 +47,7 @@ import {
 } from "./rules/custom.ts";
 import { loadCanon, type Canon } from "./rules/canon.ts";
 import { CodeLedger, type LedgerStats, type SurfaceKey } from "./ledger/ledger.ts";
+import { creatorTag } from "./identity.ts";
 import { nullReviewSink, type ReviewSink } from "./review/hook.ts";
 import { NerWorkerClient, type InferMeta } from "./ner/client.ts";
 import type { NerSpan } from "./ner/continuation.ts";
@@ -107,6 +108,7 @@ export type NerReceipt =
       reason:
         | "disabled"
         | "model_unavailable"
+        | "runtime_dependency_absent"
         | "ner_inference_failed"
         | "ner_worker_failed";
     };
@@ -119,6 +121,10 @@ export interface ReceiptLedgerStats extends LedgerStats {
 
 export interface ScrubReceipt {
   schemaVersion: "sanitization-report-v1";
+  /** Which copy produced this receipt: <pkg>@<version> (ticket 25, 版本漂移
+   *  机制 #2 — a mixed global-CLI / host-plugin installation is attributable
+   *  per receipt). */
+  creator: string;
   /** Matter id of the shared ledger (empty/absent for per-run ledgers). */
   matterId?: string;
   mode: Mode;
@@ -610,6 +616,7 @@ export function createEngine(options: EngineOptions = {}): Engine {
         text: output,
         receipt: {
           schemaVersion: "sanitization-report-v1",
+          creator: creatorTag(),
           ...(ledger.matterId.length > 0 ? { matterId: ledger.matterId } : {}),
           mode,
           ner: nerReceipt,

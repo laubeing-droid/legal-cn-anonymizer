@@ -58,7 +58,12 @@ export { BUDGET_TOKENS, RESCAN_OVERLAP_CHARS, runNerPipeline } from "./ner/pipel
 export { splitOverlong, splitSentences, slidingWindows } from "./ner/segment.ts";
 export { ENTITY_LIMITS, isPureEntity, NER_ENTITY_TYPES } from "./ner/purity.ts";
 export { mergeContinuations } from "./ner/continuation.ts";
-export { NER_ASSET_ID, resolveNerModelSource } from "./ner/model-source.ts";
+export {
+  NER_ASSET_ID,
+  ModelUnavailableError,
+  currentModelReleaseTag,
+  resolveNerModelSource,
+} from "./ner/model-source.ts";
 export { dedupeLongest, runRules, scanCanon, scanCategoryStructural } from "./rules/engine.ts";
 export type { RuleEngine, RuleSpan } from "./rules/engine.ts";
 export {
@@ -477,4 +482,16 @@ export type {
   DshServiceConfig,
 } from "./compat/dsh-service.ts";
 
-export const VERSION = "0.0.0";
+// Release-face identity (ticket 25): package.json is the single version
+// source; VERSION keeps its historical export name (the old-repo receipt
+// face imports it through this module).
+export {
+  PACKAGE_NAME,
+  VERSION,
+  DSH_CHANNEL,
+  ENGINES_NODE,
+  creatorTag,
+  identityTriple,
+} from "./identity.ts";
+export type { IdentityTriple } from "./identity.ts";
+export { RuntimeDependencyError, loadOrt } from "./ner/inference.ts";

@@ -5,7 +5,16 @@
 // holder makes the record busy. Best-effort advisory guard — the fail-closed
 // hardening of the vault lock ships with the release-face ticket.
 
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  unlinkSync,
+  writeSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { matterLedgerPath } from "./ledger.ts";
 
@@ -45,33 +54,72 @@ function pidAlive(pid: number): boolean {
 
 /** Acquire the advisory lock for a matter record. Returns the lock path.
  *  Throws MatterBusyError when a live process holds the record; a stale
- *  lock (dead pid) is taken over. */
+ *  lock (dead pid) is taken over.
+ *
+ *  Release-face hardening (ticket 25, 版本漂移机制 #4): the lock file is
+ *  created with exclusive-create (O_EXCL `wx`), so two copies racing on the
+ *  same matter record cannot both "win" the exists-then-write window — the
+ *  loser lands in the EEXIST branch and reads the winner's live pid. */
 export function acquireMatterLock(vaultRoot: string, matterId: string): string {
   const path = matterLockPath(vaultRoot, matterId);
-  if (existsSync(path)) {
-    try {
-      const held = JSON.parse(readFileSync(path, "utf8")) as Partial<LockPayload>;
-      if (
-        held.schemaVersion === MATTER_LOCK_SCHEMA &&
-        typeof held.pid === "number" &&
-        pidAlive(held.pid)
-      ) {
-        throw new MatterBusyError(matterId, held.pid);
-      }
-    } catch (error) {
-      if (error instanceof MatterBusyError) throw error;
-      // unreadable/corrupt lock file: not a live holder — take over
-    }
-  }
   const payload: LockPayload = {
     schemaVersion: MATTER_LOCK_SCHEMA,
     matterId,
     pid: process.pid,
     acquiredAt: new Date().toISOString(),
   };
+  const body = `${JSON.stringify(payload, null, 2)}\n`;
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
-  return path;
+  // Bounded takeover loop: EEXIST -> inspect the holder -> live = busy /
+  // stale or corrupt = take over (unlink then re-create exclusively). The
+  // second EEXIST after a takeover attempt is re-inspected, so a losing
+  // racer always ends at busy against the real winner, never a double hold.
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    let fd: number;
+    try {
+      fd = openSync(path, "wx"); // exclusive create: the race lands here
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      try {
+        const held = JSON.parse(readFileSync(path, "utf8")) as Partial<LockPayload>;
+        if (
+          held.schemaVersion === MATTER_LOCK_SCHEMA &&
+          typeof held.pid === "number" &&
+          pidAlive(held.pid)
+        ) {
+          throw new MatterBusyError(matterId, held.pid);
+        }
+        // stale (dead pid) or schema-drifted payload: take over
+        unlinkSync(path);
+      } catch (inner) {
+        if (inner instanceof MatterBusyError) throw inner;
+        // unreadable/corrupt lock file, or the stale file vanished under our
+        // unlink (another takeover won the race): clear and retry via loop
+        try {
+          unlinkSync(path);
+        } catch {
+          // already gone — the loop's exclusive create decides the winner
+        }
+      }
+      continue;
+    }
+    try {
+      writeSync(fd, body, 0, "utf8");
+    } finally {
+      closeSync(fd);
+    }
+    return path;
+  }
+  // Loop exhausted under repeated takeover races: report whoever holds now.
+  try {
+    const held = JSON.parse(readFileSync(path, "utf8")) as Partial<LockPayload>;
+    if (held.schemaVersion === MATTER_LOCK_SCHEMA && typeof held.pid === "number") {
+      throw new MatterBusyError(matterId, held.pid);
+    }
+  } catch (error) {
+    if (error instanceof MatterBusyError) throw error;
+  }
+  throw new Error(`matter_lock_race: ${matterId} lock could not be acquired after repeated races`);
 }
 
 /** Release a lock this process owns (never deletes a foreign holder's file). */

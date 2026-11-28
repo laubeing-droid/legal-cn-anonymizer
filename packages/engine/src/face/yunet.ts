@@ -25,7 +25,8 @@
 // error instead of failing silently.
 
 import sharp from "sharp";
-import * as ort from "onnxruntime-node";
+import type * as OrtTypes from "onnxruntime-node";
+import { loadOrt } from "../ner/inference.ts";
 import {
   resolveFaceModels,
   FaceModelUnavailableError,
@@ -101,7 +102,7 @@ interface Grid {
 }
 
 function gridOf(
-  out: Record<string, ort.Tensor>,
+  out: Record<string, OrtTypes.Tensor>,
   name: string,
   stride: number,
   padW: number,
@@ -123,12 +124,12 @@ function gridOf(
 export class FaceSession {
   private readonly source: FaceModelSource;
   private readonly variant: FaceModelVariant;
-  private readonly session: ort.InferenceSession;
+  private readonly session: OrtTypes.InferenceSession;
 
   private constructor(
     source: FaceModelSource,
     variant: FaceModelVariant,
-    session: ort.InferenceSession,
+    session: OrtTypes.InferenceSession,
   ) {
     this.source = source;
     this.variant = variant;
@@ -149,6 +150,7 @@ export class FaceSession {
         "face_model_variant_unsupported:int8bq block-quantized DequantizeLinear (block_size=64) not executable under onnxruntime CPU EP (verified 1.23.2/1.31.1)",
       );
     }
+    const ort = await loadOrt();
     const session = await ort.InferenceSession.create(
       variant === "dynamic" ? source.files.dynamic : source.files.fixed640,
     );
@@ -222,6 +224,7 @@ export class FaceSession {
     const decodeMs = performance.now() - decodeStart;
 
     const inferStart = performance.now();
+    const ort = await loadOrt();
     const out = await this.session.run({
       input: new ort.Tensor("float32", chw, [1, 3, padH, padW]),
     });
@@ -244,7 +247,7 @@ export class FaceSession {
 }
 
 function decodeOutputs(
-  out: Record<string, ort.Tensor>,
+  out: Record<string, OrtTypes.Tensor>,
   padW: number,
   padH: number,
   opts: FaceDetectOptions,

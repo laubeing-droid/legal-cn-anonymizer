@@ -20,6 +20,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { creatorTag } from "../identity.ts";
 
 export const CODE_TABLE_SCHEMA = "code-table-v1";
 
@@ -379,6 +380,8 @@ export class CodeLedger {
   save(path: string): void {
     const payload = {
       schemaVersion: CODE_TABLE_SCHEMA,
+      /** Which copy wrote this table (ticket 25 版本漂移机制 #2). */
+      creator: creatorTag(),
       matterId: this.matterId,
       entries: [...this.entries.values()].map((entry) => ({
         surface: entry.surface,
@@ -420,7 +423,20 @@ export class CodeLedger {
       records?: unknown;
     };
     if (raw.schemaVersion !== CODE_TABLE_SCHEMA) {
-      throw new Error(`ledger_schema_unsupported: ${String(raw.schemaVersion)}`);
+      // Version-drift gate (ticket 25 机制 #3, fail-closed): a table written
+      // by a NEWER engine generation is named-refused (ledger_schema_newer —
+      // this copy is old and must not silently approximate), any other
+      // unknown/legacy generation is ledger_schema_unsupported.
+      const rawVersion = String(raw.schemaVersion);
+      const gen = /^code-table-v([0-9]+)$/.exec(rawVersion);
+      const own = /^code-table-v([0-9]+)$/.exec(CODE_TABLE_SCHEMA);
+      if (
+        gen !== null && own !== null &&
+        Number.parseInt(gen[1]!, 10) > Number.parseInt(own[1]!, 10)
+      ) {
+        throw new Error(`ledger_schema_newer: table is ${rawVersion}, this copy writes ${CODE_TABLE_SCHEMA} — upgrade the copy (具名拒读, no silent approximation)`);
+      }
+      throw new Error(`ledger_schema_unsupported: ${rawVersion}`);
     }
     const ledger = new CodeLedger(typeof raw.matterId === "string" ? raw.matterId : "");
     if (!Array.isArray(raw.entries)) throw new Error("ledger_corrupt_entries");

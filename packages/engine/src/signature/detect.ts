@@ -16,7 +16,8 @@
 // Fixed 640x640 input — any source size is mapped by the stretch transform.
 
 import sharp from "sharp";
-import * as ort from "onnxruntime-node";
+import type * as OrtTypes from "onnxruntime-node";
+import { loadOrt } from "../ner/inference.ts";
 import {
   resolveSignatureModel,
   SignatureModelUnavailableError,
@@ -60,15 +61,16 @@ export interface SignatureDetectResult {
 
 export class SignatureSession {
   private readonly source: SignatureModelSource;
-  private readonly session: ort.InferenceSession;
+  private readonly session: OrtTypes.InferenceSession;
 
-  private constructor(source: SignatureModelSource, session: ort.InferenceSession) {
+  private constructor(source: SignatureModelSource, session: OrtTypes.InferenceSession) {
     this.source = source;
     this.session = session;
   }
 
   static async create(options: { modelsDir?: string } = {}): Promise<SignatureSession> {
     const source = await resolveSignatureModel(options);
+    const ort = await loadOrt();
     const session = await ort.InferenceSession.create(source.files.model);
     return new SignatureSession(source, session);
   }
@@ -118,6 +120,7 @@ export class SignatureSession {
     const decodeMs = performance.now() - decodeStart;
 
     const inferStart = performance.now();
+    const ort = await loadOrt();
     const out = await this.session.run({
       [this.session.inputNames[0]!]: new ort.Tensor("float32", chw, [1, 3, INPUT_SIZE, INPUT_SIZE]),
     });

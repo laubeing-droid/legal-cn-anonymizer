@@ -14,7 +14,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parentPort } from "node:worker_threads";
 import { BertWordPieceTokenizer } from "./tokenizer.ts";
-import { createNerSession, type NerManifest } from "./inference.ts";
+import {
+  RuntimeDependencyError,
+  createNerSession,
+  type NerManifest,
+} from "./inference.ts";
 import {
   ModelUnavailableError,
   resolveNerModelSource,
@@ -42,7 +46,10 @@ export type WorkerRequest =
       vaultRoot?: string;
     };
 
-export type WorkerFailureCode = "model_unavailable" | "ner_inference_failed";
+export type WorkerFailureCode =
+  | "model_unavailable"
+  | "runtime_dependency_absent"
+  | "ner_inference_failed";
 
 export type WorkerResponse =
   | { id: number; ok: true; type: "pong" }
@@ -139,7 +146,11 @@ port.on("message", (request: WorkerRequest) => {
       port.postMessage(response);
     } catch (error) {
       const code: WorkerFailureCode =
-        error instanceof ModelUnavailableError ? "model_unavailable" : "ner_inference_failed";
+        error instanceof ModelUnavailableError
+          ? "model_unavailable"
+          : error instanceof RuntimeDependencyError
+            ? "runtime_dependency_absent"
+            : "ner_inference_failed";
       const failure: WorkerResponse = {
         id: "id" in request ? request.id : -1,
         ok: false,

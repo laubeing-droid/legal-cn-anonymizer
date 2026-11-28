@@ -22,23 +22,30 @@
 // loop (ticket 6) serves a local panel on 127.0.0.1 and archives every review
 // decision event in the same matter record.
 
-import { basename, dirname } from "node:path";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import {
   CodeLedger,
   compileCustomRules,
   createEngine,
+  creatorTag,
   defaultRulesStorePath,
+  ENGINES_NODE,
+  identityTriple,
   isMode,
   loadRulesStore,
+  loadOrt,
   matterLedgerPath,
   MODES,
   acquireMatterLock,
   releaseMatterLock,
   MatterBusyError,
+  ModelUnavailableError,
   ReviewArchive,
   ReviewSession,
   reviewEventsPath,
+  resolveNerModelSource,
   RulesStoreError,
   applyRulesChange,
   saveRulesStore,
@@ -46,7 +53,6 @@ import {
   unsealLapx,
   migrateLapxPrivateToCodeTable,
   PortableError,
-  VERSION,
 } from "../index.ts";
 import type { CompiledCustomRules } from "../index.ts";
 import { defaultVaultRoot } from "../dist/vault.ts";
@@ -80,11 +86,18 @@ Commands:
   lapx            portable-project migration (ticket 24, old-repo contract):
                     lapx import --in <f>     unseal a .lapx (Scrypt+AES-GCM
                     | [--matter <id>]        envelope) and migrate the old
-                                             matter state into this engine's
+                    |                        matter state into this engine's
                                              code table under the vault;
                                              password via stdin/TTY prompt,
                                              never argv; existing matters are
                                              refused (fail-closed)
+  doctor          release-face diagnostic (ticket 25 版本漂移机制 #5): the
+                  identity triple, node/engines state, the optional native
+                  runtime (EP) presence, NER model origin + SHA-256
+                  integrity against the pinned manifest, the vault layout
+                  with per-copy creator signatures (drift evidence across a
+                  global CLI and a host-embedded plugin), and the shipped
+                  asset faces; exit 1 only on a present-but-tampered model
 
 Options:
   --mode <mode>   alias | partial | full | blank   (default: partial — the
@@ -226,7 +239,9 @@ function parseArgs(argv: readonly string[]): { command: string; subCommand: stri
     } else if (token === "--no-ner") {
       args.noNer = true;
     } else if (token === "--version") {
-      process.stdout.write(`legal-cn-anonymizer ${VERSION}\n`);
+      // Release-face identity triple (ticket 25 机制 #1): one version source
+      // (package.json), two faces (CLI / plugin status()), no drift.
+      process.stdout.write(`${JSON.stringify(identityTriple())}\n`);
       process.exit(0);
     } else if (token === "-h" || token === "--help") {
       process.stdout.write(HELP);
@@ -284,6 +299,23 @@ function backendUnavailable(receipt: { ner: { available: boolean; reason?: strin
   );
 }
 
+/** Honest notice for the soft NER-absence faces (ticket 25 兜底面: model not
+ *  pulled yet / optional native runtime skipped by --omit=optional). Printed
+ *  BEFORE the receipt line so the receipt stays stderr's last line. */
+function softNerNotice(receipt: { ner: { available: boolean; reason?: string } }): string | null {
+  if (receipt.ner.available) return null;
+  if (
+    receipt.ner.reason === "model_unavailable" ||
+    receipt.ner.reason === "runtime_dependency_absent"
+  ) {
+    return (
+      `ner unavailable (${receipt.ner.reason}): rules-only output — ` +
+      "姓名等 NER 实体不保证命中，姓名覆盖=人工复核兜底；使用前须人工确认\n"
+    );
+  }
+  return null;
+}
+
 async function scrub(args: CliArgs): Promise<void> {
   if (!isMode(args.mode)) {
     usageError(`--mode must be one of ${MODES.join(", ")}`);
@@ -329,6 +361,8 @@ async function scrub(args: CliArgs): Promise<void> {
     if (ledger !== undefined && ledgerPath !== undefined) {
       ledger.save(ledgerPath);
     }
+    const notice = softNerNotice(result.receipt);
+    if (notice !== null) process.stderr.write(notice);
     process.stderr.write(`${JSON.stringify(result.receipt)}\n`);
     writeOutput(args, result.text);
     if (backendUnavailable(result.receipt)) {
@@ -359,6 +393,7 @@ function restore(args: CliArgs): void {
   process.stderr.write(
     `${JSON.stringify({
       schemaVersion: "restore-receipt-v0",
+      creator: creatorTag(),
       matterId: ledger.matterId,
       restored: result.restored,
       leftover: result.leftover,
@@ -529,6 +564,7 @@ async function clip(args: CliArgs): Promise<void> {
       process.stderr.write(
         `${JSON.stringify({
           schemaVersion: "restore-receipt-v0",
+          creator: creatorTag(),
           matterId: ledgerForRestore.matterId,
           restored: result.restored,
           leftover: result.leftover,
@@ -569,6 +605,8 @@ async function clip(args: CliArgs): Promise<void> {
     if (ledger !== undefined && ledgerPath !== undefined) {
       ledger.save(ledgerPath);
     }
+    const notice = softNerNotice(result.receipt);
+    if (notice !== null) process.stderr.write(notice);
     process.stderr.write(`${JSON.stringify(result.receipt)}\n`);
     writeClipboard(result.text); // the sanitized surface replaces the old one
     if (args.print) writeOutput(args, result.text);
@@ -576,6 +614,7 @@ async function clip(args: CliArgs): Promise<void> {
       process.stdout.write(
         `${JSON.stringify({
           schemaVersion: "clip-receipt-v0",
+          creator: creatorTag(),
           source: args.text !== undefined ? "text" : "clipboard",
           chars: source.length,
           spans: result.receipt.spans.length,
@@ -594,6 +633,111 @@ async function clip(args: CliArgs): Promise<void> {
     await engine.dispose();
     if (lockPath !== undefined) releaseMatterLock(lockPath);
   }
+}
+
+// ── doctor command (ticket 25, 版本漂移机制 #5): release-face diagnostic ────
+
+interface DoctorReport {
+  schemaVersion: "doctor-report-v0";
+  package: string;
+  version: string;
+  modelReleaseTag: string;
+  channel: string;
+  node: string;
+  engines: { declared: string; satisfied: boolean };
+  ep: { onnxruntimeNode: "present" | "absent"; note: string };
+  nerModel:
+    | { origin: "vault" | "master"; modelReleaseTag: string; integrity: "ok" }
+    | { origin: "none"; integrity: "not-installed" }
+    // origin is unattributable on a failed resolution (vault/master resolve
+    // order is internal); the named error carries the detail.
+    | { origin: "none"; integrity: "failed"; error: string };
+  vault: {
+    root: string;
+    matters: number;
+    /** creator signature -> matter count (version drift evidence). */
+    creators: Record<string, number>;
+  };
+  assets: { pdfFont: "present" | "absent" };
+  rulesStore: { path: string; exists: boolean };
+}
+
+async function doctor(): Promise<number> {
+  const triple = identityTriple();
+  const nodeMajor = Number(process.versions.node.split(".")[0]);
+  const vaultRoot = defaultVaultRoot();
+  const report: DoctorReport = {
+    schemaVersion: "doctor-report-v0",
+    ...triple,
+    node: process.version,
+    engines: {
+      declared: ENGINES_NODE,
+      satisfied: nodeMajor >= Number(/\d+/.exec(ENGINES_NODE)?.[0] ?? "26"),
+    },
+    ep: { onnxruntimeNode: "absent", note: "optional dependency not installed — rules-only fallback (names are human-review territory)" },
+    nerModel: { origin: "none", integrity: "not-installed" },
+    vault: { root: vaultRoot, matters: 0, creators: {} },
+    assets: { pdfFont: "absent" },
+    rulesStore: { path: defaultRulesStorePath(vaultRoot), exists: false },
+  };
+
+  // EP presence: the optional native runtime, loadable or honestly absent.
+  try {
+    await loadOrt();
+    report.ep = { onnxruntimeNode: "present", note: "onnxruntime-node loaded; session provider: cpu" };
+  } catch (error) {
+    report.ep = {
+      onnxruntimeNode: "absent",
+      note: `${error instanceof Error ? error.message : String(error)} — rules-only fallback`,
+    };
+  }
+
+  // NER model: origin + pinned-integrity re-verification (fail-closed).
+  try {
+    const source = await resolveNerModelSource();
+    report.nerModel = {
+      origin: source.origin,
+      modelReleaseTag: source.modelReleaseTag,
+      integrity: "ok", // resolveNerModelSource re-verifies every pinned file
+    };
+  } catch (error) {
+    if (error instanceof ModelUnavailableError) {
+      report.nerModel = { origin: "none", integrity: "not-installed" };
+    } else {
+      report.nerModel = {
+        origin: "none",
+        integrity: "failed",
+        error: error instanceof Error ? error.message : String(error),
+      };
+      return 1; // present-but-tampered: fail-closed signal, not a green report
+    }
+  }
+
+  // Vault: matter records with their creator signatures (per-copy evidence).
+  const mattersDir = join(vaultRoot, "matters");
+  if (existsSync(mattersDir)) {
+    for (const entry of readdirSync(mattersDir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      report.vault.matters += 1;
+      const tablePath = join(mattersDir, entry.name, "code-table.json");
+      if (!existsSync(tablePath)) continue;
+      try {
+        const table = JSON.parse(readFileSync(tablePath, "utf8")) as { creator?: unknown };
+        const creator = typeof table.creator === "string" ? table.creator : "pre-25 (unsigned)";
+        report.vault.creators[creator] = (report.vault.creators[creator] ?? 0) + 1;
+      } catch {
+        report.vault.creators["unreadable"] = (report.vault.creators["unreadable"] ?? 0) + 1;
+      }
+    }
+  }
+
+  // Shipped asset faces (fonts ride outside the npm package — review report E5).
+  const pdfFontPath = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "assets", "fonts", "NotoSansSC-Regular.otf");
+  report.assets.pdfFont = existsSync(pdfFontPath) ? "present" : "absent";
+  report.rulesStore.exists = existsSync(report.rulesStore.path);
+
+  process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+  return 0;
 }
 
 // ── lapx sub-command (ticket 24, ledger D8): portable-project migration ─────
@@ -664,6 +808,7 @@ async function lapxImport(args: CliArgs): Promise<void> {
     `${JSON.stringify(
       {
         schemaVersion: "lapx-import-v0",
+        creator: creatorTag(),
         matterId,
         entities: migrated.counts.entities,
         identifierAliases: migrated.counts.identifierAliases,
@@ -697,6 +842,8 @@ async function main(): Promise<void> {
   } else if (command === "lapx") {
     if (subCommand === "import") await lapxImport(args);
     else usageError(`lapx: unknown sub-command "${subCommand}" (use import)`);
+  } else if (command === "doctor") {
+    process.exit(await doctor());
   } else {
     usageError(`unknown command "${command}"`);
   }

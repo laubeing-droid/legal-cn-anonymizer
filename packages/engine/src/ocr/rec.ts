@@ -12,7 +12,8 @@
 
 import { readFileSync } from "node:fs";
 import sharp from "sharp";
-import * as ort from "onnxruntime-node";
+import type * as OrtTypes from "onnxruntime-node";
+import { loadOrt } from "../ner/inference.ts";
 
 export const REC_HEIGHT = 48;
 const REC_BATCH = 8;
@@ -53,7 +54,7 @@ interface Step {
 }
 
 export async function runRec(
-  session: ort.InferenceSession,
+  session: OrtTypes.InferenceSession,
   crops: Uint8Array[],
   charset: Charset,
 ): Promise<RecResult[]> {
@@ -66,7 +67,7 @@ export async function runRec(
 }
 
 async function runRecBatch(
-  session: ort.InferenceSession,
+  session: OrtTypes.InferenceSession,
   crops: Uint8Array[],
   charset: Charset,
 ): Promise<RecResult[]> {
@@ -108,6 +109,7 @@ async function runRecBatch(
     }
     // Right-pad region stays post-normalization zero (PaddleOCR padding 口径).
   }
+  const ort = await loadOrt();
   const out = await session.run({
     x: new ort.Tensor("float32", inputs, [crops.length, 3, REC_HEIGHT, maxWidth]),
   });

@@ -15,7 +15,8 @@
 // axis-aligned. A de-skew/rotated-box pass is a later perceptual-wave item.
 
 import sharp from "sharp";
-import * as ort from "onnxruntime-node";
+import type * as OrtTypes from "onnxruntime-node";
+import { loadOrt } from "../ner/inference.ts";
 
 export interface PixelBox {
   x0: number;
@@ -63,7 +64,7 @@ function nextMul32(v: number): number {
 }
 
 export async function runDet(
-  session: ort.InferenceSession,
+  session: OrtTypes.InferenceSession,
   input: Uint8Array,
   options: Partial<DetOptions> = {},
 ): Promise<DetResult> {
@@ -98,6 +99,7 @@ export async function runDet(
       }
     }
   }
+  const ort = await loadOrt();
   const out = await session.run({ x: new ort.Tensor("float32", chw, [1, 3, rh, rw]) });
   const outputName = session.outputNames[0]!;
   const prob = out[outputName]!;

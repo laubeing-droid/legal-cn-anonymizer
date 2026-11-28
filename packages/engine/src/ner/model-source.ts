@@ -79,3 +79,25 @@ export async function resolveNerModelSource(
     `model_unavailable: no vault install and no master copy for ${NER_ASSET_ID}`,
   );
 }
+
+/** Sync display tag for the identity triple (ticket 25): the vault install
+ *  wins, else the repo master manifest tag, else an honest "not-installed"
+ *  (the first-run pull has not happened yet — never a made-up number). */
+export function currentModelReleaseTag(vaultRoot?: string): string {
+  const tag = latestInstalledTag(vaultRoot ?? defaultVaultRoot(), NER_ASSET_ID);
+  if (tag !== null) return tag;
+  const masterDir = findMasterModelDir(dirname(fileURLToPath(import.meta.url)));
+  if (masterDir !== null && existsSync(join(masterDir, "manifest.json"))) {
+    try {
+      const manifest = JSON.parse(readFileSync(join(masterDir, "manifest.json"), "utf8")) as {
+        modelReleaseTag?: unknown;
+      };
+      return typeof manifest.modelReleaseTag === "string" && manifest.modelReleaseTag.length > 0
+        ? manifest.modelReleaseTag
+        : "unpinned";
+    } catch {
+      return "master-unreadable";
+    }
+  }
+  return "not-installed";
+}

@@ -26,7 +26,8 @@
 // >1 polygon is skipped there too).
 
 import sharp from "sharp";
-import * as ort from "onnxruntime-node";
+import type * as OrtTypes from "onnxruntime-node";
+import { loadOrt } from "../ner/inference.ts";
 import { resolveSealModel, SealModelUnavailableError, type SealModelSource } from "./models.ts";
 
 export { SealModelUnavailableError };
@@ -80,15 +81,16 @@ export interface SealDetectResult {
 
 export class SealSession {
   private readonly source: SealModelSource;
-  private readonly session: ort.InferenceSession;
+  private readonly session: OrtTypes.InferenceSession;
 
-  private constructor(source: SealModelSource, session: ort.InferenceSession) {
+  private constructor(source: SealModelSource, session: OrtTypes.InferenceSession) {
     this.source = source;
     this.session = session;
   }
 
   static async create(options: { modelsDir?: string } = {}): Promise<SealSession> {
     const source = await resolveSealModel(options);
+    const ort = await loadOrt();
     const session = await ort.InferenceSession.create(source.files.model);
     return new SealSession(source, session);
   }
@@ -146,6 +148,7 @@ export class SealSession {
     const decodeMs = performance.now() - decodeStart;
 
     const inferStart = performance.now();
+    const ort = await loadOrt();
     const out = await this.session.run({
       [this.session.inputNames[0]!]: new ort.Tensor("float32", chw, [1, 3, rh, rw]),
     });

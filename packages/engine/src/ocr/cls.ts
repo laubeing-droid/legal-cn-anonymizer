@@ -5,7 +5,8 @@
 // index 1 = 180°. Flip decision at the PP-OCR default threshold 0.9.
 
 import sharp from "sharp";
-import * as ort from "onnxruntime-node";
+import type * as OrtTypes from "onnxruntime-node";
+import { loadOrt } from "../ner/inference.ts";
 
 export const CLS_HEIGHT = 48;
 export const CLS_WIDTH = 192;
@@ -19,7 +20,7 @@ export interface ClsResult {
 }
 
 export async function runCls(
-  session: ort.InferenceSession,
+  session: OrtTypes.InferenceSession,
   input: Uint8Array,
 ): Promise<ClsResult> {
   const meta = await sharp(input).metadata();
@@ -44,6 +45,7 @@ export async function runCls(
       }
     }
   }
+  const ort = await loadOrt();
   const out = await session.run({ x: new ort.Tensor("float32", chw, [1, 3, CLS_HEIGHT, CLS_WIDTH]) });
   const probs = out[session.outputNames[0]!]!.data as Float32Array;
   return { flip: probs[1]! > CLS_FLIP_THRESHOLD, score: probs[1]! };
