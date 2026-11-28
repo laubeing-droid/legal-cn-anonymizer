@@ -86,9 +86,8 @@ async function buildFixtureDocx(): Promise<Uint8Array> {
   return zip.generateAsync({ type: "uint8array" });
 }
 
-// Ticket-15 pinned gates (wave-2 end calibration 2026-11-28). The numbers are
-// pinned from the calibration run archived in eval/results/perf-calibration.json
-// — never pre-set. 定标依据:
+// Ticket-15 pinned gates (wave-2 end, pinned from this ticket's own calibration
+// run archived in eval/results/perf-calibration.json — never pre-set). 定标依据:
 //   机器 = Intel i5-10400F 6C12T @2.90GHz / 32GB RAM / win32 x64 / node v26.13.1
 //   （开发机，施工单 §0「算力已核」；产品目标机=普通办公机，本门不代表目标机绝对值）；
 //   样本 = synthetic fixtures spec'd below（PDF 10 页 ≈4.2万字 legal text；
@@ -97,12 +96,14 @@ async function buildFixtureDocx(): Promise<Uint8Array> {
 //   deliverable chain（rules + NER ner-worker + pdfjs 读/栅格化/pdf-lib 写,
 //   exceljs 模型逐格引擎）。
 // Headroom: pdf pinned at the only external anchor on file（施工方案审核报告
-// B9 建议默认线：文本型 PDF ≤ docx 门×2 = 20s），xlsx 无外部锚 — pinned ≈2×
-// measured rounded up（headroom covers cross-machine NER worker variance）。
+// B9 建议默认线：文本型 PDF ≤ docx 门×2 = 20s；定标实测 dual p95 8.004s，
+// 留 2.5×）；xlsx 无外部锚 — pinned ≈2× measured rounded up to the 5s grid
+// （定标实测 13.812s ×2 → 30s，覆盖 archived post-整改 跨会话全距
+// 13.541-23.741s，≥1.26× 余量）。
 // Re-calibration on another machine: set the constant to null, run
 // `npm run bench`, read the measured p95 from perf-calibration.json, pin back.
 const PDF_GATE_SECONDS: number | null = 20;
-const XLSX_GATE_SECONDS: number | null = 45;
+const XLSX_GATE_SECONDS: number | null = 30;
 
 // Synthetic 10-page PDF: 24 legal-style lines per page (≈4.2万字 — a dense
 // legal document; ticket-8's 留数 fixture was 10 pages ≈万字, same shape,
@@ -400,7 +401,7 @@ const report = {
   overGates,
   withinAllGates: overGates.length === 0,
   calibration: {
-    basis: "eval/results/perf-calibration.json（2026-11-28 定标实测：机器/样本/口径全录）",
+    basis: "eval/results/perf-calibration.json（票15 波末定标实测：机器/样本/口径全录；date 字段为脚本既定 UTC 戳）",
     ...calibrationNotes,
     pinning: `pdf dual 门 ${PDF_GATE_SECONDS}s（审核报告 B9 建议默认线：文本型 PDF ≤ docx 门×2=20s，对实测 ${pdfDualP95Sec}s 留 ${Math.round((PDF_GATE_SECONDS! / pdfDualP95Sec) * 10) / 10}× 余量）；xlsx 门 ${XLSX_GATE_SECONDS}s（无外部锚，≈2× 实测取整，覆盖跨机 NER worker 方差）`,
   },
