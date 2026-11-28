@@ -1,0 +1,50 @@
+{
+  "schemaVersion": "signature-revalidation-v1",
+  "ticket": "18",
+  "ledgerRow": "A5 (功能聚合台账: 视觉:手写签名 — RT-DETR 80MB 自训件为对拍候选; YOLOv8s/StabRise AGPL 禁用 per 资产台账 2026-11-25 许可审查)",
+  "implementationCommit": "773c252",
+  "revalidatedAt": "2026-11-29",
+  "revalidation": "independent re-run in the ticket-18 acceptance session; zero code changes",
+  "provenance": {
+    "note": "four-way hash cross-check recomputed this session (hash-only, binaries never read): repo master model vs manifest pin vs model-line export in the ticket-18 staging area vs the staged intake safetensors (HF Git-LFS OID recorded in the manifest) and the staged vendor RT-DETR whole-file copy",
+    "installedModel": {
+      "file": "models/signature/signature_detection_yolos_tiny.onnx",
+      "manifestPin": "65c57ba21957e6e364baca1f94ead350cd341aa45f00a51f827305c3eb260d2b",
+      "recomputedSha256": "65c57ba21957e6e364baca1f94ead350cd341aa45f00a51f827305c3eb260d2b",
+      "stagingExportSha256": "65c57ba21957e6e364baca1f94ead350cd341aa45f00a51f827305c3eb260d2b",
+      "intakeSafetensorsSha256": "fe95c5b4651a826f2ce3e4fb21e62445f943eac34950ba87abe5e9e3602b3897",
+      "manifestRecordedLfsOid": "fe95c5b4651a826f2ce3e4fb21e62445f943eac34950ba87abe5e9e3602b3897",
+      "bytes": 26090660
+    },
+    "runnerUp": {
+      "file": "staging fromvendor/rtdetr_signature.onnx (whole-file copy, never loaded into the engine)",
+      "archiveSha256": "d315cb1d17423744dc44fb8127c3b41562d495e071c9f44fada2dedf50d70a92",
+      "recomputedSha256": "d315cb1d17423744dc44fb8127c3b41562d495e071c9f44fada2dedf50d70a92",
+      "bytes": 80742533
+    },
+    "agplExclusion": "models/signature/ contains exactly one asset (the YOLOS-tiny ONNX); repo-wide case-insensitive scan for stabrise/yolov8 → zero hits; AGPL signature candidates excluded per the workspace asset-ledger license review (2026-11-25), declared in models/manifest.json note + THIRD_PARTY_NOTICES.md"
+  },
+  "comparisonRepro": {
+    "command": "node eval/signature-compare.ts --model yolos yolos ../../models/signature/signature_detection_yolos_tiny.onnx --model rtdetr rtdetr <staging>/fromvendor/rtdetr_signature.onnx --out <temp> --reps 5",
+    "deterministicFieldsIdentical": true,
+    "identicalFields": ["winner", "perThreshold curves (tp/fp/fn per 0.05 step 0.20-0.90)", "best operating point", "detectionsAtOperating (scores+boxes, 4dp/1dp)", "sha256", "bytes"],
+    "archiveNumbers": { "yolos": "F1 0.778 @thr 0.55 (P 1.000 R 0.636), p95 319.295ms, 26090660B", "rtdetr": "F1 0.000, p95 265.340ms, 80742533B", "winner": "yolos (ΔF1 0.778)" },
+    "rerunNumbers": { "yolos": "F1 0.778 @thr 0.55 (P 1.000 R 0.636), p95 343.158ms, 26090660B", "rtdetr": "F1 0.000, p95 292.190ms, 80742533B", "winner": "yolos (ΔF1 0.778)" },
+    "archiveUntouched": "eval/results/signature-comparison.json not rewritten; rerun output written to a temp dir outside the repo"
+  },
+  "suite": {
+    "command": "node --test test/signature-detect.test.ts",
+    "tests": 8,
+    "pass": 8,
+    "fail": 0,
+    "material": "the shared synthetic comparison fixture set (eval/signature-fixtures.ts) — zero real-signature pixels",
+    "covered": ["p1-baseline IoU≥0.5 score≥0.5", "p2-name-overlap IoU≥0.5", "p9-two-signatures both matched", "n1/n2/n3/n4 negatives → 0", "threshold gate honor", "scrubImageSignatures burn+receipt+blank byte-identical pass-through", "pin missing/tampered named rejection", "defaults = comparison operating point"]
+  },
+  "gates": {
+    "fullSuite": { "command": "node --test test/", "tests": 251, "pass": 251, "fail": 0 },
+    "tsc": { "command": "npm run build", "exit": 0 },
+    "canonGate": { "command": "npm run gate", "exit": 0, "v42": { "contact": "12/15", "id": "2/3", "fpr": 0 } },
+    "verifyDist": { "command": "npm run verify:dist", "exit": 0, "bytes": 152952390 },
+    "brandScan": { "command": "node 施工门禁/gate.mjs brands legal-cn-anonymizer (workspace root)", "scannedFiles": 348, "hitCount": 7, "newHits": 0, "note": "all 7 hits in known-legacy paths (/eval/results v42 archives, old repo tests/*.py)" }
+  }
+}
