@@ -59,7 +59,7 @@ export { splitOverlong, splitSentences, slidingWindows } from "./ner/segment.ts"
 export { ENTITY_LIMITS, isPureEntity, NER_ENTITY_TYPES } from "./ner/purity.ts";
 export { mergeContinuations } from "./ner/continuation.ts";
 export { NER_ASSET_ID, resolveNerModelSource } from "./ner/model-source.ts";
-export { dedupeLongest, runRules, scanCanon } from "./rules/engine.ts";
+export { dedupeLongest, runRules, scanCanon, scanCategoryStructural } from "./rules/engine.ts";
 export type { RuleEngine, RuleSpan } from "./rules/engine.ts";
 export {
   assertFixedLookbehind,
@@ -78,8 +78,26 @@ export type {
   CanonRule,
   CanonUniverseEntry,
 } from "./rules/canon.ts";
-export { applyReplacements, renderMask } from "./writeback/text.ts";
-export type { RenderedSpan } from "./writeback/text.ts";
+export { applyReplacements, renderMask, spliceChanges } from "./writeback/text.ts";
+export type { RenderedSpan, TextChange } from "./writeback/text.ts";
+export {
+  HEADER_FIELD_KEYWORDS,
+  matchHeaderCategory,
+} from "./writeback/table-header.ts";
+export type { TableHeaderColumnReceipt } from "./writeback/table-header.ts";
+export {
+  assertPlainXlsxContainer,
+  cellValueInfo,
+  scanSharedStrings,
+  scrubXlsxBuffer,
+} from "./writeback/spreadsheet.ts";
+export type {
+  ScrubXlsxOptions,
+  ScrubXlsxResult,
+  SharedStringsScan,
+  SpreadsheetSpanSource,
+  XlsxWritebackReceipt,
+} from "./writeback/spreadsheet.ts";
 export { ReviewArchive, reviewEventsPath } from "./review/archive.ts";
 export {
   REVIEW_ACTIONS,
@@ -122,6 +140,7 @@ export type {
   DocxCleanResult,
   DocxExtract,
   DocxStructureCounts,
+  DocxTableCell,
   DocxWritebackReceipt,
   ScrubDocxOptions,
   ScrubDocxResult,

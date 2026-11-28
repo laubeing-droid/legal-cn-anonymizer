@@ -112,3 +112,48 @@ export function runRules(text: string, options?: CanonLoadOptions): RuleSpan[] {
   const canon = loadCanon(options);
   return scanCanon(text, canon);
 }
+
+// Ticket 10 header semantics (ledger B6/A13): a semantic column's header IS
+// the context, so the per-category structural scan runs the category's rule
+// regexes WITHOUT the checksum/context/reject guards — a header-named column
+// masks structurally-shaped values anyway (station-3 tier 1 deterministic
+// hit; mask-first on hesitation). The caller decides category enablement.
+export function scanCategoryStructural(
+  text: string,
+  canon: Canon,
+  category: string,
+): RuleSpan[] {
+  const categoryMeta = canon.categories.get(category);
+  const hits: RuleSpan[] = [];
+  for (const rule of canon.rules) {
+    if (rule.category !== category) continue;
+    rule.re.lastIndex = 0;
+    for (let m = rule.re.exec(text); m !== null; m = rule.re.exec(text)) {
+      const fullStart = m.index;
+      const fullEnd = m.index + m[0].length;
+      let start = fullStart;
+      let end = fullEnd;
+      if (rule.group > 0 && m[rule.group] !== undefined) {
+        const value = m[rule.group] as string;
+        const offset = m[0].indexOf(value);
+        if (offset >= 0 && value.length > 0) {
+          start = fullStart + offset;
+          end = start + value.length;
+        }
+      }
+      if (end > start) {
+        hits.push({
+          start,
+          end,
+          type: rule.category,
+          track: categoryMeta?.track ?? "mask",
+          provenance: "rule",
+          ruleId: rule.id,
+          codeLabel: categoryMeta?.label ?? category,
+        });
+      }
+      if (m[0].length === 0) rule.re.lastIndex += 1; // zero-width guard
+    }
+  }
+  return dedupeLongest(hits);
+}

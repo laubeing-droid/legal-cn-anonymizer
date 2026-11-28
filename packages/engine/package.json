@@ -39,6 +39,7 @@
     "@cantoo/pdf-lib": "^2.11.1",
     "@napi-rs/canvas": "^1.2.1",
     "adm-zip": "0.5.18",
+    "exceljs": "4.4.0",
     "jszip": "3.10.2",
     "onnxruntime-node": "1.23.2",
     "pdfjs-dist": "^6.5.438",

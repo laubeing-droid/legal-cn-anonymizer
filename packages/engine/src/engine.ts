@@ -207,6 +207,12 @@ export interface ScrubTextOptions {
   /** Page seam offsets (页码标识): offset s = first character index of the
    *  page after the seam; receipt spans carry their 1-based page number. */
   pageSeams?: readonly number[];
+  /** Workbook/document-scoped ledger for multi-cell writebacks (ticket 10):
+   *  one table per workbook = the cross-sheet unified mapping (the same
+   *  surface gets the same code in every sheet). Takes precedence over the
+   *  engine-level shared ledger; without either, every call gets a fresh
+   *  per-run ledger. */
+  ledger?: CodeLedger;
 }
 
 export interface EngineOptions {
@@ -465,7 +471,7 @@ export function createEngine(options: EngineOptions = {}): Engine {
     mode,
     detectText: detect,
     async scrubText(text: string, options?: ScrubTextOptions): Promise<ScrubResult> {
-      const ledger = sharedLedger ?? new CodeLedger();
+      const ledger = options?.ledger ?? sharedLedger ?? new CodeLedger();
       const seams = options?.pageSeams ?? pageSeams ?? [];
       const sortedSeams = [...seams].sort((a, b) => a - b);
       let inputs: RenderInputSpan[];

@@ -67,3 +67,27 @@ export function applyReplacements(
   }
   return out + text.slice(cursor);
 }
+
+// Ticket 10 (ledger B6): change-level splice shared by the document
+// writebacks — sorted disjoint {start, end, replacement} changes over a
+// plain text (cell text, shared-string item, document text flow).
+export interface TextChange {
+  start: number;
+  end: number;
+  replacement: string;
+}
+
+export function spliceChanges(
+  text: string,
+  changes: readonly TextChange[],
+): string {
+  let out = "";
+  let cursor = 0;
+  for (const change of changes) {
+    if (change.end <= change.start) continue;
+    if (change.start < cursor) throw new Error("change_overlap");
+    out += text.slice(cursor, change.start) + change.replacement;
+    cursor = change.end;
+  }
+  return out + text.slice(cursor);
+}

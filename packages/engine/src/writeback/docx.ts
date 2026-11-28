@@ -22,8 +22,16 @@
 
 import JSZip from "jszip";
 
-import type { Action } from "../modes.ts";
-import { renderMask } from "./text.ts";
+import type { Action, Mode } from "../modes.ts";
+import type { CodeLedger } from "../ledger/ledger.ts";
+import { loadCanon, type Canon } from "../rules/canon.ts";
+import { renderMask, spliceChanges } from "./text.ts";
+import {
+  headerColumnSemantics,
+  renderHeaderHitSpan,
+  structuralSpansForCell,
+  type TableHeaderColumnReceipt,
+} from "./table-header.ts";
 
 export interface DocxChange {
   start: number;
@@ -36,6 +44,19 @@ export interface DocxStructureCounts {
   tbl: number;
   tr: number;
   tc: number;
+}
+
+/** One table cell over the document text flow (ticket 10 Word table engine,
+ *  ledger B6): each <w:tbl> gets its own 1-based id (nesting-aware — a
+ *  nested table is its own table), rows and columns are 1-based per table,
+ *  and [docStart, docEnd) brackets the cell's text (trailing paragraph "\n"
+ *  included). Header-row semantics scan these ranges. */
+export interface DocxTableCell {
+  table: number;
+  row: number;
+  col: number;
+  docStart: number;
+  docEnd: number;
 }
 
 export interface WtChar {
@@ -58,6 +79,8 @@ export interface DocxExtract {
   text: string;
   nodes: WtNode[];
   counts: DocxStructureCounts;
+  /** Table cell ranges (ticket 10 Word table engine). */
+  cells: DocxTableCell[];
 }
 
 export interface DocxCleanResult {
@@ -80,6 +103,13 @@ export interface DocxWritebackReceipt {
   textRoundTrip: boolean;
   /** Original surfaces still present in the output text (0 expected). */
   residualHits: number;
+  // Word table engine (ticket 10, ledger B6): table/cell bookkeeping and
+  // the header-row semantic map.
+  tables: number;
+  tableCells: number;
+  headerColumns: TableHeaderColumnReceipt[];
+  /** Extra spans contributed by the header semantics. */
+  headerHits: number;
 }
 
 export interface ScrubDocxResult {
@@ -94,6 +124,10 @@ export interface ScrubDocxResult {
 export interface ScrubDocxOptions {
   /** Caller-forced dual-path choice (in_place default, rebuilt fallback). */
   strategy?: "in_place" | "rebuilt";
+  /** 1-based header row indices applied per table (ticket 10 Word table
+   *  engine; the spreadsheetHeaderSearchRows idea for docx tables).
+   *  Default [1]. */
+  tableHeaderRows?: readonly number[];
 }
 
 // A minimal span shape (subset of the engine receipt span) so this module
@@ -106,10 +140,14 @@ export interface WritebackSpan {
   code?: string;
 }
 
+// The engine satisfies this structurally: scrubText accepts the ticket-10
+// options seam ({ledger}), the receipt carries the mode, and the result
+// carries the ledger used (header-hit rendering needs both).
 interface SpanSource {
-  scrubText(text: string): Promise<{
+  scrubText(text: string, options?: { ledger?: CodeLedger }): Promise<{
     text: string;
-    receipt: { spans: WritebackSpan[] };
+    receipt: { spans: WritebackSpan[]; mode: Mode };
+    ledger: CodeLedger;
   }>;
 }
 
@@ -183,9 +221,14 @@ function countStructure(raw: string): DocxStructureCounts {
 export function extractDocxText(raw: string): DocxExtract {
   const text: string[] = [];
   const nodes: WtNode[] = [];
+  const cells: DocxTableCell[] = [];
   let inWt = false;
   let cur: WtNode | null = null;
   let inTabs = false; // <w:tabs> tab-stop definitions are not run text
+  let tableCounter = 0;
+  // Stack of open <w:tbl> scopes (nesting-aware row/col counters).
+  const tableStack: Array<{ id: number; row: number; col: number }> = [];
+  let openCell: DocxTableCell | null = null;
   let i = 0;
   while (i < raw.length) {
     const ch = raw[i];
@@ -250,11 +293,53 @@ export function extractDocxText(raw: string): DocxExtract {
       text.push("\n");
     } else if (!inTabs && (/^<w:tab[\s>]/.test(tag) || tag === "<w:tab/>")) {
       text.push("\t");
+    } else if (/^<w:tbl[\s>]/.test(tag) || tag === "<w:tbl>") {
+      tableCounter += 1;
+      tableStack.push({ id: tableCounter, row: 0, col: 0 });
+    } else if (tag === "</w:tbl>") {
+      tableStack.pop();
+    } else if (
+      (/^<w:tr[\s>]/.test(tag) || tag === "<w:tr>") &&
+      tableStack.length > 0
+    ) {
+      tableStack[tableStack.length - 1]!.row += 1;
+      tableStack[tableStack.length - 1]!.col = 0;
+    } else if (
+      (/^<w:tc[\s][^>]*\/>$/.test(tag) || tag === "<w:tc/>") &&
+      tableStack.length > 0
+    ) {
+      // Self-closing empty cell: counts as a column, carries no text.
+      const top = tableStack[tableStack.length - 1]!;
+      top.col += 1;
+      cells.push({
+        table: top.id,
+        row: top.row,
+        col: top.col,
+        docStart: text.length,
+        docEnd: text.length,
+      });
+    } else if (
+      (/^<w:tc[\s>]/.test(tag) || tag === "<w:tc>") &&
+      tableStack.length > 0
+    ) {
+      const top = tableStack[tableStack.length - 1]!;
+      top.col += 1;
+      openCell = {
+        table: top.id,
+        row: top.row,
+        col: top.col,
+        docStart: text.length,
+        docEnd: -1,
+      };
+    } else if (tag === "</w:tc>" && openCell !== null) {
+      openCell.docEnd = text.length;
+      cells.push(openCell);
+      openCell = null;
     }
     i = tagEnd + 1;
   }
   if (inWt) throw new Error("docx_scan_unclosed_wt");
-  return { text: text.join(""), nodes, counts: countStructure(raw) };
+  return { text: text.join(""), nodes, counts: countStructure(raw), cells };
 }
 
 // ─── cleanup: tracked deletions + comment markers ───────────────────────────
@@ -477,6 +562,108 @@ export function spansToChanges(
   return changes;
 }
 
+// ─── header-row semantics over table cells (ticket 10, ledger B6) ───────────
+
+export interface DocxHeaderHitChange {
+  change: DocxChange;
+  /** The original surface of the hit (residual bookkeeping). */
+  surface: string;
+}
+
+/** Scan each table's header rows for field-class keywords and produce
+ *  structural changes for data cells under matching columns. Engine spans
+ *  (already computed) win overlaps — header hits fill only the gaps. */
+function headerHitChanges(
+  extract: DocxExtract,
+  scrubbedSpans: readonly WritebackSpan[],
+  canon: Canon,
+  mode: Mode,
+  ledger: CodeLedger,
+  options: { tableHeaderRows?: readonly number[] },
+): { changes: DocxChange[]; columns: TableHeaderColumnReceipt[]; hits: number; surfaces: string[] } {
+  const headerRows = new Set<number>();
+  for (const row of options.tableHeaderRows ?? [1]) {
+    if (!Number.isInteger(row) || row < 1) {
+      throw new Error(`docx_bad_table_header_row: ${String(row)}`);
+    }
+    headerRows.add(row);
+  }
+  const columns: TableHeaderColumnReceipt[] = [];
+  const changes: DocxChange[] = [];
+  const surfaces: string[] = [];
+  let hits = 0;
+
+  // Semantic columns per (table, col): first header cell with a keyword wins.
+  const semantics = new Map<string, { category: string; keyword: string; structural: boolean; applied: boolean }>();
+  for (const cell of extract.cells) {
+    if (!headerRows.has(cell.row)) continue;
+    const headerText = extract.text
+      .slice(cell.docStart, cell.docEnd)
+      .replace(/\n+$/, "")
+      .trim();
+    if (headerText.length === 0) continue;
+    const sem = headerColumnSemantics(headerText, canon);
+    if (sem === null) continue;
+    const key = `${cell.table}:${cell.col}`;
+    if (semantics.has(key)) continue;
+    semantics.set(key, {
+      category: sem.hit.category,
+      keyword: sem.hit.keyword,
+      structural: sem.structural,
+      applied: sem.applied,
+    });
+    columns.push({
+      locator: `table${cell.table}`,
+      column: String(cell.col),
+      row: cell.row,
+      keyword: sem.hit.keyword,
+      category: sem.hit.category,
+      structural: sem.structural,
+      applied: sem.applied,
+    });
+  }
+
+  for (const cell of extract.cells) {
+    if (headerRows.has(cell.row)) continue;
+    const sem = semantics.get(`${cell.table}:${cell.col}`);
+    if (sem === undefined || !sem.structural) continue;
+    const cellText = extract.text.slice(cell.docStart, cell.docEnd);
+    const structural = structuralSpansForCell(canon, sem.category, cellText);
+    for (const span of structural) {
+      // Document-text offsets; engine hits win overlaps.
+      const docStart = cell.docStart + span.start;
+      const docEnd = cell.docStart + span.end;
+      if (
+        scrubbedSpans.some(
+          (engineSpan) =>
+            docStart < engineSpan.end && engineSpan.start < docEnd,
+        )
+      ) {
+        continue;
+      }
+      const rendered = renderHeaderHitSpan({
+        canon,
+        mode,
+        ledger,
+        cellText,
+        start: span.start,
+        end: span.end,
+        category: sem.category,
+      });
+      if (rendered === null) continue;
+      changes.push({
+        start: docStart,
+        end: docEnd,
+        replacement: rendered.action === "code" ? rendered.code! : rendered.replacement!,
+      });
+      surfaces.push(cellText.slice(span.start, span.end));
+      hits += 1;
+    }
+  }
+  changes.sort((a, b) => a.start - b.start);
+  return { changes, columns, hits, surfaces };
+}
+
 // ─── package assembly ───────────────────────────────────────────────────────
 
 const COMMENT_PARTS = [
@@ -655,7 +842,28 @@ export async function scrubDocxBuffer(
   const cleaned = cleanDocumentXml(rawDoc);
   const extract = extractDocxText(cleaned.xml);
   const scrub = await engine.scrubText(extract.text);
-  const changes = spansToChanges(extract.text, scrub.receipt.spans);
+  const engineChanges = spansToChanges(extract.text, scrub.receipt.spans);
+  // Word table engine (ticket 10): header-row semantics add structural hits
+  // in the gaps the engine spans leave open; engine hits win overlaps.
+  const canon = loadCanon();
+  const header = headerHitChanges(
+    extract,
+    scrub.receipt.spans,
+    canon,
+    scrub.receipt.mode,
+    scrub.ledger,
+    options,
+  );
+  const changes = [...engineChanges, ...header.changes].sort(
+    (a, b) => a.start - b.start,
+  );
+  // The document text the output must carry: engine replacements plus the
+  // header-semantic hits (the rebuilt fallback renders this too — header
+  // hits must never silently drop out of the sanitized document).
+  const fullSanitized =
+    header.changes.length > 0
+      ? spliceChanges(extract.text, changes)
+      : scrub.text;
   // Layout-trace-free evidence is measured against the pre-sanitize document
   // (AGY 断言 2: 脱敏前后 <w:p>/<w:tbl>/<w:tr>/<w:tc> 计数一致).
   const countsBefore = countStructure(rawDoc);
@@ -664,14 +872,14 @@ export async function scrubDocxBuffer(
   let fallbackReason: string | undefined;
   let docXmlOut: string;
   if (strategy === "rebuilt") {
-    docXmlOut = buildRebuiltDocumentXml(rawDoc, scrub.text);
+    docXmlOut = buildRebuiltDocumentXml(rawDoc, fullSanitized);
   } else {
     try {
       docXmlOut = applyInPlace(cleaned.xml, extract, changes);
     } catch (error) {
       strategy = "rebuilt";
       fallbackReason = error instanceof Error ? error.message : String(error);
-      docXmlOut = buildRebuiltDocumentXml(rawDoc, scrub.text);
+      docXmlOut = buildRebuiltDocumentXml(rawDoc, fullSanitized);
     }
   }
 
@@ -679,22 +887,23 @@ export async function scrubDocxBuffer(
   let verify = await verifyOutput(
     packed.docx,
     countsBefore,
-    scrub.text,
+    fullSanitized,
     strategy === "in_place",
   );
   if (!verify.ok && strategy === "in_place") {
     strategy = "rebuilt";
     fallbackReason = `verify:${verify.reason}`;
-    docXmlOut = buildRebuiltDocumentXml(rawDoc, scrub.text);
+    docXmlOut = buildRebuiltDocumentXml(rawDoc, fullSanitized);
     packed = await repackDocx(input, docXmlOut);
-    verify = await verifyOutput(packed.docx, countsBefore, scrub.text, false);
+    verify = await verifyOutput(packed.docx, countsBefore, fullSanitized, false);
   }
   if (!verify.ok) {
     throw new Error(`docx_verify_failed:${verify.reason}`);
   }
 
   // Residual honesty: how many span surfaces still appear in the output text
-  // (detection-layer misses reported, not silently swallowed).
+  // (detection-layer misses reported, not silently swallowed). Header-hit
+  // surfaces are included in the same count.
   let residualHits = 0;
   for (const span of scrub.receipt.spans) {
     if (span.action === "keep") continue;
@@ -702,10 +911,19 @@ export async function scrubDocxBuffer(
       residualHits += 1;
     }
   }
+  for (const surface of header.surfaces) {
+    if (surface.length > 0 && verify.text.includes(surface)) {
+      residualHits += 1;
+    }
+  }
 
+  const tableIds = new Set(extract.cells.map((cell) => cell.table));
   return {
     docx: packed.docx,
-    text: scrub.text,
+    // The sanitized text the document now carries — engine replacements
+    // plus the header-semantic hits (identical to scrub.text when no
+    // header hit fired, the ticket-4 contract).
+    text: fullSanitized,
     receipt: scrub.receipt,
     writeback: {
       strategy,
@@ -719,6 +937,10 @@ export async function scrubDocxBuffer(
       zipReparsed: true,
       textRoundTrip: true,
       residualHits,
+      tables: tableIds.size,
+      tableCells: extract.cells.length,
+      headerColumns: header.columns,
+      headerHits: header.hits,
     },
   };
 }

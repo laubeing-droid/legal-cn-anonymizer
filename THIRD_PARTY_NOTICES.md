@@ -19,6 +19,7 @@
 | Cantoo-Srl/fontkit (@cantoo/fontkit) | MIT | Font parsing/subsetting for CJK embedding |
 | napi-rs/canvas (@napi-rs/canvas) | MIT | Node canvas backing the PDF page rasterization (烧黑 jpeg 0.85) |
 | lovell/sharp | Apache-2.0 | TS engine: JPG/PNG decode/encode for pixel-level shape masks (station 5, ledger B4) |
+| exceljs/exceljs | MIT | TS engine: xlsx workbook model read/edit for the Excel native writeback (station 5, ledger B6); the zip-level sharedStrings fallback runs on jszip and keeps every other package part byte-identical |
 | Noto Sans CJK SC (Google) | SIL Open Font License 1.1 | Bundled CJK font `packages/engine/assets/fonts/NotoSansSC-Regular.otf`, embedded (subset) for page markers/classification stamps/invisible text layer; unmodified upstream file |
 
 ## Model redistribution records (card 05, V42-R1/R2)
