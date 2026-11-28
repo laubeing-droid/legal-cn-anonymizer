@@ -170,13 +170,21 @@ async function main(): Promise<void> {
     // Git-tar reads "D:/..." as a remote host — always pass a RELATIVE path
     // with cwd pinned to the package root.
     const tgzRel = "dist/release/" + tgzName;
-    const listed = run("tar", ["-tzf", tgzRel], { cwd: pkgRoot }).stdout.split("\n").filter(Boolean);
+    // tar dialect guard: some Windows tar builds list members with BACKSLASH
+    // separators — normalize every line to forward slashes before matching,
+    // and strip stray CR so the member names compare byte-exact.
+    const listed = run("tar", ["-tzf", tgzRel], { cwd: pkgRoot })
+      .stdout.split("\n")
+      .map((line) => line.replace(/\r$/, "").trim().replace(/\\/g, "/"))
+      .filter(Boolean);
     const leaks = listed.filter((m) => /node_modules|\/models\/|\/assets\/|\.tgz$/.test(m));
     assertOk("A1.tarball-hygiene", leaks.length === 0, `${listed.length} members; leaks=${leaks.length} (no node_modules/models/assets/tgz)`);
+    const faceMembers = ["package/dist/dsh.js", "package/dsh/cordis.patch.yml", "package/dist/cli/lca.js"];
+    const missingFaces = faceMembers.filter((f) => !listed.includes(f));
     assertOk(
       "A1.faces-present",
-      listed.includes("package/dist/dsh.js") && listed.includes("package/dsh/cordis.patch.yml") && listed.includes("package/dist/cli/lca.js"),
-      "dist/dsh.js + dsh/cordis.patch.yml + dist/cli/lca.js in tarball",
+      missingFaces.length === 0,
+      `dist/dsh.js + dsh/cordis.patch.yml + dist/cli/lca.js in tarball (missing=${JSON.stringify(missingFaces)})`,
     );
     const manifest = JSON.parse(
       run("tar", ["-xzOf", tgzRel, "package/package.json"], { cwd: pkgRoot }).stdout,
