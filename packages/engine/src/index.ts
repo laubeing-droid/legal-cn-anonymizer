@@ -44,7 +44,7 @@ export {
   releaseMatterLock,
   MatterBusyError,
 } from "./ledger/matterlock.ts";
-export { verifyDelivery } from "./verify/verify.ts";
+export { verifyDelivery, scanSurfaceResiduals } from "./verify/verify.ts";
 export type {
   VerifyCoverage,
   VerifyReport,
@@ -179,5 +179,26 @@ export type {
   ImageMaskShape,
   ScrubImageResult,
 } from "./writeback/image.ts";
+export {
+  deliverMd,
+  mdFenceDelimiters,
+  MdDeliveryBlockedError,
+  restoreMd,
+  scanMdFences,
+  scrubMd,
+  verifyMdExport,
+} from "./writeback/md.ts";
+export type {
+  MdAnchor,
+  MdDelivery,
+  MdDeliveryDraft,
+  MdDeliveryOptions,
+  MdFenceSegment,
+  MdResidualReport,
+  MdRestoreResult,
+  MdScrubOptions,
+  MdScrubResult,
+  MdSpan,
+} from "./writeback/md.ts";
 
 export const VERSION = "0.0.0";

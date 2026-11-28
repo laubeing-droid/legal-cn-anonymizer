@@ -110,17 +110,13 @@ function expectedOutput(inputText: string, spans: readonly VerifySpan[]): string
   return out + inputText.slice(cursor);
 }
 
-export function verifyDelivery(input: {
-  inputText: string;
-  outputText: string;
-  spans: readonly VerifySpan[];
-  ledger: CodeLedger;
-}): VerifyReport {
-  const { inputText, outputText, spans, ledger } = input;
-
-  // privacy gate 1 — fresh deterministic-rule pass over the output. The scan
-  // is stateless, so the compile-memoized canon is safe to reuse; independence
-  // lies in the re-scan of the delivered text, not in recompilation.
+// The privacy-gate residual core (ticket 11): a fresh deterministic-rule pass
+// plus a ledger-surface scan over a delivered text. Shared by the delivery
+// check and the MD export residual check — one whitelist semantic, two gates.
+export function scanSurfaceResiduals(
+  outputText: string,
+  ledger: CodeLedger,
+): { ruleResidual: number; ledgerSurfaceResidual: number } {
   let ruleResidual = 0;
   const keepSurfaces = new Set<string>();
   const maskedRenderings: string[] = [];
@@ -142,7 +138,7 @@ export function verifyDelivery(input: {
     ruleResidual += 1;
   }
 
-  // privacy gate 2 — ledger-known replace/mask-track writings must be absent.
+  // ledger-known replace/mask-track writings must be absent.
   let ledgerSurfaceResidual = 0;
   for (const entry of ledger.entriesView()) {
     if (entry.surface.length > 0 && outputText.includes(entry.surface)) {
@@ -154,6 +150,24 @@ export function verifyDelivery(input: {
       ledgerSurfaceResidual += 1;
     }
   }
+  return { ruleResidual, ledgerSurfaceResidual };
+}
+
+export function verifyDelivery(input: {
+  inputText: string;
+  outputText: string;
+  spans: readonly VerifySpan[];
+  ledger: CodeLedger;
+}): VerifyReport {
+  const { inputText, outputText, spans, ledger } = input;
+
+  // privacy gate — independent pass over the delivered text (the scan is
+  // stateless, so the compile-memoized canon is safe to reuse; independence
+  // lies in the re-scan of the delivered text, not in recompilation).
+  const { ruleResidual, ledgerSurfaceResidual } = scanSurfaceResiduals(
+    outputText,
+    ledger,
+  );
 
   // integrity gate — byte-identical deterministic re-render.
   let renderDrift = false;
