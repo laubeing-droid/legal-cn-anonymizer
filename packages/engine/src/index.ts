@@ -152,5 +152,13 @@ export type {
   RasterOptions,
   SpanItemRange,
 } from "./writeback/pdf-read.ts";
+export { scrubImageBuffer } from "./writeback/image.ts";
+export type {
+  ImageMaskBox,
+  ImageMaskOptions,
+  ImageMaskReceipt,
+  ImageMaskShape,
+  ScrubImageResult,
+} from "./writeback/image.ts";
 
 export const VERSION = "0.0.0";
