@@ -200,5 +200,36 @@ export type {
   MdScrubResult,
   MdSpan,
 } from "./writeback/md.ts";
+export { parseCfb, rootStream, writeCfb } from "./writeback/cfb.ts";
+export type { CfbFile, CfbNode } from "./writeback/cfb.ts";
+export {
+  extractCellText,
+  parseBiffGlobals,
+  scrubXls97Buffer,
+} from "./writeback/xls97.ts";
+export type {
+  BiffGlobals,
+  BiffSheet,
+  ScrubXls97Options,
+  ScrubXls97Result,
+  Xls97SpanSource,
+  Xls97WritebackReceipt,
+} from "./writeback/xls97.ts";
+export {
+  extractDocText,
+  parseClx,
+  parseFib,
+  scrubDoc97Buffer,
+} from "./writeback/word97.ts";
+export type {
+  ClxParse,
+  Doc97SpanSource,
+  Doc97WritebackReceipt,
+  DocText,
+  FibLayout,
+  Piece,
+  ScrubDoc97Options,
+  ScrubDoc97Result,
+} from "./writeback/word97.ts";
 
 export const VERSION = "0.0.0";
