@@ -32,3 +32,8 @@ models/ner/
 # NER engine model slot (ticket 0): 152MB int8 ONNX binary is hash-locked in
 # models/ner-cn-v3/manifest.json, NEVER committed and NEVER shipped in npm packages.
 models/ner-cn-v3/*.onnx
+
+# Ticket 0c: the model-distribution module is SOURCE under packages/engine/src/dist/
+# (the bare `dist/` rule above only exists for the repo-level build-output dir).
+!packages/engine/src/dist/
+!packages/engine/src/dist/**

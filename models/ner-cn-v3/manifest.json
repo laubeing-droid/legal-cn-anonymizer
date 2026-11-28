@@ -1,5 +1,6 @@
 {
   "manifest_version": "1.0",
+  "modelReleaseTag": "26.11.28",
   "asset_id": "ner-cn-v3",
   "role": "NER model slot for the TypeScript engine (construction ticket 0): token classification over person, organization and address mentions in Chinese legal documents",
   "architecture": {
