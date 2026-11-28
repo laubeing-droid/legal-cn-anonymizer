@@ -24,6 +24,8 @@
     "test": "node --test test/",
     "gate": "node tools/canon-gate.ts",
     "v42": "node tools/v42-contact-id.ts",
+    "eval:v42": "node eval/run-v42.ts --stack engine",
+    "eval:parity": "node eval/run-v42.ts --stack cnrules --compare eval/results/v42-parity-python.json",
     "bench": "node --expose-gc tools/bench.ts",
     "smoke:ner": "node src/ner/smoke.ts",
     "bench:ep": "node src/ner/ep-bench.ts",

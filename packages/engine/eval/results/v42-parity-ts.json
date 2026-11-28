@@ -1,0 +1,557 @@
+{
+  "status": "MEASURED",
+  "ruler": "typescript-engine-eval-v1",
+  "release_profile_id": "cn-release-v42-cnrules-parity",
+  "profile_version": "1",
+  "detectors": [
+    "cn-rules"
+  ],
+  "detector_stack": [
+    {
+      "mechanism": "deterministic-regex",
+      "modelId": "cn-rules",
+      "modelVersion": "1.0"
+    }
+  ],
+  "modelAssetsAvailable": true,
+  "claimScope": "specified_benchmark_only",
+  "benchmark": {
+    "id": "v42-synthetic",
+    "revision": "146cff21d12ff455af97279715ac189ceb60d7a104d644ed2e6b7a7ef753f71a",
+    "sampleCount": 27,
+    "scoredScope": [
+      "person",
+      "org",
+      "location",
+      "project",
+      "contact",
+      "id"
+    ],
+    "overallRecall": {
+      "hitCount": 9,
+      "groundTruthCount": 98,
+      "value": 0.0918
+    },
+    "personRecall": {
+      "hitCount": 0,
+      "groundTruthCount": 34,
+      "value": 0
+    },
+    "falsePositiveRate": {
+      "maskedNonSensitiveCharCount": 0,
+      "nonSensitiveCharCount": 870,
+      "value": 0
+    },
+    "maskedSensitiveChars": 160,
+    "perCategory": {
+      "contact": {
+        "recall": {
+          "hitCount": 9,
+          "groundTruthCount": 15,
+          "value": 0.6
+        }
+      },
+      "id": {
+        "recall": {
+          "hitCount": 0,
+          "groundTruthCount": 3,
+          "value": 0
+        }
+      },
+      "location": {
+        "recall": {
+          "hitCount": 0,
+          "groundTruthCount": 18,
+          "value": 0
+        }
+      },
+      "org": {
+        "recall": {
+          "hitCount": 0,
+          "groundTruthCount": 21,
+          "value": 0
+        }
+      },
+      "person": {
+        "recall": {
+          "hitCount": 0,
+          "groundTruthCount": 34,
+          "value": 0
+        }
+      },
+      "project": {
+        "recall": {
+          "hitCount": 0,
+          "groundTruthCount": 7,
+          "value": 0
+        }
+      }
+    },
+    "latencyMsPerDoc": {
+      "p50": 0,
+      "p95": 0.4,
+      "warmupDocs": 5,
+      "measuredDocs": 22
+    },
+    "peakRssMb": 83.3,
+    "evaluatedAt": "2026-11-28T10:19:01Z"
+  },
+  "gates": {
+    "overallRecall>=90%": false,
+    "personRecall>=90%": false,
+    "falsePositiveRate<=5%": true
+  },
+  "misses": [
+    {
+      "doc": 1,
+      "category": "person",
+      "surface": "林若曦"
+    },
+    {
+      "doc": 1,
+      "category": "person",
+      "surface": "陈大壮"
+    },
+    {
+      "doc": 1,
+      "category": "org",
+      "surface": "星澜资本"
+    },
+    {
+      "doc": 1,
+      "category": "org",
+      "surface": "未来无限"
+    },
+    {
+      "doc": 1,
+      "category": "org",
+      "surface": "字节跳动"
+    },
+    {
+      "doc": 1,
+      "category": "location",
+      "surface": "深圳南山区"
+    },
+    {
+      "doc": 1,
+      "category": "project",
+      "surface": "Orca"
+    },
+    {
+      "doc": 2,
+      "category": "person",
+      "surface": "王建国"
+    },
+    {
+      "doc": 2,
+      "category": "org",
+      "surface": "协和医院"
+    },
+    {
+      "doc": 2,
+      "category": "location",
+      "surface": "北京朝阳区"
+    },
+    {
+      "doc": 2,
+      "category": "id",
+      "surface": "110101199003078888"
+    },
+    {
+      "doc": 3,
+      "category": "person",
+      "surface": "苏曼"
+    },
+    {
+      "doc": 3,
+      "category": "person",
+      "surface": "周明"
+    },
+    {
+      "doc": 3,
+      "category": "org",
+      "surface": "云图科技"
+    },
+    {
+      "doc": 3,
+      "category": "location",
+      "surface": "杭州余杭区"
+    },
+    {
+      "doc": 4,
+      "category": "person",
+      "surface": "老张"
+    },
+    {
+      "doc": 4,
+      "category": "person",
+      "surface": "小李"
+    },
+    {
+      "doc": 4,
+      "category": "person",
+      "surface": "张伟"
+    },
+    {
+      "doc": 4,
+      "category": "location",
+      "surface": "成都高新区"
+    },
+    {
+      "doc": 4,
+      "category": "location",
+      "surface": "明远大厦"
+    },
+    {
+      "doc": 4,
+      "category": "project",
+      "surface": "灯塔计划"
+    },
+    {
+      "doc": 4,
+      "category": "org",
+      "surface": "华为"
+    },
+    {
+      "doc": 5,
+      "category": "person",
+      "surface": "陈静"
+    },
+    {
+      "doc": 5,
+      "category": "org",
+      "surface": "红杉中国"
+    },
+    {
+      "doc": 5,
+      "category": "contact",
+      "surface": "chenjing_vc"
+    },
+    {
+      "doc": 5,
+      "category": "project",
+      "surface": "Nebula"
+    },
+    {
+      "doc": 6,
+      "category": "person",
+      "surface": "赵雷"
+    },
+    {
+      "doc": 6,
+      "category": "location",
+      "surface": "上海浦东"
+    },
+    {
+      "doc": 6,
+      "category": "location",
+      "surface": "张江高科园区"
+    },
+    {
+      "doc": 6,
+      "category": "org",
+      "surface": "维度智能"
+    },
+    {
+      "doc": 7,
+      "category": "person",
+      "surface": "Emily Carter"
+    },
+    {
+      "doc": 7,
+      "category": "org",
+      "surface": "Stanford Medical Center"
+    },
+    {
+      "doc": 7,
+      "category": "location",
+      "surface": "Palo Alto"
+    },
+    {
+      "doc": 7,
+      "category": "contact",
+      "surface": "+1 650 555 0142"
+    },
+    {
+      "doc": 8,
+      "category": "person",
+      "surface": "Marcus Lin"
+    },
+    {
+      "doc": 8,
+      "category": "org",
+      "surface": "Benchmark Capital"
+    },
+    {
+      "doc": 8,
+      "category": "org",
+      "surface": "Stripe"
+    },
+    {
+      "doc": 8,
+      "category": "project",
+      "surface": "Project Falcon"
+    },
+    {
+      "doc": 8,
+      "category": "contact",
+      "surface": "415-555-0199"
+    },
+    {
+      "doc": 9,
+      "category": "person",
+      "surface": "Priya Sharma"
+    },
+    {
+      "doc": 9,
+      "category": "org",
+      "surface": "Acme Robotics"
+    },
+    {
+      "doc": 9,
+      "category": "location",
+      "surface": "Austin"
+    },
+    {
+      "doc": 9,
+      "category": "location",
+      "surface": "Texas"
+    },
+    {
+      "doc": 10,
+      "category": "person",
+      "surface": "Hassan Ali"
+    },
+    {
+      "doc": 10,
+      "category": "org",
+      "surface": "MIT"
+    },
+    {
+      "doc": 10,
+      "category": "project",
+      "surface": "Orion"
+    },
+    {
+      "doc": 10,
+      "category": "contact",
+      "surface": "02-7946-0123"
+    },
+    {
+      "doc": 11,
+      "category": "person",
+      "surface": "高飞"
+    },
+    {
+      "doc": 11,
+      "category": "person",
+      "surface": "高飞"
+    },
+    {
+      "doc": 11,
+      "category": "person",
+      "surface": "白雪"
+    },
+    {
+      "doc": 11,
+      "category": "location",
+      "surface": "中关村"
+    },
+    {
+      "doc": 11,
+      "category": "contact",
+      "surface": "@deep-founder"
+    },
+    {
+      "doc": 11,
+      "category": "org",
+      "surface": "ABC 资本"
+    },
+    {
+      "doc": 12,
+      "category": "person",
+      "surface": "April May"
+    },
+    {
+      "doc": 12,
+      "category": "org",
+      "surface": "Two Sigma"
+    },
+    {
+      "doc": 12,
+      "category": "org",
+      "surface": "NYSE"
+    },
+    {
+      "doc": 12,
+      "category": "contact",
+      "surface": "@quantdev_"
+    },
+    {
+      "doc": 12,
+      "category": "location",
+      "surface": "SoMa"
+    },
+    {
+      "doc": 13,
+      "category": "person",
+      "surface": "David 王"
+    },
+    {
+      "doc": 13,
+      "category": "person",
+      "surface": "王总"
+    },
+    {
+      "doc": 13,
+      "category": "person",
+      "surface": "老周"
+    },
+    {
+      "doc": 13,
+      "category": "person",
+      "surface": "桑德拉·科瓦奇"
+    },
+    {
+      "doc": 13,
+      "category": "location",
+      "surface": "慕尼黑"
+    },
+    {
+      "doc": 14,
+      "category": "person",
+      "surface": "R.K. Patel"
+    },
+    {
+      "doc": 14,
+      "category": "project",
+      "surface": "Daybreak"
+    },
+    {
+      "doc": 14,
+      "category": "id",
+      "surface": "EMP-4471"
+    },
+    {
+      "doc": 14,
+      "category": "location",
+      "surface": "Reston"
+    },
+    {
+      "doc": 15,
+      "category": "id",
+      "surface": "京A·88888"
+    },
+    {
+      "doc": 15,
+      "category": "org",
+      "surface": "弘毅资本"
+    },
+    {
+      "doc": 15,
+      "category": "person",
+      "surface": "郑伟"
+    },
+    {
+      "doc": 15,
+      "category": "location",
+      "surface": "亦庄"
+    },
+    {
+      "doc": 101,
+      "category": "person",
+      "surface": "澹台明远"
+    },
+    {
+      "doc": 101,
+      "category": "person",
+      "surface": "尉迟霜"
+    },
+    {
+      "doc": 102,
+      "category": "person",
+      "surface": "沈雪"
+    },
+    {
+      "doc": 102,
+      "category": "person",
+      "surface": "高翔"
+    },
+    {
+      "doc": 102,
+      "category": "person",
+      "surface": "何明"
+    },
+    {
+      "doc": 103,
+      "category": "org",
+      "surface": "海城中院"
+    },
+    {
+      "doc": 103,
+      "category": "org",
+      "surface": "宏远建材集团"
+    },
+    {
+      "doc": 103,
+      "category": "org",
+      "surface": "华宇建工"
+    },
+    {
+      "doc": 104,
+      "category": "location",
+      "surface": "河北省石家庄市桥西区中山西路166号"
+    },
+    {
+      "doc": 107,
+      "category": "person",
+      "surface": "张伟"
+    },
+    {
+      "doc": 107,
+      "category": "person",
+      "surface": "刘芳"
+    },
+    {
+      "doc": 108,
+      "category": "org",
+      "surface": "深圳华宇科技集团有限公司北京分公司"
+    },
+    {
+      "doc": 109,
+      "category": "location",
+      "surface": "河北省保定市容城县"
+    },
+    {
+      "doc": 109,
+      "category": "location",
+      "surface": "雄安新区"
+    },
+    {
+      "doc": 110,
+      "category": "person",
+      "surface": "王某"
+    },
+    {
+      "doc": 110,
+      "category": "person",
+      "surface": "赵某"
+    },
+    {
+      "doc": 112,
+      "category": "project",
+      "surface": "暮云山居二期"
+    },
+    {
+      "doc": 112,
+      "category": "person",
+      "surface": "秦朗"
+    }
+  ],
+  "machine": {
+    "system": "Windows_NT 10.0.26200",
+    "machine": "x64",
+    "node": "v26.13.1",
+    "cpuCount": 12
+  }
+}

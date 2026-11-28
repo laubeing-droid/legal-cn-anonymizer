@@ -1,0 +1,358 @@
+{
+  "status": "MEASURED",
+  "ruler": "typescript-engine-eval-v1",
+  "release_profile_id": "cn-release-v42-ts",
+  "profile_version": "1",
+  "detectors": [
+    "cn-canon-rules",
+    "ner-cn-v3"
+  ],
+  "detector_stack": [
+    {
+      "mechanism": "deterministic-canon-rules",
+      "modelId": "cn-canon-v1",
+      "modelVersion": "1"
+    },
+    {
+      "mechanism": "onnxruntime-node-token-classification",
+      "modelId": "ner-cn-v3",
+      "modelVersion": "26.11.28"
+    }
+  ],
+  "modelAssetsAvailable": true,
+  "claimScope": "specified_benchmark_only",
+  "benchmark": {
+    "id": "v42-synthetic",
+    "revision": "146cff21d12ff455af97279715ac189ceb60d7a104d644ed2e6b7a7ef753f71a",
+    "sampleCount": 27,
+    "scoredScope": [
+      "person",
+      "org",
+      "location",
+      "project",
+      "contact",
+      "id"
+    ],
+    "overallRecall": {
+      "hitCount": 51,
+      "groundTruthCount": 98,
+      "value": 0.5204
+    },
+    "personRecall": {
+      "hitCount": 23,
+      "groundTruthCount": 34,
+      "value": 0.6765
+    },
+    "falsePositiveRate": {
+      "maskedNonSensitiveCharCount": 0,
+      "nonSensitiveCharCount": 870,
+      "value": 0
+    },
+    "maskedSensitiveChars": 363,
+    "perCategory": {
+      "contact": {
+        "recall": {
+          "hitCount": 12,
+          "groundTruthCount": 15,
+          "value": 0.8
+        }
+      },
+      "id": {
+        "recall": {
+          "hitCount": 2,
+          "groundTruthCount": 3,
+          "value": 0.6667
+        }
+      },
+      "location": {
+        "recall": {
+          "hitCount": 3,
+          "groundTruthCount": 18,
+          "value": 0.1667
+        }
+      },
+      "org": {
+        "recall": {
+          "hitCount": 11,
+          "groundTruthCount": 21,
+          "value": 0.5238
+        }
+      },
+      "person": {
+        "recall": {
+          "hitCount": 23,
+          "groundTruthCount": 34,
+          "value": 0.6765
+        }
+      },
+      "project": {
+        "recall": {
+          "hitCount": 0,
+          "groundTruthCount": 7,
+          "value": 0
+        }
+      }
+    },
+    "latencyMsPerDoc": {
+      "p50": 39.4,
+      "p95": 63.9,
+      "warmupDocs": 5,
+      "measuredDocs": 22
+    },
+    "peakRssMb": 490,
+    "evaluatedAt": "2026-11-28T10:18:57Z"
+  },
+  "gates": {
+    "overallRecall>=90%": false,
+    "personRecall>=90%": false,
+    "falsePositiveRate<=5%": true
+  },
+  "misses": [
+    {
+      "doc": 1,
+      "category": "org",
+      "surface": "未来无限"
+    },
+    {
+      "doc": 1,
+      "category": "org",
+      "surface": "字节跳动"
+    },
+    {
+      "doc": 1,
+      "category": "location",
+      "surface": "深圳南山区"
+    },
+    {
+      "doc": 1,
+      "category": "project",
+      "surface": "Orca"
+    },
+    {
+      "doc": 2,
+      "category": "id",
+      "surface": "110101199003078888"
+    },
+    {
+      "doc": 3,
+      "category": "location",
+      "surface": "杭州余杭区"
+    },
+    {
+      "doc": 4,
+      "category": "location",
+      "surface": "成都高新区"
+    },
+    {
+      "doc": 4,
+      "category": "location",
+      "surface": "明远大厦"
+    },
+    {
+      "doc": 4,
+      "category": "project",
+      "surface": "灯塔计划"
+    },
+    {
+      "doc": 4,
+      "category": "org",
+      "surface": "华为"
+    },
+    {
+      "doc": 5,
+      "category": "contact",
+      "surface": "chenjing_vc"
+    },
+    {
+      "doc": 5,
+      "category": "project",
+      "surface": "Nebula"
+    },
+    {
+      "doc": 6,
+      "category": "location",
+      "surface": "上海浦东"
+    },
+    {
+      "doc": 6,
+      "category": "location",
+      "surface": "张江高科园区"
+    },
+    {
+      "doc": 7,
+      "category": "person",
+      "surface": "Emily Carter"
+    },
+    {
+      "doc": 7,
+      "category": "org",
+      "surface": "Stanford Medical Center"
+    },
+    {
+      "doc": 7,
+      "category": "location",
+      "surface": "Palo Alto"
+    },
+    {
+      "doc": 8,
+      "category": "person",
+      "surface": "Marcus Lin"
+    },
+    {
+      "doc": 8,
+      "category": "org",
+      "surface": "Benchmark Capital"
+    },
+    {
+      "doc": 8,
+      "category": "org",
+      "surface": "Stripe"
+    },
+    {
+      "doc": 8,
+      "category": "project",
+      "surface": "Project Falcon"
+    },
+    {
+      "doc": 9,
+      "category": "person",
+      "surface": "Priya Sharma"
+    },
+    {
+      "doc": 9,
+      "category": "org",
+      "surface": "Acme Robotics"
+    },
+    {
+      "doc": 9,
+      "category": "location",
+      "surface": "Austin"
+    },
+    {
+      "doc": 9,
+      "category": "location",
+      "surface": "Texas"
+    },
+    {
+      "doc": 10,
+      "category": "person",
+      "surface": "Hassan Ali"
+    },
+    {
+      "doc": 10,
+      "category": "org",
+      "surface": "MIT"
+    },
+    {
+      "doc": 10,
+      "category": "project",
+      "surface": "Orion"
+    },
+    {
+      "doc": 11,
+      "category": "location",
+      "surface": "中关村"
+    },
+    {
+      "doc": 11,
+      "category": "contact",
+      "surface": "@deep-founder"
+    },
+    {
+      "doc": 12,
+      "category": "person",
+      "surface": "April May"
+    },
+    {
+      "doc": 12,
+      "category": "org",
+      "surface": "Two Sigma"
+    },
+    {
+      "doc": 12,
+      "category": "org",
+      "surface": "NYSE"
+    },
+    {
+      "doc": 12,
+      "category": "contact",
+      "surface": "@quantdev_"
+    },
+    {
+      "doc": 12,
+      "category": "location",
+      "surface": "SoMa"
+    },
+    {
+      "doc": 13,
+      "category": "person",
+      "surface": "David 王"
+    },
+    {
+      "doc": 13,
+      "category": "person",
+      "surface": "王总"
+    },
+    {
+      "doc": 13,
+      "category": "person",
+      "surface": "老周"
+    },
+    {
+      "doc": 13,
+      "category": "location",
+      "surface": "慕尼黑"
+    },
+    {
+      "doc": 14,
+      "category": "person",
+      "surface": "R.K. Patel"
+    },
+    {
+      "doc": 14,
+      "category": "project",
+      "surface": "Daybreak"
+    },
+    {
+      "doc": 14,
+      "category": "location",
+      "surface": "Reston"
+    },
+    {
+      "doc": 15,
+      "category": "location",
+      "surface": "亦庄"
+    },
+    {
+      "doc": 102,
+      "category": "person",
+      "surface": "沈雪"
+    },
+    {
+      "doc": 102,
+      "category": "person",
+      "surface": "高翔"
+    },
+    {
+      "doc": 109,
+      "category": "location",
+      "surface": "雄安新区"
+    },
+    {
+      "doc": 112,
+      "category": "project",
+      "surface": "暮云山居二期"
+    }
+  ],
+  "machine": {
+    "system": "Windows_NT 10.0.26200",
+    "machine": "x64",
+    "node": "v26.13.1",
+    "cpuCount": 12
+  },
+  "ner": {
+    "available": true,
+    "modelSource": "master",
+    "modelReleaseTag": "26.11.28"
+  }
+}
