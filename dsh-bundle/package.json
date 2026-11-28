@@ -1,9 +1,9 @@
 {
   "name": "@legal-cn-anonymizer/dsh-bundle",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "legal-cn-anonymizer DSH bundle（四件套：服务 + defineTool + fetch.register + client panel，cases 包样板）：文本面 scrub/rehydrate 经公开 CLI 子进程出线；身份映射永不离开 anonymizer 侧 vault。",
+  "description": "legal-cn-anonymizer DSH bundle（四件套：服务 + defineTool + fetch.register + client panel，cases 包样板）：文本面 scrub/rehydrate 同进程直调 TS 引擎（无引擎 dist 时回退公开 CLI 子进程）；身份映射永不离开 anonymizer 侧 vault。",
   "main": "index.js",
   "exports": {
     ".": "./index.js",
@@ -12,6 +12,7 @@
   },
   "license": "Apache-2.0",
   "dsh": {
+    "channel": "public",
     "bundle": {
       "patch": "./cordis.patch.yml"
     },

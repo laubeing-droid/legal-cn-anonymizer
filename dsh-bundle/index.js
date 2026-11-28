@@ -6,12 +6,15 @@
  * fetch.register+client panel 四件套）。落点依据：juscite issue #10 Part A
  * 「anonymizer = DSH bundle 形态（模块化铁律 2『独立能力域替换件』正例）」。
  *
- * 能力面（只走公开 CLI，无实现知识——与主仓 M06 AnonymizerEngine 同契约）：
- *   pii_scrub_text     文本脱敏（CLI `scrub - --no-llm --no-critic`，stdin→stdout；
- *                      反向映射 map/report 由 anonymizer 进程直写本侧 vault 目录，
+ * 能力面（同进程直调 TS 引擎为首选，公开 CLI 子进程为回退——票24 旧仓融合）：
+ *   pii_scrub_text     文本脱敏（引擎在宿主进程内直跑；旧仓 token 面 EMAIL_1/
+ *                      PHONE_1/P-n1 + *.map.json 旧 schema 保持不变，下游零改动；
+ *                      回退 = CLI `scrub - --no-llm --no-critic` stdin→stdout。
+ *                      反向映射 map/report 由 anonymizer 侧直写本侧 vault 目录，
  *                      永不出 anonymizer 侧——安全边界 #2）
- *   pii_rehydrate_text 文本回填（CLI `rehydrate - --map <vault>/<handle>`；
- *                      handle 闭集校验 + vault 目录 containment，拒任意路径读）
+ *   pii_rehydrate_text 文本回填（同进程 VaultMap 端口回填；回退 = CLI
+ *                      `rehydrate - --map <vault>/<handle>`；handle 闭集校验 +
+ *                      vault 目录 containment，拒任意路径读）
  *
  * 宿主兼容（双宿主）：
  *   - Juscite runtime 宿主（runtime/src/host/dsh/，批2-01）：inject 只声明
@@ -21,18 +24,22 @@
  *     不静默近似）。
  *
  * 诚实边界（NOTICE 同源）：
- *   - --no-llm 口径 = 正则层兜底：姓名等靠 NER 的实体**不保证命中**；NER 权重
- *     （2.7GB）不随包，`ner.qualified=false` 时姓名覆盖 = REVIEW_REQUIRED 人工
- *     复核兜底。永不输出 SAFE / 100% ANONYMIZED。
+ *   - 正则层口径 = 离线兜底：姓名等靠 NER 的实体**不保证命中**；NER 权重不随
+ *     包，姓名覆盖 = REVIEW_REQUIRED 人工复核兜底。永不输出 SAFE / 100%
+ *     ANONYMIZED。
  *   - 退出码契约（公开文档）：0 ok / 3 degraded / 6 存在未回填假名 / 其余 error。
+ *   - 引擎 dist 在场但 import 失败 = 具名 503 拒服务（fail-closed，不静默退
+ *     回 CLI 掩盖构建问题）。
  *
  * Config（patch 行 config，env 兜底）：
- *   anonymizerRoot  仓根（含 src/legal_anonymizer/__init__.py 预检）
+ *   anonymizerRoot  仓根（含 packages/engine/dist/index.js → 同进程直调；
+ *                   含 src/legal_anonymizer/__init__.py → CLI 回退预检）
  *                   → env JUSCITE_ANONYMIZER_ROOT
  *   pythonLauncher  "py -3" / "python3" → env JUSCITE_PYTHON_LAUNCHER → 平台缺省
+ *                   （仅 CLI 回退路径使用）
  *   vaultDir        映射 vault 目录 → env JUSCITE_ANONYMIZER_VAULT
  *                   → <homedir>/.legal-cn-anonymizer/dsh-vault
- *   timeoutMs       单次 CLI 超时（缺省 120000）
+ *   timeoutMs       单次 CLI 超时（缺省 120000；仅 CLI 回退路径使用）
  *
  * @module @legal-cn-anonymizer/dsh-bundle
  */
@@ -40,6 +47,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { defineTool } from '@deepseek-ai/dsh-tools';
 
 /** Stable Cordis plugin name; matches the profile patch row id. */
@@ -55,7 +63,7 @@ const DEFAULT_TIMEOUT_MS = 120_000;
 const MAP_HANDLE_RE = /^[A-Za-z0-9_-]+\.map\.json$/;
 
 const HONEST_NOTICE =
-  '正则层离线兜底（--no-llm）：身份证号/手机号/银行卡/邮箱等结构化实体可命中，'
+  '正则层离线兜底：身份证号/手机号/银行卡/邮箱等结构化实体可命中，'
   + '姓名等 NER 实体不保证命中（NER 权重不随包，姓名覆盖=REVIEW_REQUIRED 人工复核兜底）；'
   + '脱敏结果使用前须人工确认。';
 
@@ -71,6 +79,30 @@ function resolveRoot(config) {
     return { root, configured: false, reason: `入口预检失败：${root}/src/legal_anonymizer/__init__.py 不存在` };
   }
   return { root, configured: true };
+}
+
+/** 同进程 TS 引擎入口在位性检查（不做 import——懒加载在首次调用时）。 */
+function localEnginePath(config) {
+  const root = String(config?.anonymizerRoot ?? process.env.JUSCITE_ANONYMIZER_ROOT ?? '').trim();
+  if (root === '') return null;
+  const engineEntry = join(root, 'packages', 'engine', 'dist', 'index.js');
+  return existsSync(engineEntry) ? engineEntry : null;
+}
+
+/** 懒加载同进程引擎（票24 直调面）。import 失败 = 具名抛错（fail-closed），
+ *  不静默退回 CLI——构建/依赖问题必须显形。 */
+async function loadLocalEngine(config) {
+  const engineEntry = localEnginePath(config);
+  if (engineEntry === null) return null;
+  try {
+    const mod = await import(pathToFileURL(engineEntry).href);
+    return mod.createLocalAnonymizerService({
+      vaultDir: resolveVaultDir(config),
+      ...(config?.policy !== undefined ? { policy: String(config.policy) } : {}),
+    });
+  } catch (error) {
+    throw anonymizerError(`local engine import failed: ${String(error?.message ?? error)}`, 503);
+  }
 }
 
 function resolveLauncher(config) {
@@ -136,20 +168,47 @@ function runCli(launcher, args, { root, stdin, timeoutMs }) {
 }
 
 /**
- * 服务面：公开 CLI 句柄（scrub/rehydrate 一次一发；映射只落 vault）。
- * 与主仓 M06 AnonymizerEngine 同契约（退出码 0/3/6/其余）。
+ * 服务面：同进程 TS 引擎优先（票24 直调），无引擎 dist 时回退公开 CLI 句柄
+ * （scrub/rehydrate 一次一发；映射只落 vault）。两路面同契约（旧仓退出码
+ * 0/3/6/其余 + 旧 token 面 + *.map.json 旧 schema）。
  */
 export function createAnonymizerService(config) {
   const launcher = resolveLauncher(config);
   const timeoutMs = Number(config?.timeoutMs) > 0 ? Number(config.timeoutMs) : DEFAULT_TIMEOUT_MS;
+  let localPromise; // lazy singleton
+
+  const localEngine = () => {
+    if (localPromise === undefined) localPromise = loadLocalEngine(config);
+    return localPromise;
+  };
 
   return {
     status() {
+      const engineEntry = localEnginePath(config);
+      if (engineEntry !== null) {
+        return {
+          configured: true,
+          engine: 'local',
+          engineEntry,
+          launcher,
+          timeoutMs,
+          notice: HONEST_NOTICE,
+        };
+      }
       const r = resolveRoot(config);
-      return { configured: r.configured, ...(r.configured ? {} : { reason: r.reason }), launcher, timeoutMs, notice: HONEST_NOTICE };
+      return {
+        configured: r.configured,
+        ...(r.configured ? {} : { reason: r.reason }),
+        engine: 'cli',
+        launcher,
+        timeoutMs,
+        notice: HONEST_NOTICE,
+      };
     },
 
     async scrub(input = {}) {
+      const local = await localEngine();
+      if (local !== null) return local.scrub(input);
       const r = resolveRoot(config);
       if (!r.configured) throw anonymizerError(`脱敏引擎未配置：${r.reason}`, 503);
       if (typeof input?.text !== 'string' || input.text.length === 0) {
@@ -186,6 +245,8 @@ export function createAnonymizerService(config) {
     },
 
     async rehydrate(input = {}) {
+      const local = await localEngine();
+      if (local !== null) return local.rehydrate(input);
       const r = resolveRoot(config);
       if (!r.configured) throw anonymizerError(`脱敏引擎未配置：${r.reason}`, 503);
       if (typeof input?.text !== 'string' || input.text.length === 0) {

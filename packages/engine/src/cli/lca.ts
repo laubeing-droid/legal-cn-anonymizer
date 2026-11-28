@@ -22,8 +22,8 @@
 // loop (ticket 6) serves a local panel on 127.0.0.1 and archives every review
 // decision event in the same matter record.
 
-import { basename } from "node:path";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, dirname } from "node:path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import {
   CodeLedger,
   compileCustomRules,
@@ -43,6 +43,9 @@ import {
   applyRulesChange,
   saveRulesStore,
   startReviewServer,
+  unsealLapx,
+  migrateLapxPrivateToCodeTable,
+  PortableError,
   VERSION,
 } from "../index.ts";
 import type { CompiledCustomRules } from "../index.ts";
@@ -74,6 +77,14 @@ Commands:
                                              whitelist + spreadsheetHeader
                                              SearchRows); any violation rejects
                                              the whole document (exit 2)
+  lapx            portable-project migration (ticket 24, old-repo contract):
+                    lapx import --in <f>     unseal a .lapx (Scrypt+AES-GCM
+                    | [--matter <id>]        envelope) and migrate the old
+                                             matter state into this engine's
+                                             code table under the vault;
+                                             password via stdin/TTY prompt,
+                                             never argv; existing matters are
+                                             refused (fail-closed)
 
 Options:
   --mode <mode>   alias | partial | full | blank   (default: partial — the
@@ -106,6 +117,9 @@ Notes:
     vault directory and the sanitized output is written at apply time
   - rules apply failures (revision conflict, duplicate/missing rule id, bad
     pattern, list conflicts) are usage errors — named rules_* error, exit 2
+  - lapx import failures (wrong password, tampered envelope, existing matter)
+    are runtime failures — named portable_project_* error, exit 1; the wrong
+    password and a tampered file are the same named failure by design
   - exit codes: 0 success, 1 runtime failure (blocked delivery included),
     2 usage error, 3 unauthorized, 4 busy, 5 backend unavailable
 `;
@@ -136,6 +150,7 @@ interface CliArgs {
   seams?: number[];
   port?: number;
   modelDir?: string;
+  passwordStdin: boolean;
   noNer: boolean;
   print: boolean;
   restore: boolean;
@@ -148,7 +163,7 @@ function usageError(message: string): never {
 
 function parseArgs(argv: readonly string[]): { command: string; subCommand: string; args: CliArgs } {
   const positional: string[] = [];
-  const args: CliArgs = { mode: "partial", noNer: false, print: false, restore: false };
+  const args: CliArgs = { mode: "partial", passwordStdin: false, noNer: false, print: false, restore: false };
   for (let i = 0; i < argv.length; i += 1) {
     const token = argv[i];
     if (token === "--mode") {
@@ -206,6 +221,8 @@ function parseArgs(argv: readonly string[]): { command: string; subCommand: stri
       if (value === undefined) usageError("--model-dir requires a value");
       args.modelDir = value;
       i += 1;
+    } else if (token === "--password-stdin") {
+      args.passwordStdin = true;
     } else if (token === "--no-ner") {
       args.noNer = true;
     } else if (token === "--version") {
@@ -579,6 +596,85 @@ async function clip(args: CliArgs): Promise<void> {
   }
 }
 
+// ── lapx sub-command (ticket 24, ledger D8): portable-project migration ─────
+
+async function readPassword(args: CliArgs): Promise<string> {
+  if (args.passwordStdin || !process.stdin.isTTY) {
+    // non-interactive: the first stdin line is the password (never argv)
+    return new Promise((resolvePw, rejectPw) => {
+      let data = "";
+      process.stdin.setEncoding("utf8");
+      process.stdin.on("data", (chunk: string) => {
+        data += chunk;
+        const newline = data.indexOf("\n");
+        if (newline >= 0) {
+          resolvePw(data.slice(0, newline).replace(/\r$/, ""));
+          process.stdin.destroy();
+        }
+      });
+      process.stdin.on("end", () => {
+        if (data.length > 0) resolvePw(data.replace(/\r$/, ""));
+        else rejectPw(new Error("empty password"));
+      });
+      process.stdin.on("error", rejectPw);
+    });
+  }
+  // TTY: muted-ish prompt (the old getpass convention — never argv). Echo is
+  // suppressed by routing the prompt through readline's question on stderr.
+  const { createInterface } = await import("node:readline");
+  const rl = createInterface({ input: process.stdin, output: process.stderr, terminal: true });
+  return new Promise((resolvePw, rejectPw) => {
+    rl.question("导出/导入密码: ", (answer) => {
+      rl.close();
+      process.stderr.write("\n");
+      if (answer.length === 0) rejectPw(new Error("empty password"));
+      else resolvePw(answer);
+    });
+  });
+}
+
+async function lapxImport(args: CliArgs): Promise<void> {
+  if (args.in === undefined) {
+    usageError("lapx import requires --in <file> (the .lapx envelope)");
+  }
+  const raw = readFileSync(args.in, "utf8");
+  let envelope: unknown;
+  try {
+    envelope = JSON.parse(raw);
+  } catch (error) {
+    throw new Error(`portable_project_bad_envelope: not valid JSON — ${error instanceof Error ? error.message : String(error)}`);
+  }
+  const password = await readPassword(args);
+  const { matterId: envelopeMatterId, state } = unsealLapx(envelope, password); // PortableError -> exit 1
+  const matterId = args.matter ?? envelopeMatterId;
+  const vaultRoot = defaultVaultRoot();
+  const ledgerPath = matterPathOrUnauthorized(vaultRoot, matterId);
+  if (existsSync(ledgerPath)) {
+    throw new Error(`matter ${matterId} already exists; refusing to overwrite (fail-closed)`);
+  }
+  const migrated = migrateLapxPrivateToCodeTable(state);
+  if (migrated.matterId !== matterId && args.matter !== undefined) {
+    throw new Error(
+      `portable_project_matter_mismatch: envelope is ${migrated.matterId}, --matter said ${matterId}`,
+    );
+  }
+  mkdirSync(dirname(ledgerPath), { recursive: true });
+  writeFileSync(ledgerPath, migrated.codeTableJson, "utf8");
+  process.stdout.write(
+    `${JSON.stringify(
+      {
+        schemaVersion: "lapx-import-v0",
+        matterId,
+        entities: migrated.counts.entities,
+        identifierAliases: migrated.counts.identifierAliases,
+        codeTable: ledgerPath,
+      },
+      null,
+      2,
+    )}\n`,
+  );
+}
+
 async function main(): Promise<void> {
   const { command, subCommand, args } = parseArgs(process.argv.slice(2));
 
@@ -598,6 +694,9 @@ async function main(): Promise<void> {
     if (subCommand === "list") rulesList(args);
     else if (subCommand === "apply") rulesApply(args);
     else usageError(`rules: unknown sub-command "${subCommand}" (use list | apply)`);
+  } else if (command === "lapx") {
+    if (subCommand === "import") await lapxImport(args);
+    else usageError(`lapx: unknown sub-command "${subCommand}" (use import)`);
   } else {
     usageError(`unknown command "${command}"`);
   }
@@ -614,6 +713,11 @@ try {
   if (error instanceof MatterBusyError || error instanceof BusyError) {
     process.stderr.write(`busy: ${error.message}\n`);
     process.exit(4);
+  }
+  if (error instanceof PortableError) {
+    // wrong password ≡ tampered file: one named failure, old contract
+    process.stderr.write(`portable failure: ${error.errorCode}: ${error.message}\n`);
+    process.exit(1);
   }
   process.stderr.write(
     `runtime failure: ${error instanceof Error ? error.message : String(error)}\n`,

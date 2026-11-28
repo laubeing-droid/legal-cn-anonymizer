@@ -419,4 +419,62 @@ export {
 } from "./gateway/discovery.ts";
 export type { GatewayAdapter, GatewayDiscovery } from "./gateway/discovery.ts";
 
+// Old-repo contract compatibility (ticket 24, 旧仓融合): canonical JSON,
+// .lapx portable envelope (unseal/migrate), field-by-field
+// sanitization-report-v1 / sanitization-receipt-v1 builders with the old
+// Ed25519 signing scheme, the old vault-engine token map, and the in-process
+// DSH service (old service shape, direct engine calls — no CLI spawn).
+export {
+  CanonicalizationError,
+  canonicalHash,
+  canonicalJson,
+  canonicalJsonBytes,
+  hmacSha256Hex,
+} from "./compat/canonical.ts";
+export {
+  LAPX_SCRYPT,
+  LAPX_SCHEMA_VERSION,
+  PortableError,
+  lapxNow,
+  migrateLapxPrivateToCodeTable,
+  sealLapx,
+  unsealLapx,
+} from "./compat/lapx.ts";
+export type { LapxEnvelope, MigratedMatter } from "./compat/lapx.ts";
+export {
+  CompatReceiptIdentity,
+  ReceiptIdentityError,
+  buildSanitizationReceiptV1Body,
+  providerBuildDigest,
+  signSanitizationReceiptV1,
+  statusFromScrubReceipt,
+  toSanitizationReportV1,
+} from "./compat/receipt-v1.ts";
+export type {
+  OldStatus,
+  ReportV1Input,
+  ReceiptV1Input,
+  SanitizationReceiptV1Body,
+  SanitizationReportV1,
+  SignatureBlock,
+} from "./compat/receipt-v1.ts";
+export {
+  CATEGORY_LABELS,
+  MAP_VERSION,
+  VaultMap,
+  isTokenLike,
+} from "./compat/vaultmap.ts";
+export type { Category, MapDoc, Policy, RedactSpan } from "./compat/vaultmap.ts";
+export {
+  DSH_SERVICE_NOTICE,
+  DshServiceError,
+  createLocalAnonymizerService,
+} from "./compat/dsh-service.ts";
+export type {
+  DshRehydrateResult,
+  DshScrubResult,
+  DshService,
+  DshServiceConfig,
+} from "./compat/dsh-service.ts";
+
 export const VERSION = "0.0.0";

@@ -1,0 +1,15 @@
+{
+  "cipher": "aes-256-gcm",
+  "ciphertext_b64": "hiQMLdbgZdy5dTk6uhkCyPmn4sHSsyQ8mGCuDOfMk7subnR3Zm4IFLJKvDPpAKyLWWa637WFxRvLEQxYXhuYuZmzoKB0F+AYqxwDPy6AngydQdBhMEPlFTklyh49RloSjjzNCHL1g98mc1wVn9mg904ZFOXFqNuMOls1S0aJSadSPjb+LNwF+kHWkt8qrMM3vac+Zana2RMPR+2BGSp5v9eO+7DiNoDaEzlxDFmxyF4VKYjrahNSOb97jofmCX98xPggVL4LuMU/1Fwp8WXWg1tiq5Y5kDN44jpd1h26UZNsb3J2YwifAnCClTpzU7vFOVf2nyN2NqJXtXlw9Cx9VjPcS+PKFvU1jsIdYkteWeZs+wlpG6QTzfbcbt7re88kWdgjKBTkigPFcTPzjK0Zv8mOIqVZSI6ISJ5y3NwV3kq5yZWMdI6kVwoAqPllvTyqPNcsBLYlzWQmhP5CldLZKey39/O1trGKqXOrGU+Tzm8OFV1Zm8D4ITGYkTjhg5XPWdx8L9PyGn3skMimxSsjbAGPrZCiARiqeNsEAVvvnRHeiU+Lgl2zCO+WV7f07cXxHLMYVDs5c2X0tvLgYgtYIWn8iTAs4KgcL8JdSE1dTILGMRRBpy2ENz7HB8avipJ5Q11J2e40sWmzsX6wkElm8muCbrr2eZPgx3OMP8AcfeKKPJLaKY1S+N+pR3wZNy/CemXE82Z+wCz/DOPRHPMelo5wlZPS2rY=",
+  "created_at": "2026-11-28T21:51:17Z",
+  "kdf": "scrypt",
+  "kdf_params": {
+    "n": 16384,
+    "p": 1,
+    "r": 8
+  },
+  "matter_id": "compat-demo-0001",
+  "nonce_b64": "HMdWY0zFygsnNHnW",
+  "salt_b64": "kujp1OPxWGFrR+uWmEGGBw==",
+  "schema_version": "1.0"
+}
