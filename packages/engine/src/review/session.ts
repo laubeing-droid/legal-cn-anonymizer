@@ -16,7 +16,7 @@
 
 import { actionFor, type Action, type Mode } from "../modes.ts";
 import { loadCanon, type Canon } from "../rules/canon.ts";
-import { roleTagFor, type DetectResult, type DetectedSpan, type RenderPlan, type RenderPlanSpan } from "../engine.ts";
+import { roleTagFor, type DetectResult, type DetectedSpan, type RenderPlan, type RenderPlanSpan, type SpanProvenance } from "../engine.ts";
 import { CodeLedger, type SurfaceKey } from "../ledger/ledger.ts";
 import { ReviewArchive } from "./archive.ts";
 import { REVIEW_STATE_SCHEMA } from "./types.ts";
@@ -58,7 +58,9 @@ export interface ReviewSpanView {
   surface: string;
   type: string;
   typeLabel: string;
-  provenance: "rule" | "model" | "manual";
+  /** Honest station-3 trigger path (three-tier receipt labels) or the human
+   *  decision marker for box-select patches. */
+  provenance: SpanProvenance;
   ruleId?: string;
   action: Action;
   status: SpanStatus;
@@ -234,7 +236,7 @@ export class ReviewSession {
     end: number,
     type: string,
     typeLabel: string,
-    provenance: "rule" | "model" | "manual",
+    provenance: SpanProvenance,
     ruleId: string | undefined,
     role: string | null,
     defaultAction: Action,

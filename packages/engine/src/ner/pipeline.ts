@@ -105,11 +105,14 @@ async function runPass(
         row.encoded.tokens,
         result.labels[b]!,
         row.encoded.pieceOffsets,
+        { margins: result.margins[b], entropies: result.entropies[b] },
       )) {
         spans.push({
           start: row.segStart + span.start,
           end: row.segStart + span.end,
           type: span.label,
+          ...(span.score !== undefined ? { score: span.score } : {}),
+          ...(span.entropy !== undefined ? { entropy: span.entropy } : {}),
         });
       }
     }

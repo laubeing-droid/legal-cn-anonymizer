@@ -2,7 +2,7 @@
 // CLI (bin) and the DSH plugin face (later ticket) are separate entries on
 // the same compiled output.
 
-export { createEngine, mergeRuleAndNerSpans, roleTagFor } from "./engine.ts";
+export { createEngine, mergeRuleAndNerSpans, modelSpanTier, roleTagFor, CONFIDENT_ENTROPY_MAX, HESITANT_ENTROPY_MAX } from "./engine.ts";
 export type {
   DetectResult,
   DetectedSpan,
@@ -16,6 +16,7 @@ export type {
   ScrubReceipt,
   ScrubResult,
   ScrubTextOptions,
+  SpanProvenance,
 } from "./engine.ts";
 export { MODES, actionFor, isMode } from "./modes.ts";
 export type { Action, Mode, Track } from "./modes.ts";
@@ -36,6 +37,20 @@ export type {
   RestoreResult,
   SurfaceKey,
 } from "./ledger/ledger.ts";
+export {
+  acquireMatterLock,
+  MATTER_LOCK_SCHEMA,
+  matterLockPath,
+  releaseMatterLock,
+  MatterBusyError,
+} from "./ledger/matterlock.ts";
+export { verifyDelivery } from "./verify/verify.ts";
+export type {
+  VerifyCoverage,
+  VerifyReport,
+  VerifyResiduals,
+  VerifySpan,
+} from "./verify/verify.ts";
 export type { ReceiptLedgerStats } from "./engine.ts";
 export { NerWorkerClient } from "./ner/client.ts";
 export type { InferMeta, InferResult } from "./ner/client.ts";
@@ -92,6 +107,7 @@ export type {
   ReviewDecisionKind,
   WhitelistEntry,
 } from "./review/types.ts";
+export type { GateResult } from "./verify/verify.ts";
 export {
   applyInPlace,
   cleanDocumentXml,

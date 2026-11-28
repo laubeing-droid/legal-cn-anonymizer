@@ -193,7 +193,11 @@ function renderHits() {
         el("div", { class: "meta" },
           el("span", { class: "surface" }, span.surface),
           el("span", { class: "offs" }, "[" + span.start + "," + span.end + ")"),
-          el("span", { class: "badge" }, span.provenance === "manual" ? "人工补标" : span.provenance === "model" ? "模型" : "规则"),
+          el("span", { class: "badge" },
+            span.provenance === "manual" ? "人工补标"
+              : span.provenance === "ruleOverride" ? "规则覆盖"
+                : span.provenance === "modelConfirmed" ? "模型确认"
+                  : "默认遮"),
           span.status === "exempt" ? el("span", { class: "badge" }, "已豁免") : null,
         ),
         el("div", { class: "ops" },

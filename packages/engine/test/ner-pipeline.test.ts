@@ -238,8 +238,8 @@ test("engine merge: deterministic rule hits win overlaps, NER fills the rest", (
   ];
   const merged = mergeRuleAndNerSpans(ruleSpans, nerSpans, canon);
   const phoneSpan = merged.find((s) => s.start === phone.start && s.end === phone.end)!;
-  assert.equal(phoneSpan.provenance, "rule");
-  const ner = merged.find((s) => s.provenance === "model")!;
+  assert.equal(phoneSpan.provenance, "ruleOverride");
+  const ner = merged.find((s) => s.provenance === "modelConfirmed" || s.provenance === "defaultMasked")!;
   assert.equal(ner.type, "name", "PER maps to the name category");
   assert.equal(ner.track, "replace");
 });
@@ -333,7 +333,9 @@ test("engine scrubText: NER joins the pipeline, receipt records model source", a
     if (result.receipt.ner.available) {
       assert.ok(["vault", "master"].includes(result.receipt.ner.modelSource));
     }
-    const modelSpans = result.receipt.spans.filter((s) => s.provenance === "model");
+    const modelSpans = result.receipt.spans.filter(
+      (s) => s.provenance === "modelConfirmed" || s.provenance === "defaultMasked",
+    );
     assert.ok(modelSpans.length >= 2, "model spans present");
     assert.ok(modelSpans.every((s) => s.type === "name" || s.type === "org_suffix" || s.type === "address_label"));
     // Alias mode: names become codes; the phone rule still applies. Role
@@ -363,7 +365,7 @@ test("engine scrubText: 折行名不丢 end to end through the engine", async ()
     assert.ok(!sanitizedWithoutBreaks.includes("北京宏图科技有限公司"), "wrapped name survived into the output");
     const replaced = result.receipt.spans.find(
       (s) =>
-        s.provenance === "model" &&
+        (s.provenance === "modelConfirmed" || s.provenance === "defaultMasked") &&
         text.slice(s.start, s.end).replace(/\n/g, "") === "北京宏图科技有限公司",
     );
     assert.ok(replaced, "the wrapped org span was recognized and replaced");
@@ -385,7 +387,7 @@ test("engine scrubText: model unavailable fails closed, rules still apply", asyn
     const result = await engine.scrubText(text);
     assert.deepEqual(result.receipt.ner, { available: false, reason: "model_unavailable" });
     assert.ok(result.text.includes("138****5678"), "rules-only path keeps working");
-    assert.equal(result.receipt.spans.every((s) => s.provenance === "rule"), true);
+    assert.equal(result.receipt.spans.every((s) => s.provenance === "ruleOverride"), true);
   } finally {
     await engine.dispose();
   }

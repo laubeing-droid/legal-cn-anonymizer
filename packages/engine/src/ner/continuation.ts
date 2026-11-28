@@ -20,6 +20,11 @@ export interface NerSpan {
   start: number;
   end: number;
   type: string;
+  /** Worst-token top1-top2 margin (min) over the span's entity tokens —
+   *  station-3 confidence signal for the three-tier receipt. */
+  score?: number;
+  /** Worst-token normalized entropy (max); the hesitation signal. */
+  entropy?: number;
 }
 
 export interface ContinuationOptions {
@@ -55,7 +60,20 @@ export function mergeContinuations(
       const mergedSurface =
         text.slice(last.start, last.end) + text.slice(span.start, span.end);
       if (isPureEntity(span.type, mergedSurface)) {
-        out[out.length - 1] = { start: last.start, end: span.end, type: span.type };
+        // A stitched span inherits the worst token signals of both fragments
+        // (min margin, max entropy) — the merged span is only as confident as
+        // its weakest fragment.
+        out[out.length - 1] = {
+          start: last.start,
+          end: span.end,
+          type: span.type,
+          ...(last.score !== undefined || span.score !== undefined
+            ? { score: Math.min(last.score ?? Number.POSITIVE_INFINITY, span.score ?? Number.POSITIVE_INFINITY) }
+            : {}),
+          ...(last.entropy !== undefined || span.entropy !== undefined
+            ? { entropy: Math.max(last.entropy ?? 0, span.entropy ?? 0) }
+            : {}),
+        };
         mergedCount += 1;
         continue;
       }

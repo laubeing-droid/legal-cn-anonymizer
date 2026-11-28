@@ -97,7 +97,7 @@ test("engine: alias mode codes spans, keeps case numbers, honest receipt", async
   assert.ok(!result.text.includes(PHONE));
   assert.ok(!result.text.includes(ID));
   const receipt = result.receipt;
-  assert.equal(receipt.schemaVersion, "engine-receipt-v0");
+  assert.equal(receipt.schemaVersion, "sanitization-report-v1");
   assert.equal(receipt.mode, "alias");
   assert.deepEqual(receipt.ner, { available: false, reason: "disabled" });
   assert.equal(receipt.counts.code, 2);
@@ -187,10 +187,12 @@ test("cli: scrub --mode partial end to end (subprocess)", () => {
     schemaVersion: string;
     counts: Record<string, number>;
     ner: { available: boolean };
+    verify: { status: string };
   };
-  assert.equal(receipt.schemaVersion, "engine-receipt-v0");
+  assert.equal(receipt.schemaVersion, "sanitization-report-v1");
   assert.ok(receipt.counts.partialMask >= 2, `counts=${JSON.stringify(receipt.counts)}`);
   assert.equal(receipt.ner.available, true, "CLI runs the NER-wired engine by default");
+  assert.equal(receipt.verify.status, "pass", "delivery check passes on a clean scrub");
 });
 
 test("cli: bad usage exits 2 with help on stderr", () => {

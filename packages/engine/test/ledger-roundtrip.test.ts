@@ -454,7 +454,7 @@ test("cli: scrub --matter persists the code table, restore --matter round-trips 
   const env = { ...process.env, LCA_VAULT_ROOT: cliTmp };
   const text = "联系电话13812345678。案号（2026）海民初1024号。";
 
-  const scrub = spawnSync(process.execPath, [cliPath, "scrub", "--matter", "matter-cli"], {
+  const scrub = spawnSync(process.execPath, [cliPath, "scrub", "--matter", "matter-cli", "--mode", "alias"], {
     input: text,
     encoding: "utf8",
     timeout: 120_000,
@@ -486,7 +486,7 @@ test("cli: scrub --matter persists the code table, restore --matter round-trips 
   assert.deepEqual(summary.irreversible, ["partialMask", "fullMask", "erase"]);
 });
 
-test("cli: restore without a matter record fails closed with a named error", () => {
+test("cli: restore without a matter record fails closed with a named error (exit 3 unauthorized, ticket 7 contract)", () => {
   const cliPath = join(here, "..", "src", "cli", "lca.ts");
   const env = { ...process.env, LCA_VAULT_ROOT: cliTmp };
   const run = spawnSync(process.execPath, [cliPath, "restore", "--matter", "no-such-matter"], {
@@ -495,6 +495,6 @@ test("cli: restore without a matter record fails closed with a named error", () 
     timeout: 60_000,
     env,
   });
-  assert.equal(run.status, 1);
+  assert.equal(run.status, 3);
   assert.ok(run.stderr!.includes("matter_not_found"));
 });

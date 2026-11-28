@@ -58,6 +58,12 @@ export interface BatchClassification {
   /** Argmax label id per row, sliced to the row's real (pre-padding) length. */
   labelIds: number[][];
   labels: string[][];
+  /** Per-token top1-top2 margin p(1)-p(2) in [0,1]; entity-labeled tokens
+   *  only (non-entity tokens carry NaN). Aligned with labelIds rows. */
+  margins: number[][];
+  /** Per-token normalized entropy (H / ln K) in [0,1]; entity-labeled tokens
+   *  only (non-entity tokens carry NaN). Aligned with labelIds rows. */
+  entropies: number[][];
   /** Wall-clock ms of the session.run call (padding/argmax excluded). */
   runMs: number;
 }
@@ -80,7 +86,7 @@ export async function classifyBatch(
   id2label: Record<string, string>,
 ): Promise<BatchClassification> {
   if (batch.length === 0) {
-    return { logitsDims: [], labelIds: [], labels: [], runMs: 0 };
+    return { logitsDims: [], labelIds: [], labels: [], margins: [], entropies: [], runMs: 0 };
   }
   const seqLen = Math.max(...batch.map((row) => row.inputIds.length));
   const shape = [batch.length, seqLen];
@@ -119,10 +125,14 @@ export async function classifyBatch(
 
   const labelIds: number[][] = [];
   const labels: string[][] = [];
+  const margins: number[][] = [];
+  const entropies: number[][] = [];
   for (let b = 0; b < batch.length; b += 1) {
     const realLen = batch[b]!.inputIds.length;
     const rowIds: number[] = [];
     const rowLabels: string[] = [];
+    const rowMargins: number[] = [];
+    const rowEntropies: number[] = [];
     for (let i = 0; i < realLen; i += 1) {
       let best = 0;
       let bestScore = -Infinity;
@@ -135,11 +145,48 @@ export async function classifyBatch(
       }
       rowIds.push(best);
       rowLabels.push(id2label[String(best)] ?? `id-${best}`);
+      const label = rowLabels[i]!;
+      if (label === "O" || label.startsWith("id-")) {
+        // Scores only matter inside entity runs; NaN marks non-entity tokens.
+        rowMargins.push(Number.NaN);
+        rowEntropies.push(Number.NaN);
+        continue;
+      }
+      // Softmax over the class axis for this token (shifted for stability).
+      let max = -Infinity;
+      for (let c = 0; c < classCount; c += 1) {
+        const v = logitsData[(b * seqLen + i) * classCount + c]!;
+        if (v > max) max = v;
+      }
+      let sum = 0;
+      const probs = new Array<number>(classCount);
+      for (let c = 0; c < classCount; c += 1) {
+        const e = Math.exp(logitsData[(b * seqLen + i) * classCount + c]! - max);
+        probs[c] = e;
+        sum += e;
+      }
+      let top1 = 0;
+      let top2 = 0;
+      let entropy = 0;
+      for (let c = 0; c < classCount; c += 1) {
+        const p = probs[c]! / sum;
+        if (p > top1) {
+          top2 = top1;
+          top1 = p;
+        } else if (p > top2) {
+          top2 = p;
+        }
+        entropy -= p > 0 ? p * Math.log(p) : 0;
+      }
+      rowMargins.push(top1 - top2);
+      rowEntropies.push(classCount > 1 ? entropy / Math.log(classCount) : 0);
     }
     labelIds.push(rowIds);
     labels.push(rowLabels);
+    margins.push(rowMargins);
+    entropies.push(rowEntropies);
   }
-  return { logitsDims: [...dims], labelIds, labels, runMs };
+  return { logitsDims: [...dims], labelIds, labels, margins, entropies, runMs };
 }
 
 // Single-row convenience kept for the ticket-0 smoke path; delegates to the
@@ -200,39 +247,65 @@ export interface OffsetSpan {
   /** [start, end) in the text the tokens were encoded from. */
   start: number;
   end: number;
+  /** Worst-token margin (min) over the span's entity tokens; present when
+   *  per-token scores were passed in. */
+  score?: number;
+  /** Worst-token normalized entropy (max) over the span's entity tokens. */
+  entropy?: number;
 }
 
 // Same contiguous B-/I- decoding, but the span range comes from the tokenizer's
 // piece offsets (exact original-text positions). Pieces of a run share origins,
-// so a span's range is first-piece.start -> last-piece.end.
+// so a span's range is first-piece.start -> last-piece.end. When per-token
+// scores are passed, each span aggregates its worst-token margin (min) and
+// normalized entropy (max).
 export function decodeOffsetSpans(
   tokens: string[],
   labels: string[],
   pieceOffsets: ReadonlyArray<readonly [number, number]>,
+  scores?: { margins?: readonly number[]; entropies?: readonly number[] },
 ): OffsetSpan[] {
   const spans: OffsetSpan[] = [];
   let currentType: string | null = null;
   let currentStart = -1;
   let currentEnd = -1;
+  let currentScore = Number.POSITIVE_INFINITY;
+  let currentEntropy = 0;
   const flush = () => {
     if (currentType !== null && currentStart >= 0 && currentEnd > currentStart) {
-      spans.push({ label: currentType, start: currentStart, end: currentEnd });
+      const scored =
+        Number.isFinite(currentScore) || currentEntropy > 0
+          ? { score: currentScore, entropy: currentEntropy }
+          : {};
+      spans.push({ label: currentType, start: currentStart, end: currentEnd, ...scored });
     }
     currentType = null;
     currentStart = -1;
     currentEnd = -1;
+    currentScore = Number.POSITIVE_INFINITY;
+    currentEntropy = 0;
   };
   for (let i = 0; i < tokens.length; i += 1) {
     const token = tokens[i];
     const label = labels[i];
     if (token === "[CLS]" || token === "[SEP]") continue;
+    const margin = scores?.margins?.[i];
+    const entropy = scores?.entropies?.[i];
     if (label.startsWith("B-")) {
       flush();
       currentType = label.slice(2);
       currentStart = pieceOffsets[i]![0];
       currentEnd = pieceOffsets[i]![1];
+      if (margin !== undefined && Number.isFinite(margin)) currentScore = margin;
+      if (entropy !== undefined && Number.isFinite(entropy)) currentEntropy = entropy;
     } else if (label.startsWith("I-") && currentType === label.slice(2)) {
       currentEnd = pieceOffsets[i]![1];
+      if (margin !== undefined && Number.isFinite(margin) && margin < currentScore) {
+        currentScore = margin;
+      }
+      if (entropy !== undefined && Number.isFinite(entropy) && entropy > currentEntropy) {
+        currentEntropy = entropy;
+      }
     } else {
       flush();
     }

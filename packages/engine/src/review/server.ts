@@ -135,6 +135,7 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
       counts: result.receipt.counts,
       ledger: result.receipt.ledger,
       ner: result.receipt.ner,
+      verify: result.receipt.verify,
       output: options.outPath,
       text: result.text,
     };

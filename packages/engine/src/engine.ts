@@ -28,7 +28,15 @@
 // track is irreversible at type level (declared per span in the receipt);
 // the keep track is booked and untouched. Callers may pass a shared ledger
 // (EngineOptions.ledger) for project-level cross-file consistency.
+//
+// Ticket 7 delivery contract: the receipt graduates to sanitization-report-v1
+// with the station-3 three-tier provenance (ruleOverride / modelConfirmed /
+// defaultMasked — the honest trigger-path labels pinned by the priority-chain
+// formalization), the delivery check (privacy / integrity / utility gates with
+// residual counts) embedded, page markers via declared page seams, and the
+// output hash binding.
 
+import { createHash } from "node:crypto";
 import { actionFor, type Action, type Mode, type Track } from "./modes.ts";
 import { runRules, type RuleSpan } from "./rules/engine.ts";
 import { loadCanon, type Canon } from "./rules/canon.ts";
@@ -36,23 +44,52 @@ import { CodeLedger, type LedgerStats, type SurfaceKey } from "./ledger/ledger.t
 import { nullReviewSink, type ReviewSink } from "./review/hook.ts";
 import { NerWorkerClient, type InferMeta } from "./ner/client.ts";
 import type { NerSpan } from "./ner/continuation.ts";
+import { verifyDelivery, type VerifyReport } from "./verify/verify.ts";
 import {
   applyReplacements,
   renderMask,
   type RenderedSpan,
 } from "./writeback/text.ts";
 
+// Station-3 honest receipt provenance (priority-chain PC-7 closed set plus the
+// human-review decision label; each value names the real trigger path).
+export type SpanProvenance = "ruleOverride" | "modelConfirmed" | "defaultMasked" | "manual";
+
+// Station-3 confidence bands over the model's normalized token entropy
+// (机钉口径: confident band H̃ < 0.25, hesitation band H̃ ∈ [0.25, 0.70],
+// extreme-entropy noise band folds into hesitation — mask first, send anyway).
+// Calibration via temperature scaling is model-line work; until then the
+// deployed int8 model's raw softmax drives the bands.
+export const CONFIDENT_ENTROPY_MAX = 0.25;
+export const HESITANT_ENTROPY_MAX = 0.7;
+
+/** Tier a model span lands in from its worst-token normalized entropy.
+ *  Missing/unparsable confidence fails safe into defaultMasked (mask anyway,
+ *  label honestly). */
+export function modelSpanTier(entropy: number | undefined): "modelConfirmed" | "defaultMasked" {
+  if (entropy === undefined || !Number.isFinite(entropy) || entropy < 0) {
+    return "defaultMasked";
+  }
+  return entropy < CONFIDENT_ENTROPY_MAX ? "modelConfirmed" : "defaultMasked";
+}
+
 export interface ReceiptSpan {
   start: number;
   end: number;
   type: string;
   action: Action;
-  provenance: "rule" | "model" | "manual";
+  provenance: SpanProvenance;
   /** Type-level reversibility declaration: replace-track codes are
    *  restorable through the ledger; mask/erase classes are not; keep spans
    *  were never altered. */
   reversible: boolean;
   ruleId?: string;
+  /** modelConfirmed carries its confidence signals (worst-token margin and
+   *  normalized entropy); defaultMasked carries them when available. */
+  score?: number;
+  entropy?: number;
+  /** 1-based page number when page seams were declared (页码标识). */
+  page?: number;
   code?: string;
   // Never the original surface — offsets and actions only.
 }
@@ -75,7 +112,9 @@ export interface ReceiptLedgerStats extends LedgerStats {
 }
 
 export interface ScrubReceipt {
-  schemaVersion: "engine-receipt-v0";
+  schemaVersion: "sanitization-report-v1";
+  /** Matter id of the shared ledger (empty/absent for per-run ledgers). */
+  matterId?: string;
   mode: Mode;
   ner: NerReceipt;
   spans: ReceiptSpan[];
@@ -84,6 +123,14 @@ export interface ScrubReceipt {
   ledger: ReceiptLedgerStats;
   /** NER pipeline numbers from the last run (undefined when NER did not run). */
   nerMeta?: InferMeta;
+  /** Delivery check over the sanitized output (privacy / integrity / utility
+   *  gates + residual counts). status "blocked" = do not send. */
+  verify: VerifyReport;
+  /** SHA256 of the sanitized output (delivery binding for downstream). */
+  outputSha256: string;
+  /** Page map when page seams were declared: the seam offsets used and the
+   *  resulting page count (页码标识). */
+  pageMap?: { seams: number[]; pages: number };
 }
 
 export interface ScrubResult {
@@ -109,14 +156,18 @@ export interface NerEngineOptions {
 // Ticket 6 review seam: a detection result the review loop can hold, edit
 // through human decisions, and hand back for rendering. DetectedSpan carries
 // the role tag computed once at detection (the scrub render path reuses it
-// so the reviewed view and the rendered output always agree).
+// so the reviewed view and the rendered output always agree) and the honest
+// three-tier provenance of the station-3 arbitration.
 export interface DetectedSpan {
   start: number;
   end: number;
   type: string;
   track: Track;
-  provenance: "rule" | "model";
+  provenance: Exclude<SpanProvenance, "manual">;
   ruleId?: string;
+  /** Model confidence signals (model spans only). */
+  score?: number;
+  entropy?: number;
   codeLabel: string;
   /** Role override for name spans (原告/律师/...) — split tag + code prefix. */
   role: string | null;
@@ -135,8 +186,10 @@ export interface RenderPlanSpan {
   end: number;
   type: string;
   action: Action;
-  provenance: "rule" | "model" | "manual";
+  provenance: SpanProvenance;
   ruleId?: string;
+  score?: number;
+  entropy?: number;
   codeLabel: string;
   role: string | null;
 }
@@ -151,6 +204,9 @@ export interface ScrubTextOptions {
   /** Render exactly this reviewed plan instead of detecting again (review
    *  loop apply step: the human decided on these very spans). */
   plan?: RenderPlan;
+  /** Page seam offsets (页码标识): offset s = first character index of the
+   *  page after the seam; receipt spans carry their 1-based page number. */
+  pageSeams?: readonly number[];
 }
 
 export interface EngineOptions {
@@ -158,6 +214,9 @@ export interface EngineOptions {
   reviewSink?: ReviewSink;
   /** NER wiring: false disables; omitted/true uses default model resolution. */
   ner?: boolean | NerEngineOptions;
+  /** Page seam offsets (页码标识): fed to the NER cross-page stitch and used
+   *  for the receipt page markers. */
+  pageSeams?: readonly number[];
   /** Shared project code table (C1 cross-file consistency). Omitted = a
    *  fresh per-run ledger. The mapping never leaves the process/vault. */
   ledger?: CodeLedger;
@@ -208,17 +267,20 @@ interface MergedSpan {
   end: number;
   type: string;
   track: Track;
-  provenance: "rule" | "model";
+  provenance: Exclude<SpanProvenance, "manual">;
   ruleId?: string;
+  score?: number;
+  entropy?: number;
   codeLabel: string;
 }
+
+const ROLE_CONNECTORS = "：:为系即·、,， \t";
 
 // Role-override prefixes (aggregated ledger row C4): a name span governed by
 // a role word takes the role as its code prefix and its split tag (原告张三
 // -> <原告A>; the vendor's role-aware naming, owner-pinned homonym split).
 // The word table is the canon lexicon data (procedural + transaction role
 // words), longest match first; connectors may sit between role and name.
-const ROLE_CONNECTORS = "：:为系即·、,， \t";
 
 function roleTagWords(canon: Canon): string[] {
   const words: string[] = [];
@@ -245,9 +307,12 @@ function scanRoleTag(words: readonly string[], text: string, start: number): str
   return null;
 }
 
-// Minimal deterministic form of the station-3 priority chain: deterministic
-// rule hits win overlaps, NER fills the rest. Greedy over (start, longer
-// first, rule before model).
+// Station-3 priority chain, minimal deterministic merge: deterministic rule
+// hits win overlaps (ruleOverride — a rule hit always protects, and a
+// structured rule always beats the model), NER fills the rest with the honest
+// tier from its confidence signals (modelConfirmed / defaultMasked — a
+// universe miss never vetoes a model span, hesitant spans mask anyway).
+// Greedy over (start, longer first, rule before model).
 export function mergeRuleAndNerSpans(
   ruleSpans: readonly RuleSpan[],
   nerSpans: readonly NerSpan[],
@@ -262,7 +327,7 @@ export function mergeRuleAndNerSpans(
       end: span.end,
       type: span.type,
       track: span.track,
-      provenance: "rule" as const,
+      provenance: "ruleOverride" as const,
       ruleId: span.ruleId,
       codeLabel: span.codeLabel,
       rank: 0,
@@ -276,7 +341,9 @@ export function mergeRuleAndNerSpans(
           end: span.end,
           type: category.type,
           track: category.track,
-          provenance: "model" as const,
+          provenance: modelSpanTier(span.entropy),
+          ...(span.score !== undefined ? { score: span.score } : {}),
+          ...(span.entropy !== undefined ? { entropy: span.entropy } : {}),
           codeLabel: category.label,
           rank: 1,
         },
@@ -305,11 +372,15 @@ export function createEngine(options: EngineOptions = {}): Engine {
   const reviewSink: ReviewSink = options.reviewSink ?? nullReviewSink;
   const sharedLedger = options.ledger ?? null;
   const fileLabel = options.file ?? "";
+  const pageSeams = options.pageSeams;
   const nerDisabled = options.ner === false;
   const nerOptions: NerEngineOptions =
     options.ner === true || options.ner === undefined || options.ner === false
       ? {}
       : options.ner;
+  // Page seams flow to the NER cross-page stitch when the caller did not set
+  // the ner-specific seams directly.
+  const nerSeams = nerOptions.seams ?? pageSeams;
   const nerClient = nerDisabled ? null : new NerWorkerClient(nerOptions);
 
   const runNer = async (
@@ -319,7 +390,7 @@ export function createEngine(options: EngineOptions = {}): Engine {
       return { spans: [], receipt: { available: false, reason: "disabled" } };
     }
     const result = await nerClient.infer(text, {
-      ...(nerOptions.seams !== undefined ? { seams: nerOptions.seams } : {}),
+      ...(nerSeams !== undefined ? { seams: nerSeams } : {}),
       ...(nerOptions.secondPass !== undefined
         ? { secondPass: nerOptions.secondPass }
         : {}),
@@ -359,6 +430,8 @@ export function createEngine(options: EngineOptions = {}): Engine {
       track: span.track,
       provenance: span.provenance,
       ...(span.ruleId !== undefined ? { ruleId: span.ruleId } : {}),
+      ...(span.score !== undefined ? { score: span.score } : {}),
+      ...(span.entropy !== undefined ? { entropy: span.entropy } : {}),
       codeLabel: span.codeLabel,
       role: span.type === "name" ? scanRoleTag(roleWords, text, span.start) : null,
     }));
@@ -374,17 +447,27 @@ export function createEngine(options: EngineOptions = {}): Engine {
     end: number;
     type: string;
     action: Action;
-    provenance: "rule" | "model" | "manual";
+    provenance: SpanProvenance;
     ruleId?: string;
+    score?: number;
+    entropy?: number;
     codeLabel: string;
     role: string | null;
   }
+
+  // 页码标识: 1-based page number from the declared seam offsets (seam s =
+  // first character index after the break, so a span starting at s is on the
+  // next page).
+  const pageFor = (start: number, seams: readonly number[]): number =>
+    1 + seams.filter((s) => s <= start).length;
 
   return {
     mode,
     detectText: detect,
     async scrubText(text: string, options?: ScrubTextOptions): Promise<ScrubResult> {
       const ledger = sharedLedger ?? new CodeLedger();
+      const seams = options?.pageSeams ?? pageSeams ?? [];
+      const sortedSeams = [...seams].sort((a, b) => a - b);
       let inputs: RenderInputSpan[];
       let nerReceipt: NerReceipt;
       let nerMeta: InferMeta | undefined;
@@ -403,6 +486,8 @@ export function createEngine(options: EngineOptions = {}): Engine {
           action: actionFor(mode, span.track),
           provenance: span.provenance,
           ...(span.ruleId !== undefined ? { ruleId: span.ruleId } : {}),
+          ...(span.score !== undefined ? { score: span.score } : {}),
+          ...(span.entropy !== undefined ? { entropy: span.entropy } : {}),
           codeLabel: span.codeLabel,
           role: span.role,
         }));
@@ -465,6 +550,9 @@ export function createEngine(options: EngineOptions = {}): Engine {
           provenance: span.provenance,
           reversible,
           ...(span.ruleId !== undefined ? { ruleId: span.ruleId } : {}),
+          ...(span.score !== undefined ? { score: span.score } : {}),
+          ...(span.entropy !== undefined ? { entropy: span.entropy } : {}),
+          ...(sortedSeams.length > 0 ? { page: pageFor(span.start, sortedSeams) } : {}),
           ...(code !== undefined ? { code } : {}),
         }),
       );
@@ -477,16 +565,26 @@ export function createEngine(options: EngineOptions = {}): Engine {
         rendered.map((r) => r.out),
       );
 
+      // Delivery check (ticket 7): independent pass over the sanitized output
+      // — the receipt carries the report; the CLI blocks a blocked delivery.
+      const verify = verifyDelivery({ inputText: text, outputText: output, spans: receiptSpans, ledger });
+
       return {
         text: output,
         receipt: {
-          schemaVersion: "engine-receipt-v0",
+          schemaVersion: "sanitization-report-v1",
+          ...(ledger.matterId.length > 0 ? { matterId: ledger.matterId } : {}),
           mode,
           ner: nerReceipt,
           ledger: { ...ledger.stats(), scope: sharedLedger !== null ? "shared" : "run" },
           ...(nerMeta !== undefined ? { nerMeta } : {}),
           spans: receiptSpans,
           counts,
+          verify,
+          outputSha256: createHash("sha256").update(output, "utf8").digest("hex"),
+          ...(sortedSeams.length > 0
+            ? { pageMap: { seams: [...sortedSeams], pages: sortedSeams.length + 1 } }
+            : {}),
         },
         ledger,
       };

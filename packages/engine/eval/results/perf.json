@@ -1,0 +1,99 @@
+{
+  "ticket": "7",
+  "date": "2026-11-28",
+  "scope": "性能三数字实测留数（波末门把关；本脚本超门即 exit 1）",
+  "document": {
+    "docxChars": 3672,
+    "kiloChars": 1030,
+    "synthetic": true
+  },
+  "environment": {
+    "node": "v26.13.1",
+    "platform": "win32 x64",
+    "gcExposed": true
+  },
+  "config": {
+    "docx": {
+      "warmup": 2,
+      "runs": 5,
+      "strategy": "in_place"
+    },
+    "kiloChars": {
+      "warmup": 3,
+      "runs": 12
+    },
+    "percentile": "p95（ceil 口径）"
+  },
+  "results": {
+    "docxSingleFileSeconds": {
+      "runsRaw": [
+        4.044,
+        4.063,
+        3.99,
+        3.866,
+        4.206
+      ],
+      "p95": 4.206,
+      "spansPerRun": 216,
+      "chars": 3903
+    },
+    "memoryRssMb": {
+      "samplesRaw": [
+        640.031,
+        837.148,
+        681.988,
+        689.875,
+        692.285,
+        692.445,
+        692.453
+      ],
+      "p95": 837.148,
+      "gcBeforeSample": true
+    },
+    "kiloCharsMs": {
+      "runsRaw": [
+        1280.848,
+        1360.511,
+        1271.629,
+        1349.21,
+        1368.267,
+        1387.823,
+        1233.965,
+        1300.253,
+        1249.022,
+        1284.804,
+        1220.408,
+        1401.78
+      ],
+      "p95": 1401.78,
+      "spansPerCall": 45
+    }
+  },
+  "gates": {
+    "docx": {
+      "valueSec": 4.206,
+      "max": 10,
+      "within": true
+    },
+    "memory": {
+      "valueMb": 837.148,
+      "max": 730,
+      "within": false
+    },
+    "kiloChars": {
+      "valueMs": 1401.78,
+      "max": 2000,
+      "within": true
+    }
+  },
+  "overGates": [
+    "memory p95 837.148MB >= 730MB"
+  ],
+  "withinAllGates": false,
+  "notes": [
+    "docx 单文件=合成单文档全链路（scrubDocxBuffer 含 zip 解析+原位回写+zip 重压缩）。",
+    "内存 p95 口径：每轮采样前 --expose-gc 全量 GC（GC 余量），取 RSS p95；RSS 含已载入的 NER 模型与 onnxruntime arena（大头，不随 GC 归零），为全引擎交付路径的真实占用。",
+    "千字 p95 口径：引擎端到端（ner-worker 往返含规则层与票7交付检查），与 bench:ner 验收口径一致。",
+    "开发期数字只记录不卡流（施工单 §0 铁律 7）；本脚本超门即 exit 1，供波末验收调用。"
+  ]
+}

@@ -1,0 +1,200 @@
+// Delivery check (aggregated ledger row D2): the independent verification pass
+// over the SANITIZED deliverable — the detection pass never grades itself.
+// Three gates, mapped from our own verify-service lineage:
+//   privacy    — residue scan: a fresh deterministic-rule pass over the output
+//                (a keep-track hit is a fact that stays by field-universe
+//                disposition, everything else is a leak) plus a ledger-surface
+//                scan (every replace/mask-track writing must be absent).
+//   integrity  — the output is exactly the receipt's deterministic re-render
+//                (writeback drift detection: byte-identical, so nothing was
+//                dropped, reordered or spuriously inserted).
+//   utility    — money and legal-event-date multisets are conserved between
+//                input and output (facts are never silently altered).
+//
+// The receipt carries the report verbatim; a blocked delivery must not be
+// sent. Honest coverage note: the heterogeneous cross-encoder verifier of the
+// old pipeline is not installed in this engine yet — the privacy gate rests on
+// the independent rule rescan + ledger surface scan, and the coverage field
+// says so instead of claiming full-spectrum verification.
+
+import { loadCanon } from "../rules/canon.ts";
+import { scanCanon } from "../rules/engine.ts";
+import { renderMask } from "../writeback/text.ts";
+import type { Action } from "../modes.ts";
+import type { CodeLedger } from "../ledger/ledger.ts";
+
+export type GateResult = "pass" | "fail";
+
+export interface VerifyResiduals {
+  /** Fresh-rule-pass hits on the output that are not keep-track facts. */
+  ruleResidual: number;
+  /** Ledger-known replace/mask-track writings still present in the output. */
+  ledgerSurfaceResidual: number;
+  /** The output is not the receipt's deterministic re-render. */
+  renderDrift: boolean;
+  /** Money amounts present in the input but missing/altered in the output. */
+  moneyInvariantFailures: number;
+  /** Legal event dates present in the input but missing/altered in the output. */
+  legalDateInvariantFailures: number;
+}
+
+export interface VerifyCoverage {
+  /** The output was re-scanned with the deterministic rule layer. */
+  independentRuleRescan: boolean;
+  /** A second model family re-scanned the output (false in engine v1). */
+  heterogeneousNerVerifier: boolean;
+  /** Named limitations — never a silent full-coverage claim. */
+  reasons: string[];
+}
+
+export interface VerifyReport {
+  status: "pass" | "blocked";
+  gates: { privacy: GateResult; integrity: GateResult; utility: GateResult };
+  residuals: VerifyResiduals;
+  coverage: VerifyCoverage;
+}
+
+// Verification-span shape: what the receipt spans expose to this pass
+// (offsets + action + derivation inputs; never the original surface).
+export interface VerifySpan {
+  start: number;
+  end: number;
+  type: string;
+  action: Action;
+  code?: string;
+}
+
+// Utility multisets (our own old-repo mechanism, ported): mechanical extraction
+// of money amounts and legal event dates, canonicalized by stripping commas.
+const MONEY_RE =
+  /(?:人民币|￥|¥)\s*[0-9][0-9,，]*(?:\.[0-9]+)?\s*(?:万元|亿元|元)|[0-9][0-9,，]*(?:\.[0-9]+)?\s*(?:万元|亿元|元整|元)|[零一二三四五六七八九十百千万亿]+(?:元整|元)/g;
+const DATE_RE = /[0-9]{4}\s*年\s*[0-9]{1,2}\s*月\s*[0-9]{1,2}\s*日/g;
+
+function canonNumber(surface: string): string {
+  return surface.replace(/[,， ]/g, "");
+}
+
+function multiset(text: string, re: RegExp): string[] {
+  return [...text.matchAll(re)].map((m) => canonNumber(m[0])).sort();
+}
+
+function multisetDifference(input: string[], output: string[]): number {
+  const counts = new Map<string, number>();
+  for (const item of input) counts.set(item, (counts.get(item) ?? 0) + 1);
+  for (const item of output) counts.set(item, (counts.get(item) ?? 0) - 1);
+  let surplus = 0;
+  for (const value of counts.values()) surplus += Math.max(0, value);
+  return surplus;
+}
+
+// The receipt's deterministic re-render: derive every replacement from the
+// input + the receipt (code -> span code, keep -> original surface, mask ->
+// the pure mask function) and compare byte-for-byte with the deliverable.
+function expectedOutput(inputText: string, spans: readonly VerifySpan[]): string {
+  const sorted = [...spans].sort((a, b) => a.start - b.start);
+  let out = "";
+  let cursor = 0;
+  for (const span of sorted) {
+    if (span.start < cursor) throw new Error(`verify_overlap_span_at_${span.start}`);
+    const surface = inputText.slice(span.start, span.end);
+    const replacement =
+      span.action === "code"
+        ? span.code
+        : span.action === "keep"
+          ? surface
+          : renderMask(span.action, span.type, surface);
+    if (replacement === undefined) throw new Error(`verify_missing_code_at_${span.start}`);
+    out += inputText.slice(cursor, span.start) + replacement;
+    cursor = span.end;
+  }
+  return out + inputText.slice(cursor);
+}
+
+export function verifyDelivery(input: {
+  inputText: string;
+  outputText: string;
+  spans: readonly VerifySpan[];
+  ledger: CodeLedger;
+}): VerifyReport {
+  const { inputText, outputText, spans, ledger } = input;
+
+  // privacy gate 1 — fresh deterministic-rule pass over the output. The scan
+  // is stateless, so the compile-memoized canon is safe to reuse; independence
+  // lies in the re-scan of the delivered text, not in recompilation.
+  let ruleResidual = 0;
+  const keepSurfaces = new Set<string>();
+  const maskedRenderings: string[] = [];
+  for (const record of ledger.recordsView()) {
+    if (record.track === "keep") keepSurfaces.add(record.surface);
+    if (record.track === "mask") maskedRenderings.push(record.masked);
+  }
+  const canon = loadCanon();
+  for (const hit of scanCanon(outputText, canon)) {
+    const category = canon.categories.get(hit.type);
+    if (category?.track === "keep") continue; // a fact that stays, by disposition
+    if (keepSurfaces.has(outputText.slice(hit.start, hit.end))) continue; // booked keep
+    // The partial mask style keeps head/tail fragments BY DESIGN (台账-named
+    // 138****5678 style): a hit that is a substring of a mask rendering this
+    // very run produced is a mask fragment, not a leak. A full surface can
+    // never be a substring of its own starred mask, so real leaks still fire.
+    const hitSurface = outputText.slice(hit.start, hit.end);
+    if (maskedRenderings.some((masked) => masked.includes(hitSurface))) continue;
+    ruleResidual += 1;
+  }
+
+  // privacy gate 2 — ledger-known replace/mask-track writings must be absent.
+  let ledgerSurfaceResidual = 0;
+  for (const entry of ledger.entriesView()) {
+    if (entry.surface.length > 0 && outputText.includes(entry.surface)) {
+      ledgerSurfaceResidual += 1;
+    }
+  }
+  for (const record of ledger.recordsView()) {
+    if (record.track === "mask" && record.surface.length > 0 && outputText.includes(record.surface)) {
+      ledgerSurfaceResidual += 1;
+    }
+  }
+
+  // integrity gate — byte-identical deterministic re-render.
+  let renderDrift = false;
+  try {
+    renderDrift = expectedOutput(inputText, spans) !== outputText;
+  } catch {
+    renderDrift = true; // overlapping/underspecified receipt = drift by definition
+  }
+
+  // utility gate — money and legal-date multisets conserved.
+  const moneyInvariantFailures = multisetDifference(
+    multiset(inputText, MONEY_RE),
+    multiset(outputText, MONEY_RE),
+  );
+  const legalDateInvariantFailures = multisetDifference(
+    multiset(inputText, DATE_RE),
+    multiset(outputText, DATE_RE),
+  );
+
+  const privacy: GateResult =
+    ruleResidual === 0 && ledgerSurfaceResidual === 0 ? "pass" : "fail";
+  const integrity: GateResult = renderDrift ? "fail" : "pass";
+  const utility: GateResult =
+    moneyInvariantFailures === 0 && legalDateInvariantFailures === 0 ? "pass" : "fail";
+
+  return {
+    status: privacy === "fail" || integrity === "fail" || utility === "fail" ? "blocked" : "pass",
+    gates: { privacy, integrity, utility },
+    residuals: {
+      ruleResidual,
+      ledgerSurfaceResidual,
+      renderDrift,
+      moneyInvariantFailures,
+      legalDateInvariantFailures,
+    },
+    coverage: {
+      independentRuleRescan: true,
+      heterogeneousNerVerifier: false,
+      reasons: [
+        "heterogeneous_ner_verifier_not_installed: the cross-encoder verifier is a later-ticket asset; the privacy gate rests on the independent rule rescan + ledger surface scan",
+      ],
+    },
+  };
+}
