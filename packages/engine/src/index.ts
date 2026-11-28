@@ -370,4 +370,30 @@ export {
   serveStdio,
 } from "./mcp/protocol.ts";
 
+// AI collaboration gateway (ticket 22): named-pipe gateway on the
+// application side, discovery records (pipeName + 64-hex sessionSecret + pid
+// liveness) inside the vault, connector side with the gateway_ping handshake
+// and the three adapter identities (cli/mcp/dsh) — identity mismatch and
+// wrong secrets are rejected at initialize; key rotation is app-side only.
+export { startGateway, pipeAddress, createLineSplitter } from "./gateway/gateway.ts";
+export type { GatewayHandle, GatewayOptions, GatewayStatus } from "./gateway/gateway.ts";
+export { connectGateway, handshakeOnPipe } from "./gateway/connector.ts";
+export type { ConnectGatewayOptions, GatewayConnection, GatewayHello } from "./gateway/connector.ts";
+export {
+  GATEWAY_ADAPTERS,
+  GATEWAY_DISCOVERY_SCHEMA,
+  GATEWAY_PROTOCOL_VERSION,
+  GatewayError,
+  assertDiscoveryAlive,
+  discoveryPath,
+  gatewayDir,
+  isGatewayAdapter,
+  isPipeNameShape,
+  isSessionSecretShape,
+  pidAlive,
+  readDiscovery,
+  writeDiscovery,
+} from "./gateway/discovery.ts";
+export type { GatewayAdapter, GatewayDiscovery } from "./gateway/discovery.ts";
+
 export const VERSION = "0.0.0";
