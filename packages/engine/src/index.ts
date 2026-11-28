@@ -301,5 +301,17 @@ export {
 export type { OcrCheckpointEntry, CheckpointRunReport } from "./ocr/checkpoint.ts";
 export { scrubImageOcr } from "./ocr/redact.ts";
 export type { OcrRedactOptions, OcrRedactReceipt, OcrRedactResult, OcrRedactSpan } from "./ocr/redact.ts";
+export { FaceSession, FACE_DETECT_DEFAULTS } from "./face/yunet.ts";
+export type {
+  FaceBox,
+  FaceDetectOptions,
+  FaceDetectResult,
+  FaceLandmark,
+  FaceModelVariant,
+} from "./face/yunet.ts";
+export { resolveFaceModels, FaceModelUnavailableError } from "./face/models.ts";
+export type { FaceModelFiles, FaceModelSource } from "./face/models.ts";
+export { scrubImageFaces } from "./face/redact.ts";
+export type { FaceRedactOptions, FaceRedactReceipt, FaceRedactResult, FaceRedactSpan } from "./face/redact.ts";
 
 export const VERSION = "0.0.0";

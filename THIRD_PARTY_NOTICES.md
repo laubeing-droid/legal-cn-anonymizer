@@ -22,6 +22,7 @@
 | lovell/sharp | Apache-2.0 | TS engine: JPG/PNG decode/encode for pixel-level shape masks (station 5, ledger B4) |
 | exceljs/exceljs | MIT | TS engine: xlsx workbook model read/edit for the Excel native writeback (station 5, ledger B6); the zip-level sharedStrings fallback runs on jszip and keeps every other package part byte-identical |
 | Noto Sans CJK SC (Google) | SIL Open Font License 1.1 | Bundled CJK font `packages/engine/assets/fonts/NotoSansSC-Regular.otf`, embedded (subset) for page markers/classification stamps/invisible text layer; unmodified upstream file |
+| OpenCV Zoo (opencv/opencv_zoo, models/face_detection_yunet) | MIT (upstream directory LICENSE, Copyright (c) 2020 Shiqi Yu; repository overall Apache-2.0; model source ShiqiYu/libfacedetection.train) | TS engine: YuNet face detection models `models/face_detection_yunet_2026may.onnx` / `models/face_detection_yunet_2023mar.onnx` / `models/face_detection_yunet_2023mar_int8bq.onnx` (station 2 path C, ledger A4), unmodified upstream files hash-locked in `models/manifest.json → face.files`; official-channel copies re-verified against the upstream Git-LFS pointer OIDs at intake |
 
 ## Model redistribution records (card 05, V42-R1/R2)
 

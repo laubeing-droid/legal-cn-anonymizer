@@ -159,5 +159,28 @@
       }
     ],
     "note": "Hash-locked at install time; re-verified on every engine init. Missing/mismatched model fails closed, never downloads. dict = PaddleOCR upstream ppocr/utils/dict/ppocrv6_dict.txt (18708 entries; rec output classes 18710 = blank + dict + space)."
+  },
+  "face": {
+    "engine": "yunet-onnx",
+    "qualified": true,
+    "engine_source": "OpenCV/opencv_zoo models/face_detection_yunet (official channel; upstream directory LICENSE = MIT, Copyright (c) 2020 Shiqi Yu, repo overall Apache-2.0; model source ShiqiYu/libfacedetection.train). Downloaded hashes re-verified against the repo Git-LFS pointer OIDs at intake; redistribution recorded in THIRD_PARTY_NOTICES.md",
+    "files": [
+      {
+        "path": "models/face_detection_yunet_2026may.onnx",
+        "sha256": "ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0",
+        "repo_path": "face_detection_yunet_2026may.onnx"
+      },
+      {
+        "path": "models/face_detection_yunet_2023mar.onnx",
+        "sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+        "repo_path": "face_detection_yunet_2023mar.onnx"
+      },
+      {
+        "path": "models/face_detection_yunet_2023mar_int8bq.onnx",
+        "sha256": "49f000ec501fef24739071fc7e68267d32209045b6822c0c72dce1da25726f10",
+        "repo_path": "face_detection_yunet_2023mar_int8bq.onnx"
+      }
+    ],
+    "note": "Hash-locked at install time; re-verified on every engine init. Missing/mismatched model fails closed, never downloads. Production slot = 2026may (dynamic H/W re-export of the 2023mar model, native-resolution inference after bottom/right /32 padding). 2023mar = fixed 640x640 export (letterboxed). 2023mar_int8bq = block-quantized variant (block_size=64, upstream tools/quantize/block_quantize.py) — NOT executable under onnxruntime CPU EP (DequantizeLinear block quantization rejected; verified on 1.23.2 and 1.31.1); selecting it fails closed with face_model_variant_unsupported."
   }
 }
