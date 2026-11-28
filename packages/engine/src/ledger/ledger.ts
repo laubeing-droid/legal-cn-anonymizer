@@ -157,11 +157,16 @@ export class CodeLedger {
   /** Allocate (or reuse) the code for a writing. Same SurfaceKey -> same
    *  code; a fresh key continues the prefix sequence (续号) and skips any
    *  rendering that is already taken (UNIQUE across codes, displays,
-   *  display history and registered writings). */
+   *  display history and registered writings).
+   *
+   *  `count` books an occurrence (the default). The review loop pre-allocates
+   *  with count=false so the panel can show and edit codes before anything is
+   *  rendered; the render pass itself books the real occurrence. */
   allocateFor(
     key: SurfaceKey,
     prefix: string,
     file: string = "",
+    count: boolean = true,
   ): { code: string; fresh: boolean } {
     if (typeof prefix !== "string" || prefix.length === 0) {
       throw new Error("ledger_bad_prefix");
@@ -172,7 +177,7 @@ export class CodeLedger {
     const id = surfaceKeyId(key);
     const existing = this.entries.get(id);
     if (existing !== undefined) {
-      bumpOccurrences(existing.occurrences, file);
+      if (count) bumpOccurrences(existing.occurrences, file);
       return { code: existing.display, fresh: false };
     }
     let seq = this.counters.get(prefix) ?? 0;
@@ -192,7 +197,7 @@ export class CodeLedger {
       displayHistory: [code],
       occurrences: {},
     };
-    bumpOccurrences(entry.occurrences, file);
+    if (count) bumpOccurrences(entry.occurrences, file);
     this.entries.set(id, entry);
     this.byCode.set(code, entry);
     this.byDisplay.set(code, entry);

@@ -47,7 +47,7 @@ export interface ReceiptSpan {
   end: number;
   type: string;
   action: Action;
-  provenance: "rule" | "model";
+  provenance: "rule" | "model" | "manual";
   /** Type-level reversibility declaration: replace-track codes are
    *  restorable through the ledger; mask/erase classes are not; keep spans
    *  were never altered. */
@@ -106,6 +106,53 @@ export interface NerEngineOptions {
   secondPass?: boolean;
 }
 
+// Ticket 6 review seam: a detection result the review loop can hold, edit
+// through human decisions, and hand back for rendering. DetectedSpan carries
+// the role tag computed once at detection (the scrub render path reuses it
+// so the reviewed view and the rendered output always agree).
+export interface DetectedSpan {
+  start: number;
+  end: number;
+  type: string;
+  track: Track;
+  provenance: "rule" | "model";
+  ruleId?: string;
+  codeLabel: string;
+  /** Role override for name spans (原告/律师/...) — split tag + code prefix. */
+  role: string | null;
+}
+
+export interface DetectResult {
+  spans: DetectedSpan[];
+  ner: NerReceipt;
+  nerMeta?: InferMeta;
+}
+
+/** One span in a review render plan: an explicit action per span (the global
+ *  mode is already baked in by the session, per-span overrides applied). */
+export interface RenderPlanSpan {
+  start: number;
+  end: number;
+  type: string;
+  action: Action;
+  provenance: "rule" | "model" | "manual";
+  ruleId?: string;
+  codeLabel: string;
+  role: string | null;
+}
+
+export interface RenderPlan {
+  spans: readonly RenderPlanSpan[];
+  ner: NerReceipt;
+  nerMeta?: InferMeta;
+}
+
+export interface ScrubTextOptions {
+  /** Render exactly this reviewed plan instead of detecting again (review
+   *  loop apply step: the human decided on these very spans). */
+  plan?: RenderPlan;
+}
+
 export interface EngineOptions {
   mode?: Mode;
   reviewSink?: ReviewSink;
@@ -120,7 +167,11 @@ export interface EngineOptions {
 
 export interface Engine {
   readonly mode: Mode;
-  scrubText(text: string): Promise<ScrubResult>;
+  /** Rules + NER + merge + role tags, without rendering. The review loop
+   *  (ticket 6) drives this, edits the result through human decisions, and
+   *  hands it back to scrubText as a render plan. */
+  detectText(text: string): Promise<DetectResult>;
+  scrubText(text: string, options?: ScrubTextOptions): Promise<ScrubResult>;
   dispose(): Promise<void>;
 }
 
@@ -290,27 +341,83 @@ export function createEngine(options: EngineOptions = {}): Engine {
     };
   };
 
+  // Detection phase: rules + NER + merge + role tags, no rendering. Role tags
+  // are computed once here; the scrub render path and the review loop both
+  // consume the same tags, so the reviewed view and the rendered output agree.
+  const detect = async (text: string): Promise<DetectResult> => {
+    const ruleSpans = runRules(text);
+    reviewSink.onSpans(ruleSpans);
+
+    const ner = await runNer(text);
+    const canon = loadCanon();
+    const merged = mergeRuleAndNerSpans(ruleSpans, ner.spans, canon);
+    const roleWords = roleTagWords(canon);
+    const spans: DetectedSpan[] = merged.map((span) => ({
+      start: span.start,
+      end: span.end,
+      type: span.type,
+      track: span.track,
+      provenance: span.provenance,
+      ...(span.ruleId !== undefined ? { ruleId: span.ruleId } : {}),
+      codeLabel: span.codeLabel,
+      role: span.type === "name" ? scanRoleTag(roleWords, text, span.start) : null,
+    }));
+    return {
+      spans,
+      ner: ner.receipt,
+      ...(ner.meta !== undefined ? { nerMeta: ner.meta } : {}),
+    };
+  };
+
+  interface RenderInputSpan {
+    start: number;
+    end: number;
+    type: string;
+    action: Action;
+    provenance: "rule" | "model" | "manual";
+    ruleId?: string;
+    codeLabel: string;
+    role: string | null;
+  }
+
   return {
     mode,
-    async scrubText(text: string): Promise<ScrubResult> {
-      const ruleSpans = runRules(text);
-      reviewSink.onSpans(ruleSpans);
-
-      const ner = await runNer(text);
-      const canon = loadCanon();
-      const merged = mergeRuleAndNerSpans(ruleSpans, ner.spans, canon);
-
+    detectText: detect,
+    async scrubText(text: string, options?: ScrubTextOptions): Promise<ScrubResult> {
       const ledger = sharedLedger ?? new CodeLedger();
-      const roleWords = roleTagWords(canon);
-      const rendered = merged.map((span) => {
-        const action = actionFor(mode, span.track);
+      let inputs: RenderInputSpan[];
+      let nerReceipt: NerReceipt;
+      let nerMeta: InferMeta | undefined;
+      if (options?.plan !== undefined) {
+        // Review-loop apply step: render exactly the reviewed plan. The
+        // pipeline does not detect again — the human decided on these spans.
+        inputs = options.plan.spans.map((span) => ({ ...span }));
+        nerReceipt = options.plan.ner;
+        nerMeta = options.plan.nerMeta;
+      } else {
+        const detection = await detect(text);
+        inputs = detection.spans.map((span) => ({
+          start: span.start,
+          end: span.end,
+          type: span.type,
+          action: actionFor(mode, span.track),
+          provenance: span.provenance,
+          ...(span.ruleId !== undefined ? { ruleId: span.ruleId } : {}),
+          codeLabel: span.codeLabel,
+          role: span.role,
+        }));
+        nerReceipt = detection.ner;
+        nerMeta = detection.nerMeta;
+      }
+
+      const rendered = inputs.map((span) => {
+        const action = span.action;
         const surface = text.slice(span.start, span.end);
         const baseKey: SurfaceKey = { surface, splitTag: null };
         if (action === "code") {
           // Role override: a name span governed by a role word is its own
           // unknown (split tag = role) and takes the role as code prefix.
-          const role =
-            span.type === "name" ? scanRoleTag(roleWords, text, span.start) : null;
+          const role = span.role;
           const key: SurfaceKey =
             role !== null ? { surface, splitTag: role } : baseKey;
           const prefix = role ?? span.codeLabel;
@@ -375,9 +482,9 @@ export function createEngine(options: EngineOptions = {}): Engine {
         receipt: {
           schemaVersion: "engine-receipt-v0",
           mode,
-          ner: ner.receipt,
+          ner: nerReceipt,
           ledger: { ...ledger.stats(), scope: sharedLedger !== null ? "shared" : "run" },
-          ...(ner.meta !== undefined ? { nerMeta: ner.meta } : {}),
+          ...(nerMeta !== undefined ? { nerMeta } : {}),
           spans: receiptSpans,
           counts,
         },

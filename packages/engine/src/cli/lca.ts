@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // CLI entry (bin names: lca, legal-cn-anonymizer). Commands: scrub over
-// stdin/file with the four-mode slot; restore through the matter code table.
+// stdin/file with the four-mode slot; restore through the matter code table;
+// review starts the local human-review loop (ticket 6) over a matter.
 // NER runs in the ner-worker (ticket 3 wiring) and an unavailable model keeps
 // the rules-only path with the reason recorded in the receipt — never a
 // silent pass. The full command set and the final exit-code contract land in
@@ -9,10 +10,24 @@
 //
 // Matter records (ticket 5 seam): --matter keeps the project code table
 // under the vault directory (LCA_VAULT_ROOT overrides the root for tests and
-// portable runs) — the mapping never leaves the vault boundary.
+// portable runs) — the mapping never leaves the vault boundary. The review
+// loop (ticket 6) serves a local panel on 127.0.0.1 and archives every
+// review decision event in the same matter record.
 
+import { basename } from "node:path";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { CodeLedger, createEngine, isMode, matterLedgerPath, MODES, VERSION } from "../index.ts";
+import {
+  CodeLedger,
+  createEngine,
+  isMode,
+  matterLedgerPath,
+  MODES,
+  ReviewArchive,
+  ReviewSession,
+  reviewEventsPath,
+  startReviewServer,
+  VERSION,
+} from "../index.ts";
 import { defaultVaultRoot } from "../dist/vault.ts";
 
 const HELP = `legal-cn-anonymizer engine CLI
@@ -24,18 +39,24 @@ Commands:
   scrub           sanitize text (rules + NER via the ner-worker)
   restore         restore sanitized text via the matter code table
                   (mask/erase classes are irreversible at type level)
+  review          start the local human-review loop for a matter
+                  (panel on 127.0.0.1; decisions archived in the matter)
 
 Options:
   --mode <mode>   alias | partial | full | blank   (default: alias)
-  --in <file>     read input from file             (default: stdin)
-  --out <file>    write output to file             (default: stdout)
+  --in <file>     read input from file             (default: stdin; review requires a file)
+  --out <file>    write output to file             (default: stdout; review default: <in>.sanitized)
   --matter <id>   project scope: scrub shares and persists the code table,
                   restore reads it (stored under the vault directory)
+  --port <n>      review panel port                (default: an ephemeral free port)
+  --no-ner        disable the NER worker (rules-only path)
   --version       print version
   -h, --help      show this help
 
 Notes:
   - sanitized text goes to stdout; the machine receipt goes to stderr
+  - review: the panel URL goes to stdout; decisions are archived under the
+    vault directory and the sanitized output is written at apply time
   - exit codes: 0 success, 1 runtime failure, 2 usage error
 `;
 
@@ -44,6 +65,8 @@ interface CliArgs {
   in?: string;
   out?: string;
   matter?: string;
+  port?: number;
+  noNer: boolean;
 }
 
 function usageError(message: string): never {
@@ -53,7 +76,7 @@ function usageError(message: string): never {
 
 function parseArgs(argv: readonly string[]): { command: string; args: CliArgs } {
   const positional: string[] = [];
-  const args: CliArgs = { mode: "alias" };
+  const args: CliArgs = { mode: "alias", noNer: false };
   for (let i = 0; i < argv.length; i += 1) {
     const token = argv[i];
     if (token === "--mode") {
@@ -76,6 +99,15 @@ function parseArgs(argv: readonly string[]): { command: string; args: CliArgs } 
       if (value === undefined) usageError("--matter requires a value");
       args.matter = value;
       i += 1;
+    } else if (token === "--port") {
+      const value = argv[i + 1];
+      if (value === undefined) usageError("--port requires a value");
+      const port = Number(value);
+      if (!Number.isInteger(port) || port < 0 || port > 65535) usageError("--port must be a port number");
+      args.port = port;
+      i += 1;
+    } else if (token === "--no-ner") {
+      args.noNer = true;
     } else if (token === "--version") {
       process.stdout.write(`legal-cn-anonymizer ${VERSION}\n`);
       process.exit(0);
@@ -122,6 +154,7 @@ async function scrub(args: CliArgs): Promise<void> {
 
   const engine = createEngine({
     mode: args.mode,
+    ...(args.noNer ? { ner: false } : {}),
     ...(ledger !== undefined ? { ledger } : {}),
   });
   try {
@@ -159,6 +192,72 @@ function restore(args: CliArgs): void {
   writeOutput(args, result.text);
 }
 
+async function review(args: CliArgs): Promise<void> {
+  if (args.matter === undefined) {
+    usageError("review requires --matter <id> (the matter record scope)");
+  }
+  if (args.in === undefined) {
+    usageError("review requires --in <file> (the document to review)");
+  }
+  if (!isMode(args.mode)) {
+    usageError(`--mode must be one of ${MODES.join(", ")}`);
+  }
+  if (!existsSync(args.in)) {
+    throw new Error(`input_not_found: ${args.in}`);
+  }
+  const vaultRoot = defaultVaultRoot();
+  const matter = args.matter;
+  const ledgerPath = matterLedgerPath(vaultRoot, matter);
+  const ledger = CodeLedger.loadOrCreate(ledgerPath, matter);
+  const archive = ReviewArchive.loadOrCreate(reviewEventsPath(vaultRoot, matter), matter);
+  const fileLabel = basename(args.in);
+  const input = readFileSync(args.in, "utf8");
+
+  const engine = createEngine({
+    mode: args.mode,
+    ledger,
+    file: fileLabel,
+    ...(args.noNer ? { ner: false } : {}),
+  });
+  try {
+    // Detection runs once; the panel edits the detected span set and apply
+    // renders exactly the reviewed plan (no second detection pass).
+    const detection = await engine.detectText(input);
+    const session = new ReviewSession({
+      text: input,
+      detection,
+      mode: args.mode,
+      ledger,
+      archive,
+      file: fileLabel,
+    });
+    const outPath = args.out ?? `${args.in}.sanitized`;
+    const server = await startReviewServer({
+      session,
+      engine,
+      outPath,
+      ledgerPath,
+      ...(args.port !== undefined ? { port: args.port } : {}),
+    });
+    process.stdout.write(
+      `review panel: ${server.url}\nmatter: ${matter}\nin: ${args.in}\nout: ${outPath}\n`,
+    );
+    let interrupted = false;
+    const onSignal = (): void => {
+      interrupted = true;
+      server.close();
+    };
+    process.on("SIGINT", onSignal);
+    process.on("SIGTERM", onSignal);
+    await server.closed;
+    process.off("SIGINT", onSignal);
+    process.off("SIGTERM", onSignal);
+    if (interrupted) process.stdout.write("review interrupted; decisions archived\n");
+  } finally {
+    await engine.dispose();
+  }
+}
+
 async function main(): Promise<void> {
   const { command, args } = parseArgs(process.argv.slice(2));
 
@@ -170,6 +269,8 @@ async function main(): Promise<void> {
     await scrub(args);
   } else if (command === "restore") {
     restore(args);
+  } else if (command === "review") {
+    await review(args);
   } else {
     usageError(`unknown command "${command}"`);
   }

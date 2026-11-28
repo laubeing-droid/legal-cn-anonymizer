@@ -1,0 +1,591 @@
+// Review-loop session (ticket 6): the interactive human-review state machine
+// between detection and rendering. Detection runs once (engine.detectText);
+// the reviewer then works the hit panel — grouped hits, box-select patching,
+// per-span annotations, per-entity code editing with the code table, undo /
+// redo, whitelist exemptions — and the session compiles the decisions into a
+// RenderPlan that the engine renders exactly as reviewed.
+//
+// Every decision appends an archived event (decision-event archive); exempt
+// decisions register the surface in the whitelist, which later sessions of
+// the same matter inherit (the span starts exempt). Undo/redo restores the
+// decision state (annotation edits; code renames are code-table edits with
+// their own UNIQUE-guarded ledger history, not part of the annotation undo).
+//
+// The session is engine-free (unit-testable without a model): apply goes
+// through the server layer, which calls engine.scrubText(text, {plan}).
+
+import { actionFor, type Action, type Mode } from "../modes.ts";
+import { loadCanon, type Canon } from "../rules/canon.ts";
+import { roleTagFor, type DetectResult, type DetectedSpan, type RenderPlan, type RenderPlanSpan } from "../engine.ts";
+import { CodeLedger, type SurfaceKey } from "../ledger/ledger.ts";
+import { ReviewArchive } from "./archive.ts";
+import { REVIEW_STATE_SCHEMA } from "./types.ts";
+
+export const REVIEW_ACTIONS: readonly Action[] = [
+  "code",
+  "partialMask",
+  "fullMask",
+  "erase",
+  "keep",
+];
+
+export type SpanStatus = "active" | "exempt" | "dropped";
+
+export interface PatchSpan {
+  readonly start: number;
+  readonly end: number;
+  readonly type: string;
+  readonly label: string;
+  readonly action: Action;
+  readonly role: string | null;
+}
+
+interface DecisionState {
+  /** Whitelisted surfaces (this session's truth; inherited entries included). */
+  whitelist: string[];
+  /** Per-instance annotation removals (false positives). */
+  drop: Set<number>;
+  /** Per-span action overrides (annotate). */
+  actions: Map<number, Action>;
+  /** Box-select patch additions (manual spans with an explicit action). */
+  patches: PatchSpan[];
+}
+
+export interface ReviewSpanView {
+  index: number;
+  start: number;
+  end: number;
+  surface: string;
+  type: string;
+  typeLabel: string;
+  provenance: "rule" | "model" | "manual";
+  ruleId?: string;
+  action: Action;
+  status: SpanStatus;
+  /** Allocated code for active code-action spans (edited in the panel). */
+  code: string | null;
+  role: string | null;
+}
+
+export interface ReviewGroup {
+  type: string;
+  label: string;
+  count: number;
+  indices: number[];
+}
+
+export interface CodeTableRow {
+  code: string;
+  surface: string;
+  prefix: string;
+  occurrences: Record<string, number>;
+  /** First occurrence offset in the reviewed text (panel locate-original). */
+  firstOffset: number | null;
+}
+
+export interface TypeOption {
+  key: string;
+  label: string;
+  track: "replace" | "mask" | "keep";
+}
+
+export interface ReviewSnapshot {
+  schemaVersion: typeof REVIEW_STATE_SCHEMA;
+  matterId: string;
+  mode: Mode;
+  applied: boolean;
+  /** The reviewed original — served to the local panel only, never leaves
+   *  the anonymizer process / vault boundary. */
+  text: string;
+  spans: ReviewSpanView[];
+  groups: ReviewGroup[];
+  codeTable: CodeTableRow[];
+  whitelist: string[];
+  events: ReviewSnapshotEvents;
+  eventCount: number;
+  types: TypeOption[];
+}
+
+type ReviewSnapshotEvents = ReturnType<ReviewArchive["eventsView"]>;
+
+export interface ReviewSessionOptions {
+  text: string;
+  detection: DetectResult;
+  mode: Mode;
+  ledger: CodeLedger;
+  archive: ReviewArchive;
+  /** File label for ledger occurrence bookkeeping. */
+  file?: string;
+  undoLimit?: number;
+}
+
+function cloneState(state: DecisionState): DecisionState {
+  return {
+    whitelist: [...state.whitelist],
+    drop: new Set(state.drop),
+    actions: new Map(state.actions),
+    patches: state.patches.map((patch) => ({ ...patch })),
+  };
+}
+
+function serializeState(state: DecisionState): string {
+  return JSON.stringify({
+    whitelist: state.whitelist,
+    drop: [...state.drop],
+    actions: [...state.actions],
+    patches: state.patches,
+  });
+}
+
+function parseState(raw: string): DecisionState {
+  const parsed = JSON.parse(raw) as {
+    whitelist: string[];
+    drop: number[];
+    actions: [number, Action][];
+    patches: PatchSpan[];
+  };
+  return {
+    whitelist: parsed.whitelist,
+    drop: new Set(parsed.drop),
+    actions: new Map(parsed.actions),
+    patches: parsed.patches,
+  };
+}
+
+// Name spans have no rule category (NER/grammar-only per the field universe);
+// the patch chooser still offers them.
+const NAME_TYPE_OPTION: TypeOption = { key: "name", label: "姓名", track: "replace" };
+
+const NER_TYPE_FALLBACK_LABELS: Record<string, string> = {
+  name: "姓名",
+  org_suffix: "机构名",
+  address_label: "住址",
+};
+
+export class ReviewSession {
+  readonly text: string;
+  readonly mode: Mode;
+  readonly matterId: string;
+  applied = false;
+
+  private readonly detection: DetectResult;
+  private readonly detected: DetectedSpan[];
+  private state: DecisionState;
+  private readonly undoStack: string[] = [];
+  private readonly redoStack: string[] = [];
+  private readonly undoLimit: number;
+  private readonly canon: Canon;
+  private readonly ledger: CodeLedger;
+  private readonly archive: ReviewArchive;
+  private readonly file: string;
+
+  constructor(options: ReviewSessionOptions) {
+    if (
+      options.ledger.matterId !== options.archive.matterId &&
+      options.ledger.matterId.length > 0
+    ) {
+      throw new Error(
+        `review_matter_mismatch: ledger=${options.ledger.matterId} archive=${options.archive.matterId}`,
+      );
+    }
+    this.text = options.text;
+    this.mode = options.mode;
+    this.ledger = options.ledger;
+    this.archive = options.archive;
+    this.file = options.file ?? "";
+    this.canon = loadCanon();
+    this.detection = options.detection;
+    this.detected = [...options.detection.spans];
+    this.undoLimit = options.undoLimit ?? 100;
+    this.matterId = options.archive.matterId;
+    // Inherited whitelist: surfaces exempted in earlier sessions of this
+    // matter start exempt here (no new events — the exemption is archived).
+    this.state = {
+      whitelist: [...this.archive.whitelistSurfaces()],
+      drop: new Set(),
+      actions: new Map(),
+      patches: [],
+    };
+    this.archive.append(
+      "session_open",
+      undefined,
+      {
+        mode: this.mode,
+        detectedSpans: this.detected.length,
+        inheritedWhitelist: this.state.whitelist.length,
+      },
+      "engine",
+    );
+    this.archive.save();
+    this.syncAllocations();
+  }
+
+  // ── views ────────────────────────────────────────────────────────────────
+
+  private statusOf(index: number, surface: string): SpanStatus {
+    if (this.state.whitelist.includes(surface)) return "exempt";
+    if (this.state.drop.has(index)) return "dropped";
+    return "active";
+  }
+
+  private viewOf(
+    index: number,
+    start: number,
+    end: number,
+    type: string,
+    typeLabel: string,
+    provenance: "rule" | "model" | "manual",
+    ruleId: string | undefined,
+    role: string | null,
+    defaultAction: Action,
+  ): ReviewSpanView {
+    const surface = this.text.slice(start, end);
+    const status = this.statusOf(index, surface);
+    const action = this.state.actions.get(index) ?? defaultAction;
+    const code =
+      status === "active" && action === "code"
+        ? this.ledger.fwd({ surface, splitTag: role })
+        : null;
+    return {
+      index,
+      start,
+      end,
+      surface,
+      type,
+      typeLabel,
+      provenance,
+      ...(ruleId !== undefined ? { ruleId } : {}),
+      action,
+      status,
+      code,
+      role,
+    };
+  }
+
+  spansView(): ReviewSpanView[] {
+    const views: ReviewSpanView[] = [];
+    this.detected.forEach((span, i) => {
+      views.push(
+        this.viewOf(
+          i,
+          span.start,
+          span.end,
+          span.type,
+          span.codeLabel,
+          span.provenance,
+          span.ruleId,
+          span.role,
+          actionFor(this.mode, span.track),
+        ),
+      );
+    });
+    this.state.patches.forEach((patch, j) => {
+      const index = this.detected.length + j;
+      views.push(
+        this.viewOf(
+          index,
+          patch.start,
+          patch.end,
+          patch.type,
+          patch.label,
+          "manual",
+          undefined,
+          patch.role,
+          patch.action,
+        ),
+      );
+    });
+    return views;
+  }
+
+  private groupViews(views: readonly ReviewSpanView[]): ReviewGroup[] {
+    const groups = new Map<string, ReviewGroup>();
+    for (const view of views) {
+      if (view.status === "dropped") continue;
+      const group = groups.get(view.type) ?? {
+        type: view.type,
+        label: view.typeLabel,
+        count: 0,
+        indices: [],
+      };
+      group.count += 1;
+      group.indices.push(view.index);
+      groups.set(view.type, group);
+    }
+    return [...groups.values()];
+  }
+
+  private codeTableView(views: readonly ReviewSpanView[]): CodeTableRow[] {
+    return this.ledger.entriesView().map((entry) => {
+      const first = views.find((view) => view.surface === entry.surface);
+      return {
+        code: entry.display,
+        surface: entry.surface,
+        prefix: entry.prefix,
+        occurrences: { ...entry.occurrences },
+        firstOffset: first !== undefined ? first.start : null,
+      };
+    });
+  }
+
+  typeOptions(): TypeOption[] {
+    const out: TypeOption[] = [];
+    for (const [key, category] of this.canon.categories) {
+      if (!category.enabled) continue;
+      out.push({ key, label: category.label, track: category.track });
+    }
+    out.push(NAME_TYPE_OPTION);
+    return out;
+  }
+
+  snapshot(): ReviewSnapshot {
+    const spans = this.spansView();
+    return {
+      schemaVersion: REVIEW_STATE_SCHEMA,
+      matterId: this.matterId,
+      mode: this.mode,
+      applied: this.applied,
+      text: this.text,
+      spans,
+      groups: this.groupViews(spans),
+      codeTable: this.codeTableView(spans),
+      whitelist: this.archive.whitelistSurfaces(),
+      events: this.archive.eventsView(),
+      eventCount: this.archive.eventsCount(),
+      types: this.typeOptions(),
+    };
+  }
+
+  // ── decision operations (each appends an archive event) ──────────────────
+
+  private guardEditable(): void {
+    if (this.applied) throw new Error("review_applied");
+  }
+
+  private pushUndo(): void {
+    this.undoStack.push(serializeState(this.state));
+    if (this.undoStack.length > this.undoLimit) this.undoStack.shift();
+    this.redoStack.length = 0;
+  }
+
+  private spanAt(index: number): { start: number; end: number; type: string; typeLabel: string; role: string | null } {
+    if (index < this.detected.length) {
+      const span = this.detected[index]!;
+      return { start: span.start, end: span.end, type: span.type, typeLabel: span.codeLabel, role: span.role };
+    }
+    const patch = this.state.patches[index - this.detected.length];
+    if (patch === undefined) throw new Error(`review_bad_span_index: ${index}`);
+    return { start: patch.start, end: patch.end, type: patch.type, typeLabel: patch.label, role: patch.role };
+  }
+
+  /** Reviewer confirms a hit as-is (audit-only event, no state change). */
+  confirm(index: number): void {
+    this.guardEditable();
+    const span = this.spanAt(index);
+    this.archive.append("confirm", {
+      index,
+      start: span.start,
+      end: span.end,
+      type: span.type,
+      surface: this.text.slice(span.start, span.end),
+    });
+    this.archive.save();
+  }
+
+  /** Whitelist exemption: the surface is archived and every span of the same
+   *  writing becomes exempt (span status exempt, plan keeps it untouched). */
+  exempt(index: number): void {
+    this.guardEditable();
+    const span = this.spanAt(index);
+    const surface = this.text.slice(span.start, span.end);
+    if (this.state.whitelist.includes(surface)) throw new Error("review_already_exempt");
+    this.pushUndo();
+    this.state.whitelist.push(surface);
+    this.archive.replaceWhitelist(this.state.whitelist);
+    this.archive.append("exempt", { index, surface, type: span.type });
+    this.archive.save();
+    this.syncAllocations();
+  }
+
+  unexempt(index: number): void {
+    this.guardEditable();
+    const span = this.spanAt(index);
+    const surface = this.text.slice(span.start, span.end);
+    if (!this.state.whitelist.includes(surface)) throw new Error("review_not_exempt");
+    this.pushUndo();
+    this.state.whitelist = this.state.whitelist.filter((s) => s !== surface);
+    this.archive.replaceWhitelist(this.state.whitelist);
+    this.archive.append("unexempt", { index, surface, type: span.type });
+    this.archive.save();
+    this.syncAllocations();
+  }
+
+  /** Remove one annotation instance (false positive); whitelist untouched. */
+  drop(index: number): void {
+    this.guardEditable();
+    const span = this.spanAt(index);
+    if (this.state.drop.has(index)) throw new Error("review_already_dropped");
+    this.pushUndo();
+    this.state.drop.add(index);
+    this.archive.append("drop", {
+      index,
+      start: span.start,
+      end: span.end,
+      type: span.type,
+      surface: this.text.slice(span.start, span.end),
+    });
+    this.archive.save();
+  }
+
+  /** Change the disposition of one span (标注可改): code / masks / erase / keep. */
+  annotate(index: number, action: Action): void {
+    this.guardEditable();
+    if (!REVIEW_ACTIONS.includes(action)) throw new Error(`review_bad_action: ${action}`);
+    const span = this.spanAt(index);
+    const previous = this.state.actions.get(index) ?? this.defaultActionFor(index);
+    this.pushUndo();
+    this.state.actions.set(index, action);
+    this.archive.append("annotate", {
+      index,
+      surface: this.text.slice(span.start, span.end),
+      from: previous,
+      to: action,
+    });
+    this.archive.save();
+    this.syncAllocations();
+  }
+
+  private defaultActionFor(index: number): Action {
+    if (index < this.detected.length) {
+      return actionFor(this.mode, this.detected[index]!.track);
+    }
+    return this.state.patches[index - this.detected.length]!.action;
+  }
+
+  /** Box-select patch (框选补标): a human-marked span with an explicit
+   *  disposition. Must sit inside the text and must not overlap any rendered
+   *  or exempt span (only removed annotations free the range; an exemption
+   *  must be lifted first — fail-closed named error). */
+  patchAdd(input: { start: number; end: number; type: string; action: Action }): void {
+    this.guardEditable();
+    const { start, end, type, action } = input;
+    if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end <= start || end > this.text.length) {
+      throw new Error(`review_bad_patch_range: [${start},${end})`);
+    }
+    if (!REVIEW_ACTIONS.includes(action)) throw new Error(`review_bad_action: ${action}`);
+    const label = this.labelForType(type);
+    if (label === null) throw new Error(`review_unknown_type: ${type}`);
+    for (const view of this.spansView()) {
+      if (view.status === "dropped") continue;
+      if (start < view.end && view.start < end) {
+        throw new Error(
+          `review_patch_overlap: [${start},${end}) overlaps [${view.start},${view.end})`,
+        );
+      }
+    }
+    const role = type === "name" ? roleTagFor(this.canon, this.text, start) : null;
+    this.pushUndo();
+    this.state.patches.push({ start, end, type, label, action, role });
+    this.archive.append("patch_add", { start, end, type, action });
+    this.archive.save();
+    this.syncAllocations();
+  }
+
+  private labelForType(type: string): string | null {
+    const category = this.canon.categories.get(type);
+    if (category !== undefined) return category.label;
+    return NER_TYPE_FALLBACK_LABELS[type] ?? null;
+  }
+
+  /** Per-entity code edit (逐实体编辑代号) and code-table inline edit: a
+   *  ledger rename with UNIQUE guards; the rename syncs to every file that
+   *  shares the ledger. Not part of annotation undo/redo. */
+  renameCode(current: string, display: string): string {
+    this.guardEditable();
+    const renamed = this.ledger.rename(current, display);
+    this.archive.append("rename_code", { from: current, to: renamed });
+    this.archive.save();
+    return renamed;
+  }
+
+  undo(): void {
+    this.guardEditable();
+    if (this.undoStack.length === 0) throw new Error("review_undo_empty");
+    this.redoStack.push(serializeState(this.state));
+    this.state = parseState(this.undoStack.pop()!);
+    this.archive.replaceWhitelist(this.state.whitelist);
+    this.archive.append("undo", undefined, { stack: this.undoStack.length }, "engine");
+    this.archive.save();
+    this.syncAllocations();
+  }
+
+  redo(): void {
+    this.guardEditable();
+    if (this.redoStack.length === 0) throw new Error("review_redo_empty");
+    this.undoStack.push(serializeState(this.state));
+    this.state = parseState(this.redoStack.pop()!);
+    this.archive.replaceWhitelist(this.state.whitelist);
+    this.archive.append("redo", undefined, { stack: this.undoStack.length }, "engine");
+    this.archive.save();
+    this.syncAllocations();
+  }
+
+  /** Pre-allocate codes for active code-action spans so the panel shows and
+   *  edits codes before anything renders. Uncounted: the render pass books
+   *  the real occurrence (double counting would falsify the code table). */
+  private syncAllocations(): void {
+    for (const view of this.spansView()) {
+      if (view.status !== "active" || view.action !== "code") continue;
+      const key: SurfaceKey = { surface: view.surface, splitTag: view.role };
+      if (this.ledger.fwd(key) === null) {
+        this.ledger.allocateFor(key, view.role ?? view.typeLabel, this.file, false);
+      }
+    }
+  }
+
+  /** Compile the reviewed decisions into the render plan for the engine.
+   *  The plan is sorted by start (patches may sit before detected spans) —
+   *  the writeback consumes sorted disjoint spans. */
+  buildPlan(): RenderPlan {
+    const views = this.spansView().filter((view) => view.status === "active");
+    const spans: RenderPlanSpan[] = views.map((view) => ({
+      start: view.start,
+      end: view.end,
+      type: view.type,
+      action: view.action,
+      provenance: view.provenance,
+      ...(view.ruleId !== undefined ? { ruleId: view.ruleId } : {}),
+      codeLabel: view.typeLabel,
+      role: view.role,
+    }));
+    const sorted = spans.sort((a, b) => a.start - b.start);
+    for (let i = 1; i < sorted.length; i += 1) {
+      const prev = sorted[i - 1]!;
+      const cur = sorted[i]!;
+      if (cur.start < prev.end) {
+        throw new Error(
+          `review_plan_overlap: [${prev.start},${prev.end}) vs [${cur.start},${cur.end})`,
+        );
+      }
+    }
+    return {
+      spans: sorted,
+      ner: this.detection.ner,
+      ...(this.detection.nerMeta !== undefined ? { nerMeta: this.detection.nerMeta } : {}),
+    };
+  }
+
+  /** Freeze the session after the apply step and archive the apply event. */
+  markApplied(counts: Record<string, number>, output: string): void {
+    if (this.applied) throw new Error("review_applied");
+    this.applied = true;
+    this.archive.append("apply", undefined, { counts, output }, "engine");
+    this.archive.save();
+  }
+
+  /** Persist the code table (called at apply and at session close so panel
+   *  renames survive even without an apply). */
+  saveLedger(path: string): void {
+    this.ledger.save(path);
+  }
+}

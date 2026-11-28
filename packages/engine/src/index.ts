@@ -2,15 +2,20 @@
 // CLI (bin) and the DSH plugin face (later ticket) are separate entries on
 // the same compiled output.
 
-export { createEngine, mergeRuleAndNerSpans } from "./engine.ts";
+export { createEngine, mergeRuleAndNerSpans, roleTagFor } from "./engine.ts";
 export type {
+  DetectResult,
+  DetectedSpan,
   Engine,
   EngineOptions,
   NerEngineOptions,
   NerReceipt,
   ReceiptSpan,
+  RenderPlan,
+  RenderPlanSpan,
   ScrubReceipt,
   ScrubResult,
+  ScrubTextOptions,
 } from "./engine.ts";
 export { MODES, actionFor, isMode } from "./modes.ts";
 export type { Action, Mode, Track } from "./modes.ts";
@@ -60,6 +65,33 @@ export type {
 } from "./rules/canon.ts";
 export { applyReplacements, renderMask } from "./writeback/text.ts";
 export type { RenderedSpan } from "./writeback/text.ts";
+export { ReviewArchive, reviewEventsPath } from "./review/archive.ts";
+export {
+  REVIEW_ACTIONS,
+  ReviewSession,
+} from "./review/session.ts";
+export type {
+  CodeTableRow,
+  PatchSpan,
+  ReviewGroup,
+  ReviewSessionOptions,
+  ReviewSnapshot,
+  ReviewSpanView,
+  SpanStatus,
+  TypeOption,
+} from "./review/session.ts";
+export { startReviewServer } from "./review/server.ts";
+export type { ReviewServerHandle, ReviewServerOptions } from "./review/server.ts";
+export {
+  REVIEW_APPLY_SCHEMA,
+  REVIEW_EVENTS_SCHEMA,
+  REVIEW_STATE_SCHEMA,
+} from "./review/types.ts";
+export type {
+  ReviewDecisionEvent,
+  ReviewDecisionKind,
+  WhitelistEntry,
+} from "./review/types.ts";
 export {
   applyInPlace,
   cleanDocumentXml,
