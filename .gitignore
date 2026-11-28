@@ -16,6 +16,9 @@ htmlcov/
 # OS
 .DS_Store
 
+# Node
+node_modules/
+
 # ─────────────────────────────────────────────────────────────────────────
 # SECURITY — never commit these
 # A reverse map IS the identity it hides. Keep it local, off the cloud, off git.
@@ -26,3 +29,6 @@ examples/out/
 
 # NER weights: hash-locked in models/manifest.json, NEVER committed or shipped in the wheel (card 05 boundaries)
 models/ner/
+# NER engine model slot (ticket 0): 152MB int8 ONNX binary is hash-locked in
+# models/ner-cn-v3/manifest.json, NEVER committed and NEVER shipped in npm packages.
+models/ner-cn-v3/*.onnx

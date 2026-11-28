@@ -1,0 +1,16 @@
+{
+  "name": "legal-cn-anonymizer",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "TypeScript engine for legal-cn-anonymizer. Sources run directly on node 26 (type stripping); build artifacts land in dist/ (git-ignored).",
+  "engines": {
+    "node": "26"
+  },
+  "scripts": {
+    "smoke:ner": "node src/ner/smoke.ts"
+  },
+  "dependencies": {
+    "onnxruntime-node": "1.23.2"
+  }
+}
