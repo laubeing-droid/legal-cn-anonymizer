@@ -1,0 +1,57 @@
+{
+  "schemaVersion": "face-revalidation-v1",
+  "ticket": "17",
+  "ledgerRow": "A4 (功能聚合台账: 视觉:人脸 — YuNet 232KB, face 默认关, V2, Apache 直接用)",
+  "implementationCommit": "cefc89e",
+  "revalidatedAt": "2026-11-29",
+  "revalidation": "independent re-run in the ticket-17 acceptance session; zero code changes",
+  "provenance": {
+    "note": "triple cross-check recomputed this session: repo files vs manifest pins vs upstream Git-LFS pointer OIDs (raw.githubusercontent.com/opencv/opencv_zoo master) vs the RE-archived vendor-packaged asset (hash-only, contents never read)",
+    "dynamic": {
+      "file": "face_detection_yunet_2026may.onnx",
+      "bytes": 229738,
+      "manifestSha256": "ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0",
+      "recomputedSha256": "ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0",
+      "upstreamLfsOid": "ebafce4e3c118d6554634be5c27ab333b4c047a9a8c3faf1d7cf93101c22f0f0",
+      "upstreamLfsSize": 229738
+    },
+    "fixed640": {
+      "file": "face_detection_yunet_2023mar.onnx",
+      "bytes": 232589,
+      "manifestSha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+      "recomputedSha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+      "upstreamLfsOid": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+      "upstreamLfsSize": 232589,
+      "vendorCrossCheck": "RE-archived vendor face_yunet.onnx = 232589 B, SHA256 8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4 → byte-identical to the official-channel 2023mar export"
+    },
+    "int8bq": {
+      "file": "face_detection_yunet_2023mar_int8bq.onnx",
+      "bytes": 122489,
+      "manifestSha256": "49f000ec501fef24739071fc7e68267d32209045b6822c0c72dce1da25726f10",
+      "recomputedSha256": "49f000ec501fef24739071fc7e68267d32209045b6822c0c72dce1da25726f10",
+      "upstreamLfsOid": "49f000ec501fef24739071fc7e68267d32209045b6822c0c72dce1da25726f10",
+      "upstreamLfsSize": 122489,
+      "executable": false,
+      "reason": "block-quantized DequantizeLinear (block_size=64) not executable under onnxruntime CPU EP (verified 1.23.2/1.31.1); selection fails closed with face_model_variant_unsupported"
+    }
+  },
+  "detectionProbe": {
+    "material": "procedural canvas-drawn face patterns only — zero real-person imagery",
+    "singleFace": { "faces": 1, "score": 0.8639, "box": [161, 157, 326, 358], "landmarks": 5, "inferMs": 14.1 },
+    "twoFaces": { "faces": 2, "scores": [0.8792, 0.865], "pairIoU": 0.0 },
+    "negativeBlank": { "faces": 0 }
+  },
+  "suites": {
+    "ticket17Tests": "8/8 pass, 0 fail",
+    "fullRegression": "251/251 pass, 0 fail",
+    "tsc": "exit 0",
+    "canonGate": "exit 0 (v42 contact 12/15, id 2/3, fpr 0 — pinned values)",
+    "verifyDist": "exit 0 (ner-cn-v3, 6 files, 152952390 bytes)",
+    "brandScan": "347 files scanned, 7 hits, all on known legacy paths (eval/results gold corpora + legacy tests/*.py); zero new hits"
+  },
+  "notes": [
+    "production slot = 2026may dynamic H/W export (native-resolution inference after bottom/right /32 padding); 2023mar fixed-640 letterbox slot is the byte-identical provenance twin of the vendor-packaged asset",
+    "face switch stays caller-side (ledger A4: face 默认关); no implicit gate pass",
+    "receipt face-redaction-receipt-v1: reversible:false per-face geometry, outputSha256, no-face input passes through byte-identical (no re-encode)"
+  ]
+}
