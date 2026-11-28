@@ -232,4 +232,32 @@ export type {
   ScrubDoc97Result,
 } from "./writeback/word97.ts";
 
+export {
+  FILENAME_MASK_FILLER,
+  loadFilenameRenameMap,
+  matterRenameMapPath,
+  restoreTreeNames,
+  rulesNameDetector,
+  sanitizeTreeNames,
+  scanTreeNames,
+  splitStemExt,
+} from "./writeback/filenames.ts";
+export type {
+  FilenameChangeRecord,
+  FilenameChangeSpanRecord,
+  FilenameRenameMap,
+  FilenameRenameMapEntry,
+  FilenameRestoreOptions,
+  FilenameRestoreReceipt,
+  FilenameRestoreResult,
+  FilenameSanitizeOptions,
+  FilenameSanitizeReceipt,
+  FilenameSanitizeResult,
+  NameDetectedSpan,
+  NameDetector,
+  NameProvenance,
+  TreeNameEntry,
+  TreeScan,
+} from "./writeback/filenames.ts";
+
 export const VERSION = "0.0.0";
