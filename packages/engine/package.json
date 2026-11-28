@@ -8,7 +8,8 @@
     "node": "26"
   },
   "scripts": {
-    "smoke:ner": "node src/ner/smoke.ts"
+    "smoke:ner": "node src/ner/smoke.ts",
+    "bench:ep": "node src/ner/ep-bench.ts"
   },
   "dependencies": {
     "onnxruntime-node": "1.23.2"
