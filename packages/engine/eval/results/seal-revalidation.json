@@ -1,0 +1,71 @@
+{
+  "schemaVersion": "seal-revalidation-v1",
+  "ticket": "19",
+  "ledgerRow": "A6 (功能聚合台账: 视觉:印章 — V2, 走图像管线, 零信口径; 零信实现点 seal_{erasure,ocr,text} 三处理机制直接吸收; 模型件=资产台账 印章检测行 PP-OCRv4_mobile_seal_det Apache 4.6MB Hmean 96.36%)",
+  "implementationCommit": "68fa88f",
+  "revalidatedAt": "2026-11-29",
+  "revalidation": "independent re-run in the ticket-19 acceptance session; zero code changes, zero new dependencies",
+  "provenance": {
+    "note": "four-way hash cross-check recomputed this session (hash-only, model binaries never read): repo master model vs manifest pin vs the model-line paddle2onnx export kept in the ticket-19 staging area vs the staged intake tar vs a fresh upstream re-download from the official PaddleOCR model-zoo channel (BOS, via the workspace proxy) — the fresh download lands byte-identical to the intake tar recorded in the manifest",
+    "installedModel": {
+      "file": "models/seal/seal_detection_ppocrv4_mobile.onnx",
+      "manifestPin": "fccdb5bc0301fed14c77a8075578e86a45fdd4a704541a49ab6a020e22c885d7",
+      "recomputedSha256": "fccdb5bc0301fed14c77a8075578e86a45fdd4a704541a49ab6a020e22c885d7",
+      "stagingExportSha256": "fccdb5bc0301fed14c77a8075578e86a45fdd4a704541a49ab6a020e22c885d7",
+      "bytes": 4774196,
+      "conversion": "Paddle inference tar → ONNX opset 17, paddle2onnx 2.1.0 / paddlepaddle 3.0.0.dev20250531, one-shot on the model line (Python training line, not in the repo)"
+    },
+    "intakeTar": {
+      "file": "staging-ticket19-seal/dl/PP-OCRv4_mobile_seal_det_infer.tar",
+      "recomputedSha256": "cc245c1b0ab275dd16ee7a85f10e1d5fae33ad78ddb52d0de58442b4fa2afddc",
+      "manifestRecordedSha256": "cc245c1b0ab275dd16ee7a85f10e1d5fae33ad78ddb52d0de58442b4fa2afddc",
+      "upstreamRedownloadSha256": "cc245c1b0ab275dd16ee7a85f10e1d5fae33ad78ddb52d0de58442b4fa2afddc",
+      "upstreamUrl": "https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/PP-OCRv4_mobile_seal_det_infer.tar",
+      "bytes": 4935680
+    },
+    "license": "Apache-2.0 (PaddleOCR repository license) — THIRD_PARTY_NOTICES.md line 28; models/seal/ contains exactly one asset; fail-closed pins (seal_model_unavailable / seal_model_mismatch) re-verified by the suite's pin-integrity test (missing + tampered byte → named rejection)"
+  },
+  "probe": {
+    "command": "staging-ticket19-seal/reverify-probe.mjs (outside the repo; repo modules imported by absolute URL; two independent runs, deterministic fields identical)",
+    "fixture": "eval/seal-fixtures.ts p1-baseline — procedural double-ring red company seal on a 900×1200 text page, GT circle bounds pinned at draw time, zero real-seal pixels",
+    "run1EqualsRun2": true,
+    "numbers": {
+      "detect": { "regions": 1, "bestScore": 0.9802, "iouVsGt": 0.7653, "inferMs": 161.281, "wallMs": 323.094, "unclipDelta": 0 },
+      "seal_erasure": { "regionsDetected": 1, "spansMasked": 1, "pixelsMasked": 25760, "pixelsVsBboxArea": 0.4955, "discCenterPixel": [0, 0, 0], "ringLeftPixel": [0, 0, 0], "text": null, "format": "png", "jpegQuality": null, "blankRegions": 0, "blankByteIdentical": true, "wallMs": 382.407 },
+      "seal_ocr": { "groups": 1, "linesRecognized": 2, "lineScores": [1, 1], "text": "某股份有限公司\n合同专用章", "spansMasked": 2, "pixelsMasked": 9870, "ringBottomPixelSurvives": [200, 32, 42], "wallMs": 798.792 },
+      "seal_text": { "entities": [{ "type": "org_suffix", "action": "code", "code": "<机构名A>", "extracted": "某股份有限公司" }], "entitiesMasked": 1, "pixelsMasked": 5850, "engineReceipts": 1, "ledgerCodeEntries": 1, "ringBottomSurvives": true, "wallMs": 869.728 },
+      "negatives": { "n1-text-only": 0, "n2-blank": 0, "n3-noise": 0 }
+    },
+    "honestNotes": [
+      "the recognized in-seal text is 某股份有限公司 (one 某 — the glyph crossed by the inner ring arc is dropped by the recognizer); the receipt carries the OCR plane's actual surface, and the org_suffix rule matched exactly that span",
+      "unclipDelta 0 on the baseline: the full round-join offset self-intersected on the noisy ring contour and the decode fell back to the plain polygon (documented detect.ts branch) — IoU 0.7653 stays well above the 0.5 gate",
+      "erasure polygon fill covers 49.55% of the GT bbox area (annulus geometry: polygon union fills ring + disc, the bbox square is an over-approximation); disc center and ring stroke both burned black",
+      "blue seals fire weak under the red-dominant training distribution — known model capability limit recorded in the manifest note; fixture set stays red"
+    ]
+  },
+  "suite": {
+    "command": "node --test test/seal-detect.test.ts",
+    "tests": 13,
+    "pass": 13,
+    "fail": 0,
+    "material": "the synthetic seal fixture set (eval/seal-fixtures.ts) — zero real-seal pixels",
+    "covered": [
+      "p1-baseline IoU≥0.5 score≥0.6 (7 detection tests incl. ring-only / two-seals both matched / seal-over-text)",
+      "negatives text-only/blank/noise → 0 regions",
+      "boxThresh gate honored (0.99 suppresses, 0.3 keeps)",
+      "defaults = upstream operating point (thresh 0.2 / boxThresh 0.6 / unclipRatio 0.5 / limitSideLen 736)",
+      "seal_erasure: polygon burned, receipt honest (text null, format png, jpegQuality null), blank passthrough byte-identical",
+      "seal_ocr: in-seal lines recognized+masked, ring stroke below the text band survives, masking < full-seal blanket",
+      "seal_text: org_suffix entity enters the ledger with a code, entity span masked, ring survives, engineReceipts=1",
+      "mode guards: seal_mode_unsupported / seal_engine_required named rejections",
+      "pin integrity: missing / tampered model → named rejection"
+    ]
+  },
+  "gates": {
+    "fullSuite": { "command": "node --test test/", "tests": 251, "pass": 251, "fail": 0 },
+    "tsc": { "command": "npm run build", "exit": 0 },
+    "canonGate": { "command": "npm run gate", "exit": 0, "v42": { "contact": "12/15 (baseline 9/15)", "id": "2/3 (baseline 0/3)", "fpr": 0 }, "universe": { "mdRows": 56, "yamlFields": 56, "rule": 42, "delegated": 9, "suspended": 5 } },
+    "verifyDist": { "command": "npm run verify:dist", "exit": 0, "checks": 8, "bytes": 152952390, "modelReleaseTag": "26.11.28" },
+    "brandScan": { "command": "node 施工门禁/gate.mjs brands legal-cn-anonymizer (workspace root)", "scannedFiles": 349, "hitCount": 7, "newHits": 0, "note": "all 7 hits 华宇 in known-legacy paths (eval/results v42 archives + old repo tests/*.py) — recorded, not repaired, per the ticket instruction" }
+  }
+}
