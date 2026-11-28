@@ -1,5 +1,5 @@
-// Ticket-7 bench: the three performance numbers, measured on synthetic
-// material only, written to eval/results/perf.json and reported on stdout.
+// Bench: the five performance numbers, measured on synthetic material only,
+// written to eval/results/perf.json and reported on stdout.
 //
 //   1. docx single-file seconds — a synthetic single-document .docx scrubbed
 //      end-to-end (scrubDocxBuffer over the full engine: rules + NER).
@@ -8,18 +8,35 @@
 //      carries GC headroom rather than accumulated garbage.
 //   3. per-1000-chars p95 ms — the engine end-to-end (ner-worker口径) on a
 //      ~1030-character synthetic document, same shape as bench:ner.
+//   4. PDF p95 s (ticket 15) — synthetic 10-page ≈4.2万字 legal document
+//      through scrubPdfBuffer, dual mode (the default deliverable path:
+//      rasterized burn + invisible sanitized text layer + page markers),
+//      full engine. burn-mode runs are recorded as reference data, not gated.
+//   5. xlsx p95 s (ticket 15) — synthetic ≈1270-cell roster workbook through
+//      scrubXlsxBuffer (excel_model primary path), per-cell full engine
+//      (rules + NER worker round trip — the dominant cost by construction).
 //
 // Wave-end gates (recorded honestly; the construction order keeps the double
 // gates out of the development flow, the script still exits 1 when over):
-//   docx >= 10 s | memory p95 >= 730 MB | 1000-chars p95 > 2000 ms.
+//   docx >= 10 s | memory p95 >= 730 MB | 1000-chars p95 > 2000 ms
+//   | pdf dual p95 >= PDF_GATE_SECONDS | xlsx p95 >= XLSX_GATE_SECONDS.
 // Run: npm run bench [output.json]
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 import JSZip from "jszip";
-import { createEngine, scrubDocxBuffer } from "../src/index.ts";
+import ExcelJS from "exceljs";
+import { PDFDocument } from "@cantoo/pdf-lib";
+import fontkit from "@cantoo/fontkit";
+import {
+  NOTO_SANS_SC_PATH,
+  createEngine,
+  scrubDocxBuffer,
+  scrubPdfBuffer,
+  scrubXlsxBuffer,
+} from "../src/index.ts";
 
 const here = join(dirname(fileURLToPath(import.meta.url)), "..");
 const outPath =
@@ -67,6 +84,93 @@ async function buildFixtureDocx(): Promise<Uint8Array> {
   zip.file("_rels/.rels", ROOT_RELS_XML);
   zip.file("word/document.xml", DOCUMENT_XML);
   return zip.generateAsync({ type: "uint8array" });
+}
+
+// Ticket-15 pinned gates (wave-2 end calibration 2026-11-28). The numbers are
+// pinned from the calibration run archived in eval/results/perf-calibration.json
+// — never pre-set. 定标依据:
+//   机器 = Intel i5-10400F 6C12T @2.90GHz / 32GB RAM / win32 x64 / node v26.13.1
+//   （开发机，施工单 §0「算力已核」；产品目标机=普通办公机，本门不代表目标机绝对值）；
+//   样本 = synthetic fixtures spec'd below（PDF 10 页 ≈4.2万字 legal text；
+//   xlsx ≈1272 格两表名册，含公式/富文本/数值格）；
+//   口径 = p95（ceil 口径）over the runs below, warmup discarded, full
+//   deliverable chain（rules + NER ner-worker + pdfjs 读/栅格化/pdf-lib 写,
+//   exceljs 模型逐格引擎）。
+// Headroom: pdf pinned at the only external anchor on file（施工方案审核报告
+// B9 建议默认线：文本型 PDF ≤ docx 门×2 = 20s），xlsx 无外部锚 — pinned ≈2×
+// measured rounded up（headroom covers cross-machine NER worker variance）。
+// Re-calibration on another machine: set the constant to null, run
+// `npm run bench`, read the measured p95 from perf-calibration.json, pin back.
+const PDF_GATE_SECONDS: number | null = 20;
+const XLSX_GATE_SECONDS: number | null = 45;
+
+// Synthetic 10-page PDF: 24 legal-style lines per page (≈4.2万字 — a dense
+// legal document; ticket-8's 留数 fixture was 10 pages ≈万字, same shape,
+// denser text), every page carries rule-layer surfaces
+// (phone/id/email/case no.) and NER surfaces (names/org/address).
+const PDF_PAGES = 10;
+const PDF_LINES_PER_PAGE = 24;
+const PDF_PAGE_LINES = [
+  "本院经审理查明，原告张三与被告李四签订房屋租赁合同，联系电话13812345678，",
+  "证件号110105199003074210，被告为北京宏图科技有限公司职员林晓梅。",
+  "涉案房屋位于江州市临江区幸福路八十八号三栋二单元，约定月租金四千五百元，",
+  "案号（2026）海民初1024号，合同编号HT-2024-0317，邮箱test.user@example.com。",
+];
+
+async function buildFixturePdf(): Promise<Uint8Array> {
+  const doc = await PDFDocument.create();
+  doc.registerFontkit(fontkit);
+  const font = await doc.embedFont(readFileSync(NOTO_SANS_SC_PATH), { subset: true });
+  for (let p = 0; p < PDF_PAGES; p += 1) {
+    const page = doc.addPage([595, 842]);
+    let y = 780;
+    for (let l = 0; l < PDF_LINES_PER_PAGE; l += 1) {
+      page.drawText(PDF_PAGE_LINES[l % PDF_PAGE_LINES.length], { x: 60, y, size: 12, font });
+      y -= 30;
+    }
+  }
+  return doc.save({ useObjectStreams: false });
+}
+
+// Synthetic workbook (≈ the ticket-10 留数 shape "1204 格"): a 200-row roster
+// (6 columns of rule+NER surfaces per row) + formula/rich-text/numeric cells
+// + a second sheet — exercise the exceljs model path end to end.
+const XLSX_ROWS = 200;
+const XLSX_EXTRA_ROWS = 20;
+
+async function buildFixtureXlsx(): Promise<Uint8Array> {
+  const wb = new ExcelJS.Workbook();
+  const roster = wb.addWorksheet("名册");
+  roster.addRow(["姓名", "证件号", "手机号", "银行卡号", "单位", "备注"]);
+  for (let i = 0; i < XLSX_ROWS; i += 1) {
+    roster.addRow([
+      "张三",
+      "110105199003074210",
+      "13812345678",
+      "4111111111111111",
+      "北京宏图科技有限公司",
+      `案号（2026）海民初${1000 + i}号`,
+    ]);
+  }
+  const tail = XLSX_ROWS + 2;
+  roster.getCell(`F${tail}`).value = {
+    formula: 'CONCATENATE("13812345678", "号")',
+    result: "13812345678号",
+  };
+  roster.getCell(`G${tail}`).value = {
+    richText: [{ text: "138" }, { text: "12345678" }],
+  };
+  roster.getCell(`H${tail}`).value = 13900139000;
+  const extra = wb.addWorksheet("补充");
+  extra.addRow(["单位", "手机号", "地址"]);
+  for (let i = 0; i < XLSX_EXTRA_ROWS; i += 1) {
+    extra.addRow([
+      "北京宏图科技有限公司",
+      "13812345678",
+      "江州市临江区幸福路八十八号三栋二单元",
+    ]);
+  }
+  return (await wb.xlsx.writeBuffer()) as unknown as Uint8Array;
 }
 
 // ── measurement helpers ──────────────────────────────────────────────────────
@@ -128,11 +232,75 @@ try {
   await engineKilo.dispose();
 }
 
+// ── 4: PDF dual mode (ticket-15 gate) + burn mode (reference only) ──────────
+
+const PDF_WARMUP = 1;
+const PDF_RUNS = 5;
+const PDF_BURN_RUNS = 3;
+
+const fixturePdf = await buildFixturePdf();
+const pdfChars = PDF_PAGES * PDF_LINES_PER_PAGE * PDF_PAGE_LINES.join("").length;
+const enginePdf = createEngine({ mode: "partial" });
+const pdfDualRunsMs: number[] = [];
+const pdfBurnRunsMs: number[] = [];
+const pdfRssSamples: number[] = [];
+let pdfPagesOut = 0;
+let pdfSpans = 0;
+let pdfBoxes = 0;
+try {
+  for (let r = 0; r < PDF_WARMUP + PDF_RUNS; r += 1) {
+    const t0 = performance.now();
+    const result = await scrubPdfBuffer(fixturePdf, enginePdf);
+    const ms = performance.now() - t0;
+    if (r >= PDF_WARMUP) pdfDualRunsMs.push(ms);
+    pdfRssSamples.push(sampleRssMb());
+    pdfPagesOut = result.writeback.pages;
+    pdfSpans = result.writeback.replacementsApplied;
+    pdfBoxes = result.writeback.redactionBoxes;
+  }
+  for (let r = 0; r < PDF_BURN_RUNS; r += 1) {
+    const t0 = performance.now();
+    await scrubPdfBuffer(fixturePdf, enginePdf, { output: "burn" });
+    pdfBurnRunsMs.push(performance.now() - t0);
+  }
+} finally {
+  await enginePdf.dispose();
+}
+
+// ── 5: xlsx excel_model path (ticket-15 gate) ───────────────────────────────
+
+const XLSX_WARMUP = 1;
+const XLSX_RUNS = 5;
+
+const fixtureXlsx = await buildFixtureXlsx();
+const engineXlsx = createEngine({ mode: "partial" });
+const xlsxRunsMs: number[] = [];
+const xlsxRssSamples: number[] = [];
+let xlsxCells = 0;
+let xlsxChanged = 0;
+try {
+  for (let r = 0; r < XLSX_WARMUP + XLSX_RUNS; r += 1) {
+    const t0 = performance.now();
+    const result = await scrubXlsxBuffer(fixtureXlsx, engineXlsx);
+    const ms = performance.now() - t0;
+    if (r >= XLSX_WARMUP) xlsxRunsMs.push(ms);
+    xlsxRssSamples.push(sampleRssMb());
+    xlsxCells = result.writeback.cellsScanned;
+    xlsxChanged = result.writeback.cellsChanged;
+  }
+} finally {
+  await engineXlsx.dispose();
+}
+
 // ── gates + report ───────────────────────────────────────────────────────────
 
 const docxSecondsP95 = percentile(docxSeconds, 95);
 const rssP95Mb = percentile(rssSamples, 95);
 const kiloP95Ms = percentile(kiloRuns, 95);
+const pdfDualP95Sec = percentile(pdfDualRunsMs, 95) / 1000;
+const pdfBurnP95Sec = percentile(pdfBurnRunsMs, 95) / 1000;
+const xlsxP95Sec = percentile(xlsxRunsMs, 95) / 1000;
+
 const gates = {
   docx: { valueSec: docxSecondsP95, max: 10, within: docxSecondsP95 < 10 },
   memory: { valueMb: rssP95Mb, max: 730, within: rssP95Mb < 730 },
@@ -143,14 +311,69 @@ const overGates = [
   !gates.memory.within && `memory p95 ${rssP95Mb}MB >= 730MB`,
   !gates.kiloChars.within && `千字 p95 ${kiloP95Ms}ms > 2000ms`,
 ].filter(Boolean) as string[];
+const gatesPinned = PDF_GATE_SECONDS !== null && XLSX_GATE_SECONDS !== null;
+if (PDF_GATE_SECONDS !== null) {
+  const within = pdfDualP95Sec < PDF_GATE_SECONDS;
+  gates.pdf = { valueSec: pdfDualP95Sec, max: PDF_GATE_SECONDS, within };
+  if (!within) overGates.push(`pdf dual p95 ${pdfDualP95Sec}s >= ${PDF_GATE_SECONDS}s`);
+}
+if (XLSX_GATE_SECONDS !== null) {
+  const within = xlsxP95Sec < XLSX_GATE_SECONDS;
+  gates.xlsx = { valueSec: xlsxP95Sec, max: XLSX_GATE_SECONDS, within };
+  if (!within) overGates.push(`xlsx p95 ${xlsxP95Sec}s >= ${XLSX_GATE_SECONDS}s`);
+}
+
+const calibrationNotes = {
+  machine:
+    "Intel(R) Core(TM) i5-10400F CPU @ 2.90GHz（6C12T）/ 32GB RAM / win32 x64 / node v26.13.1（开发机；产品目标机=普通办公机，定标数不代表目标机绝对值）",
+  samplePdf: `synthetic ${PDF_PAGES} 页 × ${PDF_LINES_PER_PAGE} 行法律文本 ≈${pdfChars} 字（票8 留数同形制：10 页法律文档，文本更密），每页含规则面（电话/证件/邮箱/案号）与 NER 面（人名/机构/地址）`,
+  sampleXlsx: `synthetic 两表名册 ≈${xlsxCells} 格（名册 ${XLSX_ROWS + 1} 行×6 列含姓名/证件/电话/银行卡/单位/案号 + 公式/富文本/数值格；补充 ${XLSX_EXTRA_ROWS + 1} 行×3 列），票10 留数同形「1204 格」`,
+  methodology:
+    "p95=ceil 口径（与本文件既有三门同尺）；warmup 不计时；全交付链口径（rules+NER ner-worker+格式回写）；每轮采样前 --expose-gc 全量 GC",
+};
+
+if (!gatesPinned) {
+  // Calibration run (ticket 15): gates unpinned — measure and archive the
+  // raw numbers as the pinning basis, then set PDF_GATE_SECONDS/XLSX_GATE_
+  // SECONDS in this file from the measured p95 values.
+  const calibration = {
+    ticket: "15",
+    date: new Date().toISOString().slice(0, 10),
+    scope: "PDF/Excel 性能门定标实测（定标依据：机器/样本/口径；钉门后本文件为定标依据存档）",
+    ...calibrationNotes,
+    config: {
+      pdf: { warmup: PDF_WARMUP, runs: PDF_RUNS, burnRuns: PDF_BURN_RUNS, output: "dual", pageMarker: "default on" },
+      xlsx: { warmup: XLSX_WARMUP, runs: XLSX_RUNS, strategy: "excel_model" },
+    },
+    results: {
+      pdfDualSeconds: { runsRaw: pdfDualRunsMs.map(round), p95: pdfDualP95Sec, pages: pdfPagesOut, spansPerRun: pdfSpans, redactionBoxes: pdfBoxes },
+      pdfBurnSeconds: { runsRaw: pdfBurnRunsMs.map(round), p95: pdfBurnP95Sec, note: "reference only — 烧黑是 dual 的子路径，门定在交付默认 dual 路上" },
+      pdfRssMb: { samplesRaw: pdfRssSamples.map(round), note: "reference only — 内存门保持既有 docx 口径（施工单 §4 钉值 730MB）" },
+      xlsxSeconds: { runsRaw: xlsxRunsMs.map(round), p95: xlsxP95Sec, cellsScanned: xlsxCells, cellsChanged: xlsxChanged },
+      xlsxRssMb: { samplesRaw: xlsxRssSamples.map(round), note: "reference only — 内存门保持既有 docx 口径" },
+    },
+  };
+  mkdirSync(dirname(outPath), { recursive: true });
+  writeFileSync(
+    join(dirname(outPath), "perf-calibration.json"),
+    `${JSON.stringify(calibration, null, 2)}\n`,
+    "utf8",
+  );
+  console.log(
+    `gates unpinned — perf-calibration.json written; pdf dual p95=${pdfDualP95Sec}s burn p95=${pdfBurnP95Sec}s xlsx p95=${xlsxP95Sec}s; pin PDF_GATE_SECONDS/XLSX_GATE_SECONDS in tools/bench.ts`,
+  );
+  process.exit(0);
+}
 
 const report = {
-  ticket: "7",
+  ticket: "7+15",
   date: new Date().toISOString().slice(0, 10),
-  scope: "性能三数字实测留数（波末门把关；本脚本超门即 exit 1）",
+  scope: "性能五数字实测留数（波末门把关；本脚本超门即 exit 1）",
   document: {
     docxChars: DOC_CHARS,
     kiloChars: KILO_DOC.length,
+    pdfChars,
+    xlsxCellsScanned: xlsxCells,
     synthetic: true,
   },
   environment: {
@@ -161,20 +384,33 @@ const report = {
   config: {
     docx: { warmup: DOCX_WARMUP, runs: DOCX_RUNS, strategy: "in_place" },
     kiloChars: { warmup: KILO_WARMUP, runs: KILO_RUNS },
+    pdf: { warmup: PDF_WARMUP, runs: PDF_RUNS, burnRuns: PDF_BURN_RUNS, output: "dual" },
+    xlsx: { warmup: XLSX_WARMUP, runs: XLSX_RUNS, strategy: "excel_model" },
     percentile: "p95（ceil 口径）",
   },
   results: {
     docxSingleFileSeconds: { runsRaw: docxSeconds.map(round), p95: docxSecondsP95, spansPerRun: docxSpans, chars: docxChars },
     memoryRssMb: { samplesRaw: rssSamples.map(round), p95: rssP95Mb, gcBeforeSample: true },
     kiloCharsMs: { runsRaw: kiloRuns.map(round), p95: kiloP95Ms, spansPerCall: kiloSpans },
+    pdfDualSeconds: { runsRaw: pdfDualRunsMs.map(round), p95: pdfDualP95Sec, pages: pdfPagesOut, spansPerRun: pdfSpans, redactionBoxes: pdfBoxes, rssSamples: pdfRssSamples.map(round) },
+    pdfBurnSeconds: { runsRaw: pdfBurnRunsMs.map(round), p95: pdfBurnP95Sec, gated: false },
+    xlsxSeconds: { runsRaw: xlsxRunsMs.map(round), p95: xlsxP95Sec, cellsScanned: xlsxCells, cellsChanged: xlsxChanged, rssSamples: xlsxRssSamples.map(round) },
   },
   gates,
   overGates,
   withinAllGates: overGates.length === 0,
+  calibration: {
+    basis: "eval/results/perf-calibration.json（2026-11-28 定标实测：机器/样本/口径全录）",
+    ...calibrationNotes,
+    pinning: `pdf dual 门 ${PDF_GATE_SECONDS}s（审核报告 B9 建议默认线：文本型 PDF ≤ docx 门×2=20s，对实测 ${pdfDualP95Sec}s 留 ${Math.round((PDF_GATE_SECONDS! / pdfDualP95Sec) * 10) / 10}× 余量）；xlsx 门 ${XLSX_GATE_SECONDS}s（无外部锚，≈2× 实测取整，覆盖跨机 NER worker 方差）`,
+  },
   notes: [
     "docx 单文件=合成单文档全链路（scrubDocxBuffer 含 zip 解析+原位回写+zip 重压缩）。",
     "内存 p95 口径：每轮采样前 --expose-gc 全量 GC（GC 余量），取 RSS p95；RSS 含已载入的 NER 模型与 onnxruntime arena（大头，不随 GC 归零），为全引擎交付路径的真实占用。",
     "千字 p95 口径：引擎端到端（ner-worker 往返含规则层与票7交付检查），与 bench:ner 验收口径一致。",
+    "PDF 门口径：scrubPdfBuffer dual（交付默认路=栅格化烧黑+不可见净化文本层+页码标识）全链路，pdfjs 读+引擎（规则+NER）+栅格化+pdf-lib 写；burn 模式只留数参考不设门。",
+    "Excel 门口径：scrubXlsxBuffer excel_model 主路，逐格全引擎（规则+NER worker 往返——逐格往返是结构性主导成本）；zip 级 sharedStrings 兜底路与烧黑同属降级面，不设门。",
+    "PDF/Excel 的 RSS 采样只留数参考不设门（内存门保持既有 docx 口径，施工单 §4 钉值）。",
     "开发期数字只记录不卡流（施工单 §0 铁律 7）；本脚本超门即 exit 1，供波末验收调用。",
   ],
 };
@@ -188,6 +424,8 @@ console.log(
       docxSingleFileSeconds: report.results.docxSingleFileSeconds.p95,
       memoryP95Mb: report.results.memoryRssMb.p95,
       kiloCharsP95Ms: report.results.kiloCharsMs.p95,
+      pdfDualP95Seconds: report.results.pdfDualSeconds.p95,
+      xlsxP95Seconds: report.results.xlsxSeconds.p95,
       withinAllGates: report.withinAllGates,
       overGates,
     },
