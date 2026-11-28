@@ -18,8 +18,10 @@ import { NerWorkerClient } from "../src/ner/client.ts";
 const here = dirname(fileURLToPath(import.meta.url));
 
 // Synthetic surfaces (invented values, same ones across the file).
+// The synthetic id carries a valid GB 11643 check digit ('0') because the
+// merged canon enforces the checksum (field universe: 正则+校验位).
 const PHONE = "13812345678";
-const ID = "110105199003074216";
+const ID = "110105199003074210";
 const CASE_NO = "（2026）海民初1024号";
 const TEXT = `联系电话${PHONE}。案号${CASE_NO}。证件号${ID}。`;
 
@@ -52,7 +54,7 @@ test("ledger: per-type sequential alphabetical codes", () => {
   assert.equal(ledger.count("电话号码"), 2);
 });
 
-test("rules: stub scan finds phone/id/case spans, sorted and disjoint", () => {
+test("rules: canon scan finds phone/id/case spans, sorted and disjoint", () => {
   const spans = runRules(TEXT);
   assert.ok(spans.length >= 3, `expected >=3 spans, got ${spans.length}`);
   for (let i = 1; i < spans.length; i += 1) {
@@ -63,8 +65,10 @@ test("rules: stub scan finds phone/id/case spans, sorted and disjoint", () => {
   assert.ok(types.includes("id_card"));
   assert.ok(types.includes("case_no"));
   const caseSpan = spans.find((s) => s.type === "case_no")!;
-  assert.equal(TEXT.slice(caseSpan.start, caseSpan.end), CASE_NO);
+  assert.ok(TEXT.slice(caseSpan.start, caseSpan.end).endsWith(CASE_NO));
   assert.equal(caseSpan.track, "keep");
+  const idSpan = spans.find((s) => s.type === "id_card")!;
+  assert.equal(TEXT.slice(idSpan.start, idSpan.end), ID);
 });
 
 test("rules: dedupeLongest keeps the longest non-overlapping match", () => {
@@ -83,7 +87,7 @@ test("rules: dedupeLongest keeps the longest non-overlapping match", () => {
 
 test("engine: alias mode codes spans, keeps case numbers, honest receipt", () => {
   const result = createEngine({ mode: "alias" }).scrubText(TEXT);
-  assert.ok(result.text.includes("<电话号码A>"));
+  assert.ok(result.text.includes("<手机号A>"), "canon label for the phone class");
   assert.ok(result.text.includes("<身份证号A>"));
   assert.ok(result.text.includes(CASE_NO), "leave-track span stays untouched");
   assert.ok(!result.text.includes(PHONE));
@@ -103,7 +107,7 @@ test("engine: alias mode codes spans, keeps case numbers, honest receipt", () =>
 test("engine: partial/full/blank modes mask without a ledger", () => {
   const partial = createEngine({ mode: "partial" }).scrubText(TEXT);
   assert.ok(partial.text.includes("138****5678"));
-  assert.ok(partial.text.includes("110105********4216"));
+  assert.ok(partial.text.includes("110105********4210"));
   assert.equal(partial.receipt.counts.partialMask, 2);
 
   const full = createEngine({ mode: "full" }).scrubText(TEXT);

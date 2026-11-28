@@ -1,0 +1,143 @@
+{
+  "tool": "canon-gate",
+  "profile_id": "cn-legal-rules-v1",
+  "universe": {
+    "mdPath": "D:\\Codex\\1.法律工作区\\legal-cn-anonymizer工作区\\20261126_字段宇宙-v1.md",
+    "mdRowCount": 56,
+    "mdGroupCount": 9,
+    "expandedSubfieldCount": 84,
+    "yamlFieldCount": 56,
+    "missingInYaml": [],
+    "extraInYaml": [],
+    "statusCounts": {
+      "rule": 42,
+      "delegated": 9,
+      "suspended": 5
+    },
+    "uncoveredRuleFields": [],
+    "coreWithoutCoverage": [],
+    "suspendedWithoutReason": [],
+    "tierStatusMismatches": [],
+    "pass": true
+  },
+  "fixtures": {
+    "positiveChecks": 87,
+    "positiveFailures": [],
+    "negativeChecks": 28,
+    "negativeViolations": [],
+    "fpRate": 0,
+    "coreRecall": {
+      "hit": 42,
+      "total": 42,
+      "value": 1
+    },
+    "defaultMatrix": {
+      "hit": 48,
+      "total": 87,
+      "value": 0.5517,
+      "disabled": [
+        "passport",
+        "hk_macau_permit",
+        "gender",
+        "age",
+        "ethnicity",
+        "nationality",
+        "birth_date",
+        "date",
+        "weixin",
+        "qq",
+        "social_handle",
+        "stock_code",
+        "money",
+        "interest_rate",
+        "standard_no",
+        "real_estate_cert",
+        "real_estate_unit",
+        "land_parcel",
+        "land_cert",
+        "planning_permit",
+        "construction_permit",
+        "patent_no",
+        "copyright_no",
+        "trademark_no",
+        "ip_v4",
+        "ip_v6",
+        "mac",
+        "ssn",
+        "hk_id",
+        "case_no_en",
+        "us_routing",
+        "po_box",
+        "driver_license",
+        "jp_account",
+        "express_no"
+      ]
+    }
+  },
+  "v42": {
+    "contact": {
+      "hitCount": 12,
+      "groundTruthCount": 15,
+      "value": 0.8,
+      "baseline": {
+        "hitCount": 9,
+        "groundTruthCount": 15,
+        "value": 0.6
+      },
+      "strictlyAboveBaseline": true,
+      "hits": [
+        "1:lin@xinglan.vc",
+        "1:13800002222",
+        "2:010-12345678",
+        "3:https://yuntu.example",
+        "6:zhaolei@weidu.example",
+        "7:e.carter@stanford.example",
+        "7:+1 650 555 0142",
+        "8:415-555-0199",
+        "9:priya.sharma@acme.example",
+        "10:02-7946-0123",
+        "112:13900001111",
+        "112:qinlang@project.test"
+      ],
+      "misses": [
+        "5:chenjing_vc",
+        "11:@deep-founder",
+        "12:@quantdev_"
+      ]
+    },
+    "id": {
+      "hitCount": 2,
+      "groundTruthCount": 3,
+      "value": 0.6667,
+      "baseline": {
+        "hitCount": 0,
+        "groundTruthCount": 3,
+        "value": 0
+      },
+      "strictlyAboveBaseline": true,
+      "hits": [
+        "14:EMP-4471",
+        "15:京A·88888"
+      ],
+      "misses": [
+        "2:110101199003078888"
+      ]
+    },
+    "falsePositiveRate": {
+      "maskedNonSensitiveCharCount": 0,
+      "nonSensitiveCharCount": 870,
+      "value": 0,
+      "note": "non-keep-track predicted chars only; frozen ruler counted every detection incl. keep/classify spans"
+    },
+    "pass": true
+  },
+  "gates": {
+    "universeMECE": true,
+    "fixturePositives": true,
+    "fixtureCoreRecall100": true,
+    "fixtureNegativeFpAtMost1Percent": true,
+    "v42ContactAboveBaseline": true,
+    "v42IdAboveBaseline": true
+  },
+  "pass": true
+}

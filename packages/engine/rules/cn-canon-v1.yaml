@@ -1,0 +1,1260 @@
+# Merged Chinese rules canon — construction ticket 2 (rules engine).
+#
+# Skeleton (per construction ticket v4.1 row 2):
+#   - the classical 57-key Chinese set (rule-taxonomy backbone, incl. heavy
+#     judicial doc-number grammar, guide-word context, zero-width separators,
+#     overseas 11-key face) — behavior-level re-expression, no external rule
+#     text is copied (clean-room discipline);
+#   - the real-estate family (land cert / house cert / planning permit /
+#     construction permit / land parcel / real-estate unit no.);
+#   - the 49-key CLI face + 15 org-nature groups.
+# Patterns are written for the JavaScript RegExp dialect: fixed-length
+# lookbehinds only (variable-length lookbehind is rejected at load time,
+# fail-closed), and guide words are expressed as context-window searches
+# instead of variable-length lookbehind constructs.
+#
+# Switch default matrix: copied from the reference product's 2026-11-24
+# dynamic-run default checkbox face (see switch_matrix below). Categories
+# present in that face inherit its default verbatim; categories absent from
+# the face follow the documented fallback principle.
+#
+# Disposition (replace / mask / keep) is aligned field-by-field with the
+# field-universe ledger (universe map at the bottom of this file):
+#   replace = pseudonymization via the ledger (换)
+#   mask    = mask / generalize (遮) — irreversible at type level
+#   keep    = leave unchanged (不动) — amounts, legal dates, case numbers,
+#             public-law organs, court actors.
+---
+schema: rules-canon-v1
+profile_id: cn-legal-rules-v1
+
+switch_matrix:
+  principle: |
+    reference_on / reference_off below are the reference product's tested
+    default face, copied verbatim (2026-11-24 dynamic run). A category whose
+    default_source is face_on / face_off inherits that face. Categories
+    absent from the tested face (default_source face_absent_on /
+    face_absent_off) follow this fallback principle:
+      - guide-word-guarded direct or financial identifiers -> on (observed
+        false-positive surface ~0 in fixtures);
+      - sensitive attribute word-lists, overseas low-frequency classes,
+        logistics tracking numbers and anything visually scanned -> off.
+  reference_on:
+    - 姓名
+    - 身份证号
+    - 地址
+    - 电话号码
+    - 单位
+    - 机构代码
+    - 邮箱
+    - 金融账户
+    - 其他编号
+    - 司法案号
+    - 发文字号
+    - 车牌号/车架号
+    - 发票号码
+    - 网址
+    - 印章
+    - 文件名/目录名
+    - 移除页眉页脚
+    - 自定义规则
+  reference_off:
+    - 社交账号
+    - 金额
+    - 日期
+    - 出入境证件号
+    - 性别/年龄
+    - 民族/宗教
+    - 标准号
+    - 不动产证号
+    - IP/MAC
+    - 知识产权编号
+    - 股票代码
+    - 人脸/指印
+    - 二维码
+    - 移除批注注释
+    - 移除水印
+
+# categories: key -> disposition + default switch. universe keys reference the
+# field-universe ledger rows verbatim (audit cross-checks both directions).
+categories:
+  id_card:
+    label: 身份证号
+    track: mask
+    enabled: true
+    tier: core
+    default_source: face_on        # 身份证号
+    universe: [身份证号]
+  passport:
+    label: 护照号
+    track: mask
+    enabled: false
+    tier: core
+    default_source: face_off       # 出入境证件号
+    universe: [护照号]
+  hk_macau_permit:
+    label: 港澳台通行证
+    track: mask
+    enabled: false
+    tier: extended
+    default_source: face_off       # 出入境证件号
+    universe: [港澳台通行证]
+  other_cert:
+    label: 其他证件号
+    track: mask
+    enabled: true
+    tier: extended
+    default_source: face_absent_on # guide-word-guarded identifiers
+    universe: [其他证件号（军官证/执业证）]
+  gender:
+    label: 性别
+    track: mask
+    enabled: false
+    tier: extended
+    default_source: face_off       # 性别/年龄
+    universe: [性别/年龄/民族/国籍]
+  age:
+    label: 年龄
+    track: mask
+    enabled: false
+    tier: extended
+    default_source: face_off       # 性别/年龄
+    universe: [性别/年龄/民族/国籍]
+  ethnicity:
+    label: 民族
+    track: mask
+    enabled: false
+    tier: extended
+    default_source: face_off       # 民族/宗教
+    universe: [性别/年龄/民族/国籍]
+  nationality:
+    label: 国籍
+    track: mask
+    enabled: false
+    tier: extended
+    default_source: face_off       # 性别/年龄 group (attribute)
+    universe: [性别/年龄/民族/国籍]
+  birth_date:
+    label: 出生日期
+    track: mask
+    enabled: false
+    tier: core
+    default_source: face_off       # 日期 group
+    universe: [出生日期（独立出现）]
+  address_label:
+    label: 住址
+    track: mask
+    enabled: true
+    tier: core
+    default_source: face_on        # 地址
+    universe: [住址（户籍/经常居住地/送达地址）, 注册地址]
+  postal_code:
+    label: 邮编
+    track: mask
+    enabled: true
+    tier: extended
+    default_source: face_absent_on # guide-word-guarded
+    universe: [邮编]
+  org_suffix:
+    label: 机构名
+    track: replace
+    enabled: true
+    tier: core
+    default_source: face_on        # 单位
+    universe: [机构名（公司/单位/组织）]
+  org_court:
+    label: 法院
+    track: keep                    # public-law organ: owner call, never renamed
+    enabled: true
+    tier: core
+    default_source: face_on        # 单位
+    universe: [机构性质分组（法院/检察院/公安/公证/仲裁/律所/会计/保险/证券/银行/医疗/学校 12+）]
+  org_procuratorate:
+    label: 检察院
+    track: keep
+    enabled: true
+    tier: core
+    default_source: face_on
+    universe: [机构性质分组（法院/检察院/公安/公证/仲裁/律所/会计/保险/证券/银行/医疗/学校 12+）]
+  org_police:
+    label: 公安机关
+    track: keep
+    enabled: true
+    tier: core
+    default_source: face_on
+    universe: [机构性质分组（法院/检察院/公安/公证/仲裁/律所/会计/保险/证券/银行/医疗/学校 12+）]
+  org_public_authority:
+    label: 行政机关
+    track: keep
+    enabled: true
+    tier: core
+    default_source: face_on
+    universe: [机构性质分组（法院/检察院/公安/公证/仲裁/律所/会计/保险/证券/银行/医疗/学校 12+）]
+  org_notary:
+    label: 公证处
+    track: keep
+    enabled: true
+    tier: core
+    default_source: face_on
+    universe: [机构性质分组（法院/检察院/公安/公证/仲裁/律所/会计/保险/证券/银行/医疗/学校 12+）]
+  org_arbitration:
+    label: 仲裁机构
+    track: keep
+    enabled: true
+    tier: core
+    default_source: face_on
+    universe: [机构性质分组（法院/检察院/公安/公证/仲裁/律所/会计/保险/证券/银行/医疗/学校 12+）]
+  org_appraisal:
+    label: 司法鉴定机构
+    track: keep
+    enabled: true
+    tier: extended
+    default_source: face_on
+    universe: [机构性质分组（法院/检察院/公安/公证/仲裁/律所/会计/保险/证券/银行/医疗/学校 12+）]
+  org_law_firm:
+    label: 律师事务所
+    track: keep                    # owner call: firms follow lawyers, default keep
+    enabled: true
+    tier: core
+    default_source: face_on
+    universe: [机构性质分组（法院/检察院/公安/公证/仲裁/律所/会计/保险/证券/银行/医疗/学校 12+）]
+  org_accounting:
+    label: 会计师事务所
+    track: replace
+    enabled: true
+    tier: extended
+    default_source: face_on
+    universe: [机构性质分组（法院/检察院/公安/公证/仲裁/律所/会计/保险/证券/银行/医疗/学校 12+）]
+  org_insurance:
+    label: 保险公司
+    track: replace
+    enabled: true
+    tier: extended
+    default_source: face_on
+    universe: [机构性质分组（法院/检察院/公安/公证/仲裁/律所/会计/保险/证券/银行/医疗/学校 12+）]
+  org_securities:
+    label: 证券机构
+    track: replace
+    enabled: true
+    tier: extended
+    default_source: face_on
+    universe: [机构性质分组（法院/检察院/公安/公证/仲裁/律所/会计/保险/证券/银行/医疗/学校 12+）]
+  org_bank:
+    label: 银行
+    track: replace
+    enabled: true
+    tier: core
+    default_source: face_on
+    universe: [机构性质分组（法院/检察院/公安/公证/仲裁/律所/会计/保险/证券/银行/医疗/学校 12+）]
+  org_medical:
+    label: 医疗机构
+    track: replace
+    enabled: true
+    tier: extended
+    default_source: face_on
+    universe: [机构性质分组（法院/检察院/公安/公证/仲裁/律所/会计/保险/证券/银行/医疗/学校 12+）]
+  org_school:
+    label: 学校
+    track: replace
+    enabled: true
+    tier: extended
+    default_source: face_on
+    universe: [机构性质分组（法院/检察院/公安/公证/仲裁/律所/会计/保险/证券/银行/医疗/学校 12+）]
+  uscc:
+    label: 统一社会信用代码
+    track: mask
+    enabled: true
+    tier: core
+    default_source: face_on        # 机构代码
+    universe: [统一社会信用代码]
+  org_rep:
+    label: 法定代表人
+    track: replace
+    enabled: true
+    tier: core
+    default_source: face_absent_on # structure label, guide-guarded
+    universe: [法定代表人/负责人]
+  case_no:
+    label: 案号
+    track: keep                    # owner call: case numbers stay by default
+    enabled: true
+    tier: core
+    default_source: face_on        # 司法案号
+    universe: [案号（各审级/执行/仲裁/劳仲）]
+  doc_issue_no:
+    label: 发文字号
+    track: keep
+    enabled: true
+    tier: core
+    default_source: face_on        # 发文字号
+    universe: [发文字号]
+  date:
+    label: 法律日期
+    track: keep
+    enabled: false
+    tier: core
+    default_source: face_off       # 日期
+    universe: [立案/开庭/结案日期]
+  court_actor:
+    label: 法官书记员
+    track: keep                    # owner call: judges/clerks default keep
+    enabled: true
+    tier: core
+    default_source: face_absent_on # structure label
+    universe: [合议庭成员/法官/书记员/检察承办人]
+  phone:
+    label: 手机号
+    track: mask
+    enabled: true
+    tier: core
+    default_source: face_on        # 电话号码
+    universe: [手机号]
+  landline:
+    label: 座机
+    track: mask
+    enabled: true
+    tier: core
+    default_source: face_on        # 电话号码
+    universe: [座机/400/800 热线]
+  hotline:
+    label: 热线号码
+    track: mask
+    enabled: true
+    tier: core
+    default_source: face_on        # 电话号码
+    universe: [座机/400/800 热线]
+  phone_intl:
+    label: 国际电话
+    track: mask
+    enabled: true
+    tier: core
+    default_source: face_on        # 电话号码
+    universe: [座机/400/800 热线]
+  fax:
+    label: 传真
+    track: mask
+    enabled: true
+    tier: extended
+    default_source: face_absent_on # guide-word-guarded
+    universe: [传真]
+  email:
+    label: 邮箱
+    track: mask
+    enabled: true
+    tier: core
+    default_source: face_on        # 邮箱
+    universe: [邮箱]
+  url:
+    label: 网址
+    track: mask
+    enabled: true
+    tier: core
+    default_source: face_on        # 网址
+    universe: [URL]
+  weixin:
+    label: 微信号
+    track: mask
+    enabled: false
+    tier: core
+    default_source: face_off       # 社交账号
+    universe: [微信号/QQ 号]
+  qq:
+    label: QQ号
+    track: mask
+    enabled: false
+    tier: core
+    default_source: face_off       # 社交账号
+    universe: [微信号/QQ 号]
+  social_handle:
+    label: 社交账号
+    track: mask
+    enabled: false
+    tier: extended
+    default_source: face_off       # 社交账号
+    universe: [社交账号（@handle）]
+  bank_account:
+    label: 银行账号
+    track: mask
+    enabled: true
+    tier: core
+    default_source: face_on        # 金融账户
+    universe: [银行账号（对公/个人）]
+  bank_card:
+    label: 银行卡号
+    track: mask
+    enabled: true
+    tier: core
+    default_source: face_on        # 金融账户
+    universe: [银行卡号]
+  payment_account:
+    label: 支付账号
+    track: mask
+    enabled: true
+    tier: extended
+    default_source: face_absent_on # guide-word-guarded financial identifier
+    universe: [支付账号（支付宝/微信支付）]
+  invoice_no:
+    label: 发票号
+    track: mask
+    enabled: true
+    tier: core
+    default_source: face_on        # 发票号码
+    universe: [发票号]
+  policy_no:
+    label: 保单号
+    track: mask
+    enabled: true
+    tier: extended
+    default_source: face_absent_on # guide-word-guarded financial identifier
+    universe: [保单号]
+  stock_code:
+    label: 股票代码
+    track: mask
+    enabled: false
+    tier: extended
+    default_source: face_off       # 股票代码
+    universe: [证券账户/股票代码]
+  money:
+    label: 金额
+    track: keep                    # owner call: amounts stay
+    enabled: false
+    tier: core
+    default_source: face_off       # 金额
+    universe: [金额（阿拉伯/中文大写）]
+  interest_rate:
+    label: 利率
+    track: keep
+    enabled: false
+    tier: core
+    default_source: face_absent_off # amount-family alignment
+    universe: [利率]
+  contract_no:
+    label: 合同编号
+    track: mask
+    enabled: true
+    tier: core
+    default_source: face_absent_on # guide-word-guarded (其他编号 alignment)
+    universe: [合同编号]
+  registration_no:
+    label: 工商注册号
+    track: mask
+    enabled: true
+    tier: extended
+    default_source: face_absent_on # guide-word-guarded
+    universe: []
+  standard_no:
+    label: 标准号
+    track: mask
+    enabled: false
+    tier: extended
+    default_source: face_off       # 标准号
+    universe: []
+  plate:
+    label: 车牌号
+    track: mask
+    enabled: true
+    tier: core
+    default_source: face_on        # 车牌号/车架号
+    universe: [车牌号]
+  vin:
+    label: 车架号
+    track: mask
+    enabled: true
+    tier: core
+    default_source: face_on        # 车牌号/车架号
+    universe: [车架号/发动机号]
+  engine_no:
+    label: 发动机号
+    track: mask
+    enabled: true
+    tier: core
+    default_source: face_absent_on # guide-word-guarded
+    universe: [车架号/发动机号]
+  real_estate_cert:
+    label: 不动产证号
+    track: mask
+    enabled: false
+    tier: core
+    default_source: face_off       # 不动产证号
+    universe: [不动产证号/不动产单元号/宗地号]
+  real_estate_unit:
+    label: 不动产单元号
+    track: mask
+    enabled: false
+    tier: core
+    default_source: face_off       # 不动产证号
+    universe: [不动产证号/不动产单元号/宗地号]
+  land_parcel:
+    label: 宗地号
+    track: mask
+    enabled: false
+    tier: core
+    default_source: face_off       # 不动产证号
+    universe: [不动产证号/不动产单元号/宗地号]
+  land_cert:
+    label: 土地证号
+    track: mask
+    enabled: false
+    tier: extended
+    default_source: face_off       # 不动产证号
+    universe: [土地证/规划许可/施工许可号]
+  planning_permit:
+    label: 规划许可号
+    track: mask
+    enabled: false
+    tier: extended
+    default_source: face_off       # 不动产证号
+    universe: [土地证/规划许可/施工许可号]
+  construction_permit:
+    label: 施工许可号
+    track: mask
+    enabled: false
+    tier: extended
+    default_source: face_off       # 不动产证号
+    universe: [土地证/规划许可/施工许可号]
+  patent_no:
+    label: 专利号
+    track: mask
+    enabled: false
+    tier: extended
+    default_source: face_off       # 知识产权编号
+    universe: [专利/商标/著作权号]
+  copyright_no:
+    label: 著作权号
+    track: mask
+    enabled: false
+    tier: extended
+    default_source: face_off       # 知识产权编号
+    universe: [专利/商标/著作权号]
+  trademark_no:
+    label: 商标号
+    track: mask
+    enabled: false
+    tier: extended
+    default_source: face_off       # 知识产权编号
+    universe: [专利/商标/著作权号]
+  ip_v4:
+    label: IPv4地址
+    track: mask
+    enabled: false
+    tier: core
+    default_source: face_off       # IP/MAC
+    universe: [IPv4/IPv6]
+  ip_v6:
+    label: IPv6地址
+    track: mask
+    enabled: false
+    tier: core
+    default_source: face_off       # IP/MAC
+    universe: [IPv4/IPv6]
+  mac:
+    label: MAC地址
+    track: mask
+    enabled: false
+    tier: extended
+    default_source: face_off       # IP/MAC
+    universe: [MAC 地址]
+  medical_record:
+    label: 病历号
+    track: mask
+    enabled: true
+    tier: extended
+    default_source: face_absent_on # guide-word-guarded identifier
+    universe: [健康信息/病历号]
+  ssn:
+    label: 社会保障号
+    track: mask
+    enabled: false
+    tier: extended
+    default_source: face_absent_off # overseas, low frequency
+    universe: []
+  hk_id:
+    label: 港澳身份证号
+    track: mask
+    enabled: false
+    tier: extended
+    default_source: face_absent_off # overseas
+    universe: []
+  case_no_en:
+    label: 英文案号
+    track: keep
+    enabled: false
+    tier: extended
+    default_source: face_absent_off # overseas
+    universe: []
+  express_no:
+    label: 快递单号
+    track: mask
+    enabled: false
+    tier: extended
+    default_source: face_absent_off # logistics tracking, not identity
+    universe: []
+  employee_no:
+    label: 工号
+    track: mask
+    enabled: true
+    tier: extended
+    default_source: face_absent_on # guide-word-guarded identifier
+    universe: []
+  generic_no:
+    label: 其他编号
+    track: mask
+    enabled: true
+    tier: core
+    default_source: face_on        # 其他编号
+    universe: []
+  us_routing:
+    label: 银行路由号
+    track: mask
+    enabled: false
+    tier: extended
+    default_source: face_absent_off # overseas
+    universe: []
+  po_box:
+    label: 邮政信箱
+    track: mask
+    enabled: false
+    tier: extended
+    default_source: face_absent_off # overseas
+    universe: []
+  driver_license:
+    label: 驾驶证号
+    track: mask
+    enabled: false
+    tier: extended
+    default_source: face_absent_off # overseas guide form
+    universe: []
+  jp_account:
+    label: 对公账户
+    track: mask
+    enabled: false
+    tier: extended
+    default_source: face_absent_off # overseas guide form
+    universe: []
+  # --- non-text layers: face entries kept for the full default matrix ---
+  seal:
+    label: 印章
+    track: mask
+    enabled: true
+    tier: extended
+    default_source: face_on        # 印章
+    layer: visual                  # wave 3 vision pipeline
+    universe: []
+  face_detect:
+    label: 人脸
+    track: mask
+    enabled: false
+    tier: extended
+    default_source: face_off       # 人脸/指印
+    layer: visual
+    universe: []
+  fingerprint:
+    label: 指纹
+    track: mask
+    enabled: false
+    tier: extended
+    default_source: face_off       # 人脸/指印
+    layer: visual
+    universe: []
+  qr_code:
+    label: 二维码
+    track: mask
+    enabled: false
+    tier: extended
+    default_source: face_off       # 二维码
+    layer: visual
+    universe: []
+  filename_redact:
+    label: 文件名
+    track: mask
+    enabled: true
+    tier: extended
+    default_source: face_on        # 文件名/目录名
+    layer: files                   # filename/directory redaction ticket
+    universe: []
+  header_footer_removal:
+    label: 页眉页脚
+    track: mask
+    enabled: true
+    tier: extended
+    default_source: face_on        # 移除页眉页脚
+    layer: files
+    universe: []
+  comment_removal:
+    label: 批注注释
+    track: mask
+    enabled: false
+    tier: extended
+    default_source: face_off       # 移除批注注释
+    layer: files
+    universe: []
+  watermark_removal:
+    label: 水印
+    track: mask
+    enabled: false
+    tier: extended
+    default_source: face_off       # 移除水印
+    layer: files
+    universe: []
+  custom_rules:
+    label: 自定义规则
+    track: mask
+    enabled: true
+    tier: extended
+    default_source: face_on        # 自定义规则
+    layer: feature                 # user-defined rule protocol, later ticket
+    universe: []
+
+# rules: compiled JS-dialect regexes. Optional fields:
+#   checksum       named validator applied to the matched value
+#   context        guide-word regex searched in a window around the match
+#   context_window characters on each side for the context search
+#   group          capture group whose span is reported (falls back to full match)
+#   reject_within  if this regex matches inside the candidate span, drop it
+rules:
+  # --- identity -----------------------------------------------------------
+  - id: id.card.18
+    category: id_card
+    pattern: '(?<!\d)[1-9]\d{5}(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[0-9Xx](?!\d)'
+    checksum: id_card
+    note: GB 11643 checksum enforced per field universe.
+  - id: passport.guide
+    category: passport
+    pattern: '(?:护照(?:号码|号)?|passport(?:\s*(?:no\.?|number))?)[\s:：]{0,3}([A-Z]{1,2}\d{6,9})(?![0-9A-Z])'
+    group: 1
+  - id: permit.hm
+    category: hk_macau_permit
+    pattern: '(?:港澳(?:居民)?来往(?:内地|大陆)通行证|台湾居民来往(?:大陆|内地)通行证|往来港澳(?:通行证)?|往来台湾(?:通行证)?|港澳通行证|台胞证|居住证)[\s:：为是]{0,4}([A-Z0-9]{8,18})(?![0-9A-Z])'
+    group: 1
+  - id: cert.lawyer
+    category: other_cert
+    pattern: '(?:律师执业证号|执业证号|执业证)\s*[:：为是]?\s*([0-9A-Za-z-]{8,20})(?![0-9A-Za-z-])'
+    group: 1
+  - id: cert.officer
+    category: other_cert
+    pattern: '(?:军官证|士兵证|警官证)\s*(?:号码|号)?\s*[:：为是]?\s*([0-9A-Za-z（）()-]{6,18})(?![0-9A-Za-z（）()-])'
+    group: 1
+  - id: cert.generic
+    category: other_cert
+    pattern: '(?:证照编号|单据编号|凭证编号|证件号码|证件号)\s*[:：为是]?\s*([0-9A-Za-z-]{6,24})(?![0-9A-Za-z-])'
+    group: 1
+  # --- sensitive attributes (word lists / guided) -------------------------
+  - id: gender.word
+    category: gender
+    pattern: '性别\s*[:：为是]?\s*(男|女)(?![\u4e00-\u9fa5])'
+    group: 1
+  - id: age.guide
+    category: age
+    pattern: '(?:年龄|年纪)\s*[:：为是]?\s*(\d{1,3})(?!\d)'
+    group: 1
+  - id: ethnicity.list
+    category: ethnicity
+    pattern: '(汉|蒙古|回|藏|维吾尔|苗|彝|壮|布依|朝鲜|满|侗|瑶|白|土家|哈尼|哈萨克|傣|黎|傈僳|佤|畲|高山|拉祜|水|东乡|纳西|景颇|柯尔克孜|土|达斡尔|仫佬|羌|布朗|撒拉|毛南|仡佬|锡伯|阿昌|普米|塔吉克|怒|乌孜别克|俄罗斯|鄂温克|德昂|保安|裕固|京|塔塔尔|独龙|鄂伦春|赫哲|门巴|珞巴|基诺)族(?![\u4e00-\u9fa5])'
+    group: 1
+  - id: nationality.guide
+    category: nationality
+    pattern: '(?:国籍|国别)\s*[:：为是]?\s*([\u4e00-\u9fa5]{2,10})(?![\u4e00-\u9fa5])'
+    group: 1
+  - id: birth.date
+    category: birth_date
+    pattern: '(?:出生日期|出生年月|出生|生于)\s*[:：为是]?\s*(\d{4}[年./-]\d{1,2}[月./-]\d{1,2}日?|\d{8})(?!\d)'
+    group: 1
+  # --- address / postal ----------------------------------------------------
+  - id: addr.label.colon
+    category: address_label
+    pattern: '(?:住所地|经常居住地|户籍地址|户籍所在地|送达地址|居住地址|注册地址|经营场所|项目地址|工程地址|办公地址|住址|住所|地址)\s*[:：]\s*([^，。；、\n]{4,60})'
+    group: 1
+  - id: addr.label.zai
+    category: address_label
+    pattern: '(?:住所地在|户籍在|住址在|居住地在|住在)([^，.。；、\n]{4,60})'
+    group: 1
+  - id: postal.code
+    category: postal_code
+    pattern: '(?:邮政编码|邮编)\s*[:：为是]?\s*(\d{6})(?!\d)'
+    group: 1
+  # --- organizations --------------------------------------------------------
+  - id: org.suffix.cn
+    category: org_suffix
+    pattern: '[\u4e00-\u9fa5]{2,20}(?:股份有限公司|有限责任公司|有限公司)'
+  - id: org.suffix.en
+    category: org_suffix
+    pattern: '[A-Z][A-Za-z0-9&.,''\- ]{1,40}?(?:Ltd\.?|Limited|LLC|L\.L\.C\.|Inc\.?|Corp\.?|Corporation|Company|Co\.,?\s?Ltd\.?|PLC|LLP|GmbH|S\.A\.|B\.V\.)(?=[\s，。；、）)"''【】]|$)'
+  - id: org.court
+    category: org_court
+    pattern: '最高人民法院|高级人民法院|中级人民法院|人民法院|军事法院|海事法院|知识产权法院|金融法院|铁路运输法院|互联网法院'
+  - id: org.procuratorate
+    category: org_procuratorate
+    pattern: '最高人民检察院|人民检察院|检察院'
+  - id: org.police
+    category: org_police
+    pattern: '公安局|公安分局|公安派出所|派出所|交警(?:支队?|大队)|刑警(?:支队?|大队)|特警队|边防检查站|出入境管理局'
+  - id: org.public_authority
+    category: org_public_authority
+    pattern: '人民政府|国务院|政务服务中心|管理委员会|管委会|街道办事处|行政审批局'
+  - id: org.notary
+    category: org_notary
+    pattern: '公证处|公证中心'
+  - id: org.arbitration
+    category: org_arbitration
+    pattern: '仲裁委员会|仲裁院|仲裁中心'
+  - id: org.appraisal
+    category: org_appraisal
+    pattern: '司法鉴定(?:中心|所|处|机构)|法医(?:鉴定)?(?:中心|所)'
+  - id: org.law_firm
+    category: org_law_firm
+    pattern: '律师事务所'
+  - id: org.accounting
+    category: org_accounting
+    pattern: '会计师事务所|税务师事务所|资产评估(?:有限公司|事务所|公司)'
+  - id: org.insurance
+    category: org_insurance
+    pattern: '[\u4e00-\u9fa5]{0,10}保险(?:股份有限公司|公司)'
+    reject_within: '的|在|是|于|了|其|该|此|这|那|及|或|并|向|从|到|由|将|把|被|使|让|对|约|去|来|请|为'
+  - id: org.securities
+    category: org_securities
+    pattern: '[\u4e00-\u9fa5]{0,10}证券(?:股份有限公司|公司|交易所)(?!账户|代码|市场)'
+    reject_within: '的|在|是|于|了|其|该|此|这|那|及|或|并|向|从|到|由|将|把|被|使|让|对|约|去|来|请|为'
+  - id: org.bank
+    category: org_bank
+    pattern: '[\u4e00-\u9fa5]{2,12}银行(?!账号|账户|卡|流水|对账单|存款|余额|转账|贷款|利息|网点|柜员|开户|营业)'
+    reject_within: '的|在|是|于|了|其|该|此|这|那|及|或|并|向|从|到|由|将|把|被|使|让|对|约|去|来|请|为'
+  - id: org.medical
+    category: org_medical
+    pattern: '[\u4e00-\u9fa5]{2,10}(?:医院|卫生院|诊所|疾控中心|卫生服务中心)|妇幼保健院'
+    reject_within: '的|在|是|于|了|其|该|此|这|那|及|或|并|向|从|到|由|将|把|被|使|让|对|约|去|来|请'
+  - id: org.school
+    category: org_school
+    pattern: '[\u4e00-\u9fa5]{2,10}(?:大学|学院|中学|小学|幼儿园|学校)'
+    reject_within: '的|在|是|于|了|其|该|此|这|那|及|或|并|向|从|到|由|将|把|被|使|让|对|约|去|来|请'
+  - id: uscc.18
+    category: uscc
+    pattern: '(?<![0-9A-HJ-NPQRTUWXY])[0-9A-HJ-NPQRTUWXY]{2}\d{6}[0-9A-HJ-NPQRTUWXY]{10}(?![0-9A-HJ-NPQRTUWXY])'
+    checksum: uscc
+  - id: org.rep.label
+    category: org_rep
+    pattern: '(?:法定代表人|负责人|经营者|代表人|清算组负责人)\s*[:：]\s*([^，。；、\n]{2,25})'
+    group: 1
+  # --- judicial documents ---------------------------------------------------
+  - id: case.no.cn
+    category: case_no
+    pattern: '[\u4e00-\u9fa5]{0,12}[（\[]\s*\d{4}\s*[）\]]\s*(?:[\u4e00-\u9fa5]{1,10})?[\u4e00-\u9fa5\d]{0,10}\s*号|[\u4e00-\u9fa5]{1,12}字\s*[〔\[]\s*\d{4}\s*[〕\]]\s*第?\s*\d{1,6}\s*号'
+    reject_within: '证|权|规划|施工|许可|房|地|股'
+    note: heavy judicial doc-number grammar; leave track per owner call. The
+      reject guard keeps certificate/licence numbers out of the case grammar.
+  - id: doc.no.cn
+    category: doc_issue_no
+    pattern: '[\u4e00-\u9fa5]{2,12}〔\s*\d{4}\s*〕\s*\d{1,6}\s*号|[\u4e00-\u9fa5]{2,12}[（\[]\s*\d{4}\s*[）\]]\s*\d{1,6}\s*号'
+  - id: date.cn
+    category: date
+    pattern: '\d{4}\s*年\s*\d{1,2}\s*月\s*\d{1,2}\s*日?'
+  - id: date.en
+    category: date
+    pattern: '(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t|tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}'
+  - id: court.actor.label
+    category: court_actor
+    pattern: '(?:审判长|审判员|代理审判员|助理审判员|人民陪审员|书记员|检察员|公诉人|承办检察员|主审法官|执行员)\s*[:：]\s*([^，。；、\n]{2,20})'
+    group: 1
+  # --- contact ---------------------------------------------------------------
+  - id: phone.mobile
+    category: phone
+    pattern: '(?<!\d)1[3-9]\d{9}(?!\d)'
+  - id: phone.landline
+    category: landline
+    pattern: '(?<!\d)0\d{2,3}\s?-\s?\d{7,8}(?:转\s*\d{1,6})?(?!\d)'
+  - id: phone.hotline
+    category: hotline
+    pattern: '(?<!\d)[48]00[-\s]?\d{3}[-\s]?\d{4}(?!\d)'
+  - id: phone.intl
+    category: phone_intl
+    pattern: '\+\d{1,3}(?:[\s-]\d{2,4}){2,4}(?!\d)|(?<!\d)\d{2,3}-\d{3,4}-\d{4}(?!\d)'
+  - id: fax.no
+    category: fax
+    pattern: '(?:传真|fax)\s*(?:号码|号)?\s*[:：]?\s*(\+?[0-9][0-9-]{6,18}[0-9])(?![0-9])'
+    group: 1
+  - id: email.basic
+    category: email
+    pattern: '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'
+  - id: url.http
+    category: url
+    pattern: 'https?://[A-Za-z0-9._~:/?#@!$&*+,;=%\[\]()-]+'
+  - id: weixin.guide
+    category: weixin
+    pattern: '(?:微信号?是|微信号|微信)\s*(?:是\s*)?[:：]?\s*([A-Za-z][-_A-Za-z0-9]{5,19})(?![A-Za-z0-9_-])'
+    group: 1
+  - id: qq.guide
+    category: qq
+    pattern: '(?:QQ号?|Q号|qq号?)\s*[:：]?\s*([1-9]\d{4,11})(?!\d)'
+    group: 1
+  - id: social.handle
+    category: social_handle
+    pattern: '(?<![A-Za-z0-9_@.])@[A-Za-z0-9_][A-Za-z0-9_-]{1,29}(?![A-Za-z0-9_-])'
+  # --- finance -----------------------------------------------------------------
+  - id: bank.account
+    category: bank_account
+    pattern: '(?<!\d)\d{9,19}(?!\d)'
+    context: '账号|账户'
+    context_window: 12
+  - id: bank.card
+    category: bank_card
+    pattern: '(?<!\d)\d{13,19}(?!\d)'
+    checksum: luhn
+    context: '银行卡|卡号|储蓄卡|借记卡|信用卡|工资卡|薪资卡'
+    context_window: 12
+  - id: payment.account
+    category: payment_account
+    pattern: '(?:支付宝(?:账号)?|微信支付(?:账号)?|收款账号|付款账号|钱包账号)\s*[:：为是]?\s*([0-9A-Za-z_@.\-]{5,30})(?![0-9A-Za-z_@.\-])'
+    group: 1
+  - id: invoice.no
+    category: invoice_no
+    pattern: '(?:发票代码|发票号码|发票号|开票代码|开票号)\s*[:：]?\s*([0-9A-Za-z-]{8,20})(?![0-9A-Za-z-])'
+    group: 1
+  - id: policy.no
+    category: policy_no
+    pattern: '(?:保险单号|保险合同号|保单编号|保单号)\s*[:：]?\s*([0-9A-Z-]{6,24})(?![0-9A-Z-])'
+    group: 1
+  - id: stock.code
+    category: stock_code
+    pattern: '(?:股票代码|证券代码|证券账户|股东代码|股东账号|股票账户)\s*[:：为是]?\s*([0-9A-Z]{5,12})(?![0-9A-Z])|(?:SH|SZ|BJ)\d{6}(?!\d)'
+    group: 1
+  - id: money.arabic
+    category: money
+    pattern: '(?<![0-9.,])(?:人民币|￥|¥|RMB)?\s*[0-9][0-9,，]*(?:\.[0-9]{1,4})?\s*(?:万|亿)?元(?:整)?(?![0-9.])'
+  - id: money.chinese
+    category: money
+    pattern: '[零一二三四五六七八九十百千万亿点壹贰叁肆伍陆柒捌玖拾]{1,20}(?:万元整|元整|元)(?![\u4e00-\u9fa5])'
+  - id: money.en
+    category: money
+    pattern: '(?:USD|EUR|GBP|JPY|CNY)\s?[0-9][0-9,]*(?:\.[0-9]{1,2})?|[$€£]\s?[0-9][0-9,]*(?:\.[0-9]{1,2})?'
+  - id: rate.guide
+    category: interest_rate
+    pattern: '(?:年利率|月利率|利率|利息率|罚息利率)\s*[:：为是]?\s*(?:为|是)?\s*[0-9.]+\s*(?:%|％|‰)?'
+  - id: contract.no
+    category: contract_no
+    pattern: '(?:合同编号|合同号码|合同号|协议编号|协议号|框架协议号|补充协议编号)\s*[:：]?\s*([0-9A-Za-z\-_/（）()]{4,30})(?![0-9A-Za-z\-_/（）()])'
+    group: 1
+  - id: reg.no
+    category: registration_no
+    pattern: '(?:工商注册号|统一注册号|注册号)\s*[:：]?\s*([0-9]{13,18})(?!\d)'
+    group: 1
+  - id: standard.gb
+    category: standard_no
+    pattern: 'GB(?:/T)?\s?\d{3,5}(?:\.\d+)?(?:-\d{4})?|ISO\s?\d{3,5}(?:-\d{1,2})?'
+  # --- vehicles -----------------------------------------------------------------
+  - id: plate.cn
+    category: plate
+    pattern: '(?<![0-9A-Za-z·•])[京津沪渝冀豫云辽黑湘皖鲁新苏浙赣鄂桂甘晋蒙陕吉闽贵粤青藏川宁琼使领][A-HJ-NP-Z][·•]?[A-HJ-NP-Z0-9]{4,5}[A-HJ-NP-Z0-9挂学警港澳](?![0-9A-Za-z])'
+  - id: vin.17
+    category: vin
+    pattern: '(?<![0-9A-Z])[A-HJ-NPR-Z0-9]{17}(?![0-9A-Z])'
+  - id: engine.no
+    category: engine_no
+    pattern: '(?:发动机号|发动机号码|引擎号)\s*[:：为是]?\s*([0-9A-Z]{5,12})(?![0-9A-Z])'
+    group: 1
+  # --- real estate (v0.5.9 family) ---------------------------------------------
+  - id: real.estate.cert
+    category: real_estate_cert
+    pattern: '(?:不动产权|房地产权|房屋所有|房产|房权|地产)[\u4e00-\u9fa5\d（）()]{0,16}第\s*[0-9A-Za-z-]{4,20}\s*号'
+  - id: real.estate.unit
+    category: real_estate_unit
+    pattern: '(?:不动产单元号|不动产单元)\s*[:：为是]?\s*([0-9A-Z]{6,22})(?![0-9A-Z])'
+    group: 1
+  - id: land.parcel
+    category: land_parcel
+    pattern: '(?:宗地号|宗地编号|地块号|地号)\s*[:：]?\s*([0-9A-Z-]{4,24})(?![0-9A-Z-])'
+    group: 1
+  - id: land.cert
+    category: land_cert
+    pattern: '(?:国有土地使用证|集体土地使用证|土地使用权证|土地证|宅基地证)[\u4e00-\u9fa5\d（）()]{0,16}第\s*[0-9A-Za-z-]{4,20}\s*号'
+  - id: planning.permit
+    category: planning_permit
+    pattern: '(?:建设工程规划许可证|乡村建设规划许可证|规划许可证|商品房预售许可证|预售许可证|选址意见书)[\u4e00-\u9fa5\d（）()]{0,16}(?:第\s*[0-9A-Za-z-]{4,20}\s*号|建字第[0-9A-Za-z-]{3,16}号)'
+  - id: construction.permit
+    category: construction_permit
+    pattern: '(?:建筑工程施工许可证|施工许可证)号?[\u4e00-\u9fa5\d（）()]{0,16}第\s*[0-9A-Za-z-]{4,20}\s*号|(?:施工许可证号|开工证号)\s*[:：]?\s*([0-9A-Za-z-]{4,20})(?![0-9A-Za-z-])'
+    group: 1
+  # --- intellectual property ----------------------------------------------------
+  - id: patent.no
+    category: patent_no
+    pattern: '(?:专利号|专利申请号)\s*[:：为是]?\s*(ZL[0-9.]{5,16}|[0-9]{6,14}(?:\.\d+)?[0-9X]?)|ZL\s?[0-9]{5,8}(?:\.\d+)*[0-9X]?'
+    group: 1
+  - id: copyright.no
+    category: copyright_no
+    pattern: '(?:著作权登记号|软著登记号|作品登记号|登记号)\s*[:：]?\s*([0-9A-Za-z-]{6,24})(?![0-9A-Za-z-])|软著登字第[0-9A-Za-z-]{4,16}号'
+    group: 1
+  - id: trademark.no
+    category: trademark_no
+    pattern: '(?:商标注册号|商标申请号)\s*[:：]?\s*第?\s*([0-9A-Z]{4,16})\s*号?'
+    group: 1
+  # --- network --------------------------------------------------------------------
+  - id: ip.v4
+    category: ip_v4
+    pattern: '(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])'
+    checksum: ipv4
+  - id: ip.v6
+    category: ip_v6
+    pattern: '(?<![0-9A-Fa-f:])(?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}(?![0-9A-Fa-f:])'
+    note: full-form only; compressed forms left to the model layer.
+  - id: mac.addr
+    category: mac
+    pattern: '(?<![0-9A-Fa-f:-])(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}(?![0-9A-Fa-f:-])'
+  # --- sensitive --------------------------------------------------------------------
+  - id: medical.record
+    category: medical_record
+    pattern: '(?:病历号|病历编号|住院号|就诊卡号|门诊号|住院流水号)\s*[:：]?\s*([0-9A-Za-z-]{4,20})(?![0-9A-Za-z-])'
+    group: 1
+  # --- overseas extras (canon skeleton keys beyond universe rows) --------------------
+  - id: ssn.us
+    category: ssn
+    pattern: '(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)'
+  - id: hk.id
+    category: hk_id
+    pattern: '(?<![A-Za-z0-9(])[A-Z]{1,2}\d{6}[(（][0-9A][)）](?![0-9A-Za-z)])'
+  - id: case.no.uk
+    category: case_no_en
+    pattern: '\[\d{4}\]\s+(?:EWHC|EWCA|UKSC|UKHL)\s+(?:\((?:Admin|Civ|Ch|QB|Comm|Fam)\)\s+)?\d+'
+  - id: case.no.us
+    category: case_no_en
+    pattern: '\b\d+\s+(?:F\.\d[dD]?|F\.Supp(?:\.\d[dD]?)?|U\.S\.|S\.Ct\.)\s+\d+\b'
+  - id: us.routing
+    category: us_routing
+    pattern: '(?:routing|ABA)\s*(?:no\.?|number)?\s*[:：]?\s*([0-9]{9})(?!\d)'
+    group: 1
+  - id: po.box
+    category: po_box
+    pattern: '(?:P\.?O\.?\s?Box|邮政信箱)\s*[0-9]{1,6}(?![0-9])'
+  - id: driver.license
+    category: driver_license
+    pattern: '(?:driver''?s?\s?licen[cs]e(?:\s?(?:no\.?|number))?|驾驶证号)\s*[:：]?\s*([0-9A-Za-z-]{5,20})(?![0-9A-Za-z-])'
+    group: 1
+  - id: jp.account
+    category: jp_account
+    pattern: '(?:銀行口座|口座番号|普通口座|当座口座)\s*[:：]?\s*([0-9-]{6,17})(?![0-9-])'
+    group: 1
+  - id: express.no
+    category: express_no
+    pattern: '(?:快递单号|快递编号|运单号|物流单号|快递号)\s*[:：]?\s*([0-9A-Z]{8,20})(?![0-9A-Z])'
+    group: 1
+  - id: employee.no
+    category: employee_no
+    pattern: '(?:工号|员工编号|员工号|人员编号|badge\s*number|badge\s*no\.?|employee\s*(?:number|no\.?|id)|staff\s*(?:number|no))\s*[:：为是]?\s*([0-9A-Za-z-]{3,20})(?![0-9A-Za-z-])'
+    group: 1
+  - id: generic.no
+    category: generic_no
+    pattern: '(?:编号|号码|流水号|单号)\s*[:：]?\s*([0-9A-Z-]{6,24})(?![0-9A-Za-z-])'
+    group: 1
+
+# lexicons: deterministic word tables consumed by this ruleset and by the NER
+# boundary layer (later ticket). They are data, not scanning rules.
+lexicons:
+  - name: role_words
+    universe: [引导词（原告/被告/乙方…角色词）]
+    note: 26 procedural role words; NER boundary aid.
+    words:
+      - 原告
+      - 被告
+      - 上诉人
+      - 被上诉人
+      - 第三人
+      - 申请人
+      - 被申请人
+      - 申请执行人
+      - 被执行人
+      - 原审原告
+      - 原审被告
+      - 原告人
+      - 被告人
+      - 嫌疑人
+      - 犯罪嫌疑人
+      - 自诉人
+      - 反诉原告
+      - 反诉被告
+      - 申诉人
+      - 被申诉人
+      - 抗诉机关
+      - 公诉机关
+      - 案外人
+      - 异议人
+      - 被异议人
+      - 复议申请人
+  - name: trade_roles
+    universe: [引导词（原告/被告/乙方…角色词）]
+    note: transaction role words (contract/letter grammar anchors).
+    words:
+      - 甲方
+      - 乙方
+      - 丙方
+      - 丁方
+      - 出让方
+      - 受让方
+      - 发包方
+      - 承包方
+      - 出租方
+      - 承租方
+      - 委托方
+      - 受托方
+      - 供方
+      - 需方
+      - 买方
+      - 卖方
+      - 借款人
+      - 贷款人
+      - 债权人
+      - 债务人
+      - 保证人
+      - 抵押人
+      - 出质人
+      - 质权人
+
+# universe: MECE ledger against the field-universe v1 rows (56 rows, 9 groups).
+# status: rule       -> covered by categories/rules (or lexicons) in this file
+#         delegated  -> implemented on another layer (ner/grammar/visual/files)
+#         suspended  -> not built; reason recorded (per universe tier 挂起)
+universe:
+  姓名（含别名/曾用名/化名/拼音/外文名）:
+    status: delegated
+    layer: ner+grammar
+    ticket: ticket-3/rename-heart-batch
+    note: model + declaration-section grammar; rules carry role words only.
+  身份证号:
+    status: rule
+  护照号:
+    status: rule
+  港澳台通行证:
+    status: rule
+    note: 居住证 folded into the same guide-word family.
+  其他证件号（军官证/执业证）:
+    status: rule
+  性别/年龄/民族/国籍:
+    status: rule
+    note: attribute word-lists, default off per face.
+  出生日期（独立出现）:
+    status: rule
+    note: guided; default off per 日期 face group (flagged to owner).
+  住址（户籍/经常居住地/送达地址）:
+    status: rule
+    note: structure labels here; free-text spans via NER (ticket 3).
+  邮编:
+    status: rule
+  机构名（公司/单位/组织）:
+    status: rule
+    note: suffix method here; full span detection via NER (ticket 3).
+  机构性质分组（法院/检察院/公安/公证/仲裁/律所/会计/保险/证券/银行/医疗/学校 12+）:
+    status: rule
+    note: 14 word-list groups; other_org = NER fallback (not enumerable as words).
+  统一社会信用代码:
+    status: rule
+  法定代表人/负责人:
+    status: rule
+  注册地址:
+    status: rule
+    note: structure labels here; NER(address) joins at ticket 3.
+  案号（各审级/执行/仲裁/劳仲）:
+    status: rule
+  发文字号:
+    status: rule
+  立案/开庭/结案日期:
+    status: rule
+  合议庭成员/法官/书记员/检察承办人:
+    status: rule
+  当事人诉讼地位（原告/被告/上诉人…）:
+    status: delegated
+    layer: grammar
+    ticket: rename-heart-batch
+    note: declaration-section grammar binds status into the ledger.
+  简称绑定（以下简称）:
+    status: delegated
+    layer: grammar
+    ticket: rename-heart-batch
+    note: two writings get two codes + SameEntityLink.
+  手机号:
+    status: rule
+  座机/400/800 热线:
+    status: rule
+  邮箱:
+    status: rule
+  微信号/QQ 号:
+    status: rule
+    note: default off per 社交账号 face group (flagged to owner).
+  URL:
+    status: rule
+  传真:
+    status: rule
+  银行账号（对公/个人）:
+    status: rule
+  银行卡号:
+    status: rule
+  支付账号（支付宝/微信支付）:
+    status: rule
+  发票号:
+    status: rule
+  保单号:
+    status: rule
+  证券账户/股票代码:
+    status: rule
+  金额（阿拉伯/中文大写）:
+    status: rule
+  利率:
+    status: rule
+  合同编号:
+    status: rule
+  IBAN/BIC（海外）:
+    status: suspended
+    reason: 无涉外需求暂缓（universe tier 挂起）
+  车牌号:
+    status: rule
+  车架号/发动机号:
+    status: rule
+  不动产证号/不动产单元号/宗地号:
+    status: rule
+  土地证/规划许可/施工许可号:
+    status: rule
+  专利/商标/著作权号:
+    status: rule
+  股权比例:
+    status: suspended
+    reason: 待语料验证再定（universe tier 挂起）
+  IPv4/IPv6:
+    status: rule
+  MAC 地址:
+    status: rule
+  社交账号（@handle）:
+    status: rule
+  网络店铺/平台账号名:
+    status: suspended
+    reason: 待语料验证（universe tier 挂起）
+  健康信息/病历号:
+    status: rule
+    note: 病历号 rule here; free-text health descriptions fall to the LLM layer.
+  宗教信仰:
+    status: suspended
+    reason: 敏感度低频（universe tier 挂起）
+  生物识别（指纹/人脸图像）:
+    status: delegated
+    layer: visual
+    ticket: wave-3
+  二维码/条码（可能编码身份）:
+    status: delegated
+    layer: visual
+    ticket: wave-3
+  未成年人标识:
+    status: suspended
+    reason: 法律要求更高，待专项（universe tier 挂起）
+  证人/举报人身份:
+    status: delegated
+    layer: grammar+ner
+    ticket: ticket-3/rename-heart-batch
+  当事人-简称绑定:
+    status: delegated
+    layer: grammar
+    ticket: rename-heart-batch
+  引导词（原告/被告/乙方…角色词）:
+    status: rule
+    note: lexicons role_words + trade_roles.
+  签章/手印/骑缝章:
+    status: delegated
+    layer: visual
+    ticket: wave-3
+  文书类型标识:
+    status: delegated
+    layer: grammar
+    ticket: rename-heart-batch

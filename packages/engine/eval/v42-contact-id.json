@@ -1,0 +1,61 @@
+{
+  "tool": "v42-contact-id",
+  "profile_id": "cn-legal-rules-v1",
+  "dataset": "eval/fixtures/v42-synthetic.jsonl",
+  "docCount": 27,
+  "contact": {
+    "hitCount": 12,
+    "groundTruthCount": 15,
+    "value": 0.8,
+    "baseline": {
+      "hitCount": 9,
+      "groundTruthCount": 15,
+      "value": 0.6
+    },
+    "strictlyAboveBaseline": true,
+    "hits": [
+      "1:lin@xinglan.vc",
+      "1:13800002222",
+      "2:010-12345678",
+      "3:https://yuntu.example",
+      "6:zhaolei@weidu.example",
+      "7:e.carter@stanford.example",
+      "7:+1 650 555 0142",
+      "8:415-555-0199",
+      "9:priya.sharma@acme.example",
+      "10:02-7946-0123",
+      "112:13900001111",
+      "112:qinlang@project.test"
+    ],
+    "misses": [
+      "5:chenjing_vc",
+      "11:@deep-founder",
+      "12:@quantdev_"
+    ]
+  },
+  "id": {
+    "hitCount": 2,
+    "groundTruthCount": 3,
+    "value": 0.6667,
+    "baseline": {
+      "hitCount": 0,
+      "groundTruthCount": 3,
+      "value": 0
+    },
+    "strictlyAboveBaseline": true,
+    "hits": [
+      "14:EMP-4471",
+      "15:京A·88888"
+    ],
+    "misses": [
+      "2:110101199003078888"
+    ]
+  },
+  "falsePositiveRate": {
+    "maskedNonSensitiveCharCount": 0,
+    "nonSensitiveCharCount": 870,
+    "value": 0,
+    "note": "non-keep-track predicted chars only; frozen ruler counted every detection incl. keep/classify spans"
+  },
+  "pass": true
+}

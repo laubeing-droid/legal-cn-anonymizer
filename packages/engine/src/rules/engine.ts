@@ -1,14 +1,22 @@
-// Rules-engine hook point (the rules runtime of the main + ner-worker
-// layout). The production ruleset — merged canon YAML plus the default
-// switch matrix — is ticket 2; this module only fixes the seam the pipeline
-// consumes: scan(text) -> deterministic spans, sorted by start, deduped to
-// the longest non-overlapping match.
+// Rules runtime of the main + ner-worker layout. Ticket 2 replaced the
+// skeleton stub with the merged-canon YAML: scan(text) -> deterministic
+// spans, sorted by start, deduped to the longest non-overlapping match.
 //
-// The stub ruleset below is synthetic and exists only so the skeleton runs
-// end to end (CLI smoke) before ticket 2 lands. All patterns are generic
-// deterministic regexes; synthetic test material only, never real cases.
+// The canon (rules/cn-canon-v1.yaml) carries the merged three-source
+// taxonomy, the switch default matrix and the field-universe MECE ledger;
+// loading/compilation/checksums live in canon.ts. Synthetic test material
+// only, never real cases.
 
 import type { Track } from "../modes.ts";
+import {
+  idCardChecksumValid,
+  ipv4Valid,
+  loadCanon,
+  luhnValid,
+  usccChecksumValid,
+  type Canon,
+  type CanonLoadOptions,
+} from "./canon.ts";
 
 export interface RuleSpan {
   start: number;
@@ -24,40 +32,12 @@ export interface RuleEngine {
   scan(text: string): RuleSpan[];
 }
 
-interface StubRule {
-  ruleId: string;
-  type: string;
-  track: Track;
-  codeLabel: string;
-  pattern: RegExp;
-}
-
-// Stub ruleset — replaced wholesale by the merged YAML canon (ticket 2).
-const STUB_RULES: readonly StubRule[] = [
-  {
-    ruleId: "stub.phone",
-    type: "phone",
-    track: "mask",
-    codeLabel: "电话号码",
-    pattern: /(?<!\d)1[3-9]\d{9}(?!\d)/g,
-  },
-  {
-    ruleId: "stub.id_card",
-    type: "id_card",
-    track: "mask",
-    codeLabel: "身份证号",
-    pattern:
-      /(?<!\d)[1-9]\d{5}(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[\dXx](?!\d)/g,
-  },
-  // Case numbers stay on the leave track (owner call: keep by default).
-  {
-    ruleId: "stub.case_no",
-    type: "case_no",
-    track: "keep",
-    codeLabel: "案号",
-    pattern: /（\d{4}）[\u4e00-\u9fa5]{1,10}\d{1,5}号/g,
-  },
-];
+const CHECKSUMS: Record<string, (v: string) => boolean> = {
+  id_card: idCardChecksumValid,
+  uscc: usccChecksumValid,
+  luhn: luhnValid,
+  ipv4: ipv4Valid,
+};
 
 // Keep the longest span per position; later overlapping hits are dropped so
 // downstream replacement always sees a sorted, disjoint span list.
@@ -78,22 +58,57 @@ export function dedupeLongest<T extends { start: number; end: number }>(
   return out;
 }
 
-export function runRules(text: string): RuleSpan[] {
+/** Scan with an explicitly loaded canon (test/audit entry). */
+export function scanCanon(text: string, canon: Canon): RuleSpan[] {
   const hits: RuleSpan[] = [];
-  for (const rule of STUB_RULES) {
-    rule.pattern.lastIndex = 0;
-    for (let m = rule.pattern.exec(text); m !== null; m = rule.pattern.exec(text)) {
-      hits.push({
-        start: m.index,
-        end: m.index + m[0].length,
-        type: rule.type,
-        track: rule.track,
-        provenance: "rule",
-        ruleId: rule.ruleId,
-        codeLabel: rule.codeLabel,
-      });
-      if (m[0].length === 0) rule.pattern.lastIndex += 1; // zero-width guard
+  for (const rule of canon.rules) {
+    if (!canon.categories.get(rule.category)?.enabled) continue;
+    rule.re.lastIndex = 0;
+    for (let m = rule.re.exec(text); m !== null; m = rule.re.exec(text)) {
+      const fullStart = m.index;
+      const fullEnd = m.index + m[0].length;
+      let start = fullStart;
+      let end = fullEnd;
+      if (rule.group > 0 && m[rule.group] !== undefined) {
+        const value = m[rule.group] as string;
+        const offset = m[0].indexOf(value);
+        if (offset >= 0 && value.length > 0) {
+          start = fullStart + offset;
+          end = start + value.length;
+        }
+      }
+      if (end > start) {
+        let ok = true;
+        if (rule.checksum && !CHECKSUMS[rule.checksum]!(text.slice(start, end))) {
+          ok = false;
+        }
+        if (ok && rule.contextRe) {
+          const lo = Math.max(0, start - rule.contextWindow);
+          const hi = Math.min(text.length, end + rule.contextWindow);
+          if (!rule.contextRe.test(text.slice(lo, hi))) ok = false;
+        }
+        if (ok && rule.rejectRe && rule.rejectRe.test(m[0])) ok = false;
+        if (ok) {
+          const category = canon.categories.get(rule.category)!;
+          hits.push({
+            start,
+            end,
+            type: rule.category,
+            track: category.track,
+            provenance: "rule",
+            ruleId: rule.id,
+            codeLabel: category.label,
+          });
+        }
+      }
+      if (m[0].length === 0) rule.re.lastIndex += 1; // zero-width guard
     }
   }
   return dedupeLongest(hits);
+}
+
+/** Default entry: scan with the memoized default-matrix canon. */
+export function runRules(text: string, options?: CanonLoadOptions): RuleSpan[] {
+  const canon = loadCanon(options);
+  return scanCanon(text, canon);
 }

@@ -16,11 +16,14 @@
     "legal-cn-anonymizer": "./dist/cli/lca.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "rules"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "node --test test/",
+    "gate": "node tools/canon-gate.ts",
+    "v42": "node tools/v42-contact-id.ts",
     "bench": "node tools/bench.ts",
     "smoke:ner": "node src/ner/smoke.ts",
     "bench:ep": "node src/ner/ep-bench.ts",
@@ -28,7 +31,8 @@
   },
   "dependencies": {
     "adm-zip": "0.5.18",
-    "onnxruntime-node": "1.23.2"
+    "onnxruntime-node": "1.23.2",
+    "yaml": "2.6.1"
   },
   "devDependencies": {
     "@types/adm-zip": "0.5.8",
