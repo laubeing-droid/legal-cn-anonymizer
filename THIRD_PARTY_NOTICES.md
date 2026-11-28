@@ -14,6 +14,7 @@
 | mhammond/pywin32 | PSF-2.0 | Windows DPAPI (CryptProtectData / CryptUnprotectData) |
 | pyca/cryptography | Apache-2.0 / BSD-3-Clause | Ed25519 signatures, Scrypt, AES-256-GCM |
 | zxing-cpp/zxing-cpp | Apache-2.0 | QR / DataMatrix / PDF417 decoding |
+| Sec-ant/zxing-wasm (zxing-wasm@3.1.8 npm) | MIT (JS/WASM wrapper; the bound zxing-cpp library is Apache-2.0) | TS engine: QR / 1D / 2D barcode detection and redaction kill (station 2 path C, ledger A7) — `packages/engine/src/barcode/`; version pinned by the ticket (npm name `zxing-wasm`; `zxing-cpp` does not exist on npm) |
 | Python Software Foundation | PSF-2.0 | Python runtime |
 | mozilla/pdf.js (pdfjs-dist) | Apache-2.0 | TS engine: PDF text-layer extraction and page rasterization (station 1 / station 5 raster) |
 | Cantoo-Srl/pdf-lib (@cantoo/pdf-lib) | MIT | TS engine: PDF assembly/burn/dual-layer writeback (station 5) |

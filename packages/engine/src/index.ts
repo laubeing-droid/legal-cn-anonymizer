@@ -334,5 +334,24 @@ export type {
   SealRedactResult,
   SealRedactSpan,
 } from "./seal/redact.ts";
+export { BARCODE_DETECT_DEFAULTS, detectBarcodes } from "./barcode/detect.ts";
+export type {
+  BarcodeBbox,
+  BarcodeDetectOptions,
+  BarcodeDetectResult,
+  BarcodePoint,
+  BarcodePosition,
+  BarcodeSymbol,
+} from "./barcode/detect.ts";
+export {
+  BARCODE_REDACT_DEFAULT_MARGIN,
+  scrubImageBarcodes,
+} from "./barcode/redact.ts";
+export type {
+  BarcodeRedactOptions,
+  BarcodeRedactReceipt,
+  BarcodeRedactResult,
+  BarcodeRedactSpan,
+} from "./barcode/redact.ts";
 
 export const VERSION = "0.0.0";
