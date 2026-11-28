@@ -249,7 +249,10 @@ function runWorker(
     worker.on("error", (err) => {
       if (settled) return;
       settled = true;
-      resolve({ ok: false, error: String(err && err.message ? err.message : err) });
+      resolve({
+        ok: false,
+        error: String(err instanceof Error && err.message ? err.message : err),
+      });
     });
     worker.on("exit", (code) => {
       if (settled) return;

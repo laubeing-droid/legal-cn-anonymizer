@@ -7,7 +7,21 @@
   "engines": {
     "node": "26"
   },
+  "main": "./dist/index.js",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "bin": {
+    "lca": "./dist/cli/lca.js",
+    "legal-cn-anonymizer": "./dist/cli/lca.js"
+  },
+  "files": [
+    "dist"
+  ],
   "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "node --test test/",
+    "bench": "node tools/bench.ts",
     "smoke:ner": "node src/ner/smoke.ts",
     "bench:ep": "node src/ner/ep-bench.ts",
     "verify:dist": "node src/dist/verify-dist.ts"
@@ -15,5 +29,10 @@
   "dependencies": {
     "adm-zip": "0.5.18",
     "onnxruntime-node": "1.23.2"
+  },
+  "devDependencies": {
+    "@types/adm-zip": "0.5.8",
+    "@types/node": "26.6.11",
+    "typescript": "5.9.3"
   }
 }

@@ -1,0 +1,189 @@
+// Skeleton tests. Synthetic material only — never real case data.
+// Run: npm test  (node --test test/)
+
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { test } from "node:test";
+
+import { actionFor, isMode, MODES } from "../src/modes.ts";
+import { createEngine } from "../src/engine.ts";
+import { PlaceholderLedger, letterSequence } from "../src/ledger/ledger.ts";
+import { dedupeLongest, runRules } from "../src/rules/engine.ts";
+import { applyReplacements, renderReplacement } from "../src/writeback/text.ts";
+import { nullReviewSink, type ReviewSink } from "../src/review/hook.ts";
+import { NerWorkerClient } from "../src/ner/client.ts";
+
+const here = dirname(fileURLToPath(import.meta.url));
+
+// Synthetic surfaces (invented values, same ones across the file).
+const PHONE = "13812345678";
+const ID = "110105199003074216";
+const CASE_NO = "（2026）海民初1024号";
+const TEXT = `联系电话${PHONE}。案号${CASE_NO}。证件号${ID}。`;
+
+test("modes: isMode and MODES cover the four-mode slot", () => {
+  assert.deepEqual([...MODES], ["alias", "partial", "full", "blank"]);
+  for (const mode of MODES) assert.equal(isMode(mode), true);
+  assert.equal(isMode(" Alias"), false);
+  assert.equal(isMode("keep"), false);
+});
+
+test("modes: actionFor decision table (mode x track)", () => {
+  assert.equal(actionFor("alias", "mask"), "code");
+  assert.equal(actionFor("alias", "replace"), "code");
+  assert.equal(actionFor("partial", "mask"), "partialMask");
+  assert.equal(actionFor("full", "replace"), "fullMask");
+  assert.equal(actionFor("blank", "mask"), "erase");
+  for (const mode of MODES) {
+    assert.equal(actionFor(mode, "keep"), "keep");
+  }
+});
+
+test("ledger: per-type sequential alphabetical codes", () => {
+  assert.equal(letterSequence(1), "A");
+  assert.equal(letterSequence(26), "Z");
+  assert.equal(letterSequence(27), "AA");
+  const ledger = new PlaceholderLedger();
+  assert.equal(ledger.allocate("电话号码"), "<电话号码A>");
+  assert.equal(ledger.allocate("电话号码"), "<电话号码B>");
+  assert.equal(ledger.allocate("身份证号"), "<身份证号A>");
+  assert.equal(ledger.count("电话号码"), 2);
+});
+
+test("rules: stub scan finds phone/id/case spans, sorted and disjoint", () => {
+  const spans = runRules(TEXT);
+  assert.ok(spans.length >= 3, `expected >=3 spans, got ${spans.length}`);
+  for (let i = 1; i < spans.length; i += 1) {
+    assert.ok(spans[i - 1].end <= spans[i].start, "spans must be disjoint");
+  }
+  const types = spans.map((s) => s.type);
+  assert.ok(types.includes("phone"));
+  assert.ok(types.includes("id_card"));
+  assert.ok(types.includes("case_no"));
+  const caseSpan = spans.find((s) => s.type === "case_no")!;
+  assert.equal(TEXT.slice(caseSpan.start, caseSpan.end), CASE_NO);
+  assert.equal(caseSpan.track, "keep");
+});
+
+test("rules: dedupeLongest keeps the longest non-overlapping match", () => {
+  const spans = [
+    { start: 0, end: 5 },
+    { start: 0, end: 9 },
+    { start: 20, end: 24 },
+    { start: 21, end: 23 },
+  ];
+  const kept = dedupeLongest(spans);
+  assert.deepEqual(kept, [
+    { start: 0, end: 9 },
+    { start: 20, end: 24 },
+  ]);
+});
+
+test("engine: alias mode codes spans, keeps case numbers, honest receipt", () => {
+  const result = createEngine({ mode: "alias" }).scrubText(TEXT);
+  assert.ok(result.text.includes("<电话号码A>"));
+  assert.ok(result.text.includes("<身份证号A>"));
+  assert.ok(result.text.includes(CASE_NO), "leave-track span stays untouched");
+  assert.ok(!result.text.includes(PHONE));
+  assert.ok(!result.text.includes(ID));
+  const receipt = result.receipt;
+  assert.equal(receipt.schemaVersion, "engine-receipt-v0");
+  assert.equal(receipt.mode, "alias");
+  assert.equal(receipt.ner.available, false);
+  assert.equal(receipt.counts.code, 2);
+  assert.equal(receipt.counts.keep, 1);
+  // The receipt never carries original surfaces.
+  const receiptJson = JSON.stringify(receipt);
+  assert.ok(!receiptJson.includes(PHONE));
+  assert.ok(!receiptJson.includes(ID));
+});
+
+test("engine: partial/full/blank modes mask without a ledger", () => {
+  const partial = createEngine({ mode: "partial" }).scrubText(TEXT);
+  assert.ok(partial.text.includes("138****5678"));
+  assert.ok(partial.text.includes("110105********4216"));
+  assert.equal(partial.receipt.counts.partialMask, 2);
+
+  const full = createEngine({ mode: "full" }).scrubText(TEXT);
+  assert.ok(full.text.includes("*".repeat(PHONE.length)));
+  assert.ok(!full.text.includes(PHONE));
+  assert.equal(full.receipt.counts.fullMask, 2);
+
+  const blank = createEngine({ mode: "blank" }).scrubText(TEXT);
+  assert.ok(!blank.text.includes(PHONE));
+  assert.ok(blank.text.includes(CASE_NO));
+  assert.equal(blank.receipt.counts.erase, 2);
+});
+
+test("engine: review sink hook receives detected spans", () => {
+  const seen: number[][] = [];
+  const sink: ReviewSink = {
+    onSpans(spans) {
+      seen.push(spans.map((s) => s.start));
+    },
+  };
+  createEngine({ mode: "partial", reviewSink: sink }).scrubText(TEXT);
+  assert.equal(seen.length, 1);
+  assert.ok(seen[0]!.length >= 3);
+  // Default sink is a no-op and never throws.
+  assert.doesNotThrow(() => {
+    createEngine({ mode: "partial", reviewSink: nullReviewSink }).scrubText(TEXT);
+  });
+});
+
+test("writeback: replacements apply on disjoint sorted spans", () => {
+  assert.equal(applyReplacements("abcdef", [{ start: 1, end: 3, type: "t", action: "erase", replacement: "" }]), "adef");
+  assert.throws(() =>
+    applyReplacements("abcdef", [
+      { start: 3, end: 5, type: "t", action: "erase", replacement: "" },
+      { start: 1, end: 4, type: "t", action: "erase", replacement: "" },
+    ]),
+  );
+  const ledger = new PlaceholderLedger();
+  const rendered = renderReplacement("code", "phone", "电话号码", "13812345678", ledger);
+  assert.equal(rendered.replacement, "<电话号码A>");
+  assert.equal(rendered.code, "<电话号码A>");
+});
+
+test("ner-worker: ping round-trip and fail-closed infer", async () => {
+  const client = new NerWorkerClient();
+  try {
+    await client.ping();
+    const refusal = await client.call({ type: "infer", text: "张三" });
+    assert.equal(refusal.ok, false);
+    assert.equal(refusal.ok ? null : refusal.code, "ner_not_wired");
+  } finally {
+    await client.dispose();
+  }
+});
+
+test("cli: scrub --mode partial end to end (subprocess)", () => {
+  const cliPath = join(here, "..", "src", "cli", "lca.ts");
+  const run = spawnSync(
+    process.execPath,
+    [cliPath, "scrub", "--mode", "partial"],
+    { input: TEXT, encoding: "utf8", timeout: 30_000 },
+  );
+  assert.equal(run.status, 0, `stderr: ${run.stderr}`);
+  assert.ok(run.stdout!.includes("138****5678"));
+  assert.ok(run.stdout!.includes(CASE_NO));
+  const receipt = JSON.parse(run.stderr!.trim()) as {
+    schemaVersion: string;
+    counts: Record<string, number>;
+  };
+  assert.equal(receipt.schemaVersion, "engine-receipt-v0");
+  assert.equal(receipt.counts.partialMask, 2);
+});
+
+test("cli: bad usage exits 2 with help on stderr", () => {
+  const cliPath = join(here, "..", "src", "cli", "lca.ts");
+  const run = spawnSync(process.execPath, [cliPath, "scrub", "--mode", "nope"], {
+    input: "x",
+    encoding: "utf8",
+    timeout: 30_000,
+  });
+  assert.equal(run.status, 2);
+  assert.ok(run.stderr!.includes("usage error"));
+});
