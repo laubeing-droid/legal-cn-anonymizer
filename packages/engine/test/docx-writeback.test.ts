@@ -1,8 +1,10 @@
 // docx in-place writeback tests (ticket 4). Synthetic fixture only — never
 // real case data. The acceptance assertions follow the machine-checkable form
 // of "Word opens with layout intact": XML structure counts equal pre/post,
-// zip re-parseable, tracked deletions and comments cleared, original
-// surfaces absent from the sanitized package, plus the exact text round-trip.
+// zip re-parseable, tracked deletions cleared, original surfaces absent from
+// the sanitized package, plus the exact text round-trip. Comments follow the
+// ticket-13 switch (B7): kept + scrubbed in place by default, removed on
+// opt-in (the removal-path assertions pass removeComments explicitly).
 // Run: npm test  (node --test test/)
 
 import assert from "node:assert/strict";
@@ -26,6 +28,7 @@ import { createEngine } from "../src/engine.ts";
 const PHONE = "13812345678";
 const PHONE_HIDDEN = "13900139000"; // lives only inside a tracked deletion
 const PHONE_TABLE = "13900011222";
+const PHONE_COMMENT = "13700137000"; // lives inside a kept comment (ticket 13)
 const ID = "110105199003074210";
 const EMAIL = "test.user@example.com";
 
@@ -51,7 +54,7 @@ const DOCUMENT_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 `</w:body></w:document>`;
 
 const COMMENTS_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:comments ${W_NS}><w:comment w:id="0" w:author="审阅者" w:date="2026-01-01T00:00:00Z" w:initials="sh"><w:p><w:r><w:t>批注内容：核对张伟证件信息</w:t></w:r></w:p></w:comment></w:comments>`;
+<w:comments ${W_NS}><w:comment w:id="0" w:author="审阅者" w:date="2026-01-01T00:00:00Z" w:initials="sh"><w:p><w:r><w:t>批注内容：核对张伟证件信息，联系电话${PHONE_COMMENT}</w:t></w:r></w:p></w:comment></w:comments>`;
 
 const SETTINGS_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:settings ${W_NS}><w:trackChanges/><w:defaultTabStop w:val="420"/></w:settings>`;
@@ -189,13 +192,19 @@ test("docx scrub E2E in_place: structure diff zero, text round-trip, cleanup, re
     // evidence 2: sanitized output text equals the engine's sanitized text
     assert.equal(wb.textRoundTrip, true);
     assert.equal(wb.zipReparsed, true);
-    // cleanup numbers
+    // cleanup numbers — comments are KEPT by default (ticket 13 switch, B7):
+    // their text is scrubbed in place, author metadata full-masked.
     assert.equal(wb.removedDelTextBlocks, 1);
-    assert.equal(wb.removedCommentParts, 1);
-    assert.equal(wb.removedCommentMarkers, 3);
+    assert.equal(wb.removedCommentParts, 0);
+    assert.equal(wb.removedCommentMarkers, 0);
     assert.equal(wb.trackChangesFlagRemoved, true);
     assert.ok(wb.replacementsApplied >= 2, `expected >=2 applied, got ${wb.replacementsApplied}`);
     assert.equal(wb.residualHits, 0);
+    assert.ok(wb.comments, "kept comments must be reported in the receipt");
+    assert.equal(wb.comments.removed, false);
+    assert.equal(wb.comments.keptSanitizedSurfaces, 1);
+    assert.equal(wb.comments.authorSurfacesMasked, 2);
+    assert.equal(wb.comments.keptResidualHits, 0);
 
     // output text: cross-node phone masked, id masked
     assert.ok(result.text.includes("138****5678"));
@@ -208,18 +217,24 @@ test("docx scrub E2E in_place: structure diff zero, text round-trip, cleanup, re
 
     // package-level: re-parse, parts, content types, rels
     const zip = await JSZip.loadAsync(result.docx);
-    assert.equal(zip.file("word/comments.xml"), null);
-    assert.equal(zip.file("word/commentsExtended.xml"), null);
+    // kept comments: part and anchors stay, text and author metadata sanitized
+    const commentsRaw = (await zip.file("word/comments.xml")!.async("string"));
+    assert.ok(commentsRaw.includes("137****7000"), "comment-text PII must be scrubbed in place");
+    assert.ok(!commentsRaw.includes(PHONE_COMMENT));
+    assert.ok(!commentsRaw.includes('w:author="审阅者"'), "comment author metadata must be masked");
+    assert.ok(commentsRaw.includes('w:author="***"'));
+    assert.ok(commentsRaw.includes('w:initials="**"'));
     const docRaw = (await zip.file("word/document.xml")!.async("string"));
     assert.ok(!docRaw.includes("<w:delText"));
     assert.ok(!docRaw.includes(PHONE_HIDDEN));
+    assert.ok(docRaw.includes("commentRangeStart"), "kept comments keep their anchors");
     const contentTypes = await zip.file("[Content_Types].xml")!.async("string");
-    assert.ok(!contentTypes.includes("word/comments.xml"));
+    assert.ok(contentTypes.includes("word/comments.xml"));
     const rels = await zip.file("word/_rels/document.xml.rels")!.async("string");
-    assert.ok(!rels.includes("comments.xml"));
+    assert.ok(rels.includes("comments.xml"));
     // raw XML text of every part carries none of the original surfaces
     const everyText = await allZipText(zip);
-    for (const surface of [PHONE, ID, PHONE_TABLE, PHONE_HIDDEN, EMAIL]) {
+    for (const surface of [PHONE, ID, PHONE_TABLE, PHONE_HIDDEN, PHONE_COMMENT, EMAIL]) {
       assert.ok(!everyText.includes(surface), `residual surface leaked: ${surface}`);
     }
     // entity + structure survive in raw form
@@ -257,7 +272,12 @@ test("docx scrub E2E rebuilt fallback: forced strategy yields fresh body with sa
   const input = await buildFixtureDocx();
   const engine = createEngine({ mode: "partial", ner: false });
   try {
-    const result = await scrubDocxBuffer(input, engine, { strategy: "rebuilt" });
+    // ticket 13: comment removal is now a switch — the removal assertions of
+    // this test opt in explicitly.
+    const result = await scrubDocxBuffer(input, engine, {
+      strategy: "rebuilt",
+      removeComments: true,
+    });
     const wb = result.writeback;
     assert.equal(wb.strategy, "rebuilt");
     assert.ok(wb.replacementsApplied >= 2);

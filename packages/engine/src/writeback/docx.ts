@@ -8,6 +8,21 @@
 // spliced from the original bytes, so every structural node outside replaced
 // text survives byte-for-byte and Word opens the result with layout intact).
 //
+// Ticket 13 (aggregated ledger row B7, the vendor-switch trio + the text-
+// watermark ignore strategy): header/footer, comment and watermark removal
+// are engine switches (default OFF, enable-able per call — the switch design
+// comes from the zero-trust vendor's toggle panel). Every OFF state must not
+// leak, so kept parts are sanitized in place with the same engine/mode/ledger
+// as the body (header/footer text and comment text join the scrub flow; kept
+// comment w:author/w:initials metadata is full-masked and booked). Text-type
+// watermarks (VML w:textpath strings) are ignored on the recognition input
+// side by construction — attribute text never enters any scrub flow, is never
+// codified into the ledger, and the receipt reports how many were left and
+// ignored. Watermark shape removal strips the canonical Word VML forms
+// (w:pict carrying w:textpath or a PowerPlusWaterMarkObject shape) from kept
+// header parts; header/footer removal deletes the parts outright (references,
+// content-type overrides, rels and part rels included).
+//
 // Pipeline shape: cleanup (tracked deletions, comment markers) -> extract
 // document text with entity-aware per-char offset map -> engine spans ->
 // changes -> in-place splice -> verify (structure diff + text round-trip,
@@ -89,6 +104,38 @@ export interface DocxCleanResult {
   removedCommentMarkers: number;
 }
 
+// Ticket 13 switch receipt groups (present when the switch state produced
+// observable numbers): removal counts, keep-state sanitization counts and the
+// kept-part residual honesty (original span surfaces still present in kept
+// part text — detection-layer misses reported, never swallowed).
+export interface DocxHeaderFooterReceipt {
+  removedParts: number;
+  keptParts: number;
+  /** Engine spans applied inside kept header/footer part text. */
+  sanitizedSurfaces: number;
+  /** Original span surfaces still present in kept part text (0 expected). */
+  keptResidualHits: number;
+  /** Kept parts that fell back to the rebuilt form (dual-path, per part). */
+  rebuiltParts?: number;
+}
+
+export interface DocxCommentsReceipt {
+  removed: boolean;
+  /** Comment-text spans applied in place (kept path). */
+  keptSanitizedSurfaces: number;
+  /** w:author/w:initials attribute values full-masked and booked (kept path). */
+  authorSurfacesMasked: number;
+  keptResidualHits: number;
+}
+
+export interface DocxWatermarkReceipt {
+  /** Watermark w:pict blocks stripped from kept header parts. */
+  removedShapes: number;
+  /** Text-type watermarks (w:textpath) left in place and ignored on the
+   *  recognition input side — never a scrub-flow surface, never codified. */
+  textWatermarksIgnored: number;
+}
+
 export interface DocxWritebackReceipt {
   strategy: "in_place" | "rebuilt";
   fallbackReason?: string;
@@ -110,6 +157,10 @@ export interface DocxWritebackReceipt {
   headerColumns: TableHeaderColumnReceipt[];
   /** Extra spans contributed by the header semantics. */
   headerHits: number;
+  // Ticket 13 switch receipts (B7).
+  headerFooter?: DocxHeaderFooterReceipt;
+  comments?: DocxCommentsReceipt;
+  watermark?: DocxWatermarkReceipt;
 }
 
 export interface ScrubDocxResult {
@@ -119,6 +170,9 @@ export interface ScrubDocxResult {
   /** Receipt spans carry document-text offsets, never original surfaces. */
   receipt: unknown;
   writeback: DocxWritebackReceipt;
+  /** The code table used by this run — body and kept parts share it (one
+   *  surface = one code across the whole package). */
+  ledger: CodeLedger;
 }
 
 export interface ScrubDocxOptions {
@@ -128,6 +182,24 @@ export interface ScrubDocxOptions {
    *  engine; the spreadsheetHeaderSearchRows idea for docx tables).
    *  Default [1]. */
   tableHeaderRows?: readonly number[];
+  // ── Ticket 13 switches (ledger row B7, the vendor toggle trio) ───────────
+  // All default OFF per the ticket face (removals are opt-in, enable-able
+  // per call). Every OFF state must not leak: kept parts are sanitized in
+  // place with the same engine/mode/ledger as the body.
+  /** Remove word/header*.xml + word/footer*.xml parts outright (references,
+   *  content-type overrides, rels and part rels included). Default false
+   *  (keep-state: part text scrubbed in place). */
+  removeHeaderFooter?: boolean;
+  /** Strip watermark shapes (canonical Word VML: w:pict carrying w:textpath
+   *  or a PowerPlusWaterMarkObject shape) from kept header parts. Default
+   *  false (keep-state: text-type watermark strings stay and are ignored on
+   *  the recognition input side). */
+  removeWatermark?: boolean;
+  /** Remove comment parts + markers + overrides + rels (the ticket-4
+   *  cleanup, now switch-gated). Default false (keep-state: comment parts
+   *  stay, their text is scrubbed in place and w:author/w:initials values
+   *  are full-masked and booked). */
+  removeComments?: boolean;
 }
 
 // A minimal span shape (subset of the engine receipt span) so this module
@@ -350,7 +422,14 @@ function isDelOpenBoundary(raw: string, open: number): boolean {
   return next === undefined || next === " " || next === ">" || next === "/" || next === "\t" || next === "\n";
 }
 
-export function cleanDocumentXml(raw: string): DocxCleanResult {
+export function cleanDocumentXml(
+  raw: string,
+  options: { stripCommentMarkers?: boolean } = {},
+): DocxCleanResult {
+  // Comment markers are stripped only when the comments themselves are
+  // removed (ticket 13 switch): keeping comments means keeping the markers
+  // that anchor them in the text.
+  const stripMarkers = options.stripCommentMarkers ?? true;
   let out = "";
   let cursor = 0;
   let removedDelTextBlocks = 0;
@@ -373,7 +452,10 @@ export function cleanDocumentXml(raw: string): DocxCleanResult {
         continue;
       }
     }
-    if (/^<w:comment(?:RangeStart|RangeEnd|Reference)[\s/>]/.test(raw.slice(i, i + 40))) {
+    if (
+      stripMarkers &&
+      /^<w:comment(?:RangeStart|RangeEnd|Reference)[\s/>]/.test(raw.slice(i, i + 40))
+    ) {
       const tagEnd = findTagEnd(raw, i);
       if (tagEnd === -1) throw new Error("docx_clean_unterminated_comment_marker");
       const tag = raw.slice(i, tagEnd + 1);
@@ -389,6 +471,99 @@ export function cleanDocumentXml(raw: string): DocxCleanResult {
   }
   out += raw.slice(cursor);
   return { xml: out, removedDelTextBlocks, removedCommentMarkers };
+}
+
+// ─── ticket 13: header/footer reference strip + watermark shapes ────────────
+
+// Remove <w:headerReference/> / <w:footerReference/> elements from the body's
+// sectPr (always self-closing, attribute-only). The parts themselves are
+// dropped at repack time; a leftover reference would point at a missing rel
+// target, so the output verification asserts none remain.
+export function stripHeaderFooterReferences(docXml: string): {
+  xml: string;
+  removed: number;
+} {
+  const re = /<w:(?:header|footer)Reference\b[^>]*\/>/g;
+  const removed = (docXml.match(re) ?? []).length;
+  return { xml: docXml.replace(re, ""), removed };
+}
+
+// Canonical Word watermarks live in header parts as a VML <w:pict> block:
+// text watermark = <v:shape ...><v:textpath string="..."/></v:shape>, picture
+// watermark = a shape carrying id="PowerPlusWaterMarkObject...". w:pict
+// blocks do not nest, so an index scan is exact. Returns the stripped XML,
+// how many watermark pict blocks were removed, and how many text-type
+// watermarks remain (the input-side-ignored ones).
+export function stripWatermarkShapes(raw: string): {
+  xml: string;
+  removedPicts: number;
+  textWatermarksLeft: number;
+} {
+  let out = "";
+  let cursor = 0;
+  let removedPicts = 0;
+  let i = 0;
+  for (;;) {
+    const open = raw.indexOf("<w:pict", i);
+    if (open === -1) break;
+    if (raw.startsWith("<w:pict/>", open)) {
+      i = open + "<w:pict/>".length; // empty self-closing pict is inert
+      continue;
+    }
+    const close = raw.indexOf("</w:pict>", open);
+    if (close === -1) throw new Error("docx_watermark_unclosed_pict");
+    const block = raw.slice(open, close + "</w:pict>".length);
+    i = close + "</w:pict>".length;
+    if (/v:textpath|PowerPlusWaterMarkObject/.test(block)) {
+      out += raw.slice(cursor, open);
+      cursor = i;
+      removedPicts += 1;
+    }
+  }
+  out += raw.slice(cursor);
+  const textWatermarksLeft = (out.match(/<v:textpath\b/g) ?? []).length;
+  return { xml: out, removedPicts, textWatermarksLeft };
+}
+
+// Comment author metadata (w:author / w:initials attribute values) carries
+// name-class PII. Kept-path semantics (ticket 13): full-masked and booked.
+// Values are collected with entity-aware decoding; a value that fails to
+// decode cleanly is left untouched (fail-closed skip, reported by count).
+export interface CommentAuthorSurface {
+  attr: "w:author" | "w:initials";
+  rawStart: number;
+  rawEnd: number;
+  surface: string;
+}
+
+export function collectCommentAuthorSurfaces(raw: string): CommentAuthorSurface[] {
+  const out: CommentAuthorSurface[] = [];
+  const re = /\b(w:author|w:initials)="([^"]*)"/g;
+  for (const match of raw.matchAll(re)) {
+    const attr = match[1] as "w:author" | "w:initials";
+    const rawValue = match[2];
+    if (rawValue.length === 0) continue;
+    let surface = "";
+    let ok = true;
+    for (let i = 0; i < rawValue.length; ) {
+      if (rawValue[i] === "&") {
+        const entity = decodeEntityAt(rawValue, i);
+        if (entity === null) {
+          ok = false;
+          break;
+        }
+        surface += entity.char;
+        i += entity.rawLen;
+      } else {
+        surface += rawValue[i];
+        i += 1;
+      }
+    }
+    if (!ok || surface.length === 0) continue;
+    const valueStart = match.index! + match[0].indexOf(`="${rawValue}"`) + 2;
+    out.push({ attr, rawStart: valueStart, rawEnd: valueStart + rawValue.length, surface });
+  }
+  return out;
 }
 
 // ─── mask variant re-matching (expandMaskVariants) ──────────────────────────
@@ -673,51 +848,96 @@ const COMMENT_PARTS = [
   "word/commentsExtensible.xml",
 ];
 
-function stripOverrides(contentTypes: string): string {
-  return contentTypes.replace(
-    /<Override\b[^>]*PartName="\/word\/comments[^"]*"[^>]*\/>/g,
+function stripOverrides(contentTypes: string, removeComments: boolean): string {
+  let out = contentTypes;
+  if (removeComments) {
+    out = out.replace(
+      /<Override\b[^>]*PartName="\/word\/comments[^"]*"[^>]*\/>/g,
+      "",
+    );
+  }
+  // Ticket 13: removed header/footer parts lose their content-type overrides.
+  out = out.replace(
+    /<Override\b[^>]*PartName="\/word\/(?:header|footer)\d*\.xml"[^>]*\/>/g,
     "",
   );
+  return out;
 }
 
-function stripCommentRelationships(rels: string): string {
-  return rels.replace(
-    /<Relationship\b[^>]*Target="[^"]*comments[^"]*"[^>]*\/>/g,
+function stripCommentRelationships(rels: string, removeComments: boolean): string {
+  let out = rels;
+  if (removeComments) {
+    out = out.replace(
+      /<Relationship\b[^>]*Target="[^"]*comments[^"]*"[^>]*\/>/g,
+      "",
+    );
+  }
+  // Ticket 13: removed header/footer parts lose their relationship entries.
+  out = out.replace(
+    /<Relationship\b[^>]*Target="[^"]*(?:header|footer)\d*\.xml"[^>]*\/>/g,
     "",
   );
+  return out;
+}
+
+interface RepackRemovals {
+  /** Strip comment parts, markers-adjacent overrides and rels entries. */
+  removeComments: boolean;
+  /** Header/footer part names to drop (with their part rels + overrides). */
+  headerFooterParts: readonly string[];
+  /** Kept-part sanitized XMLs to swap in (keep-state scrub output). */
+  partOverrides: ReadonlyMap<string, string>;
 }
 
 async function repackDocx(
   input: Uint8Array,
   docXml: string,
+  removals: RepackRemovals,
 ): Promise<{
   docx: Uint8Array;
   removedCommentParts: number;
+  removedHeaderFooterParts: number;
   trackChangesFlagRemoved: boolean;
 }> {
   const zip = await JSZip.loadAsync(input);
   const documentEntry = zip.file("word/document.xml");
   if (documentEntry === null) throw new Error("docx_missing_document_xml");
   zip.file("word/document.xml", docXml);
+  // Keep-state part overrides must land before any removal pass (a part is
+  // either overridden or removed, never both).
+  for (const [name, xml] of removals.partOverrides) {
+    zip.file(name, xml);
+  }
   let removedCommentParts = 0;
-  for (const part of COMMENT_PARTS) {
+  if (removals.removeComments) {
+    for (const part of COMMENT_PARTS) {
+      if (zip.file(part) !== null) {
+        zip.remove(part);
+        removedCommentParts += 1;
+      }
+    }
+  }
+  let removedHeaderFooterParts = 0;
+  for (const part of removals.headerFooterParts) {
     if (zip.file(part) !== null) {
       zip.remove(part);
-      removedCommentParts += 1;
+      removedHeaderFooterParts += 1;
     }
+    const partRels = `word/_rels/${part.slice("word/".length)}.rels`;
+    if (zip.file(partRels) !== null) zip.remove(partRels);
   }
   const contentTypesEntry = zip.file("[Content_Types].xml");
   if (contentTypesEntry !== null) {
     zip.file(
       "[Content_Types].xml",
-      stripOverrides(await contentTypesEntry.async("string")),
+      stripOverrides(await contentTypesEntry.async("string"), removals.removeComments),
     );
   }
   const relsEntry = zip.file("word/_rels/document.xml.rels");
   if (relsEntry !== null) {
     zip.file(
       "word/_rels/document.xml.rels",
-      stripCommentRelationships(await relsEntry.async("string")),
+      stripCommentRelationships(await relsEntry.async("string"), removals.removeComments),
     );
   }
   let trackChangesFlagRemoved = false;
@@ -731,7 +951,7 @@ async function repackDocx(
     }
   }
   const docx = await zip.generateAsync({ type: "uint8array" });
-  return { docx, removedCommentParts, trackChangesFlagRemoved };
+  return { docx, removedCommentParts, removedHeaderFooterParts, trackChangesFlagRemoved };
 }
 
 // ─── rebuilt fallback (fresh document.xml from sanitized text) ─────────────
@@ -767,17 +987,45 @@ function buildRebuiltDocumentXml(
   );
 }
 
+// Ticket 13 keep-state dual-path: a header/footer part whose in-place apply
+// fails rebuilds from its sanitized text (plain paragraph hosts — the same
+// shape as the body fallback). The root tag (w:hdr/w:ftr and its namespaces)
+// is preserved from the original part.
+function buildRebuiltPartXml(originalRaw: string, sanitizedText: string): string {
+  const rootMatch = /<w:(?:hdr|ftr)[^>]*>/.exec(originalRaw);
+  const isHeader = rootMatch !== null && rootMatch[0].startsWith("<w:hdr");
+  const rootTag =
+    rootMatch !== null
+      ? rootMatch[0]
+      : `<w:${isHeader ? "hdr" : "ftr"} xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">`;
+  const lines = sanitizedText.split("\n");
+  if (lines.length > 1 && lines[lines.length - 1] === "") lines.pop();
+  const paragraphs = lines
+    .map(
+      (line) =>
+        `<w:p><w:r><w:t xml:space="preserve">${escapeXml(line)}</w:t></w:r></w:p>`,
+    )
+    .join("");
+  return rootTag + paragraphs + `</w:${isHeader ? "hdr" : "ftr"}>`;
+}
+
 // ─── verification (the two machine evidences) ───────────────────────────────
 
 // In-place: structure counts must match pre-sanitize counts and the extracted
 // output text must equal the sanitized plain text exactly. Rebuilt: structure
 // comparison does not apply (fresh body); the rebuilt body emits one "\n"
 // after every paragraph, so the expected text gains that trailing newline.
+interface VerifySwitches {
+  removeComments: boolean;
+  removeHeaderFooter: boolean;
+}
+
 async function verifyOutput(
   docx: Uint8Array,
   countsBefore: DocxStructureCounts,
   expectedText: string,
   expectSameStructure: boolean,
+  switches: VerifySwitches,
 ): Promise<{ ok: true; counts: DocxStructureCounts; text: string } | { ok: false; reason: string }> {
   let zip: JSZip;
   try {
@@ -800,11 +1048,30 @@ async function verifyOutput(
     }
   }
   if (raw.includes("<w:delText")) return { ok: false, reason: "delText_residual" };
-  if (/<w:comment(?:RangeStart|RangeEnd|Reference)[\s/>]/.test(raw)) {
-    return { ok: false, reason: "comment_marker_residual" };
+  // Comment residuals are asserted only when removal was requested (ticket 13
+  // switch): the keep-state path intentionally keeps parts and markers, with
+  // their text sanitized and verified by the keep-state pass itself.
+  if (switches.removeComments) {
+    if (/<w:comment(?:RangeStart|RangeEnd|Reference)[\s/>]/.test(raw)) {
+      return { ok: false, reason: "comment_marker_residual" };
+    }
+    for (const part of COMMENT_PARTS) {
+      if (zip.file(part) !== null) return { ok: false, reason: "comment_part_residual" };
+    }
   }
-  for (const part of COMMENT_PARTS) {
-    if (zip.file(part) !== null) return { ok: false, reason: "comment_part_residual" };
+  // Removed header/footer parts must be gone outright — a leftover part or a
+  // dangling reference would point at a missing rel target.
+  if (switches.removeHeaderFooter) {
+    let headerFooterResidual = false;
+    zip.forEach((path, entry) => {
+      if (!entry.dir && /^word\/(?:header|footer)\d*\.xml$/.test(path)) {
+        headerFooterResidual = true;
+      }
+    });
+    if (headerFooterResidual) return { ok: false, reason: "header_footer_part_residual" };
+    if (/<w:(?:header|footer)Reference\b/.test(raw)) {
+      return { ok: false, reason: "header_footer_reference_residual" };
+    }
   }
   let extract: DocxExtract;
   try {
@@ -834,13 +1101,23 @@ export async function scrubDocxBuffer(
   engine: SpanSource,
   options: ScrubDocxOptions = {},
 ): Promise<ScrubDocxResult> {
+  // Ticket 13 switches (ledger row B7): removals are opt-in, default OFF.
+  const removeHeaderFooter = options.removeHeaderFooter ?? false;
+  const removeWatermark = options.removeWatermark ?? false;
+  const removeComments = options.removeComments ?? false;
   const zip = await JSZip.loadAsync(input);
   const documentEntry = zip.file("word/document.xml");
   if (documentEntry === null) throw new Error("docx_missing_document_xml");
   const rawDoc = await documentEntry.async("string");
 
-  const cleaned = cleanDocumentXml(rawDoc);
-  const extract = extractDocxText(cleaned.xml);
+  // Tracked-deletion purge always (B1 hygiene); comment markers only when the
+  // comments themselves are removed (ticket 13 switch — kept comments keep
+  // the anchors that make them work in Word).
+  const cleaned = cleanDocumentXml(rawDoc, { stripCommentMarkers: removeComments });
+  const refStrip = removeHeaderFooter
+    ? stripHeaderFooterReferences(cleaned.xml)
+    : { xml: cleaned.xml, removed: 0 };
+  const extract = extractDocxText(refStrip.xml);
   const scrub = await engine.scrubText(extract.text);
   const engineChanges = spansToChanges(extract.text, scrub.receipt.spans);
   // Word table engine (ticket 10): header-row semantics add structural hits
@@ -868,6 +1145,140 @@ export async function scrubDocxBuffer(
   // (AGY 断言 2: 脱敏前后 <w:p>/<w:tbl>/<w:tr>/<w:tc> 计数一致).
   const countsBefore = countStructure(rawDoc);
 
+  // ── ticket 13 keep-state: kept parts are sanitized in place ──────────────
+  // Same engine, same mode, same ledger instance as the body — one surface
+  // keeps one code across body, headers, footers and comments (the ledger
+  // dedupes by SurfaceKey). OFF states must not leak, so nothing here is
+  // optional hygiene: every kept part text goes through the scrub flow.
+  const partOverrides = new Map<string, string>();
+  const headerFooterParts: string[] = [];
+  zip.forEach((path, entry) => {
+    if (!entry.dir && /^word\/(?:header|footer)\d*\.xml$/.test(path)) {
+      headerFooterParts.push(path);
+    }
+  });
+  headerFooterParts.sort();
+  let keptHeaderFooterParts = 0;
+  let rebuiltParts = 0;
+  let partSanitizedSurfaces = 0;
+  let partResidualHits = 0;
+  let removedWatermarkPicts = 0;
+  let textWatermarksIgnored = 0;
+  if (!removeHeaderFooter) {
+    for (const name of headerFooterParts) {
+      keptHeaderFooterParts += 1;
+      const partEntry = zip.file(name);
+      if (partEntry === null) continue;
+      let working = await partEntry.async("string");
+      if (removeWatermark) {
+        const stripped = stripWatermarkShapes(working);
+        working = stripped.xml;
+        removedWatermarkPicts += stripped.removedPicts;
+      }
+      // Text-type watermarks that remain are ignored on the recognition
+      // input side (the donor strategy): their strings live in v:textpath
+      // attributes, which no scrub flow ever reads — by construction they
+      // never become spans and never enter the code table.
+      textWatermarksIgnored += (working.match(/<v:textpath\b/g) ?? []).length;
+      const partCleaned = cleanDocumentXml(working, { stripCommentMarkers: false });
+      const partExtract = extractDocxText(partCleaned.xml);
+      if (partExtract.text.trim().length === 0) {
+        partOverrides.set(name, partCleaned.xml);
+        continue;
+      }
+      const partScrub = await engine.scrubText(partExtract.text, {
+        ledger: scrub.ledger,
+      });
+      const partChanges = spansToChanges(partExtract.text, partScrub.receipt.spans);
+      partSanitizedSurfaces += partChanges.length;
+      let partXml: string;
+      let partRebuilt = false;
+      try {
+        partXml = applyInPlace(partCleaned.xml, partExtract, partChanges);
+      } catch {
+        // Same dual-path contract as the body: rebuild the part from its
+        // sanitized text (header/footer parts are plain paragraph hosts).
+        partXml = buildRebuiltPartXml(partCleaned.xml, partScrub.text);
+        partRebuilt = true;
+        rebuiltParts += 1;
+      }
+      const expectedPart = partRebuilt
+        ? partScrub.text.endsWith("\n")
+          ? partScrub.text
+          : partScrub.text + "\n"
+        : partScrub.text;
+      const partVerify = extractDocxText(partXml);
+      if (partVerify.text !== expectedPart) {
+        throw new Error(`docx_part_apply_failed:${name}:text_roundtrip`);
+      }
+      for (const span of partScrub.receipt.spans) {
+        if (span.action === "keep") continue;
+        if (partVerify.text.includes(partExtract.text.slice(span.start, span.end))) {
+          partResidualHits += 1;
+        }
+      }
+      partOverrides.set(name, partXml);
+    }
+  }
+
+  // Kept comments: author metadata full-masked first (raw-level splice, from
+  // the end so earlier offsets stay valid), then the comment text flow goes
+  // through the same scrub. Comments carry no rebuilt form (the w:comments
+  // wrapper is structural), so an in-place failure fails closed.
+  let commentSanitizedSurfaces = 0;
+  let commentAuthorMasked = 0;
+  let commentResidualHits = 0;
+  if (!removeComments) {
+    const commentsEntry = zip.file("word/comments.xml");
+    if (commentsEntry !== null) {
+      const rawComments = await commentsEntry.async("string");
+      let working = rawComments;
+      const authors = collectCommentAuthorSurfaces(rawComments);
+      for (let k = authors.length - 1; k >= 0; k -= 1) {
+        const author = authors[k]!;
+        const masked = renderMask("fullMask", "name", author.surface);
+        working =
+          working.slice(0, author.rawStart) +
+          escapeXml(masked) +
+          working.slice(author.rawEnd);
+        commentAuthorMasked += 1;
+        scrub.ledger.recordMask(
+          { surface: author.surface, splitTag: null },
+          "fullMask",
+          masked,
+        );
+      }
+      const cCleaned = cleanDocumentXml(working, { stripCommentMarkers: false });
+      const cExtract = extractDocxText(cCleaned.xml);
+      if (cExtract.text.trim().length > 0) {
+        const cScrub = await engine.scrubText(cExtract.text, {
+          ledger: scrub.ledger,
+        });
+        const cChanges = spansToChanges(cExtract.text, cScrub.receipt.spans);
+        commentSanitizedSurfaces = cChanges.length;
+        const cXml = applyInPlace(cCleaned.xml, cExtract, cChanges);
+        const cVerify = extractDocxText(cXml);
+        if (cVerify.text !== cScrub.text) {
+          throw new Error("docx_part_apply_failed:word/comments.xml:text_roundtrip");
+        }
+        for (const span of cScrub.receipt.spans) {
+          if (span.action === "keep") continue;
+          if (cVerify.text.includes(cExtract.text.slice(span.start, span.end))) {
+            commentResidualHits += 1;
+          }
+        }
+        partOverrides.set("word/comments.xml", cXml);
+      } else if (commentAuthorMasked > 0) {
+        partOverrides.set("word/comments.xml", cCleaned.xml);
+      }
+    }
+  }
+
+  const removals: RepackRemovals = {
+    removeComments,
+    headerFooterParts: removeHeaderFooter ? headerFooterParts : [],
+    partOverrides,
+  };
   let strategy = options.strategy ?? "in_place";
   let fallbackReason: string | undefined;
   let docXmlOut: string;
@@ -875,7 +1286,7 @@ export async function scrubDocxBuffer(
     docXmlOut = buildRebuiltDocumentXml(rawDoc, fullSanitized);
   } else {
     try {
-      docXmlOut = applyInPlace(cleaned.xml, extract, changes);
+      docXmlOut = applyInPlace(refStrip.xml, extract, changes);
     } catch (error) {
       strategy = "rebuilt";
       fallbackReason = error instanceof Error ? error.message : String(error);
@@ -883,19 +1294,23 @@ export async function scrubDocxBuffer(
     }
   }
 
-  let packed = await repackDocx(input, docXmlOut);
+  let packed = await repackDocx(input, docXmlOut, removals);
   let verify = await verifyOutput(
     packed.docx,
     countsBefore,
     fullSanitized,
     strategy === "in_place",
+    { removeComments, removeHeaderFooter },
   );
   if (!verify.ok && strategy === "in_place") {
     strategy = "rebuilt";
     fallbackReason = `verify:${verify.reason}`;
     docXmlOut = buildRebuiltDocumentXml(rawDoc, fullSanitized);
-    packed = await repackDocx(input, docXmlOut);
-    verify = await verifyOutput(packed.docx, countsBefore, fullSanitized, false);
+    packed = await repackDocx(input, docXmlOut, removals);
+    verify = await verifyOutput(packed.docx, countsBefore, fullSanitized, false, {
+      removeComments,
+      removeHeaderFooter,
+    });
   }
   if (!verify.ok) {
     throw new Error(`docx_verify_failed:${verify.reason}`);
@@ -925,6 +1340,7 @@ export async function scrubDocxBuffer(
     // header hit fired, the ticket-4 contract).
     text: fullSanitized,
     receipt: scrub.receipt,
+    ledger: scrub.ledger,
     writeback: {
       strategy,
       ...(fallbackReason !== undefined ? { fallbackReason } : {}),
@@ -941,6 +1357,42 @@ export async function scrubDocxBuffer(
       tableCells: extract.cells.length,
       headerColumns: header.columns,
       headerHits: header.hits,
+      // Ticket 13 switch receipts: present when the switch state produced
+      // observable numbers (B7).
+      ...(headerFooterParts.length > 0 || removeHeaderFooter
+        ? {
+            headerFooter: {
+              removedParts: packed.removedHeaderFooterParts,
+              keptParts: removeHeaderFooter ? 0 : keptHeaderFooterParts,
+              sanitizedSurfaces: partSanitizedSurfaces,
+              keptResidualHits: partResidualHits,
+              ...(rebuiltParts > 0 ? { rebuiltParts } : {}),
+            },
+          }
+        : {}),
+      ...(removeComments ||
+      packed.removedCommentParts > 0 ||
+      commentSanitizedSurfaces > 0 ||
+      commentAuthorMasked > 0
+        ? {
+            comments: {
+              removed: removeComments,
+              keptSanitizedSurfaces: commentSanitizedSurfaces,
+              authorSurfacesMasked: commentAuthorMasked,
+              keptResidualHits: commentResidualHits,
+            },
+          }
+        : {}),
+      ...(removeWatermark ||
+      removedWatermarkPicts > 0 ||
+      textWatermarksIgnored > 0
+        ? {
+            watermark: {
+              removedShapes: removedWatermarkPicts,
+              textWatermarksIgnored,
+            },
+          }
+        : {}),
     },
   };
 }
