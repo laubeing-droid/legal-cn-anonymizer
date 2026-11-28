@@ -38,6 +38,13 @@ export function verifyModelFiles(modelDir: string, manifest: NerManifest): void 
 export async function createNerSession(modelDir: string): Promise<ort.InferenceSession> {
   return ort.InferenceSession.create(join(modelDir, "model_int8pc.onnx"), {
     executionProviders: ["cpu"],
+    // Wave-1 memory remediation: the CPU arena accumulates shape-specific
+    // allocations across pass-1 (short sentences) and pass-2 (512-token
+    // windows) and never shrinks, driving worker RSS past the wave-end gate.
+    // Disabling it does not change any inference result (same weights, same
+    // graph, same outputs): bench re-run with identical span counts and
+    // memory p95 836.2 -> 451.0 MB, docx/kilo times on par.
+    enableCpuMemArena: false,
   });
 }
 

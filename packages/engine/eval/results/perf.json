@@ -27,69 +27,67 @@
   "results": {
     "docxSingleFileSeconds": {
       "runsRaw": [
-        4.044,
-        4.063,
-        3.99,
-        3.866,
-        4.206
+        4.143,
+        4.088,
+        4.064,
+        3.892,
+        4.383
       ],
-      "p95": 4.206,
+      "p95": 4.383,
       "spansPerRun": 216,
       "chars": 3903
     },
     "memoryRssMb": {
       "samplesRaw": [
-        640.031,
-        837.148,
-        681.988,
-        689.875,
-        692.285,
-        692.445,
-        692.453
+        451.211,
+        451.512,
+        299.859,
+        303.613,
+        305.32,
+        304.395,
+        290.484
       ],
-      "p95": 837.148,
+      "p95": 451.512,
       "gcBeforeSample": true
     },
     "kiloCharsMs": {
       "runsRaw": [
-        1280.848,
-        1360.511,
-        1271.629,
-        1349.21,
-        1368.267,
-        1387.823,
-        1233.965,
-        1300.253,
-        1249.022,
-        1284.804,
-        1220.408,
-        1401.78
+        1347.558,
+        1218.319,
+        1213.946,
+        1269.292,
+        1298.624,
+        1227.197,
+        1570.044,
+        1260.892,
+        1265.184,
+        1308.282,
+        1232.848,
+        1264.132
       ],
-      "p95": 1401.78,
+      "p95": 1570.044,
       "spansPerCall": 45
     }
   },
   "gates": {
     "docx": {
-      "valueSec": 4.206,
+      "valueSec": 4.383,
       "max": 10,
       "within": true
     },
     "memory": {
-      "valueMb": 837.148,
+      "valueMb": 451.512,
       "max": 730,
-      "within": false
+      "within": true
     },
     "kiloChars": {
-      "valueMs": 1401.78,
+      "valueMs": 1570.044,
       "max": 2000,
       "within": true
     }
   },
-  "overGates": [
-    "memory p95 837.148MB >= 730MB"
-  ],
-  "withinAllGates": false,
+  "overGates": [],
+  "withinAllGates": true,
   "notes": [
     "docx 单文件=合成单文档全链路（scrubDocxBuffer 含 zip 解析+原位回写+zip 重压缩）。",
     "内存 p95 口径：每轮采样前 --expose-gc 全量 GC（GC 余量），取 RSS p95；RSS 含已载入的 NER 模型与 onnxruntime arena（大头，不随 GC 归零），为全引擎交付路径的真实占用。",
