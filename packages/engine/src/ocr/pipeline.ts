@@ -1,0 +1,180 @@
+// OCR pipeline orchestration (ticket 16): det → per-line crop → (cls flip
+// decision) → rec, over the three hash-locked PP-OCRv6 ONNX models via
+// onnxruntime-node (台账 A8: PaddleOCR 转 ONNX 走 ort，减 Python 边车).
+//
+// Output: detected text lines in reading order (top→bottom, left→right) with
+// pixel boxes, per-line score, and the concatenated OCR text with per-line
+// offsets — the offset table is what maps PII spans detected on the OCR text
+// back to pixel geometry (the span-alignment mechanism slot: normalized-text
+// alignment with proportional char mapping within a line box, honestly
+// declared).
+
+import sharp from "sharp";
+import * as ort from "onnxruntime-node";
+import { resolveOcrModels, type OcrModelSource } from "./models.ts";
+import { runDet, DET_DEFAULTS, type DetOptions, type PixelBox } from "./det.ts";
+import { runCls, rotate180 } from "./cls.ts";
+import { runRec, loadCharset, type Charset, type RecAlternative } from "./rec.ts";
+
+export type { PixelBox } from "./det.ts";
+
+export interface OcrLine {
+  text: string;
+  score: number;
+  box: PixelBox;
+  angleFlipped: boolean;
+  /** Runner-up CTC candidates per char (correction-evidence candidates). */
+  alternatives: RecAlternative[][];
+}
+
+export interface OcrImageResult {
+  width: number;
+  height: number;
+  lines: OcrLine[];
+  /** Lines joined with "\n" in reading order. */
+  text: string;
+  /** text offset of each line's first char (parallel to lines). */
+  lineStarts: number[];
+  timings: { detMs: number; clsMs: number; recMs: number };
+}
+
+export interface OcrOptions {
+  /** Angle classification before recognition (default true). */
+  enableCls?: boolean;
+  det?: Partial<DetOptions>;
+}
+
+export class OcrSession {
+  private readonly source: OcrModelSource;
+  private readonly detSession: ort.InferenceSession;
+  private readonly clsSession: ort.InferenceSession | null;
+  private readonly recSession: ort.InferenceSession;
+  private readonly charset: Charset;
+
+  private constructor(
+    source: OcrModelSource,
+    detSession: ort.InferenceSession,
+    clsSession: ort.InferenceSession | null,
+    recSession: ort.InferenceSession,
+    charset: Charset,
+  ) {
+    this.source = source;
+    this.detSession = detSession;
+    this.clsSession = clsSession;
+    this.recSession = recSession;
+    this.charset = charset;
+  }
+
+  static async create(options: { modelsDir?: string } = {}): Promise<OcrSession> {
+    const source = await resolveOcrModels(options);
+    const detSession = await ort.InferenceSession.create(source.files.det);
+    const clsSession = await ort.InferenceSession.create(source.files.cls);
+    const recSession = await ort.InferenceSession.create(source.files.rec);
+    const charset = loadCharset(source.files.dict);
+    return new OcrSession(source, detSession, clsSession, recSession, charset);
+  }
+
+  get modelOrigin(): OcrModelSource["origin"] {
+    return this.source.origin;
+  }
+
+  /** Recognize one image: text lines + boxes + concatenated text/offsets. */
+  async ocrImage(
+    input: Uint8Array,
+    options: OcrOptions = {},
+  ): Promise<OcrImageResult> {
+    const detStart = performance.now();
+    const det = await runDet(this.detSession, input, {
+      ...DET_DEFAULTS,
+      ...options.det,
+    });
+    const detMs = performance.now() - detStart;
+
+    let clsMs = 0;
+    let recMs = 0;
+    const lines: OcrLine[] = [];
+    for (const box of det.boxes) {
+      const cropBuffer = await sharp(input)
+        .extract({
+          left: box.x0,
+          top: box.y0,
+          width: box.x1 - box.x0,
+          height: box.y1 - box.y0,
+        })
+        .png()
+        .toBuffer();
+      let recInput: Uint8Array = cropBuffer;
+      let angleFlipped = false;
+      if (this.clsSession !== null && options.enableCls !== false) {
+        const clsStart = performance.now();
+        const cls = await runCls(this.clsSession, cropBuffer);
+        clsMs += performance.now() - clsStart;
+        if (cls.flip) {
+          recInput = await rotate180(cropBuffer);
+          angleFlipped = true;
+        }
+      }
+      const recStart = performance.now();
+      const [rec] = await runRec(this.recSession, [recInput], this.charset);
+      recMs += performance.now() - recStart;
+      lines.push({
+        text: rec.text,
+        score: rec.score,
+        box: { x0: box.x0, y0: box.y0, x1: box.x1, y1: box.y1 },
+        angleFlipped,
+        alternatives: rec.alternatives,
+      });
+    }
+
+    const text = lines.map((line) => line.text).join("\n");
+    const lineStarts: number[] = [];
+    let offset = 0;
+    for (const line of lines) {
+      lineStarts.push(offset);
+      offset += line.text.length + 1; // + "\n"
+    }
+    return {
+      width: det.width,
+      height: det.height,
+      lines,
+      text,
+      lineStarts,
+      timings: { detMs, clsMs, recMs },
+    };
+  }
+
+  async dispose(): Promise<void> {
+    await this.detSession.release();
+    await this.recSession.release();
+    if (this.clsSession !== null) await this.clsSession.release();
+  }
+}
+
+/**
+ * Map a span of the concatenated OCR text back to pixel boxes (span 对齐).
+ * Each line intersecting the span contributes one box: the line's full height,
+ * x-range proportional to the char fraction inside the line. CJK text is
+ * near-monospaced so the mapping is tight; mixed-width text is an
+ * approximation, declared honestly here.
+ */
+export function ocrSpanBoxes(
+  result: Pick<OcrImageResult, "lines" | "lineStarts">,
+  start: number,
+  end: number,
+): PixelBox[] {
+  const boxes: PixelBox[] = [];
+  for (let i = 0; i < result.lines.length; i += 1) {
+    const lineStart = result.lineStarts[i]!;
+    const lineEnd = lineStart + result.lines[i]!.text.length;
+    if (end <= lineStart || start >= lineEnd) continue;
+    const from = Math.max(0, start - lineStart);
+    const to = Math.min(result.lines[i]!.text.length, end - lineStart);
+    const len = result.lines[i]!.text.length;
+    const box = result.lines[i]!.box;
+    const width = box.x1 - box.x0;
+    const x0 = Math.round(box.x0 + (from / len) * width);
+    const x1 = Math.round(box.x0 + (to / len) * width);
+    boxes.push({ x0: Math.min(x0, x1), y0: box.y0, x1: Math.max(x0, x1), y1: box.y1 });
+  }
+  return boxes;
+}

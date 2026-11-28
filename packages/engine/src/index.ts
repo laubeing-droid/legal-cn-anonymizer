@@ -260,4 +260,46 @@ export type {
   TreeScan,
 } from "./writeback/filenames.ts";
 
+export { OcrSession, ocrSpanBoxes } from "./ocr/pipeline.ts";
+export type { OcrImageResult, OcrLine, OcrOptions } from "./ocr/pipeline.ts";
+export { resolveOcrModels, OcrModelUnavailableError } from "./ocr/models.ts";
+export type { OcrModelFiles, OcrModelSource } from "./ocr/models.ts";
+export {
+  applyManualCorrection,
+  applyProjectCorrections,
+  autoCorrect,
+  autoCorrectConfusables,
+  autoCorrectLexicon,
+  autoCorrectRepeatDigits,
+  CORRECTION_CHAIN_FILENAME,
+  CORRECTION_CHAIN_SCHEMA,
+  DEFAULT_CORRECTION_LEXICON,
+  emptyCorrectionChain,
+  loadCorrectionChain,
+  ProjectCorrectionStore,
+  saveCorrectionChain,
+  stripCorrectionSurfaces,
+} from "./ocr/correction.ts";
+export type {
+  AutoCorrectInput,
+  CorrectionEvidenceKind,
+  CorrectionScope,
+  ManualCorrectionOutput,
+  ManualCorrectionRequest,
+  OcrCorrectionChain,
+  OcrCorrectionEntry,
+  ProjectCorrectionRule,
+  StrippedCorrectionEntry,
+} from "./ocr/correction.ts";
+export {
+  CHECKPOINT_FILENAME,
+  CHECKPOINT_SCHEMA,
+  OcrCheckpointError,
+  OcrCheckpointStore,
+  runWithCheckpoint,
+} from "./ocr/checkpoint.ts";
+export type { OcrCheckpointEntry, CheckpointRunReport } from "./ocr/checkpoint.ts";
+export { scrubImageOcr } from "./ocr/redact.ts";
+export type { OcrRedactOptions, OcrRedactReceipt, OcrRedactResult, OcrRedactSpan } from "./ocr/redact.ts";
+
 export const VERSION = "0.0.0";

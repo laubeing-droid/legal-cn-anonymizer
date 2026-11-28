@@ -5,6 +5,7 @@
 | fishonbike/vault-engine | Apache-2.0 | Fork history; base skeleton (detection -> pseudonym -> local map -> report) |
 | data-privacy-stack/presidio | Apache-2.0 | Recognizer registry / pattern / context / checksum / operator concepts (optional extra) |
 | RapidAI/RapidOCR | Apache-2.0 | Local Chinese OCR (ONNX CPU). OCR model files are separately copyrighted; redistribution tracked in `models/manifest.json` |
+| PaddlePaddle/PaddleOCR | Apache-2.0 | CTC charset dict `models/ppocrv6_dict.txt` (PaddleOCR upstream `ppocr/utils/dict/ppocrv6_dict.txt`, unmodified) for the PP-OCRv6 rec model; hash-locked in `models/manifest.json → ocr.files` |
 | pypdfium2-team/pypdfium2 | Apache-2.0 / BSD-3-Clause | PDF rendering, text extraction, page/attachment inspection |
 | microsoft/markitdown | MIT | Post-sanitization AI markdown auxiliary conversion only |
 | zhendong/safe-redact | MIT | DOCX/PDF hidden-content cleanup checklist reference (checklist only, not its warn-and-continue behavior) |
