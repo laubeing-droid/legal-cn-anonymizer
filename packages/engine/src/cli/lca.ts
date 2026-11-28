@@ -1,6 +1,8 @@
 #!/usr/bin/env node
-// CLI entry (bin names: lca, legal-cn-anonymizer). Skeleton commands:
-// scrub over stdin/file with the four-mode slot. The full command set and
+// CLI entry (bin names: lca, legal-cn-anonymizer). Commands: scrub over
+// stdin/file with the four-mode slot; NER runs in the ner-worker (ticket 3
+// wiring) and an unavailable model keeps the rules-only path with the reason
+// recorded in the receipt — never a silent pass. The full command set and
 // the final exit-code contract land in later tickets; until then:
 // 0 = success, 1 = runtime failure, 2 = usage error.
 
@@ -13,7 +15,7 @@ Usage:
   lca <command> [options]
 
 Commands:
-  scrub           sanitize text (rules stub until the merged ruleset lands)
+  scrub           sanitize text (rules + NER via the ner-worker)
 
 Options:
   --mode <mode>   alias | partial | full | blank   (default: alias)
@@ -74,7 +76,7 @@ function parseArgs(argv: readonly string[]): { command: string; args: ScrubArgs 
   return { command, args };
 }
 
-function main(): void {
+async function main(): Promise<void> {
   const { command, args } = parseArgs(process.argv.slice(2));
 
   if (command === "help" || command === "") {
@@ -91,22 +93,26 @@ function main(): void {
     : readFileSync(0, "utf8");
 
   const engine = createEngine({ mode: args.mode });
-  const result = engine.scrubText(input);
+  try {
+    const result = await engine.scrubText(input);
 
-  process.stderr.write(`${JSON.stringify(result.receipt)}\n`);
-  if (args.out !== undefined) {
-    writeFileSync(args.out, result.text, "utf8");
-  } else {
-    process.stdout.write(result.text);
-    if (result.text.length > 0 && !result.text.endsWith("\n")) {
-      process.stdout.write("\n");
+    process.stderr.write(`${JSON.stringify(result.receipt)}\n`);
+    if (args.out !== undefined) {
+      writeFileSync(args.out, result.text, "utf8");
+    } else {
+      process.stdout.write(result.text);
+      if (result.text.length > 0 && !result.text.endsWith("\n")) {
+        process.stdout.write("\n");
+      }
     }
+  } finally {
+    await engine.dispose();
   }
   process.exit(0);
 }
 
 try {
-  main();
+  await main();
 } catch (error) {
   process.stderr.write(
     `runtime failure: ${error instanceof Error ? error.message : String(error)}\n`,

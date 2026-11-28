@@ -3,18 +3,99 @@
 // thread stays responsive; the main side talks to it only through the
 // request/response protocol below.
 //
-// Real inference wiring is ticket 3 — until then "infer" requests fail
-// closed with ner_not_wired instead of pretending success.
+// Ticket 3 wires the real model in: the ner-cn-v3 slot resolves through the
+// 0c vault mechanism (vault install first, repo master copy as development
+// fallback), every pinned file is re-verified before the session is created,
+// and inference runs the full ticket-3 pipeline (sentence split, batch 16
+// dynamic padding, purity gate, second pass, continuation/page-seam stitch).
+// Failure is fail-closed with a named code — never a silent pass.
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { parentPort } from "node:worker_threads";
+import { BertWordPieceTokenizer } from "./tokenizer.ts";
+import { createNerSession, type NerManifest } from "./inference.ts";
+import {
+  ModelUnavailableError,
+  resolveNerModelSource,
+} from "./model-source.ts";
+import { runNerPipeline, type NerContext, type NerPipelineOptions } from "./pipeline.ts";
+import type { NerSpan } from "./continuation.ts";
+
+export interface WorkerModelOptions {
+  /** Explicit model directory override (bypasses vault/master resolution). */
+  modelDir?: string;
+  /** Vault root override (tests use temp vaults). */
+  vaultRoot?: string;
+}
 
 export type WorkerRequest =
   | { id: number; type: "ping" }
-  | { id: number; type: "infer"; text: string };
+  | { id: number; type: "init"; modelDir?: string; vaultRoot?: string }
+  | {
+      id: number;
+      type: "infer";
+      text: string;
+      seams?: number[];
+      secondPass?: boolean;
+      modelDir?: string;
+      vaultRoot?: string;
+    };
+
+export type WorkerFailureCode = "model_unavailable" | "ner_inference_failed";
 
 export type WorkerResponse =
   | { id: number; ok: true; type: "pong" }
-  | { id: number; ok: false; code: "ner_not_wired"; message: string };
+  | {
+      id: number;
+      ok: true;
+      type: "ready";
+      modelSource: "vault" | "master";
+      modelReleaseTag: string;
+    }
+  | {
+      id: number;
+      ok: true;
+      type: "spans";
+      /** Document-offset spans; surfaces never cross this boundary. */
+      spans: NerSpan[];
+      meta: {
+        modelSource: "vault" | "master";
+        modelReleaseTag: string;
+        pass1: { segments: number; batches: number; spans: number; inferMs: number };
+        pass2: { windows: number; batches: number; spans: number; inferMs: number } | null;
+        purityRejected: number;
+        continuationMerged: number;
+        totalMs: number;
+      };
+    }
+  | { id: number; ok: false; code: WorkerFailureCode; message: string };
+
+let context: NerContext | null = null;
+
+async function ensureContext(modelOptions: WorkerModelOptions): Promise<NerContext> {
+  if (context !== null) return context;
+  const source = await resolveNerModelSource({
+    vaultRoot: modelOptions.vaultRoot,
+    masterDir: modelOptions.modelDir,
+  });
+  const manifest = JSON.parse(
+    readFileSync(join(source.dir, "manifest.json"), "utf8"),
+  ) as NerManifest;
+  const tokenizer = new BertWordPieceTokenizer(join(source.dir, "vocab.txt"), {
+    doLowerCase: true,
+    tokenizeChineseChars: true,
+  });
+  const session = await createNerSession(source.dir);
+  context = {
+    session,
+    tokenizer,
+    id2label: manifest.labels.id2label,
+    modelSource: source.origin,
+    modelReleaseTag: source.modelReleaseTag,
+  };
+  return context;
+}
 
 const port = parentPort;
 if (!port) {
@@ -22,17 +103,50 @@ if (!port) {
 }
 
 port.on("message", (request: WorkerRequest) => {
-  if (request.type === "ping") {
-    const pong: WorkerResponse = { id: request.id, ok: true, type: "pong" };
-    port.postMessage(pong);
-    return;
-  }
-  // Ticket 3 replaces this with tokenizer + session inference.
-  const refusal: WorkerResponse = {
-    id: request.id,
-    ok: false,
-    code: "ner_not_wired",
-    message: "model inference is not wired into the worker yet",
-  };
-  port.postMessage(refusal);
+  void (async () => {
+    try {
+      if (request.type === "ping") {
+        const pong: WorkerResponse = { id: request.id, ok: true, type: "pong" };
+        port.postMessage(pong);
+        return;
+      }
+      if (request.type === "init") {
+        const ctx = await ensureContext(request);
+        const ready: WorkerResponse = {
+          id: request.id,
+          ok: true,
+          type: "ready",
+          modelSource: ctx.modelSource,
+          modelReleaseTag: ctx.modelReleaseTag,
+        };
+        port.postMessage(ready);
+        return;
+      }
+      // infer
+      const ctx = await ensureContext(request);
+      const options: NerPipelineOptions = {
+        seams: request.seams,
+        secondPass: request.secondPass,
+      };
+      const result = await runNerPipeline(request.text, ctx, options);
+      const response: WorkerResponse = {
+        id: request.id,
+        ok: true,
+        type: "spans",
+        spans: result.spans,
+        meta: { ...result.meta },
+      };
+      port.postMessage(response);
+    } catch (error) {
+      const code: WorkerFailureCode =
+        error instanceof ModelUnavailableError ? "model_unavailable" : "ner_inference_failed";
+      const failure: WorkerResponse = {
+        id: "id" in request ? request.id : -1,
+        ok: false,
+        code,
+        message: error instanceof Error ? error.message : String(error),
+      };
+      port.postMessage(failure);
+    }
+  })();
 });

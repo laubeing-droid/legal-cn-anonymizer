@@ -1,7 +1,8 @@
 // Main-side handle for the ner-worker thread. Owns the thread lifetime
-// (lazy start, request/response round-trip, dispose). The engine records NER
-// availability honestly in the receipt — rules-only until the model join
-// lands in the worker (ticket 3).
+// (lazy start, request/response round-trip, dispose). Since ticket 3 the
+// worker runs the real model; the engine records NER availability honestly in
+// the receipt — a model-unavailable worker keeps the rules-only path with a
+// named failure code, never a silent pass.
 //
 // The worker file is resolved with a runtime extension sniff so the same
 // source runs under node type stripping (.ts) and from the compiled dist
@@ -10,12 +11,55 @@
 import { Worker } from "node:worker_threads";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import type { WorkerRequest, WorkerResponse } from "./worker.ts";
+import type {
+  WorkerModelOptions,
+  WorkerRequest,
+  WorkerResponse,
+} from "./worker.ts";
+import type { NerSpan } from "./continuation.ts";
+
+// Omit distributes over the request union so each call site checks against
+// its own request member's keys.
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
+  ? Omit<T, K>
+  : never;
+
+export type WorkerRequestInput = DistributiveOmit<WorkerRequest, "id">;
+
+export interface InferMeta {
+  modelSource: "vault" | "master";
+  modelReleaseTag: string;
+  pass1: { segments: number; batches: number; spans: number; inferMs: number };
+  pass2: { windows: number; batches: number; spans: number; inferMs: number } | null;
+  purityRejected: number;
+  continuationMerged: number;
+  totalMs: number;
+}
+
+export type InferSuccess = {
+  ok: true;
+  type: "spans";
+  spans: NerSpan[];
+  meta: InferMeta;
+};
+
+export type InferFailure = {
+  ok: false;
+  code: "model_unavailable" | "ner_inference_failed";
+  message: string;
+};
+
+export type InferResult = InferSuccess | InferFailure;
 
 export class NerWorkerClient {
   private worker: Worker | null = null;
   private seq = 0;
   private pending = new Map<number, (response: WorkerResponse) => void>();
+  private modelOptions: WorkerModelOptions;
+
+  constructor(modelOptions: WorkerModelOptions = {}) {
+    this.modelOptions = modelOptions;
+  }
 
   private ensureWorker(): Worker {
     if (this.worker !== null) return this.worker;
@@ -37,7 +81,7 @@ export class NerWorkerClient {
         settle({
           id: -1,
           ok: false,
-          code: "ner_not_wired",
+          code: "ner_inference_failed",
           message: `worker thread failed: ${error.message}`,
         });
       }
@@ -51,7 +95,7 @@ export class NerWorkerClient {
     return worker;
   }
 
-  call(request: Omit<WorkerRequest, "id">): Promise<WorkerResponse> {
+  call(request: WorkerRequestInput): Promise<WorkerResponse> {
     const id = (this.seq += 1);
     return new Promise((resolve, reject) => {
       this.pending.set(id, resolve);
@@ -69,6 +113,38 @@ export class NerWorkerClient {
     if (!(response.ok && response.type === "pong")) {
       throw new Error(`ner-worker ping failed: ${JSON.stringify(response)}`);
     }
+  }
+
+  // Load the model eagerly (worker stays warm for the first infer call).
+  async init(): Promise<void> {
+    const response = await this.call({ type: "init", ...this.modelOptions });
+    if (!response.ok) {
+      throw new Error(`${response.code}: ${response.message}`);
+    }
+  }
+
+  async infer(
+    text: string,
+    options: { seams?: readonly number[]; secondPass?: boolean } = {},
+  ): Promise<InferResult> {
+    const response = await this.call({
+      type: "infer",
+      text,
+      ...(options.seams !== undefined ? { seams: [...options.seams] } : {}),
+      ...(options.secondPass !== undefined ? { secondPass: options.secondPass } : {}),
+      ...this.modelOptions,
+    });
+    if (response.ok && response.type === "spans") {
+      return { ok: true, type: "spans", spans: response.spans, meta: response.meta };
+    }
+    if (!response.ok) {
+      return { ok: false, code: response.code, message: response.message };
+    }
+    return {
+      ok: false,
+      code: "ner_inference_failed",
+      message: `unexpected worker response type: ${JSON.stringify(response.type)}`,
+    };
   }
 
   async dispose(): Promise<void> {

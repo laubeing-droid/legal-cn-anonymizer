@@ -1,6 +1,9 @@
 // ONNX Runtime inference for the ner-cn-v3 token-classification slot.
 // Hash verification is fail-closed: any missing/mismatched file throws before
 // a session is created, never degrading to a silent pass.
+//
+// Ticket 3 adds batch classification (batch 16, dynamic padding to the longest
+// row in each batch) and offset-based span decoding.
 
 import { createHash } from "node:crypto";
 import { join } from "node:path";
@@ -13,6 +16,7 @@ export interface ModelManifestFileSpec {
 }
 
 export interface NerManifest {
+  modelReleaseTag?: string;
   files: Record<string, ModelManifestFileSpec>;
   labels: {
     id2label: Record<string, string>;
@@ -43,6 +47,21 @@ export interface TokenClassification {
   labels: string[];
 }
 
+export interface BatchInputs {
+  inputIds: number[];
+  attentionMask: number[];
+  tokenTypeIds: number[];
+}
+
+export interface BatchClassification {
+  logitsDims: number[];
+  /** Argmax label id per row, sliced to the row's real (pre-padding) length. */
+  labelIds: number[][];
+  labels: string[][];
+  /** Wall-clock ms of the session.run call (padding/argmax excluded). */
+  runMs: number;
+}
+
 const FEED_ALIASES: Record<string, "inputIds" | "attentionMask" | "tokenTypeIds"> = {
   input_ids: "inputIds",
   attention_mask: "attentionMask",
@@ -50,56 +69,92 @@ const FEED_ALIASES: Record<string, "inputIds" | "attentionMask" | "tokenTypeIds"
   segment_ids: "tokenTypeIds",
 };
 
-export async function classifyTokens(
+// Batch inference with DYNAMIC padding: every batch is padded to the longest
+// row it actually contains (never to the model maximum), the [PAD] rows carry
+// attention_mask 0 so their logits are meaningless and are sliced away before
+// decoding.
+export async function classifyBatch(
   session: ort.InferenceSession,
-  encoded: { inputIds: number[]; attentionMask: number[]; tokenTypeIds: number[] },
+  batch: BatchInputs[],
+  padId: number,
   id2label: Record<string, string>,
-): Promise<TokenClassification> {
+): Promise<BatchClassification> {
+  if (batch.length === 0) {
+    return { logitsDims: [], labelIds: [], labels: [], runMs: 0 };
+  }
+  const seqLen = Math.max(...batch.map((row) => row.inputIds.length));
+  const shape = [batch.length, seqLen];
+
   const source: Record<string, number[]> = {
-    inputIds: encoded.inputIds,
-    attentionMask: encoded.attentionMask,
-    tokenTypeIds: encoded.tokenTypeIds,
+    inputIds: [],
+    attentionMask: [],
+    tokenTypeIds: [],
   };
+  for (const row of batch) {
+    const pad = seqLen - row.inputIds.length;
+    source.inputIds.push(...row.inputIds, ...Array<number>(pad).fill(padId));
+    source.attentionMask.push(...row.attentionMask, ...Array<number>(pad).fill(0));
+    source.tokenTypeIds.push(...row.tokenTypeIds, ...Array<number>(pad).fill(0));
+  }
+
   const feeds: Record<string, ort.Tensor> = {};
   for (const name of session.inputNames) {
     const key = FEED_ALIASES[name];
     if (key === undefined) continue;
     const data = source[key];
-    feeds[name] = new ort.Tensor("int64", BigInt64Array.from(data, (v) => BigInt(v)), [
-      1,
-      data.length,
-    ]);
+    feeds[name] = new ort.Tensor("int64", BigInt64Array.from(data, (v) => BigInt(v)), shape);
   }
   const missing = session.inputNames.filter((n) => feeds[n] === undefined);
   if (missing.length > 0) {
     throw new Error(`model requires inputs we do not feed: ${missing.join(", ")}`);
   }
 
+  const t0 = performance.now();
   const results = await session.run(feeds);
+  const runMs = performance.now() - t0;
   const logits = results[session.outputNames[0]];
   const dims = logits.dims;
-  const seqLen = dims[dims.length - 2];
   const classCount = dims[dims.length - 1];
   const logitsData = logits.data as Float32Array;
-  const stride = dims.length === 3 ? dims[2] : classCount;
 
-  const labelIds: number[] = [];
-  for (let i = 0; i < seqLen; i += 1) {
-    let best = 0;
-    let bestScore = -Infinity;
-    for (let c = 0; c < classCount; c += 1) {
-      const score = logitsData[i * stride + c];
-      if (score > bestScore) {
-        bestScore = score;
-        best = c;
+  const labelIds: number[][] = [];
+  const labels: string[][] = [];
+  for (let b = 0; b < batch.length; b += 1) {
+    const realLen = batch[b]!.inputIds.length;
+    const rowIds: number[] = [];
+    const rowLabels: string[] = [];
+    for (let i = 0; i < realLen; i += 1) {
+      let best = 0;
+      let bestScore = -Infinity;
+      for (let c = 0; c < classCount; c += 1) {
+        const score = logitsData[(b * seqLen + i) * classCount + c];
+        if (score > bestScore) {
+          bestScore = score;
+          best = c;
+        }
       }
+      rowIds.push(best);
+      rowLabels.push(id2label[String(best)] ?? `id-${best}`);
     }
-    labelIds.push(best);
+    labelIds.push(rowIds);
+    labels.push(rowLabels);
   }
+  return { logitsDims: [...dims], labelIds, labels, runMs };
+}
+
+// Single-row convenience kept for the ticket-0 smoke path; delegates to the
+// dynamic-padding batch classifier with a one-row batch.
+export async function classifyTokens(
+  session: ort.InferenceSession,
+  encoded: BatchInputs,
+  id2label: Record<string, string>,
+  padId = 0,
+): Promise<TokenClassification> {
+  const result = await classifyBatch(session, [encoded], padId, id2label);
   return {
-    logitsDims: [...dims],
-    labelIds,
-    labels: labelIds.map((id) => id2label[String(id)] ?? `id-${id}`),
+    logitsDims: result.logitsDims,
+    labelIds: result.labelIds[0] ?? [],
+    labels: result.labels[0] ?? [],
   };
 }
 
@@ -132,6 +187,52 @@ export function decodeSpans(tokens: string[], labels: string[]): LabelSpan[] {
       currentChars = [surface];
     } else if (label.startsWith("I-") && currentType === label.slice(2)) {
       currentChars.push(surface);
+    } else {
+      flush();
+    }
+  }
+  flush();
+  return spans;
+}
+
+export interface OffsetSpan {
+  label: string;
+  /** [start, end) in the text the tokens were encoded from. */
+  start: number;
+  end: number;
+}
+
+// Same contiguous B-/I- decoding, but the span range comes from the tokenizer's
+// piece offsets (exact original-text positions). Pieces of a run share origins,
+// so a span's range is first-piece.start -> last-piece.end.
+export function decodeOffsetSpans(
+  tokens: string[],
+  labels: string[],
+  pieceOffsets: ReadonlyArray<readonly [number, number]>,
+): OffsetSpan[] {
+  const spans: OffsetSpan[] = [];
+  let currentType: string | null = null;
+  let currentStart = -1;
+  let currentEnd = -1;
+  const flush = () => {
+    if (currentType !== null && currentStart >= 0 && currentEnd > currentStart) {
+      spans.push({ label: currentType, start: currentStart, end: currentEnd });
+    }
+    currentType = null;
+    currentStart = -1;
+    currentEnd = -1;
+  };
+  for (let i = 0; i < tokens.length; i += 1) {
+    const token = tokens[i];
+    const label = labels[i];
+    if (token === "[CLS]" || token === "[SEP]") continue;
+    if (label.startsWith("B-")) {
+      flush();
+      currentType = label.slice(2);
+      currentStart = pieceOffsets[i]![0];
+      currentEnd = pieceOffsets[i]![1];
+    } else if (label.startsWith("I-") && currentType === label.slice(2)) {
+      currentEnd = pieceOffsets[i]![1];
     } else {
       flush();
     }

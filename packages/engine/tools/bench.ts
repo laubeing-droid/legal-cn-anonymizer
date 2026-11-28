@@ -28,12 +28,12 @@ const report: Record<string, unknown> = {
 };
 
 for (const mode of MODES) {
-  const engine = createEngine({ mode });
+  const engine = createEngine({ mode, ner: false });
   const latencies: number[] = [];
   let spanCount = 0;
   for (let i = 0; i < WARMUP + RUNS; i += 1) {
     const t0 = performance.now();
-    const result = engine.scrubText(TEXT);
+    const result = await engine.scrubText(TEXT);
     const ms = performance.now() - t0;
     if (i >= WARMUP) latencies.push(ms);
     spanCount = result.receipt.spans.length;

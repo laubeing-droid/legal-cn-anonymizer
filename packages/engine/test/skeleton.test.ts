@@ -85,8 +85,10 @@ test("rules: dedupeLongest keeps the longest non-overlapping match", () => {
   ]);
 });
 
-test("engine: alias mode codes spans, keeps case numbers, honest receipt", () => {
-  const result = createEngine({ mode: "alias" }).scrubText(TEXT);
+test("engine: alias mode codes spans, keeps case numbers, honest receipt", async () => {
+  // ner:false keeps these assertions rules-exact; the NER-wired path is
+  // covered in test/ner-pipeline.test.ts.
+  const result = await createEngine({ mode: "alias", ner: false }).scrubText(TEXT);
   assert.ok(result.text.includes("<手机号A>"), "canon label for the phone class");
   assert.ok(result.text.includes("<身份证号A>"));
   assert.ok(result.text.includes(CASE_NO), "leave-track span stays untouched");
@@ -95,7 +97,7 @@ test("engine: alias mode codes spans, keeps case numbers, honest receipt", () =>
   const receipt = result.receipt;
   assert.equal(receipt.schemaVersion, "engine-receipt-v0");
   assert.equal(receipt.mode, "alias");
-  assert.equal(receipt.ner.available, false);
+  assert.deepEqual(receipt.ner, { available: false, reason: "disabled" });
   assert.equal(receipt.counts.code, 2);
   assert.equal(receipt.counts.keep, 1);
   // The receipt never carries original surfaces.
@@ -104,36 +106,36 @@ test("engine: alias mode codes spans, keeps case numbers, honest receipt", () =>
   assert.ok(!receiptJson.includes(ID));
 });
 
-test("engine: partial/full/blank modes mask without a ledger", () => {
-  const partial = createEngine({ mode: "partial" }).scrubText(TEXT);
+test("engine: partial/full/blank modes mask without a ledger", async () => {
+  const partial = await createEngine({ mode: "partial", ner: false }).scrubText(TEXT);
   assert.ok(partial.text.includes("138****5678"));
   assert.ok(partial.text.includes("110105********4210"));
   assert.equal(partial.receipt.counts.partialMask, 2);
 
-  const full = createEngine({ mode: "full" }).scrubText(TEXT);
+  const full = await createEngine({ mode: "full", ner: false }).scrubText(TEXT);
   assert.ok(full.text.includes("*".repeat(PHONE.length)));
   assert.ok(!full.text.includes(PHONE));
   assert.equal(full.receipt.counts.fullMask, 2);
 
-  const blank = createEngine({ mode: "blank" }).scrubText(TEXT);
+  const blank = await createEngine({ mode: "blank", ner: false }).scrubText(TEXT);
   assert.ok(!blank.text.includes(PHONE));
   assert.ok(blank.text.includes(CASE_NO));
   assert.equal(blank.receipt.counts.erase, 2);
 });
 
-test("engine: review sink hook receives detected spans", () => {
+test("engine: review sink hook receives detected spans", async () => {
   const seen: number[][] = [];
   const sink: ReviewSink = {
     onSpans(spans) {
       seen.push(spans.map((s) => s.start));
     },
   };
-  createEngine({ mode: "partial", reviewSink: sink }).scrubText(TEXT);
+  await createEngine({ mode: "partial", reviewSink: sink, ner: false }).scrubText(TEXT);
   assert.equal(seen.length, 1);
   assert.ok(seen[0]!.length >= 3);
   // Default sink is a no-op and never throws.
-  assert.doesNotThrow(() => {
-    createEngine({ mode: "partial", reviewSink: nullReviewSink }).scrubText(TEXT);
+  await assert.doesNotReject(async () => {
+    await createEngine({ mode: "partial", reviewSink: nullReviewSink, ner: false }).scrubText(TEXT);
   });
 });
 
@@ -151,13 +153,18 @@ test("writeback: replacements apply on disjoint sorted spans", () => {
   assert.equal(rendered.code, "<电话号码A>");
 });
 
-test("ner-worker: ping round-trip and fail-closed infer", async () => {
+test("ner-worker: ping round-trip and real inference (ticket-3 wiring)", async () => {
   const client = new NerWorkerClient();
   try {
     await client.ping();
-    const refusal = await client.call({ type: "infer", text: "张三" });
-    assert.equal(refusal.ok, false);
-    assert.equal(refusal.ok ? null : refusal.code, "ner_not_wired");
+    const result = await client.infer("原告张三诉被告李四离婚纠纷一案。");
+    assert.equal(result.ok, true, result.ok ? "" : `${result.code}: ${result.message}`);
+    if (result.ok) {
+      assert.ok(result.spans.length >= 2, `spans=${JSON.stringify(result.spans)}`);
+      assert.ok(result.spans.every((s) => s.type === "PER" || s.type === "ORG" || s.type === "address"));
+      assert.ok(result.meta.modelSource === "vault" || result.meta.modelSource === "master");
+      assert.ok(result.meta.pass2 !== null, "second pass ran");
+    }
   } finally {
     await client.dispose();
   }
@@ -168,7 +175,7 @@ test("cli: scrub --mode partial end to end (subprocess)", () => {
   const run = spawnSync(
     process.execPath,
     [cliPath, "scrub", "--mode", "partial"],
-    { input: TEXT, encoding: "utf8", timeout: 30_000 },
+    { input: TEXT, encoding: "utf8", timeout: 120_000 },
   );
   assert.equal(run.status, 0, `stderr: ${run.stderr}`);
   assert.ok(run.stdout!.includes("138****5678"));
@@ -176,9 +183,11 @@ test("cli: scrub --mode partial end to end (subprocess)", () => {
   const receipt = JSON.parse(run.stderr!.trim()) as {
     schemaVersion: string;
     counts: Record<string, number>;
+    ner: { available: boolean };
   };
   assert.equal(receipt.schemaVersion, "engine-receipt-v0");
-  assert.equal(receipt.counts.partialMask, 2);
+  assert.ok(receipt.counts.partialMask >= 2, `counts=${JSON.stringify(receipt.counts)}`);
+  assert.equal(receipt.ner.available, true, "CLI runs the NER-wired engine by default");
 });
 
 test("cli: bad usage exits 2 with help on stderr", () => {

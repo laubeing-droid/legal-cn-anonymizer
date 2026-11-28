@@ -27,7 +27,8 @@
     "bench": "node tools/bench.ts",
     "smoke:ner": "node src/ner/smoke.ts",
     "bench:ep": "node src/ner/ep-bench.ts",
-    "verify:dist": "node src/dist/verify-dist.ts"
+    "verify:dist": "node src/dist/verify-dist.ts",
+    "bench:ner": "node tools/bench-ner.ts"
   },
   "dependencies": {
     "adm-zip": "0.5.18",
