@@ -43,5 +43,26 @@ export type {
 } from "./rules/canon.ts";
 export { applyReplacements, renderReplacement } from "./writeback/text.ts";
 export type { RenderedSpan } from "./writeback/text.ts";
+export {
+  applyInPlace,
+  cleanDocumentXml,
+  expandMaskVariants,
+  extractDocxText,
+  locateByText,
+  scrubDocxBuffer,
+  spansToChanges,
+} from "./writeback/docx.ts";
+export type {
+  DocxChange,
+  DocxCleanResult,
+  DocxExtract,
+  DocxStructureCounts,
+  DocxWritebackReceipt,
+  ScrubDocxOptions,
+  ScrubDocxResult,
+  TextRange,
+  WritebackSpan,
+  WtNode,
+} from "./writeback/docx.ts";
 
 export const VERSION = "0.0.0";
