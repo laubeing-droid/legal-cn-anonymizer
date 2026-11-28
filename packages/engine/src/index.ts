@@ -62,6 +62,29 @@ export { NER_ASSET_ID, resolveNerModelSource } from "./ner/model-source.ts";
 export { dedupeLongest, runRules, scanCanon, scanCategoryStructural } from "./rules/engine.ts";
 export type { RuleEngine, RuleSpan } from "./rules/engine.ts";
 export {
+  CUSTOM_RULES_SCHEMA,
+  DEFAULT_RULE_LABEL,
+  RulesStoreError,
+  applyRulesChange,
+  compileCustomRules,
+  defaultRulesStorePath,
+  emptyRulesStore,
+  filterWhitelist,
+  loadRulesStore,
+  parseRulesStore,
+  saveRulesStore,
+  scanBlacklist,
+  scanCustomRules,
+} from "./rules/custom.ts";
+export type {
+  CompiledCustomRule,
+  CompiledCustomRules,
+  CustomRuleRecord,
+  CustomRulesStore,
+  RulesChangeDoc,
+  RulesChangeSummary,
+} from "./rules/custom.ts";
+export {
   assertFixedLookbehind,
   canonRulesPath,
   idCardChecksumValid,

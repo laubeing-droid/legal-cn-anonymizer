@@ -26,8 +26,11 @@ import { basename } from "node:path";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import {
   CodeLedger,
+  compileCustomRules,
   createEngine,
+  defaultRulesStorePath,
   isMode,
+  loadRulesStore,
   matterLedgerPath,
   MODES,
   acquireMatterLock,
@@ -36,10 +39,15 @@ import {
   ReviewArchive,
   ReviewSession,
   reviewEventsPath,
+  RulesStoreError,
+  applyRulesChange,
+  saveRulesStore,
   startReviewServer,
   VERSION,
 } from "../index.ts";
+import type { CompiledCustomRules } from "../index.ts";
 import { defaultVaultRoot } from "../dist/vault.ts";
+import { readClipboard, writeClipboard } from "./clipboard.ts";
 
 const HELP = `legal-cn-anonymizer engine CLI
 
@@ -54,6 +62,18 @@ Commands:
                   (mask/erase classes are irreversible at type level)
   review          start the local human-review loop for a matter
                   (panel on 127.0.0.1; decisions archived in the matter)
+  clip            clipboard / paste-text entry: reads the clipboard (or
+                  --text), sanitizes through the same engine, writes the
+                  sanitized text back to the clipboard; --restore runs the
+                  reverse through a matter code table
+  rules           custom rules store management:
+                    rules list               print the store (JSON)
+                    rules apply --in <f>     apply one change document (JSON
+                    | (stdin)                protocol: revision + add/update/
+                                             remove/enable + blacklist/
+                                             whitelist + spreadsheetHeader
+                                             SearchRows); any violation rejects
+                                             the whole document (exit 2)
 
 Options:
   --mode <mode>   alias | partial | full | blank   (default: partial — the
@@ -62,6 +82,12 @@ Options:
   --out <file>    write output to file             (default: stdout; review default: <in>.sanitized)
   --matter <id>   project scope: scrub shares and persists the code table,
                   restore reads it (stored under the vault directory)
+  --rules <file>  custom rules store (default: <app dir>/custom-rules.json);
+                  scrub/clip scan custom rules + blacklist literals and drop
+                  whitelist-exact spans
+  --text <s>      clip: sanitize this text instead of the clipboard (直贴)
+  --print         clip: also print the resulting text to stdout
+  --restore       clip: restore codes in the clipboard via --matter (reverse)
   --seams <list>  comma-separated character offsets where a page ends; receipt
                   spans carry their 1-based page number (页码标识)
   --port <n>      review panel port                (default: an ephemeral free port)
@@ -72,11 +98,14 @@ Options:
   -h, --help      show this help
 
 Notes:
-  - sanitized text goes to stdout; the machine receipt goes to stderr
+  - sanitized text goes to stdout (clip: to the clipboard; --print mirrors it
+    on stdout); the machine receipt goes to stderr
   - a blocked delivery check (privacy/integrity/utility gate failed) prints a
     named error and exits 1 without writing the deliverable
   - review: the panel URL goes to stdout; decisions are archived under the
     vault directory and the sanitized output is written at apply time
+  - rules apply failures (revision conflict, duplicate/missing rule id, bad
+    pattern, list conflicts) are usage errors — named rules_* error, exit 2
   - exit codes: 0 success, 1 runtime failure (blocked delivery included),
     2 usage error, 3 unauthorized, 4 busy, 5 backend unavailable
 `;
@@ -102,10 +131,14 @@ interface CliArgs {
   in?: string;
   out?: string;
   matter?: string;
+  rules?: string;
+  text?: string;
   seams?: number[];
   port?: number;
   modelDir?: string;
   noNer: boolean;
+  print: boolean;
+  restore: boolean;
 }
 
 function usageError(message: string): never {
@@ -113,9 +146,9 @@ function usageError(message: string): never {
   process.exit(2);
 }
 
-function parseArgs(argv: readonly string[]): { command: string; args: CliArgs } {
+function parseArgs(argv: readonly string[]): { command: string; subCommand: string; args: CliArgs } {
   const positional: string[] = [];
-  const args: CliArgs = { mode: "partial", noNer: false };
+  const args: CliArgs = { mode: "partial", noNer: false, print: false, restore: false };
   for (let i = 0; i < argv.length; i += 1) {
     const token = argv[i];
     if (token === "--mode") {
@@ -138,6 +171,20 @@ function parseArgs(argv: readonly string[]): { command: string; args: CliArgs } 
       if (value === undefined) usageError("--matter requires a value");
       args.matter = value;
       i += 1;
+    } else if (token === "--rules") {
+      const value = argv[i + 1];
+      if (value === undefined) usageError("--rules requires a value");
+      args.rules = value;
+      i += 1;
+    } else if (token === "--text") {
+      const value = argv[i + 1];
+      if (value === undefined) usageError("--text requires a value");
+      args.text = value;
+      i += 1;
+    } else if (token === "--print") {
+      args.print = true;
+    } else if (token === "--restore") {
+      args.restore = true;
     } else if (token === "--seams") {
       const value = argv[i + 1];
       if (value === undefined) usageError("--seams requires a comma-separated list");
@@ -174,11 +221,19 @@ function parseArgs(argv: readonly string[]): { command: string; args: CliArgs } 
     }
   }
   const command = positional[0] ?? "";
-  return { command, args };
+  const subCommand = positional[1] ?? "";
+  return { command, subCommand, args };
 }
 
 function readInput(args: CliArgs): string {
   return args.in !== undefined ? readFileSync(args.in, "utf8") : readFileSync(0, "utf8");
+}
+
+/** Load + compile the custom rules store when --rules is given (ticket 23).
+ *  A corrupt store raises RulesStoreError -> runtime failure (exit 1). */
+function customRulesOption(args: CliArgs): { customRules: CompiledCustomRules } | Record<string, never> {
+  if (args.rules === undefined) return {};
+  return { customRules: compileCustomRules(loadRulesStore(args.rules)) };
 }
 
 function writeOutput(args: CliArgs, text: string): void {
@@ -234,6 +289,7 @@ async function scrub(args: CliArgs): Promise<void> {
     ...(args.modelDir !== undefined ? { ner: { modelDir: args.modelDir } } : {}),
     ...(args.seams !== undefined ? { pageSeams: args.seams } : {}),
     ...(ledger !== undefined ? { ledger } : {}),
+    ...customRulesOption(args),
   });
   try {
     const result = await engine.scrubText(input);
@@ -323,6 +379,7 @@ async function review(args: CliArgs): Promise<void> {
     file: fileLabel,
     ...(args.noNer ? { ner: false } : {}),
     ...(args.modelDir !== undefined ? { ner: { modelDir: args.modelDir } } : {}),
+    ...customRulesOption(args),
   });
   try {
     // Detection runs once; the panel edits the detected span set and apply
@@ -373,8 +430,157 @@ async function review(args: CliArgs): Promise<void> {
   }
 }
 
+// ── rules sub-command (ticket 23, ledger A13/D6) ────────────────────────────
+
+function rulesStorePath(args: CliArgs): string {
+  return args.rules ?? defaultRulesStorePath(defaultVaultRoot());
+}
+
+function rulesList(args: CliArgs): void {
+  const store = loadRulesStore(rulesStorePath(args));
+  process.stdout.write(`${JSON.stringify(store, null, 2)}\n`);
+}
+
+function rulesApply(args: CliArgs): void {
+  const path = rulesStorePath(args);
+  const store = loadRulesStore(path);
+  const raw = readInput(args);
+  let doc: unknown;
+  try {
+    doc = JSON.parse(raw);
+  } catch (error) {
+    usageError(`rules apply: change document is not valid JSON — ${error instanceof Error ? error.message : String(error)}`);
+  }
+  try {
+    const { store: next, summary } = applyRulesChange(store, doc);
+    saveRulesStore(path, next);
+    process.stdout.write(
+      `${JSON.stringify({
+        schemaVersion: "rules-change-result-v0",
+        revision: next.revision,
+        applied: summary,
+      }, null, 2)}\n`,
+    );
+  } catch (error) {
+    if (error instanceof RulesStoreError) usageError(error.message); // exit 2, named
+    throw error;
+  }
+}
+
+// ── clip command (ticket 23, ledger D7): clipboard / paste-text entry ───────
+
+async function clip(args: CliArgs): Promise<void> {
+  if (!isMode(args.mode)) {
+    usageError(`--mode must be one of ${MODES.join(", ")}`);
+  }
+  if (args.restore && args.text !== undefined) {
+    usageError("clip --restore reads the clipboard; --text is not allowed");
+  }
+  if (args.restore && args.matter === undefined) {
+    usageError("clip --restore requires --matter <id> (the matter code table)");
+  }
+
+  let ledger: CodeLedger | undefined;
+  let ledgerPath: string | undefined;
+  let lockPath: string | undefined;
+  if (args.matter !== undefined) {
+    const vaultRoot = defaultVaultRoot();
+    ledgerPath = matterPathOrUnauthorized(vaultRoot, args.matter);
+    if (args.restore && !existsSync(ledgerPath)) {
+      throw new UnauthorizedError(`matter_not_found: ${args.matter}`); // before any clipboard read
+    }
+  }
+  const source = args.text ?? readClipboard(); // ClipboardError -> exit 1
+
+  if (args.matter !== undefined && ledgerPath !== undefined) {
+    lockPath = acquireMatterLock(defaultVaultRoot(), args.matter); // busy -> exit 4
+    ledger = CodeLedger.loadOrCreate(ledgerPath, args.matter);
+  }
+
+  const engine = createEngine({
+    mode: args.mode,
+    ...(args.noNer ? { ner: false } : {}),
+    ...(args.modelDir !== undefined ? { ner: { modelDir: args.modelDir } } : {}),
+    ...(ledger !== undefined ? { ledger } : {}),
+    ...customRulesOption(args),
+  });
+  try {
+    if (args.restore) {
+      const ledgerForRestore = ledger!;
+      const result = ledgerForRestore.restore(source);
+      writeClipboard(result.text); // ClipboardError -> exit 1, nothing written
+      process.stderr.write(
+        `${JSON.stringify({
+          schemaVersion: "restore-receipt-v0",
+          matterId: ledgerForRestore.matterId,
+          restored: result.restored,
+          leftover: result.leftover,
+          irreversible: ["partialMask", "fullMask", "erase"],
+        })}\n`,
+      );
+      if (args.print) writeOutput(args, result.text);
+      else {
+        process.stdout.write(
+          `${JSON.stringify({
+            schemaVersion: "clip-restore-v0",
+            source: "clipboard",
+            restored: result.restored,
+            clipboard: "written",
+          })}\n`,
+        );
+      }
+      return;
+    }
+
+    const result = await engine.scrubText(source);
+    // Delivery check gate: a blocked deliverable is never sent out.
+    if (result.receipt.verify.status === "blocked") {
+      const { gates, residuals } = result.receipt.verify;
+      const failed = Object.entries(gates)
+        .filter(([, value]) => value === "fail")
+        .map(([name]) => name)
+        .join(",");
+      process.stderr.write(
+        `delivery check blocked: ${failed} ` +
+          `(ruleResidual=${residuals.ruleResidual} ledgerSurfaceResidual=${residuals.ledgerSurfaceResidual} ` +
+          `renderDrift=${residuals.renderDrift} moneyInvariantFailures=${residuals.moneyInvariantFailures} ` +
+          `legalDateInvariantFailures=${residuals.legalDateInvariantFailures})\n`,
+      );
+      process.exitCode = 1; // return through finally so the matter lock releases
+      return;
+    }
+    if (ledger !== undefined && ledgerPath !== undefined) {
+      ledger.save(ledgerPath);
+    }
+    process.stderr.write(`${JSON.stringify(result.receipt)}\n`);
+    writeClipboard(result.text); // the sanitized surface replaces the old one
+    if (args.print) writeOutput(args, result.text);
+    else {
+      process.stdout.write(
+        `${JSON.stringify({
+          schemaVersion: "clip-receipt-v0",
+          source: args.text !== undefined ? "text" : "clipboard",
+          chars: source.length,
+          spans: result.receipt.spans.length,
+          clipboard: "written",
+        })}\n`,
+      );
+    }
+    if (backendUnavailable(result.receipt)) {
+      const reason = result.receipt.ner.available ? "unknown" : String(result.receipt.ner.reason);
+      process.stderr.write(
+        `backend unavailable: ner receipt reason=${reason} (output is rules-only; use --no-ner to silence)\n`,
+      );
+      process.exitCode = 5;
+    }
+  } finally {
+    await engine.dispose();
+    if (lockPath !== undefined) releaseMatterLock(lockPath);
+  }
+}
+
 async function main(): Promise<void> {
-  const { command, args } = parseArgs(process.argv.slice(2));
+  const { command, subCommand, args } = parseArgs(process.argv.slice(2));
 
   if (command === "help" || command === "") {
     process.stdout.write(HELP);
@@ -386,6 +592,12 @@ async function main(): Promise<void> {
     restore(args);
   } else if (command === "review") {
     await review(args);
+  } else if (command === "clip") {
+    await clip(args);
+  } else if (command === "rules") {
+    if (subCommand === "list") rulesList(args);
+    else if (subCommand === "apply") rulesApply(args);
+    else usageError(`rules: unknown sub-command "${subCommand}" (use list | apply)`);
   } else {
     usageError(`unknown command "${command}"`);
   }

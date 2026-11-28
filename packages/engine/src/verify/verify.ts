@@ -30,6 +30,9 @@ export interface VerifyResiduals {
   ruleResidual: number;
   /** Ledger-known replace/mask-track writings still present in the output. */
   ledgerSurfaceResidual: number;
+  /** Rule-pass hits that are exactly whitelist literals (ticket 23): the
+   *  authored exemption — visible here, excluded from the leak count. */
+  whitelistResidual: number;
   /** The output is not the receipt's deterministic re-render. */
   renderDrift: boolean;
   /** Money amounts present in the input but missing/altered in the output. */
@@ -116,12 +119,18 @@ function expectedOutput(inputText: string, spans: readonly VerifySpan[]): string
 // extraMaskRenderings (ticket 21): mask renderings a job expects but has not
 // booked yet (a reviewed submission arrives before any render pass) — the
 // same fragment semantic as the ledger's own mask records.
+// whitelist (ticket 23, ledger A13): a rule-rescan hit whose surface is
+// EXACTLY a whitelist literal is the user's authored exemption — it is not a
+// leak, but it is counted in whitelistResidual so the receipt shows it (never
+// a silent pass-through).
 export function scanSurfaceResiduals(
   outputText: string,
   ledger: CodeLedger,
   extraMaskRenderings: readonly string[] = [],
-): { ruleResidual: number; ledgerSurfaceResidual: number } {
+  whitelist: ReadonlySet<string> = new Set(),
+): { ruleResidual: number; ledgerSurfaceResidual: number; whitelistResidual: number } {
   let ruleResidual = 0;
+  let whitelistResidual = 0;
   const keepSurfaces = new Set<string>();
   const maskedRenderings: string[] = [];
   for (const record of ledger.recordsView()) {
@@ -135,13 +144,18 @@ export function scanSurfaceResiduals(
   for (const hit of scanCanon(outputText, canon)) {
     const category = canon.categories.get(hit.type);
     if (category?.track === "keep") continue; // a fact that stays, by disposition
-    if (keepSurfaces.has(outputText.slice(hit.start, hit.end))) continue; // booked keep
+    const hitSurface = outputText.slice(hit.start, hit.end);
+    if (keepSurfaces.has(hitSurface)) continue; // booked keep
     // The partial mask style keeps head/tail fragments BY DESIGN (台账-named
     // 138****5678 style): a hit that is a substring of a mask rendering this
     // very run produced is a mask fragment, not a leak. A full surface can
     // never be a substring of its own starred mask, so real leaks still fire.
-    const hitSurface = outputText.slice(hit.start, hit.end);
     if (maskedRenderings.some((masked) => masked.includes(hitSurface))) continue;
+    if (whitelist.has(hitSurface)) {
+      // Authored exemption — reported, never silently dropped.
+      whitelistResidual += 1;
+      continue;
+    }
     ruleResidual += 1;
   }
 
@@ -157,7 +171,7 @@ export function scanSurfaceResiduals(
       ledgerSurfaceResidual += 1;
     }
   }
-  return { ruleResidual, ledgerSurfaceResidual };
+  return { ruleResidual, ledgerSurfaceResidual, whitelistResidual };
 }
 
 export function verifyDelivery(input: {
@@ -165,15 +179,20 @@ export function verifyDelivery(input: {
   outputText: string;
   spans: readonly VerifySpan[];
   ledger: CodeLedger;
+  /** Whitelist literals (ticket 23): exact-surface rule hits stay out of the
+   *  leak count and are reported in residuals.whitelistResidual instead. */
+  whitelist?: ReadonlySet<string>;
 }): VerifyReport {
   const { inputText, outputText, spans, ledger } = input;
 
   // privacy gate — independent pass over the delivered text (the scan is
   // stateless, so the compile-memoized canon is safe to reuse; independence
   // lies in the re-scan of the delivered text, not in recompilation).
-  const { ruleResidual, ledgerSurfaceResidual } = scanSurfaceResiduals(
+  const { ruleResidual, ledgerSurfaceResidual, whitelistResidual } = scanSurfaceResiduals(
     outputText,
     ledger,
+    [],
+    input.whitelist,
   );
 
   // integrity gate — byte-identical deterministic re-render.
@@ -206,6 +225,7 @@ export function verifyDelivery(input: {
     residuals: {
       ruleResidual,
       ledgerSurfaceResidual,
+      whitelistResidual,
       renderDrift,
       moneyInvariantFailures,
       legalDateInvariantFailures,

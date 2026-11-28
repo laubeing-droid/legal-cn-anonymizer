@@ -38,7 +38,13 @@
 
 import { createHash } from "node:crypto";
 import { actionFor, type Action, type Mode, type Track } from "./modes.ts";
-import { runRules, type RuleSpan } from "./rules/engine.ts";
+import { dedupeLongest, runRules, type RuleSpan } from "./rules/engine.ts";
+import {
+  filterWhitelist,
+  scanBlacklist,
+  scanCustomRules,
+  type CompiledCustomRules,
+} from "./rules/custom.ts";
 import { loadCanon, type Canon } from "./rules/canon.ts";
 import { CodeLedger, type LedgerStats, type SurfaceKey } from "./ledger/ledger.ts";
 import { nullReviewSink, type ReviewSink } from "./review/hook.ts";
@@ -228,6 +234,10 @@ export interface EngineOptions {
   ledger?: CodeLedger;
   /** File label recorded in ledger occurrences (rename-sync bookkeeping). */
   file?: string;
+  /** Compiled custom rules store (ticket 23, ledger A13): custom regex
+   *  rules + blacklist literals join the rules scan; whitelist literals
+   *  exempt exactly-matching detected spans from every disposition. */
+  customRules?: CompiledCustomRules;
 }
 
 export interface Engine {
@@ -378,6 +388,7 @@ export function createEngine(options: EngineOptions = {}): Engine {
   const reviewSink: ReviewSink = options.reviewSink ?? nullReviewSink;
   const sharedLedger = options.ledger ?? null;
   const fileLabel = options.file ?? "";
+  const customRules = options.customRules;
   const pageSeams = options.pageSeams;
   const nerDisabled = options.ner === false;
   const nerOptions: NerEngineOptions =
@@ -418,11 +429,21 @@ export function createEngine(options: EngineOptions = {}): Engine {
     };
   };
 
-  // Detection phase: rules + NER + merge + role tags, no rendering. Role tags
-  // are computed once here; the scrub render path and the review loop both
-  // consume the same tags, so the reviewed view and the rendered output agree.
+  // Detection phase: rules + custom rules + NER + merge + role tags, no
+  // rendering. Role tags are computed once here; the scrub render path and
+  // the review loop both consume the same tags, so the reviewed view and the
+  // rendered output agree.
   const detect = async (text: string): Promise<DetectResult> => {
-    const ruleSpans = runRules(text);
+    let ruleSpans = runRules(text);
+    if (customRules !== undefined) {
+      // Ticket 23: custom regex rules and blacklist literals join the
+      // deterministic scan (same disjoint-span discipline as the canon).
+      ruleSpans = dedupeLongest([
+        ...ruleSpans,
+        ...scanCustomRules(text, customRules),
+        ...scanBlacklist(text, customRules),
+      ]);
+    }
     reviewSink.onSpans(ruleSpans);
 
     const ner = await runNer(text);
@@ -442,7 +463,9 @@ export function createEngine(options: EngineOptions = {}): Engine {
       role: span.type === "name" ? scanRoleTag(roleWords, text, span.start) : null,
     }));
     return {
-      spans,
+      // Ticket 23: whitelist literals exempt an exactly-matching detected
+      // surface from every disposition (rules, custom rules, NER alike).
+      spans: customRules !== undefined ? filterWhitelist(spans, text, customRules) : spans,
       ner: ner.receipt,
       ...(ner.meta !== undefined ? { nerMeta: ner.meta } : {}),
     };
@@ -573,7 +596,15 @@ export function createEngine(options: EngineOptions = {}): Engine {
 
       // Delivery check (ticket 7): independent pass over the sanitized output
       // — the receipt carries the report; the CLI blocks a blocked delivery.
-      const verify = verifyDelivery({ inputText: text, outputText: output, spans: receiptSpans, ledger });
+      // Ticket 23: whitelist literals are the authored exemption, reported in
+      // residuals.whitelistResidual instead of failing the privacy gate.
+      const verify = verifyDelivery({
+        inputText: text,
+        outputText: output,
+        spans: receiptSpans,
+        ledger,
+        ...(customRules !== undefined ? { whitelist: customRules.whitelist } : {}),
+      });
 
       return {
         text: output,
