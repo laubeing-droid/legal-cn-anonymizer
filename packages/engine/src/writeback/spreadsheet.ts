@@ -7,9 +7,11 @@
 // string results are sanitized), merged cells / styles / number formats
 // survive through the exceljs model, and anything the model would drop
 // (charts, pivot tables, VBA parts) fails the structure verification and
-// degrades to the zip-level sharedStrings path — there every part except
-// xl/sharedStrings.xml stays byte-identical, so charts and pivots survive
-// untouched.
+// degrades to the zip-level path. There (ticket F8) three faces are replaced
+// through one workbook ledger — xl/sharedStrings.xml strings, worksheet <f>
+// formula string literals (+ t="str" cached <v> results) and inlineStr cells
+// — while every other part (charts, pivot tables, VBA) stays byte-identical,
+// and the receipt splits the counts per face.
 //
 // Encrypted workbooks: a plain xlsx is a zip — an OLE compound container is
 // either an encrypted OOXML package (named error, straight to human review;
@@ -229,11 +231,16 @@ export interface XlsxWritebackReceipt {
   zipEntriesAfter: number;
   /** Input entries missing from the output (exceljs verification). */
   entriesLost: string[];
-  /** Zip-level path: shared-string items edited / total. */
+  /** Zip-level path: shared-string items edited / total (face 1 of 3). */
   sharedStringsReplaced: number;
   sharedStringsTotal: number;
-  /** Zip-level path honesty: inline strings live in sheet parts the
-   *  fallback never touches — counted, never silently claimed clean. */
+  /** Zip-level path: inlineStr cell items replaced / total (face 3 of 3,
+   *  ticket F8 — the sheet-XML face the fallback previously left untouched
+   *  and only counted). 0/0 on the exceljs model path (no zip faces there). */
+  inlineStringsReplaced: number;
+  inlineStringsTotal: number;
+  /** Zip-level honesty: inline strings left untouched. The zip path covers
+   *  the inlineStr face since ticket F8, so 0 — nonzero would be a leak. */
   inlineStringsLeft: number;
   /** What the strategy covered (honest coverage statement). */
   coverage: string;
@@ -737,7 +744,7 @@ async function verifyExcelModelOutput(
   return { ok: true, entriesBefore: inNames.length, entriesAfter: outNames.length, outputText: outputTexts.join("\n") };
 }
 
-// ─── zip-level sharedStrings path (fallback) ─────────────────────────────────
+// ─── zip-level path (fallback): sharedStrings / formula / inlineStr faces ────
 
 export interface SharedStringsScan {
   /** Concatenated text of every <t> under every <si>. */
@@ -876,7 +883,316 @@ function decodeSharedEntity(
   return null;
 }
 
-async function scrubViaSharedStrings(
+// ─── worksheet part scan (ticket F8): formula text / inline strings /
+// cached string results ──────────────────────────────────────────────────────
+
+export interface SheetSurfaceScan {
+  /** Concatenated decoded text of every collected leaf, in document order:
+   *  <f> formula text, inline-string <t> runs, t="str" cached <v> results. */
+  text: string;
+  nodes: WtNode[];
+  /** Text-flow [start, end) of each <is> inline-string item. */
+  isRanges: Array<{ start: number; end: number }>;
+  /** Text-flow [start, end) of each non-self-closing <f> formula text. */
+  fItems: Array<{ start: number; end: number }>;
+  /** Text-flow [start, end) of each <v> cached string under a t="str" cell. */
+  vItems: Array<{ start: number; end: number }>;
+}
+
+interface SheetTag {
+  name: string;
+  closing: boolean;
+  selfClosing: boolean;
+  attrs: Record<string, string>;
+}
+
+function parseSheetTag(tag: string): SheetTag | null {
+  const closing = tag.startsWith("</");
+  let body = closing ? tag.slice(2, -1) : tag.slice(1, -1);
+  const selfClosing = !closing && body.endsWith("/");
+  if (selfClosing) body = body.slice(0, -1);
+  const nameMatch = /^([A-Za-z_][A-Za-z0-9_.-]*)/.exec(body);
+  if (nameMatch === null) return null;
+  const name = nameMatch[1]!;
+  const attrs: Record<string, string> = {};
+  const attrRe = /([A-Za-z_][A-Za-z0-9_.:-]*)\s*=\s*("([^"]*)"|'([^']*)')/g;
+  for (
+    let am = attrRe.exec(body);
+    am !== null;
+    am = attrRe.exec(body)
+  ) {
+    attrs[am[1]!] = am[3] ?? am[4] ?? "";
+  }
+  return { name, closing, selfClosing, attrs };
+}
+
+interface SheetLeaf extends WtNode {
+  kind: "f" | "is" | "v";
+}
+
+/** Scan one worksheet part (xl/worksheets/*.xml) for the text leaves the
+ *  zip-level path scrubs (ticket F8): <f> formula text, <t> runs inside <is>
+ *  inline strings, and <v> cached strings under t="str" cells (the module
+ *  contract "cached string results are sanitized" — same face the exceljs
+ *  path covers). Everything else — numbers, shared-string <v> indexes,
+ *  errors, dates — is out of scope and stays untouched. The shape matches
+ *  scanSharedStrings / docx.ts applyInPlace, reused verbatim for the splice;
+ *  malformed structure throws named errors (fail-closed re-scan gate). */
+export function scanSheetSurfaces(raw: string): SheetSurfaceScan {
+  const text: string[] = [];
+  const nodes: WtNode[] = [];
+  const isRanges: Array<{ start: number; end: number }> = [];
+  const fItems: Array<{ start: number; end: number }> = [];
+  const vItems: Array<{ start: number; end: number }> = [];
+  let cur: SheetLeaf | null = null;
+  let inIs = false;
+  let cellType: string | null = null;
+  let i = 0;
+
+  const pushChar = (char: string, rawOffset: number, rawLen: number): void => {
+    if (cur === null) return; // text of out-of-scope leaves (numbers, …)
+    text.push(char);
+    cur.chars.push({ rawOffset, rawLen });
+  };
+  const leafStart = (): Omit<SheetLeaf, "kind"> => ({
+    rawStart: 0,
+    rawEnd: -1,
+    docStart: text.length,
+    docEnd: -1,
+    chars: [],
+  });
+
+  while (i < raw.length) {
+    const ch = raw[i]!;
+    if (ch !== "<") {
+      if (ch === "&") {
+        const entity = decodeSharedEntity(raw, i);
+        if (entity === null) throw new Error("xlsx_sheet_bad_entity");
+        pushChar(entity.char, i, entity.rawLen);
+        i += entity.rawLen;
+      } else {
+        pushChar(ch, i, 1);
+        i += 1;
+      }
+      continue;
+    }
+    const tagEnd = findTagEndShared(raw, i);
+    if (tagEnd === -1) throw new Error("xlsx_sheet_unterminated_tag");
+    const tag = raw.slice(i, tagEnd + 1);
+    if (tag.startsWith("<?") || tag.startsWith("<!")) {
+      i = tagEnd + 1; // XML/DOCTYPE declaration or comment — skip
+      continue;
+    }
+    const parsed = parseSheetTag(tag);
+    if (parsed === null) throw new Error("xlsx_sheet_unexpected_tag");
+    if (cur !== null) {
+      // Inside a collected leaf only its own end tag is legal; anything else
+      // means the part is malformed (or a replacement leaked markup) — named
+      // error, never a silent splice.
+      const endName = cur.kind === "is" ? "t" : cur.kind;
+      if (parsed.closing && parsed.name === endName) {
+        const node: SheetLeaf = {
+          kind: cur.kind,
+          rawStart: cur.rawStart,
+          rawEnd: i,
+          docStart: cur.docStart,
+          docEnd: text.length,
+          chars: cur.chars,
+        };
+        nodes.push(node);
+        if (node.kind === "f") fItems.push({ start: node.docStart, end: node.docEnd });
+        if (node.kind === "v") vItems.push({ start: node.docStart, end: node.docEnd });
+        cur = null;
+      } else {
+        throw new Error("xlsx_sheet_unexpected_tag_in_leaf");
+      }
+      i = tagEnd + 1;
+      continue;
+    }
+    if (!parsed.closing && !parsed.selfClosing && parsed.name === "c") {
+      cellType = parsed.attrs["t"] ?? null;
+    } else if (parsed.closing && parsed.name === "c") {
+      cellType = null;
+    } else if (parsed.name === "f" && !parsed.closing && !parsed.selfClosing) {
+      cur = { kind: "f", ...leafStart(), rawStart: tagEnd + 1 };
+    } else if (parsed.name === "is" && !parsed.closing && !parsed.selfClosing) {
+      inIs = true;
+      isRanges.push({ start: text.length, end: -1 });
+    } else if (parsed.name === "is" && parsed.closing) {
+      inIs = false;
+      const range = isRanges[isRanges.length - 1];
+      if (range !== undefined && range.end === -1) range.end = text.length;
+    } else if (inIs && parsed.name === "t" && !parsed.closing && !parsed.selfClosing) {
+      cur = { kind: "is", ...leafStart(), rawStart: tagEnd + 1 };
+    } else if (
+      parsed.name === "v" && !parsed.closing && !parsed.selfClosing &&
+      cellType === "str"
+    ) {
+      cur = { kind: "v", ...leafStart(), rawStart: tagEnd + 1 };
+    }
+    i = tagEnd + 1;
+  }
+  if (cur !== null) throw new Error("xlsx_sheet_unclosed_leaf");
+  if (isRanges.some((r) => r.end === -1)) throw new Error("xlsx_sheet_unclosed_is");
+  return { text: text.join(""), nodes, isRanges, fItems, vItems };
+}
+
+// Excel formula string literal (same pattern as the exceljs model path, so
+// both paths treat formula text identically).
+const FORMULA_LITERAL_RE = /"((?:[^"\\]|\\.)*)"/g;
+
+interface ZipTextCacheEntry {
+  changes: DocxChange[];
+  sanitized: string;
+}
+
+/** One scrub pass per distinct text, cached across every zip face: the
+ *  ledger dedupes surfaces, so identical strings render identically wherever
+ *  they appear (sharedStrings, formula literals, cached results, inline). */
+async function scrubZipItem(
+  engine: SpreadsheetSpanSource,
+  ledger: CodeLedger,
+  cache: Map<string, ZipTextCacheEntry>,
+  text: string,
+): Promise<ZipTextCacheEntry> {
+  const hit = cache.get(text);
+  if (hit !== undefined) return hit;
+  const result = await engine.scrubText(text, { ledger });
+  const spans = result.receipt.spans as WritebackSpan[];
+  const changes = spansToChanges(text, spans);
+  const entry: ZipTextCacheEntry = {
+    changes,
+    sanitized: changes.length > 0 ? spliceChanges(text, changes) : text,
+  };
+  cache.set(text, entry);
+  return entry;
+}
+
+/** Doc-coordinate changes are item-local here; shift an item's changes into
+ *  the part-wide text flow (items are disjoint and increasing). */
+function shiftChanges(
+  changes: readonly DocxChange[],
+  delta: number,
+): DocxChange[] {
+  return changes.map((change) => ({
+    start: change.start + delta,
+    end: change.end + delta,
+    replacement: change.replacement,
+  }));
+}
+
+interface SheetFaceWork {
+  scan: SheetSurfaceScan;
+  changes: DocxChange[];
+  /** Expected sanitized text per item, parallel to the scan's item arrays
+   *  (round-trip verification of ticket F8 ③). */
+  expectedF: string[];
+  expectedIs: string[];
+  expectedV: string[];
+  /** Original surfaces of every applied change (residual check). */
+  surfaces: string[];
+  fTotal: number;
+  fEdited: number;
+  fCellsChanged: number;
+  vSanitized: number;
+  isTotal: number;
+  isReplaced: number;
+}
+
+/** Collect every zip-face change for one worksheet part: <f> formula string
+ *  literals (the leak the analysis named — formula text outside literals is
+ *  never PII-bearing by construction: cell refs, operators, function names),
+ *  inlineStr cell texts, and t="str" cached <v> results — all through the
+ *  same workbook ledger. */
+async function collectSheetFaceWork(
+  raw: string,
+  engine: SpreadsheetSpanSource,
+  ledger: CodeLedger,
+  cache: Map<string, ZipTextCacheEntry>,
+): Promise<SheetFaceWork> {
+  const scan = scanSheetSurfaces(raw);
+  const work: SheetFaceWork = {
+    scan,
+    changes: [],
+    expectedF: [],
+    expectedIs: [],
+    expectedV: [],
+    surfaces: [],
+    fTotal: scan.fItems.length,
+    fEdited: 0,
+    fCellsChanged: 0,
+    vSanitized: 0,
+    isTotal: scan.isRanges.length,
+    isReplaced: 0,
+  };
+
+  for (const item of scan.fItems) {
+    const formulaText = scan.text.slice(item.start, item.end);
+    const local: DocxChange[] = [];
+    FORMULA_LITERAL_RE.lastIndex = 0;
+    for (
+      let m = FORMULA_LITERAL_RE.exec(formulaText);
+      m !== null;
+      m = FORMULA_LITERAL_RE.exec(formulaText)
+    ) {
+      const body = m[1] ?? "";
+      const bodyStart = m.index + 1;
+      const computed = await scrubZipItem(engine, ledger, cache, body);
+      if (computed.changes.length === 0) continue;
+      for (const change of computed.changes) {
+        local.push({
+          start: bodyStart + change.start,
+          end: bodyStart + change.end,
+          replacement: change.replacement,
+        });
+        work.fEdited += 1;
+        work.surfaces.push(body.slice(change.start, change.end));
+      }
+    }
+    if (local.length > 0) work.fCellsChanged += 1;
+    work.expectedF.push(
+      local.length > 0 ? spliceChanges(formulaText, local) : formulaText,
+    );
+    work.changes.push(...shiftChanges(local, item.start));
+  }
+
+  for (const range of scan.isRanges) {
+    const isText = scan.text.slice(range.start, range.end);
+    const computed = await scrubZipItem(engine, ledger, cache, isText);
+    work.expectedIs.push(computed.sanitized);
+    if (computed.changes.length === 0) continue;
+    work.isReplaced += 1;
+    for (const change of computed.changes) {
+      work.surfaces.push(isText.slice(change.start, change.end));
+    }
+    work.changes.push(...shiftChanges(computed.changes, range.start));
+  }
+
+  for (const item of scan.vItems) {
+    const vText = scan.text.slice(item.start, item.end);
+    const computed = await scrubZipItem(engine, ledger, cache, vText);
+    work.expectedV.push(computed.sanitized);
+    if (computed.changes.length === 0) continue;
+    work.vSanitized += 1;
+    for (const change of computed.changes) {
+      work.surfaces.push(vText.slice(change.start, change.end));
+    }
+    work.changes.push(...shiftChanges(computed.changes, item.start));
+  }
+
+  // The faces are collected f → is → v, but the doc-coordinate ranges of the
+  // face items interleave (a cell carries <f> before <v>, inline strings sit
+  // before formulas in a row) — sort into document order (items are disjoint,
+  // so a stable start sort is exactly the applyInPlace precondition).
+  work.changes.sort((a, b) => a.start - b.start);
+  return work;
+}
+
+/** Worksheet parts carrying the zip-level faces (excludes _rels/*.rels and
+ *  drawings). */
+const WORKSHEET_PART_RE = /^xl\/worksheets\/[^/]+\.xml$/;
+
+async function scrubViaZipPath(
   input: Uint8Array,
   engine: SpreadsheetSpanSource,
   options: ScrubXlsxOptions,
@@ -889,69 +1205,97 @@ async function scrubViaSharedStrings(
   } catch {
     throw new Error("xlsx_unreadable_zip");
   }
-  const sstEntry = zip.file("xl/sharedStrings.xml");
-  if (sstEntry === null) throw new Error("xlsx_fallback_unavailable");
-  const raw = await sstEntry.async("string");
-  const scan = scanSharedStrings(raw);
-
-  // One engine pass per distinct string (cached — the ledger dedupes
-  // surfaces, so identical strings render identically wherever shared).
-  const cache = new Map<string, { changes: DocxChange[]; sanitized: string }>();
-  const expectedSi: string[] = [];
   const inNames: string[] = [];
   zip.forEach((path, entry) => {
     if (!entry.dir) inNames.push(path);
   });
-  let changesApplied = 0;
-  let sharedStringsReplaced = 0;
+
+  const cache = new Map<string, ZipTextCacheEntry>();
   const surfaces: string[] = [];
-  for (const range of scan.siRanges) {
-    const siText = scan.text.slice(range.start, range.end);
-    let computed = cache.get(siText);
-    if (computed === undefined) {
-      const result = await engine.scrubText(siText, { ledger });
-      const spans = result.receipt.spans as WritebackSpan[];
-      const changes = spansToChanges(siText, spans);
-      computed = {
-        changes,
-        sanitized: changes.length > 0 ? spliceChanges(siText, changes) : siText,
-      };
-      cache.set(siText, computed);
+  let changesApplied = 0;
+  let sstReplaced = 0;
+  let sstTotal = 0;
+  let fTotal = 0;
+  let fEdited = 0;
+  let fCellsChanged = 0;
+  let vSanitized = 0;
+  let isTotal = 0;
+  let isReplaced = 0;
+  const modifiedSheets = new Map<string, SheetFaceWork>();
+
+  // Face 1 of 3 — sharedStrings (an empty face when the workbook carries
+  // none; the sst scan items and the expected strings drive the round trip).
+  const sstEntry = zip.file("xl/sharedStrings.xml");
+  const sstExpected: string[] = [];
+  let sstScanned = false;
+  if (sstEntry !== null) {
+    sstScanned = true;
+    const raw = await sstEntry.async("string");
+    const scan = scanSharedStrings(raw);
+    sstTotal = scan.siRanges.length;
+    const globalChanges: DocxChange[] = [];
+    for (const range of scan.siRanges) {
+      const siText = scan.text.slice(range.start, range.end);
+      const computed = await scrubZipItem(engine, ledger, cache, siText);
+      sstExpected.push(computed.sanitized);
+      if (computed.changes.length === 0) continue;
+      sstReplaced += 1;
+      for (const change of computed.changes) {
+        surfaces.push(siText.slice(change.start, change.end));
+      }
+      changesApplied += computed.changes.length;
+      // si-local offsets shifted; si ranges are increasing, so the
+      // concatenation is sorted and disjoint.
+      for (const change of computed.changes) {
+        globalChanges.push({
+          start: range.start + change.start,
+          end: range.start + change.end,
+          replacement: change.replacement,
+        });
+      }
     }
-    expectedSi.push(computed.sanitized);
-    if (computed.changes.length === 0) continue;
-    for (const change of computed.changes) {
-      surfaces.push(siText.slice(change.start, change.end));
+    if (globalChanges.length > 0) {
+      const spliced = applyInPlace(
+        raw,
+        { text: scan.text, nodes: scan.nodes, counts: { p: 0, tbl: 0, tr: 0, tc: 0 }, cells: [] },
+        globalChanges,
+      );
+      zip.file("xl/sharedStrings.xml", spliced);
     }
-    changesApplied += computed.changes.length;
-    sharedStringsReplaced += 1;
   }
 
-  // Global change list (si-local offsets shifted; si ranges are increasing,
-  // so the concatenation is sorted and disjoint) — spliced through the same
-  // machinery the docx path uses.
-  const globalChanges: DocxChange[] = [];
-  for (const range of scan.siRanges) {
-    const siText = scan.text.slice(range.start, range.end);
-    const computed = cache.get(siText)!;
-    for (const change of computed.changes) {
-      globalChanges.push({
-        start: range.start + change.start,
-        end: range.start + change.end,
-        replacement: change.replacement,
-      });
-    }
+  // Faces 2+3 — worksheet parts: <f> formula string literals (+ t="str"
+  // cached <v> results) and inlineStr cells, one workbook ledger. Parts with
+  // no change are left byte-identical.
+  for (const name of inNames) {
+    if (!WORKSHEET_PART_RE.test(name)) continue;
+    const raw = await zip.file(name)!.async("string");
+    const work = await collectSheetFaceWork(raw, engine, ledger, cache);
+    fTotal += work.fTotal;
+    fEdited += work.fEdited;
+    fCellsChanged += work.fCellsChanged;
+    vSanitized += work.vSanitized;
+    isTotal += work.isTotal;
+    isReplaced += work.isReplaced;
+    changesApplied += work.changes.length;
+    surfaces.push(...work.surfaces);
+    if (work.changes.length === 0) continue;
+    const spliced = applyInPlace(
+      raw,
+      { text: work.scan.text, nodes: work.scan.nodes, counts: { p: 0, tbl: 0, tr: 0, tc: 0 }, cells: [] },
+      work.changes,
+    );
+    zip.file(name, spliced);
+    modifiedSheets.set(name, work);
   }
-  const spliced = applyInPlace(
-    raw,
-    { text: scan.text, nodes: scan.nodes, counts: { p: 0, tbl: 0, tr: 0, tc: 0 }, cells: [] },
-    globalChanges,
-  );
-  zip.file("xl/sharedStrings.xml", spliced);
+
   const output = (await zip.generateAsync({ type: "uint8array" })) as Uint8Array;
 
-  // Verification: entry set identical, every other part content-identical,
-  // shared strings re-parse to exactly the expected sanitized strings.
+  // Verification: entry set identical; every part outside the replaced faces
+  // content-identical byte for byte (charts, pivot tables, VBA survive
+  // untouched); every replaced face re-parses to exactly the expected
+  // sanitized texts — structural damage trips the scanner or the comparison,
+  // fail-closed.
   let zipOut: JSZip;
   try {
     zipOut = await JSZip.loadAsync(output);
@@ -967,7 +1311,8 @@ async function scrubViaSharedStrings(
     inNames.every((name) => outNames.includes(name));
   if (!namesMatch) throw new Error("xlsx_zip_verify_entries_diff");
   for (const name of inNames) {
-    if (name === "xl/sharedStrings.xml") continue;
+    if (name === "xl/sharedStrings.xml" && sstReplaced > 0) continue;
+    if (modifiedSheets.has(name)) continue;
     const before = zip.file(name)!;
     const after = zipOut.file(name);
     if (after === null) throw new Error(`xlsx_zip_verify_part_lost:${name}`);
@@ -975,27 +1320,58 @@ async function scrubViaSharedStrings(
     const b = await after.async("uint8array");
     if (!bytesEqual(a, b)) throw new Error(`xlsx_zip_verify_part_modified:${name}`);
   }
-  const reparse = scanSharedStrings(await zipOut.file("xl/sharedStrings.xml")!.async("string"));
-  if (reparse.siRanges.length !== expectedSi.length) {
-    throw new Error("xlsx_zip_verify_si_count_diff");
-  }
+
   let residualHits = 0;
-  for (const [index, range] of reparse.siRanges.entries()) {
-    const actual = reparse.text.slice(range.start, range.end);
-    if (actual !== expectedSi[index]) {
-      throw new Error("xlsx_zip_verify_roundtrip_mismatch");
+  const faceTexts: string[] = [];
+
+  // Face 1 round trip: shared strings re-parse to the expected strings.
+  if (sstScanned) {
+    const sstOutEntry = zipOut.file("xl/sharedStrings.xml");
+    if (sstOutEntry === null) throw new Error("xlsx_zip_verify_part_lost:xl/sharedStrings.xml");
+    const reparse = scanSharedStrings(await sstOutEntry.async("string"));
+    if (reparse.siRanges.length !== sstExpected.length) {
+      throw new Error("xlsx_zip_verify_si_count_diff");
     }
-    for (const surface of surfaces) {
-      if (surface.length > 0 && actual.includes(surface)) residualHits += 1;
+    for (const [index, range] of reparse.siRanges.entries()) {
+      const actual = reparse.text.slice(range.start, range.end);
+      if (actual !== sstExpected[index]) {
+        throw new Error("xlsx_zip_verify_roundtrip_mismatch");
+      }
+      faceTexts.push(actual);
     }
   }
 
-  // Honesty: inline strings live in sheet parts this path never touches.
-  let inlineStringsLeft = 0;
-  for (const name of inNames) {
-    if (!name.startsWith("xl/worksheets/") || !name.endsWith(".xml")) continue;
-    const xml = await zip.file(name)!.async("string");
-    inlineStringsLeft += (xml.match(/<is[\s>]/g) ?? []).length;
+  // Faces 2+3 round trip: each replaced sheet re-parses with the same item
+  // counts and exactly the expected sanitized texts.
+  for (const [name, work] of modifiedSheets) {
+    const partEntry = zipOut.file(name);
+    if (partEntry === null) throw new Error(`xlsx_zip_verify_part_lost:${name}`);
+    const reparse = scanSheetSurfaces(await partEntry.async("string"));
+    if (
+      reparse.fItems.length !== work.expectedF.length ||
+      reparse.isRanges.length !== work.expectedIs.length ||
+      reparse.vItems.length !== work.expectedV.length
+    ) {
+      throw new Error(`xlsx_zip_verify_sheet_structure:${name}`);
+    }
+    const items: Array<{ bounds: { start: number; end: number }; expected: string }> = [
+      ...reparse.fItems.map((bounds, index) => ({ bounds, expected: work.expectedF[index] ?? "" })),
+      ...reparse.isRanges.map((bounds, index) => ({ bounds, expected: work.expectedIs[index] ?? "" })),
+      ...reparse.vItems.map((bounds, index) => ({ bounds, expected: work.expectedV[index] ?? "" })),
+    ];
+    for (const { bounds, expected } of items) {
+      const actual = reparse.text.slice(bounds.start, bounds.end);
+      if (actual !== expected) {
+        throw new Error(`xlsx_zip_verify_sheet_roundtrip:${name}`);
+      }
+      faceTexts.push(actual);
+    }
+  }
+
+  for (const faceText of faceTexts) {
+    for (const surface of surfaces) {
+      if (surface.length > 0 && faceText.includes(surface)) residualHits += 1;
+    }
   }
 
   // Sheet labels from workbook.xml (display metadata only).
@@ -1011,12 +1387,12 @@ async function scrubViaSharedStrings(
     ...(fallbackReason !== undefined ? { fallbackReason } : {}),
     sheets: sheetNames.length,
     sheetNames,
-    cellsScanned: scan.siRanges.length,
-    cellsChanged: sharedStringsReplaced,
+    cellsScanned: sstTotal + fTotal + isTotal,
+    cellsChanged: sstReplaced + fCellsChanged + vSanitized + isReplaced,
     changesApplied,
-    formulaCells: 0,
-    formulaLiteralsEdited: 0,
-    cachedValuesSanitized: 0,
+    formulaCells: fTotal,
+    formulaLiteralsEdited: fEdited,
+    cachedValuesSanitized: vSanitized,
     numericTypeChanged: 0,
     headerColumns: [],
     headerHits: 0,
@@ -1025,11 +1401,13 @@ async function scrubViaSharedStrings(
     zipEntriesBefore: inNames.length,
     zipEntriesAfter: outNames.length,
     entriesLost: [],
-    sharedStringsReplaced,
-    sharedStringsTotal: scan.siRanges.length,
-    inlineStringsLeft,
+    sharedStringsReplaced: sstReplaced,
+    sharedStringsTotal: sstTotal,
+    inlineStringsReplaced: isReplaced,
+    inlineStringsTotal: isTotal,
+    inlineStringsLeft: 0,
     coverage:
-      "sharedStrings only (zip-level): inline strings and formula internals untouched and counted, header column semantics not applicable (no cell context in shared strings)",
+      'zip-level three faces (ticket F8): sharedStrings strings + worksheet <f> formula string literals (+ t="str" cached <v> results) + inlineStr cells through one workbook ledger; charts/pivot tables/VBA and every other part byte-identical; header column semantics not applicable (no cell context)',
     residualHits,
     structurePreserved: true,
   };
@@ -1082,6 +1460,8 @@ export async function scrubXlsxBuffer(
           entriesLost: [],
           sharedStringsReplaced: 0,
           sharedStringsTotal: 0,
+          inlineStringsReplaced: 0,
+          inlineStringsTotal: 0,
           inlineStringsLeft: 0,
           coverage:
             "cell text on every sheet (string/rich text/hyperlink/number), formula string literals + cached string results, header column semantics applied",
@@ -1094,9 +1474,9 @@ export async function scrubXlsxBuffer(
     } catch (error) {
       fallbackReason = error instanceof Error ? error.message : String(error);
     }
-    return await scrubViaSharedStrings(input, engine, options, ledger, fallbackReason);
+    return await scrubViaZipPath(input, engine, options, ledger, fallbackReason);
   }
 
-  return await scrubViaSharedStrings(input, engine, options, ledger, undefined);
+  return await scrubViaZipPath(input, engine, options, ledger, undefined);
 }
 

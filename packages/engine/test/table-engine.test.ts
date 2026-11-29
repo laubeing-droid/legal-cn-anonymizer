@@ -19,6 +19,7 @@ import ExcelJS from "exceljs";
 import {
   assertPlainXlsxContainer,
   scanSharedStrings,
+  scanSheetSurfaces,
   scrubXlsxBuffer,
   cellValueInfo,
 } from "../src/writeback/spreadsheet.ts";
@@ -206,7 +207,7 @@ test("xlsx excel_model: multi-sheet unified mapping, header semantics, formula s
   assert.equal(restored.text, `${COMPANY_A}到场`);
 });
 
-test("xlsx excel_model: structure verification fails on unknown parts -> zip-level sharedStrings fallback keeps them byte-identical", async () => {
+test("xlsx excel_model: structure verification fails on unknown parts -> zip-level fallback keeps non-face parts byte-identical", async () => {
   const base = await buildWorkbookFixture();
   const input = await withFakeChartPart(base);
   const engine = aliasEngine();
@@ -227,10 +228,13 @@ test("xlsx excel_model: structure verification fails on unknown parts -> zip-lev
   zipOut.forEach((p, e) => !e.dir && outNames.push(p));
   assert.deepEqual([...outNames].sort(), [...inNames].sort(), "entry set identical");
 
-  // Every part except xl/sharedStrings.xml is content-identical — the chart
-  // survives byte-for-byte (the structure-preservation evidence).
+  // Every part outside the replaced faces is content-identical — the chart
+  // survives byte-for-byte (the structure-preservation evidence). The zip
+  // path replaces the sharedStrings face AND the worksheet faces (ticket F8):
+  // sheet1 carries the formula, sheet2 has none and stays byte-identical.
   for (const name of inNames) {
     if (name === "xl/sharedStrings.xml") continue;
+    if (name === "xl/worksheets/sheet1.xml") continue;
     const a = await zipIn.file(name)!.async("uint8array");
     const b = await zipOut.file(name)!.async("uint8array");
     assert.ok(Buffer.from(b).equals(Buffer.from(a)), `${name} must be byte-identical`);
@@ -248,9 +252,26 @@ test("xlsx excel_model: structure verification fails on unknown parts -> zip-lev
   assert.ok(result.writeback.sharedStringsReplaced >= 1);
   assert.equal(result.writeback.inlineStringsLeft, 0);
   assert.equal(result.writeback.residualHits, 0);
+
+  // Ticket F8 formula faces in sheet1: the string literal and the cached
+  // result are sanitized, no phone survives the sheet part; the receipt
+  // splits the three faces.
+  const sheet1 = scanSheetSurfaces(
+    await zipOut.file("xl/worksheets/sheet1.xml")!.async("string"),
+  );
+  assert.ok(!sheet1.text.includes(PHONE));
+  assert.ok(
+    sheet1.fItems.some((f) => sheet1.text.slice(f.start, f.end).includes("<手机号A>")),
+    "formula literal replaced with the unified code",
+  );
+  assert.equal(result.writeback.formulaCells, 2);
+  assert.equal(result.writeback.formulaLiteralsEdited, 1);
+  assert.equal(result.writeback.cachedValuesSanitized, 1);
+  assert.equal(result.writeback.inlineStringsTotal, 0);
+  assert.equal(result.writeback.inlineStringsReplaced, 0);
 });
 
-test("xlsx zip path forced: shared strings replaced, other parts untouched, header semantics honestly reported as not applicable", async () => {
+test("xlsx zip path forced: three faces replaced (ticket F8), header semantics honestly reported as not applicable", async () => {
   const input = await buildWorkbookFixture();
   const engine = aliasEngine();
   const result = await scrubXlsxBuffer(input, engine, {
@@ -266,6 +287,176 @@ test("xlsx zip path forced: shared strings replaced, other parts untouched, head
   assert.ok(!sst.includes(PHONE));
   assert.ok(!sst.includes(COMPANY_A));
   assert.ok(sst.includes("<手机号A>"));
+  // Ticket F8 formula faces: literal + cached result sanitized in the sheet.
+  const sheet1 = scanSheetSurfaces(
+    await zipOut.file("xl/worksheets/sheet1.xml")!.async("string"),
+  );
+  assert.ok(!sheet1.text.includes(PHONE));
+  assert.ok(sheet1.text.includes("<手机号A>"));
+  assert.equal(result.writeback.formulaCells, 2);
+  assert.equal(result.writeback.formulaLiteralsEdited, 1);
+  assert.equal(result.writeback.cachedValuesSanitized, 1);
+  assert.equal(result.writeback.residualHits, 0);
+});
+
+// ─── Excel zip path (ticket F8): formula / inlineStr / cached faces ──────────
+
+/** Raw zip fixture with full control over every part: one worksheet carrying
+ *  all three zip faces (inlineStr cells incl. a rich-run split, <f> formula
+ *  string literals with an XML-entity literal, t="str" cached <v> results),
+ *  one face-free worksheet, plus fake chart / pivot / VBA parts that must
+ *  survive byte-for-byte. */
+async function buildZipFacesFixture(): Promise<Uint8Array> {
+  const zip = new JSZip();
+  zip.file(
+    "[Content_Types].xml",
+    '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/></Types>',
+  );
+  zip.file(
+    "_rels/.rels",
+    '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+  );
+  zip.file(
+    "xl/workbook.xml",
+    '<?xml version="1.0"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheets><sheet name="面" sheetId="1" r:id="rId1" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/><sheet name="净" sheetId="2" r:id="rId2" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/></sheets></workbook>',
+  );
+  zip.file(
+    "xl/sharedStrings.xml",
+    '<?xml version="1.0"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="3" uniqueCount="3"><si><t>13812345678</t></si><si><t>18600186000</t></si><si><t>备注</t></si></sst>',
+  );
+  zip.file(
+    "xl/worksheets/sheet1.xml",
+    '<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' +
+      '<row r="1"><c r="A1" t="inlineStr"><is><t>13812345678</t></is></c>' +
+      '<c r="B1" t="str"><f>CONCATENATE("13812345678","号")</f><v>13812345678号</v></c></row>' +
+      '<row r="2"><c r="A2" t="inlineStr"><is><r><t>138</t></r><r><t>12345678</t></r></is></c>' +
+      '<c r="B2"><f>4+4</f><v>8</v></c><c r="C2" t="n"><v>12345</v></c></row>' +
+      '<row r="3"><c r="B3" t="str"><f>IF(A1="13812345678&amp;X","a","b")</f><v>a</v></c></row>' +
+      "</sheetData></worksheet>",
+  );
+  zip.file(
+    "xl/worksheets/sheet2.xml",
+    '<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1"><v>42</v></c></row></sheetData></worksheet>',
+  );
+  zip.file(
+    "xl/charts/chart1.xml",
+    '<?xml version="1.0"?><chart xmlns="http://schemas.openxmlformats.org/drawingml/2006/chart"><!--synthetic--></chart>',
+  );
+  zip.file(
+    "xl/pivotTables/pivotTable1.xml",
+    '<?xml version="1.0"?><pivotTableDefinition xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"/><!--synthetic-->',
+  );
+  zip.file(
+    "xl/pivotCache/pivotCacheDefinition1.xml",
+    '<?xml version="1.0"?><pivotCacheDefinition xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"/><!--synthetic-->',
+  );
+  zip.file("xl/vbaProject.bin", Buffer.from([0x00, 0x01, 0x02, 0x03, 0xfe, 0xff]));
+  return (await zip.generateAsync({ type: "uint8array" })) as Uint8Array;
+}
+
+test("xlsx zip path (ticket F8): three faces replaced through one ledger — formula literals + cached + inlineStr; chart/pivot/VBA byte-identical", async () => {
+  const input = await buildZipFacesFixture();
+  const engine = aliasEngine();
+  const result = await scrubXlsxBuffer(input, engine, {
+    strategy: "zip_shared_strings",
+  });
+  const wbReceipt = result.writeback;
+
+  // Three-face receipt split (ticket F8 ④). Allocation order: the sst face
+  // is processed first, so PHONE gets 手机号A and PHONE2 gets 手机号B.
+  assert.equal(wbReceipt.strategy, "zip_shared_strings");
+  assert.equal(wbReceipt.sharedStringsReplaced, 2);
+  assert.equal(wbReceipt.sharedStringsTotal, 3);
+  assert.equal(wbReceipt.formulaCells, 3);
+  assert.equal(wbReceipt.formulaLiteralsEdited, 2);
+  assert.equal(wbReceipt.cachedValuesSanitized, 1);
+  assert.equal(wbReceipt.inlineStringsReplaced, 2);
+  assert.equal(wbReceipt.inlineStringsTotal, 2);
+  assert.equal(wbReceipt.inlineStringsLeft, 0);
+  assert.equal(wbReceipt.changesApplied, 7);
+  assert.equal(wbReceipt.residualHits, 0);
+  assert.equal(wbReceipt.structurePreserved, true);
+
+  const zipIn = await JSZip.loadAsync(input);
+  const zipOut = await JSZip.loadAsync(result.xlsx);
+  const inNames: string[] = [];
+  zipIn.forEach((p, e) => !e.dir && inNames.push(p));
+
+  // Ticket F8 ③ regression: chart, pivot table, pivot cache, VBA and the
+  // face-free sheet2 survive byte-for-byte.
+  const byteIdentical = [
+    "xl/charts/chart1.xml",
+    "xl/pivotTables/pivotTable1.xml",
+    "xl/pivotCache/pivotCacheDefinition1.xml",
+    "xl/vbaProject.bin",
+    "xl/worksheets/sheet2.xml",
+    "xl/workbook.xml",
+    "[Content_Types].xml",
+  ];
+  for (const name of byteIdentical) {
+    const a = await zipIn.file(name)!.async("uint8array");
+    const b = await zipOut.file(name)!.async("uint8array");
+    assert.ok(Buffer.from(b).equals(Buffer.from(a)), `${name} must be byte-identical`);
+  }
+
+  // Round trip (ticket F8 ③): sheet1 re-parses with the same item counts and
+  // exactly the expected sanitized texts; the same surface carries the same
+  // code in every face (one workbook ledger).
+  const sheet1 = scanSheetSurfaces(
+    await zipOut.file("xl/worksheets/sheet1.xml")!.async("string"),
+  );
+  const fTexts = sheet1.fItems.map((f) => sheet1.text.slice(f.start, f.end));
+  const vTexts = sheet1.vItems.map((v) => sheet1.text.slice(v.start, v.end));
+  const isTexts = sheet1.isRanges.map((r) => sheet1.text.slice(r.start, r.end));
+  assert.deepEqual(fTexts, [
+    'CONCATENATE("<手机号A>","号")',
+    "4+4",
+    'IF(A1="<手机号A>&X","a","b")',
+  ]);
+  assert.deepEqual(vTexts, ["<手机号A>号", "a"]);
+  assert.deepEqual(isTexts, ["<手机号A>", "<手机号A>"]);
+  assert.ok(!sheet1.text.includes(PHONE));
+
+  // Structure: codes are XML-escaped on the wire (never raw markup).
+  const sheet1Raw = await zipOut.file("xl/worksheets/sheet1.xml")!.async("string");
+  assert.ok(!sheet1Raw.includes("<手机号"));
+  assert.ok(sheet1Raw.includes("&lt;手机号A&gt;"));
+
+  // sst round trip: the shared face re-parses to the expected strings.
+  const sst = scanSharedStrings(await zipOut.file("xl/sharedStrings.xml")!.async("string"));
+  const siTexts = sst.siRanges.map((r) => sst.text.slice(r.start, r.end));
+  assert.deepEqual(siTexts, ["<手机号A>", "<手机号B>", "备注"]);
+
+  // Unified mapping across faces: ledger resolves the code everywhere.
+  const restored = result.ledger.restore("<手机号A>");
+  assert.equal(restored.text, PHONE);
+});
+
+test("xlsx zip path: no surfaces -> every part byte-identical, face counts zero", async () => {
+  const zip = new JSZip();
+  zip.file(
+    "xl/worksheets/sheet1.xml",
+    '<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="n"><v>12345</v></c><c r="A2"><f>1+2</f><v>3</v></c></row></sheetData></worksheet>',
+  );
+  const input = (await zip.generateAsync({ type: "uint8array" })) as Uint8Array;
+  const engine = aliasEngine();
+  const result = await scrubXlsxBuffer(input, engine, {
+    strategy: "zip_shared_strings",
+  });
+  const zipIn = await JSZip.loadAsync(input);
+  const zipOut = await JSZip.loadAsync(result.xlsx);
+  const a = await zipIn.file("xl/worksheets/sheet1.xml")!.async("uint8array");
+  const b = await zipOut.file("xl/worksheets/sheet1.xml")!.async("uint8array");
+  assert.ok(Buffer.from(b).equals(Buffer.from(a)), "face-free sheet byte-identical");
+  const wbReceipt = result.writeback;
+  assert.equal(wbReceipt.changesApplied, 0);
+  assert.equal(wbReceipt.formulaCells, 1);
+  assert.equal(wbReceipt.formulaLiteralsEdited, 0);
+  assert.equal(wbReceipt.cachedValuesSanitized, 0);
+  assert.equal(wbReceipt.inlineStringsTotal, 0);
+  assert.equal(wbReceipt.inlineStringsReplaced, 0);
+  assert.equal(wbReceipt.sharedStringsTotal, 0);
+  assert.equal(wbReceipt.residualHits, 0);
 });
 
 // ─── Excel native: fail-closed container checks ──────────────────────────────
