@@ -1,6 +1,6 @@
 // MCP stdio protocol (ticket 21 surface, ticket F14 wire): the wire layer is
 // the official @modelcontextprotocol/sdk — Server + StdioServerTransport. The
-// tool face (12 pii_* tools) and the privacy discipline live in tools.ts
+// tool face (13 pii_* tools) and the privacy discipline live in tools.ts
 // untouched; this file is the single protocol point bridging initialize /
 // tools/list / tools/call onto McpCore with the same names, schemas, result
 // envelopes and named errors as before. Version negotiation, notifications,

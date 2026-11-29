@@ -1,6 +1,6 @@
 // Ticket-21 MCP face tests (protocol wire migrated to the official SDK in
 // ticket F14): the stdio server boots and negotiates over the
-// @modelcontextprotocol/sdk wire, the 12 pii_* tool schemas are listed, and
+// @modelcontextprotocol/sdk wire, the 13 pii_* tool schemas are listed, and
 // every tool runs against SYNTHETIC material only. The privacy discipline is
 // asserted, not just documented: responses carry categories/counts/ids/
 // hashes — never original surfaces, never vault paths; restore answers
@@ -86,12 +86,12 @@ function assertNoSurfaces(text: string): void {
 
 // ── tool list / protocol ────────────────────────────────────────────────────
 
-test("12 pii_* tools: exact de-branded set, schemas present", () => {
+test("13 pii_* tools: exact de-branded set, schemas present", () => {
   const vault = tempVault();
   try {
     const core = makeCore(vault);
     const tools = core.listTools();
-    assert.equal(tools.length, 12);
+    assert.equal(tools.length, 13);
     assert.deepEqual(tools.map((tool) => tool.name).sort(), [...toolNames()].sort());
     for (const tool of tools) {
       assert.match(tool.name, /^pii_/);
@@ -108,7 +108,7 @@ test("12 pii_* tools: exact de-branded set, schemas present", () => {
   }
 });
 
-test("stdio server boots over the SDK wire: initialize negotiates, tools/list serves 12, ping answers", () => {
+test("stdio server boots over the SDK wire: initialize negotiates, tools/list serves 13, ping answers", () => {
   const vault = tempVault();
   try {
     const lines = [
@@ -137,7 +137,7 @@ test("stdio server boots over the SDK wire: initialize negotiates, tools/list se
     assert.match(String(init?.result?.instructions), /categories/i);
     assert.deepEqual(init?.result?.capabilities, { tools: { listChanged: false } });
     const list = responses.find((message) => message.id === 2);
-    assert.equal(list?.result?.tools?.length, 12);
+    assert.equal(list?.result?.tools?.length, 13);
     assert.ok(list?.result?.tools?.every((tool: { name: string }) => tool.name.startsWith("pii_")));
     const pong = responses.find((message) => message.id === 3);
     assert.deepEqual(pong?.result, {});
@@ -217,7 +217,7 @@ test("SDK official Client interop: handshake, tool list, scrub → delivery chec
     assert.equal(client.getServerVersion()?.name, "legal-cn-anonymizer");
 
     const tools = await client.listTools();
-    assert.equal(tools.tools.length, 12);
+    assert.equal(tools.tools.length, 13);
     assert.ok(tools.tools.every((tool) => tool.name.startsWith("pii_")));
 
     const capabilities = await client.callTool({ name: "pii_get_capabilities", arguments: {} });

@@ -1,4 +1,4 @@
-// MCP face job store (ticket 21). Jobs are the round-scoped unit the 12
+// MCP face job store (ticket 21). Jobs are the round-scoped unit the 13
 // pii_* tools drive: one sanitization/restoration pass over one registered
 // workspace document, under one matter record. Every record lives inside the
 // vault directory (the containment boundary) and carries metadata only —
@@ -143,6 +143,73 @@ export function scanWorkspace(vaultRoot: string): WorkspaceDoc[] {
     docs.push({ handle: handleFor(sha256), fileName: entry, sha256, content });
   }
   return docs;
+}
+
+// ── workspace images: the same drop-and-register channel for binaries ───────
+// (ticket F15): large images ride the ticket-21 mechanism — the local (human)
+// side drops .jpg/.jpeg/.png files into the same workspace directory, the AI
+// side only ever sees content-hash handles (img_*). The text channel above
+// stays untouched (zero radius on the 12 job tools).
+
+export interface WorkspaceImage {
+  /** Opaque handle: img_<sha256[:16]> — stable per content, reveals nothing. */
+  handle: string;
+  /** File name inside the workspace directory (server-side only). */
+  fileName: string;
+  sha256: string;
+  bytes: Uint8Array;
+}
+
+const IMAGE_EXTENSIONS = [".jpg", ".jpeg", ".png"] as const;
+
+function sha256Bytes(bytes: Uint8Array): string {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
+/** Image content-hash handle: img_<sha256[:16]>. */
+export function imageHandleFor(sha256: string): string {
+  return `img_${sha256.slice(0, 16)}`;
+}
+
+/** Scan the workspace directory for registered images (binary, by content). */
+export function scanWorkspaceImages(vaultRoot: string): WorkspaceImage[] {
+  const dir = mcpWorkspaceDir(vaultRoot);
+  if (!existsSync(dir)) return [];
+  const images: WorkspaceImage[] = [];
+  for (const entry of readdirSync(dir)) {
+    if (!IMAGE_EXTENSIONS.some((ext) => entry.toLowerCase().endsWith(ext))) continue;
+    const path = join(dir, entry);
+    let bytes: Buffer;
+    try {
+      bytes = readFileSync(path);
+    } catch {
+      continue; // unreadable at scan time — resolving it names the error later
+    }
+    if (bytes.length === 0) continue;
+    const sha256 = sha256Bytes(bytes);
+    images.push({ handle: imageHandleFor(sha256), fileName: entry, sha256, bytes });
+  }
+  return images;
+}
+
+/** Resolve the image entry's input. ref omitted = the single registered
+ *  image; ambiguity is a named error, never a guess (same semantics as the
+ *  text channel). */
+export function resolveWorkspaceImage(vaultRoot: string, ref?: string): WorkspaceImage {
+  const images = scanWorkspaceImages(vaultRoot);
+  if (ref !== undefined) {
+    if (!/^img_[0-9a-f]{16}$/.test(ref)) {
+      throw new McpToolError("workspace_image_not_found", String(ref));
+    }
+    const image = images.find((i) => i.handle === ref);
+    if (image === undefined) throw new McpToolError("workspace_image_not_found", String(ref));
+    return image;
+  }
+  if (images.length === 0) throw new McpToolError("workspace_image_empty");
+  if (images.length > 1) {
+    throw new McpToolError("workspace_image_ambiguous", `${images.length} images registered; pass imageRef`);
+  }
+  return images[0]!;
 }
 
 /** Resolve the job's input document. ref omitted = the single registered

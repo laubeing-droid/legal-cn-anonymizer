@@ -1,6 +1,7 @@
-// The MCP tool face (ticket 21): the 12-tool capability set preserved as an
-// MCP form, fully de-branded — every tool name is pii_*, every internal word
-// functional. The privacy discipline is absorbed wholesale:
+// The MCP tool face (ticket 21; ticket F15 adds the image entry): the
+// 13-tool capability set preserved as an MCP form, fully de-branded — every
+// tool name is pii_*, every internal word functional. The privacy discipline
+// is absorbed wholesale:
 //   - AI context is allowed CATEGORIES (plus counts/ids/hashes/modes); party
 //     names, document names/paths, content and chat titles never enter a tool
 //     argument or a response payload.
@@ -19,6 +20,8 @@
 
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { createHash } from "node:crypto";
+import sharp from "sharp";
 import { VERSION, createEngine, type Engine, type DetectResult } from "../index.ts";
 import { MODES, isMode, type Mode } from "../modes.ts";
 import { CodeLedger, matterLedgerPath } from "../ledger/ledger.ts";
@@ -39,16 +42,24 @@ import {
   MCP_JOB_SCHEMA,
   appendJobEvent,
   findJobRecord,
+  imageHandleFor,
   listMatterRecords,
   mcpJobDir,
   newJobId,
   resolveWorkspaceDoc,
+  resolveWorkspaceImage,
   saveJobRecord,
   scanWorkspace,
   sha256Hex,
   vaultRelative,
   type McpJobRecord,
 } from "./jobs.ts";
+import {
+  PerceptionPool,
+  imageToolError,
+  scrubImageChain,
+  writeImageArtifacts,
+} from "./image.ts";
 
 // ── tool surface ────────────────────────────────────────────────────────────
 
@@ -102,6 +113,7 @@ export function toolNames(): string[] {
     "pii_get_capabilities",
     "pii_list_saved_settings",
     "pii_start_redaction",
+    "pii_scrub_image",
     "pii_start_redaction_for_review",
     "pii_continue_review",
     "pii_submit_reviewed_document",
@@ -192,6 +204,7 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
   const reviews = new Map<string, ReviewContext>(); // jobId -> live review
   const reviewsByMatter = new Map<string, string>(); // matterId -> jobId
   const heldLocks = new Map<string, string>(); // matterId -> lock path
+  const perception = new PerceptionPool(); // image-entry sessions, disposed at close
 
   const releaseLock = (matterId: string): void => {
     const lockPath = heldLocks.get(matterId);
@@ -311,6 +324,33 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
             items: { type: "string" },
             description: "category keys only; restricts the reported counts — sanitization always follows the canon switch matrix",
           },
+        },
+        required: ["matterId"],
+        additionalProperties: false,
+      },
+    },
+    {
+      name: "pii_scrub_image",
+      description:
+        "One-shot image sanitization (ticket F15): the perception chain — OCR text plane " +
+        "(codes book into the matter ledger) plus the seal/face/barcode pixel passes per " +
+        "the canon switch matrix — burns pixel masks and returns the sanitized image with " +
+        "a counts-only receipt. Input: imageBase64, or imageRef = the content-hash handle " +
+        "of an image registered in the vault workspace (large files ride the same drop " +
+        "channel; the AI side sees handles/counts/hashes only). Pixel masks are " +
+        "irreversible at type level. Image-only entry (jpg/png): the docx/pdf binary face " +
+        "stays on the CLI/DSH path.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          matterId: { type: "string", description: "project scope (matter record id)" },
+          imageBase64: { type: "string", description: "raw image bytes, base64-encoded (jpg/png)" },
+          imageRef: {
+            type: "string",
+            description: "opaque content-hash handle (img_*) of an image in the vault workspace; omit for the single registered image",
+          },
+          mode: { type: "string", enum: [...MODES], description: "text-plane mode; default partial" },
+          color: { type: "string", description: "mask color #RRGGBB (default #000000)" },
         },
         required: ["matterId"],
         additionalProperties: false,
@@ -450,7 +490,7 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
       tools: toolNames(),
       modes: [...MODES],
       defaultMode: "partial",
-      inputFormat: "utf8-text",
+      inputFormat: ["utf8-text", "image"],
       categories: [...canon.categories.values()]
         .filter((category) => category.enabled)
         .map((category) => ({ key: category.key, label: category.label, track: category.track })),
@@ -1020,6 +1060,96 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
     });
   }
 
+  /** Ticket F15: the one-shot image entry. Input = base64 bytes or a
+   *  workspace image handle (exactly one); the outer-boundary probe names
+   *  unreadable/off-format input before any perception stage; the chain runs
+   *  under the matter lock (ledger + correction store mutate); artifacts
+   *  (sanitized image + full receipt) park inside the matter record. */
+  async function scrubImage(args: Record<string, unknown> | undefined): Promise<Record<string, unknown>> {
+    const matterId = requireString(args, "matterId");
+    guardMatterId(vaultRoot, matterId);
+    const mode = modeOrDefault(args);
+    const color = optionalString(args, "color");
+    const rawBase64 = args?.["imageBase64"];
+    const ref = optionalString(args, "imageRef");
+    if (rawBase64 !== undefined && ref !== undefined) {
+      throw new McpToolError("bad_argument", "imageBase64 and imageRef are mutually exclusive — pass exactly one");
+    }
+    let bytes: Uint8Array;
+    let via: "base64" | "workspace";
+    if (rawBase64 !== undefined) {
+      if (typeof rawBase64 !== "string" || rawBase64.length === 0) {
+        throw new McpToolError("bad_argument", "imageBase64 must be a non-empty base64 string");
+      }
+      bytes = new Uint8Array(Buffer.from(rawBase64, "base64"));
+      if (bytes.length === 0) throw new McpToolError("image_unreadable", "imageBase64 decodes to zero bytes");
+      via = "base64";
+    } else {
+      const image = resolveWorkspaceImage(vaultRoot, ref);
+      bytes = image.bytes;
+      via = "workspace";
+    }
+    const inputSha256 = createHash("sha256").update(bytes).digest("hex");
+    const handle = imageHandleFor(inputSha256);
+    // Outer-boundary probe: one clean named error for undecodable/off-format
+    // input, before any perception stage runs (jpg/png = ticket-9 scope).
+    const meta = await sharp(bytes).metadata().catch(() => null);
+    if (meta === null || meta.width === undefined || meta.height === undefined) {
+      throw new McpToolError("image_unreadable", "not a decodable jpg/png image");
+    }
+    if (meta.format !== "jpeg" && meta.format !== "png") {
+      throw new McpToolError("image_unsupported_format", String(meta.format ?? "unknown"));
+    }
+    return withMatterLock(matterId, async () => {
+      const ledgerPath = matterLedgerPath(vaultRoot, matterId);
+      const ledger = CodeLedger.loadOrCreate(ledgerPath, matterId);
+      const engine = newEngine(mode, ledger, handle);
+      try {
+        const outcome = await scrubImageChain(bytes, {
+          mode,
+          ledger,
+          engine,
+          matterDir: join(vaultRoot, "matters", matterId),
+          perception: perception.acquire(),
+          barcodeEnabled: Promise.resolve(PerceptionPool.barcodeEnabled()),
+          ...(color !== undefined ? { color } : {}),
+        }).catch((error: unknown) => {
+          throw imageToolError(error);
+        });
+        // Vault-side artifacts (geometry/codes live here, never in responses).
+        writeImageArtifacts(vaultRoot, matterId, handle, outcome);
+        ledger.save(ledgerPath);
+        return {
+          schemaVersion: "pii-scrub-image-v1",
+          matterId,
+          mode,
+          input: {
+            via,
+            ...(via === "workspace" ? { imageRef: handle } : {}),
+            sha256: outcome.inputSha256,
+          },
+          output: {
+            sha256: outcome.outputSha256,
+            format: outcome.format,
+            bytes: outcome.image.byteLength,
+            imageBase64: Buffer.from(outcome.image).toString("base64"),
+          },
+          passes: outcome.passes,
+          maskedPixelsTotal: outcome.maskedPixelsTotal,
+          pixelPlane: {
+            reversible: false,
+            declared: "masks burn into the pixels — no restore channel (ticket-9 declaration)",
+          },
+          binaryFormats:
+            "image-only entry (jpg/png): the docx/pdf binary face stays on the CLI/DSH path",
+          note: "the sanitized image and the full receipt (geometry + codes) stay in the vault matter record; responses carry counts/hashes/handles only",
+        };
+      } finally {
+        await engine.dispose();
+      }
+    });
+  }
+
   const handlers: Record<string, (args: Record<string, unknown> | undefined) => Promise<Record<string, unknown>>> = {
     pii_get_capabilities: async () => capabilitiesPayload(),
     pii_list_saved_settings: async () => {
@@ -1027,6 +1157,7 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
       return { schemaVersion: "pii-saved-settings-v1", matters: listMatterRecords(vaultRoot), workspace: { documents: workspaceCount } };
     },
     pii_start_redaction: (args) => startRedaction(args, false),
+    pii_scrub_image: (args) => scrubImage(args),
     pii_start_redaction_for_review: (args) => startRedaction(args, true),
     pii_continue_review: (args) => continueReview(args),
     pii_submit_reviewed_document: (args) => submitReviewedDocument(args),
@@ -1090,6 +1221,7 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
       reviewsByMatter.clear();
       for (const lockPath of heldLocks.values()) releaseMatterLock(lockPath);
       heldLocks.clear();
+      await perception.release();
     },
   };
 }

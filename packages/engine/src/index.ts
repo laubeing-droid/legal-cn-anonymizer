@@ -411,7 +411,7 @@ export type {
   BarcodeRedactSpan,
 } from "./barcode/redact.ts";
 
-// MCP face (tickets 21 + F14): the 12-tool pii_* capability set as a stdio
+// MCP face (tickets 21 + F14 + F15): the 13-tool pii_* capability set as a stdio
 // MCP server over the official @modelcontextprotocol/sdk wire (spawnable
 // entry: dist/mcp/stdio.js) plus the in-process core for embedders. The
 // privacy discipline travels with the tool handlers; the protocol layer is
@@ -420,6 +420,14 @@ export { createMcpCore, toolNames } from "./mcp/tools.ts";
 export type { McpCore, McpCoreOptions, McpToolDef, McpToolResult } from "./mcp/tools.ts";
 export { McpToolError, MCP_JOB_SCHEMA } from "./mcp/jobs.ts";
 export type { McpJobEvent, McpJobRecord, McpJobState } from "./mcp/jobs.ts";
+export {
+  imageHandleFor,
+  resolveWorkspaceImage,
+  scanWorkspaceImages,
+} from "./mcp/jobs.ts";
+export type { WorkspaceImage } from "./mcp/jobs.ts";
+export { PerceptionPool, scrubImageChain, writeImageArtifacts } from "./mcp/image.ts";
+export type { ImageChainOutcome, ImageChainOptions, ImagePassReport, ResolvedPerception } from "./mcp/image.ts";
 export { SERVER_INSTRUCTIONS, createProtocolServer, serveStdio } from "./mcp/protocol.ts";
 
 // AI collaboration gateway (ticket 22): named-pipe gateway on the
