@@ -1,15 +1,24 @@
-// MCP stdio protocol (ticket 21): JSON-RPC 2.0 over stdio, one message per
-// line, no embedded newlines (the MCP stdio transport framing). The surface
-// is deliberately minimal — initialize / tools/list / tools/call / ping —
-// hand-rolled so the privacy face carries no extra dependency chain; the
-// tool set is fully de-branded (pii_*) and identical over any MCP client.
+// MCP stdio protocol (ticket 21 surface, ticket F14 wire): the wire layer is
+// the official @modelcontextprotocol/sdk — Server + StdioServerTransport. The
+// tool face (12 pii_* tools) and the privacy discipline live in tools.ts
+// untouched; this file is the single protocol point bridging initialize /
+// tools/list / tools/call onto McpCore with the same names, schemas, result
+// envelopes and named errors as before. Version negotiation, notifications,
+// ping and newline-delimited framing are owned by the SDK Protocol base, so
+// any MCP client — official or third-party — interoperates over this wire.
 
 import type { Readable, Writable } from "node:stream";
-import { VERSION } from "../index.ts";
+import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import {
+  CallToolRequestSchema,
+  ErrorCode,
+  ListToolsRequestSchema,
+  McpError,
+  type CallToolResult,
+} from "@modelcontextprotocol/sdk/types.js";
+import { VERSION } from "../identity.ts";
 import type { McpCore } from "./tools.ts";
-
-export const SUPPORTED_PROTOCOL_VERSIONS = ["2024-11-05", "2025-03-26", "2025-06-18"] as const;
-export const LATEST_PROTOCOL_VERSION = "2025-06-18";
 
 export const SERVER_INSTRUCTIONS =
   "Task targets are CATEGORIES only: never send party names, document names, file paths, " +
@@ -19,114 +28,83 @@ export const SERVER_INSTRUCTIONS =
   "Every backfill is round-scoped (jobId + roundId) with a submission hash check; a result " +
   "slot is replaced only through a new job identifier.";
 
-interface JsonRpcMessage {
-  jsonrpc?: unknown;
-  id?: unknown;
-  method?: unknown;
-  params?: unknown;
-}
+/** The stdio MCP server: the official SDK Server wired onto the core. The
+ *  initialize answer carries the same serverInfo, capabilities (tools, no
+ *  list changes) and privacy instructions as the original face. */
+export function createProtocolServer(core: McpCore): Server {
+  const server = new Server(
+    { name: "legal-cn-anonymizer", version: VERSION },
+    {
+      capabilities: { tools: { listChanged: false } },
+      instructions: SERVER_INSTRUCTIONS,
+    },
+  );
 
-function resultMessage(id: unknown, result: unknown): string {
-  return JSON.stringify({ jsonrpc: "2.0", id, result });
-}
+  server.setRequestHandler(ListToolsRequestSchema, () => ({
+    tools: core.listTools().map((tool) => ({
+      name: tool.name,
+      description: tool.description,
+      inputSchema: tool.inputSchema,
+    })),
+  }));
 
-function errorMessage(id: unknown, code: number, message: string): string {
-  return JSON.stringify({ jsonrpc: "2.0", id, error: { code, message } });
-}
-
-/** Version negotiation: echo the client's version when we support it, else
- *  answer with our latest (the MCP handshake contract). */
-export function negotiateProtocolVersion(requested: unknown): string {
-  if (typeof requested === "string" && (SUPPORTED_PROTOCOL_VERSIONS as readonly string[]).includes(requested)) {
-    return requested;
-  }
-  return LATEST_PROTOCOL_VERSION;
-}
-
-/** Handle one protocol line. Returns the response line, or null for
- *  notifications / blank lines. */
-export async function handleProtocolMessage(core: McpCore, raw: string): Promise<string | null> {
-  const line = raw.trim();
-  if (line.length === 0) return null;
-  let message: JsonRpcMessage;
-  try {
-    message = JSON.parse(line) as JsonRpcMessage;
-  } catch {
-    return errorMessage(null, -32700, "parse_error: not JSON");
-  }
-  if (typeof message !== "object" || message === null || typeof message.method !== "string") {
-    return errorMessage(message?.id ?? null, -32600, "invalid_request: missing method");
-  }
-  const method = message.method;
-
-  if (method.startsWith("notifications/")) {
-    return null; // notifications never answer
-  }
-
-  switch (method) {
-    case "initialize": {
-      const params = (message.params ?? {}) as { protocolVersion?: unknown };
-      return resultMessage(message.id, {
-        protocolVersion: negotiateProtocolVersion(params.protocolVersion),
-        capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "legal-cn-anonymizer", version: VERSION },
-        instructions: SERVER_INSTRUCTIONS,
-      });
+  server.setRequestHandler(CallToolRequestSchema, async (request): Promise<CallToolResult> => {
+    const { name } = request.params;
+    const known = core.listTools().some((candidate) => candidate.name === name);
+    if (!known) {
+      // Unknown tool: a named protocol error, never an empty success.
+      throw new McpError(ErrorCode.InvalidParams, `invalid_params: unknown_tool ${name}`);
     }
-    case "ping":
-      return resultMessage(message.id, {});
-    case "tools/list":
-      return resultMessage(message.id, {
-        tools: core.listTools().map((tool) => ({
-          name: tool.name,
-          description: tool.description,
-          inputSchema: tool.inputSchema,
-        })),
-      });
-    case "tools/call": {
-      const params = (message.params ?? {}) as { name?: unknown; arguments?: unknown };
-      if (typeof params.name !== "string") {
-        return errorMessage(message.id, -32602, "invalid_params: tools/call requires a tool name");
-      }
-      const known = core.listTools().some((candidate) => candidate.name === params.name);
-      if (!known) {
-        // Unknown tool: a named protocol error, never an empty success.
-        return errorMessage(message.id, -32602, `invalid_params: unknown_tool ${params.name}`);
-      }
-      const args =
-        params.arguments !== undefined && typeof params.arguments === "object" && params.arguments !== null
-          ? (params.arguments as Record<string, unknown>)
-          : undefined;
-      try {
-        const result = await core.callTool(params.name, args);
-        return resultMessage(message.id, result);
-      } catch (error) {
-        // The core turns tool failures into named results; this is the
-        // last-resort net for a dispatcher-level fault.
-        return errorMessage(
-          message.id,
-          -32603,
-          `internal_error: ${error instanceof Error ? error.message : String(error)}`,
-        );
-      }
+    const args =
+      request.params.arguments !== undefined &&
+      typeof request.params.arguments === "object" &&
+      request.params.arguments !== null
+        ? (request.params.arguments as Record<string, unknown>)
+        : undefined;
+    try {
+      // Same envelope as the original face: content blocks + isError, handed
+      // to the SDK as its own CallToolResult shape (validated by the SDK).
+      const result = await core.callTool(name, args);
+      return {
+        content: result.content,
+        ...(result.isError !== undefined && { isError: result.isError }),
+      };
+    } catch (error) {
+      // The core turns tool failures into named results; this is the
+      // last-resort net for a dispatcher-level fault.
+      throw new McpError(
+        ErrorCode.InternalError,
+        `internal_error: ${error instanceof Error ? error.message : String(error)}`,
+      );
     }
-    default:
-      return errorMessage(message.id, -32601, `method_not_found: ${method}`);
-  }
+  });
+
+  return server;
 }
 
-/** Serve the core over a stdio-like pair: newline-delimited JSON-RPC in,
- *  newline-delimited responses out, written with back-pressure (each write
- *  is acknowledged before the next). Resolves after the input closes and the
- *  core is shut down (panels closed, engines disposed, locks released). */
-export async function serveStdio(core: McpCore, input: Readable, output: Writable): Promise<void> {
-  const { createInterface } = await import("node:readline");
-  const reader = createInterface({ input, crlfDelay: Infinity });
-  const write = (chunk: string): Promise<void> =>
-    new Promise<void>((resolve) => output.write(chunk, "utf8", () => resolve()));
-  for await (const line of reader) {
-    const response = await handleProtocolMessage(core, line);
-    if (response !== null) await write(`${response}\n`);
-  }
+/** Serve the core over stdio through the official SDK transport: newline
+ *  delimited JSON-RPC in/out with back-pressure-aware writes. Resolves after
+ *  the input closes and the core is shut down (panels closed, engines
+ *  disposed, locks released) — the same lifetime contract as the original
+ *  entry. Protocol-level faults surface on stderr; stdout stays protocol-only. */
+export async function serveStdio(
+  core: McpCore,
+  input: Readable = process.stdin,
+  output: Writable = process.stdout,
+): Promise<void> {
+  const server = createProtocolServer(core);
+  server.onerror = (error) => {
+    process.stderr.write(
+      `mcp protocol error: ${error instanceof Error ? error.message : String(error)}\n`,
+    );
+  };
+  const transport = new StdioServerTransport(input, output);
+  await server.connect(transport);
+  // stdin EOF (client exit) is the shutdown signal; mirror it into the
+  // transport so the SDK lifecycle and the core teardown both complete.
+  await new Promise<void>((resolve) => {
+    input.once("end", () => resolve());
+  });
+  await server.close();
   await core.close();
 }

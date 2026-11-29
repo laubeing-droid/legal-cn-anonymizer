@@ -47,6 +47,7 @@
   "dependencies": {
     "@cantoo/fontkit": "^2.0.12",
     "@cantoo/pdf-lib": "^2.11.1",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@napi-rs/canvas": "^1.2.1",
     "adm-zip": "0.6.1",
     "exceljs": "4.4.0",

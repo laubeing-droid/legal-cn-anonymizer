@@ -1,10 +1,13 @@
-// Ticket-21 MCP face tests: the stdio server boots and negotiates, the 12
-// pii_* tool schemas are listed, and every tool runs against SYNTHETIC
-// material only. The privacy discipline is asserted, not just documented:
-// responses carry categories/counts/ids/hashes — never original surfaces,
-// never vault paths; restore answers counts only; errors are named; rounds
-// + submission hashes guard the backfill; the result slot is answered once
-// per round and replaced only through a new job.
+// Ticket-21 MCP face tests (protocol wire migrated to the official SDK in
+// ticket F14): the stdio server boots and negotiates over the
+// @modelcontextprotocol/sdk wire, the 12 pii_* tool schemas are listed, and
+// every tool runs against SYNTHETIC material only. The privacy discipline is
+// asserted, not just documented: responses carry categories/counts/ids/
+// hashes — never original surfaces, never vault paths; restore answers
+// counts only; errors are named; rounds + submission hashes guard the
+// backfill; the result slot is answered once per round and replaced only
+// through a new job. Bidirectional interoperability is proven with the SDK's
+// official Client + StdioClientTransport driving the full chain.
 // Run: npm test  (node --test test/)
 
 import assert from "node:assert/strict";
@@ -16,14 +19,10 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
-import {
-  createMcpCore,
-  handleProtocolMessage,
-  loadCanon,
-  negotiateProtocolVersion,
-  toolNames,
-  type McpCore,
-} from "../src/index.ts";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+
+import { createMcpCore, loadCanon, toolNames, type McpCore } from "../src/index.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const stdioEntry = join(here, "..", "src", "mcp", "stdio.ts");
@@ -109,7 +108,7 @@ test("12 pii_* tools: exact de-branded set, schemas present", () => {
   }
 });
 
-test("stdio server boots: initialize negotiates, tools/list serves 12, ping answers", () => {
+test("stdio server boots over the SDK wire: initialize negotiates, tools/list serves 12, ping answers", () => {
   const vault = tempVault();
   try {
     const lines = [
@@ -136,6 +135,7 @@ test("stdio server boots: initialize negotiates, tools/list serves 12, ping answ
     assert.equal(init?.result?.protocolVersion, "2025-06-18");
     assert.equal(init?.result?.serverInfo?.name, "legal-cn-anonymizer");
     assert.match(String(init?.result?.instructions), /categories/i);
+    assert.deepEqual(init?.result?.capabilities, { tools: { listChanged: false } });
     const list = responses.find((message) => message.id === 2);
     assert.equal(list?.result?.tools?.length, 12);
     assert.ok(list?.result?.tools?.every((tool: { name: string }) => tool.name.startsWith("pii_")));
@@ -146,26 +146,124 @@ test("stdio server boots: initialize negotiates, tools/list serves 12, ping answ
   }
 });
 
-test("protocol: unknown version falls to latest, notifications stay silent, errors named", async () => {
+test("protocol over the SDK wire: unknown version falls to latest, notifications stay silent, errors named", () => {
   const vault = tempVault();
   try {
-    const core = makeCore(vault);
-    assert.equal(negotiateProtocolVersion("1999-01-01"), "2025-06-18");
-    assert.equal(negotiateProtocolVersion("2024-11-05"), "2024-11-05");
-    assert.equal(await handleProtocolMessage(core, JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })), null);
-    assert.equal(await handleProtocolMessage(core, ""), null);
-    const parseError = JSON.parse((await handleProtocolMessage(core, "not json"))!);
-    assert.equal(parseError.error.code, -32700);
-    const methodError = JSON.parse(
-      (await handleProtocolMessage(core, JSON.stringify({ jsonrpc: "2.0", id: 7, method: "no/such" })))!,
-    );
-    assert.equal(methodError.error.code, -32601);
-    const toolError = JSON.parse(
-      (await handleProtocolMessage(core, JSON.stringify({ jsonrpc: "2.0", id: 8, method: "tools/call", params: { name: "pii_nope" } })))!,
-    );
-    assert.equal(toolError.error.code, -32602);
-    assert.match(toolError.error.message, /unknown_tool/);
+    const lines = [
+      // A version we don't know: the SDK negotiates its own latest.
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: { protocolVersion: "1999-01-01", capabilities: {}, clientInfo: { name: "synthetic-client", version: "0.0.0" } },
+      }),
+      // A legacy supported version: echoed back (the handshake contract).
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "initialize",
+        params: { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "synthetic-client", version: "0.0.0" } },
+      }),
+      // Notifications never answer.
+      JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
+      // Unknown method: named -32601.
+      JSON.stringify({ jsonrpc: "2.0", id: 3, method: "no/such" }),
+      // Unknown tool: named -32602, never an empty success.
+      JSON.stringify({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "pii_nope" } }),
+      // Malformed line: the SDK keeps serving; nothing lands on stdout.
+      "not json",
+      "",
+    ].join("\n");
+    const run = spawnSync(process.execPath, [stdioEntry, "--no-ner"], {
+      input: lines,
+      encoding: "utf8",
+      timeout: 120_000,
+      env: { ...process.env, LCA_VAULT_ROOT: vault },
+    });
+    assert.equal(run.status, 0, `stdio server exited ${run.status}: ${run.stderr}`);
+    const responses = run.stdout.split("\n").filter((line) => line.trim().length > 0).map((line) => JSON.parse(line));
+    const unknownVersion = responses.find((message) => message.id === 1);
+    assert.ok(typeof unknownVersion?.result?.protocolVersion === "string");
+    assert.notEqual(unknownVersion.result.protocolVersion, "1999-01-01");
+    const legacy = responses.find((message) => message.id === 2);
+    assert.equal(legacy?.result?.protocolVersion, "2024-11-05");
+    // Only requests answered — the notification produced no line.
+    assert.equal(responses.length, 4);
+    const methodError = responses.find((message) => message.id === 3);
+    assert.equal(methodError?.error?.code, -32601);
+    const toolError = responses.find((message) => message.id === 4);
+    assert.equal(toolError?.error?.code, -32602);
+    assert.match(String(toolError?.error?.message), /unknown_tool/);
+    // The malformed line surfaced on stderr, stdout stayed protocol-pure.
+    assert.match(String(run.stderr), /mcp protocol error/);
   } finally {
+    rmSync(vault, { recursive: true, force: true });
+  }
+});
+
+// ── bidirectional interop: official SDK Client ↔ this server (ticket F14) ───
+
+test("SDK official Client interop: handshake, tool list, scrub → delivery check full chain", async () => {
+  const vault = tempVault();
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [stdioEntry, "--no-ner"],
+    env: { LCA_VAULT_ROOT: vault },
+  });
+  const client = new Client({ name: "official-sdk-interop", version: "0.0.0" });
+  try {
+    registerDoc(vault, TEXT);
+    await client.connect(transport); // initialize handshake over the wire
+    assert.equal(client.getServerVersion()?.name, "legal-cn-anonymizer");
+
+    const tools = await client.listTools();
+    assert.equal(tools.tools.length, 12);
+    assert.ok(tools.tools.every((tool) => tool.name.startsWith("pii_")));
+
+    const capabilities = await client.callTool({ name: "pii_get_capabilities", arguments: {} });
+    const capabilitiesPayload = JSON.parse(capabilities.content[0]!.text);
+    assert.equal(capabilitiesPayload.server.name, "legal-cn-anonymizer");
+    assert.equal(capabilitiesPayload.restore.responseCarriesCountsOnly, true);
+
+    // Full chain: scrub the registered document → delivery check → receive.
+    const started = await client.callTool({
+      name: "pii_start_redaction",
+      arguments: { matterId: "sdk1", mode: "partial" },
+    });
+    assert.notEqual(started.isError, true); // success carries no isError on the wire
+    const startPayload = JSON.parse(started.content[0]!.text);
+    assert.equal(startPayload.state, "sanitized");
+    assert.equal(startPayload.counts.partialMask, 3);
+    assert.equal(startPayload.byCategory.phone, 2);
+    assert.equal(startPayload.deliveryAvailable, true);
+    const jobId = startPayload.jobId;
+
+    const checked = await client.callTool({ name: "pii_check_delivery", arguments: { jobId } });
+    const checkPayload = JSON.parse(checked.content[0]!.text);
+    assert.equal(checkPayload.status, "pass");
+    assert.deepEqual(checkPayload.gates, { privacy: "pass", integrity: "pass", utility: "pass" });
+    assert.equal(checkPayload.residuals.ruleResidual, 0);
+
+    const received = await client.callTool({ name: "pii_receive_sanitized_document", arguments: { jobId } });
+    const receivePayload = JSON.parse(received.content[0]!.text);
+    assert.equal(receivePayload.state, "delivered");
+    assert.equal(receivePayload.document.sha256, startPayload.outputSha256);
+    assert.equal(receivePayload.document.text.includes(PHONE), false);
+    assert.equal(receivePayload.document.text.includes(ID), false);
+
+    // Unknown tool through the official client: the named protocol error
+    // surfaces as a thrown McpError with code -32602.
+    let thrown: unknown;
+    try {
+      await client.callTool({ name: "pii_nope", arguments: {} });
+    } catch (error) {
+      thrown = error;
+    }
+    assert.ok(thrown instanceof Error);
+    assert.equal((thrown as { code?: number }).code, -32602);
+    assert.match(String((thrown as Error).message), /unknown_tool/);
+  } finally {
+    await client.close().catch(() => {});
     rmSync(vault, { recursive: true, force: true });
   }
 });

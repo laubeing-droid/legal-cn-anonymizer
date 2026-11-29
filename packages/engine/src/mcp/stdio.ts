@@ -1,8 +1,10 @@
 #!/usr/bin/env node
-// Spawnable MCP entry (ticket 21): the stdio MCP server exposing the 12
-// pii_* tools over newline-delimited JSON-RPC 2.0. Everything written by the
-// server goes to stdout as protocol messages — the only stdout channel; the
-// vault directory (LCA_VAULT_ROOT overrides) stays the containment boundary.
+// Spawnable MCP entry (tickets 21 + F14): the stdio MCP server exposing the
+// 12 pii_* tools over the official @modelcontextprotocol/sdk wire (Server +
+// StdioServerTransport, newline-delimited JSON-RPC 2.0). Everything written
+// by the server goes to stdout as protocol messages — the only stdout
+// channel; the vault directory (LCA_VAULT_ROOT overrides) stays the
+// containment boundary.
 //
 // Usage:
 //   node dist/mcp/stdio.js [--no-ner]
