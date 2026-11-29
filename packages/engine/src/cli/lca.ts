@@ -54,12 +54,13 @@ import {
   applyRulesChange,
   saveRulesStore,
   scrubPdfBuffer,
+  scrubImageBuffer,
   startReviewServer,
   unsealLapx,
   migrateLapxPrivateToCodeTable,
   PortableError,
 } from "../index.ts";
-import type { CompiledCustomRules } from "../index.ts";
+import type { CompiledCustomRules, ImageMaskBox, ImageMaskShape } from "../index.ts";
 import { defaultVaultRoot, latestInstalledTag } from "../dist/vault.ts";
 import { PDF_FONT_ASSET_ID } from "../dist/font.ts";
 import { readClipboard, writeClipboard } from "./clipboard.ts";
@@ -81,6 +82,13 @@ Commands:
                   --text), sanitizes through the same engine, writes the
                   sanitized text back to the clipboard; --restore runs the
                   reverse through a matter code table
+  mask-image      burn shape masks into an image's pixels (image writeback
+                  ledger row B4): rectangles/ellipses with an adjustable
+                  color over a JPG/PNG file; the paint is burned into the
+                  pixels — irreversible at type level (the receipt declares
+                  reversible=false); boxes come from --rect/--ellipse
+                  (repeatable) and/or --boxes-file (JSON box list, the
+                  perception-product hand-off form)
   rules           custom rules store management:
                     rules list               print the store (JSON)
                     rules apply --in <f>     apply one change document (JSON
@@ -126,6 +134,15 @@ Options:
   --text <s>      clip: sanitize this text instead of the clipboard (直贴)
   --print         clip: also print the resulting text to stdout
   --restore       clip: restore codes in the clipboard via --matter (reverse)
+  --rect <box>    mask-image: box "x,y,width,height" as a rectangle (repeatable)
+  --ellipse <box> mask-image: box "x,y,width,height" as an ellipse (repeatable)
+  --color <hex>   mask-image: mask color "#RRGGBB" (default #000000)
+  --boxes-file <f> mask-image: JSON box list (bare array or {"boxes":[...]}).
+                  Entries: {x0,y0,x1,y1} corner boxes — what the perception
+                  detectors emit (OCR/face/seal/signature/barcode) — or
+                  {x,y,width,height}; optional "shape":"rect"|"ellipse"
+                  (default rect); span-style wrappers {"box":{...}} /
+                  {"boxes":[...]} accepted; extra fields (score, …) ignored
   --seams <list>  comma-separated character offsets where a page ends; receipt
                   spans carry their 1-based page number (页码标识)
   --port <n>      review panel port                (default: an ephemeral free port)
@@ -141,6 +158,9 @@ Notes:
   - pdf scrub (.pdf --in): the sanitized PDF bytes go to --out and the
     writeback receipt (mode, reversible face, residuals) follows the engine
     receipt on stderr
+  - mask-image: the masked image bytes go to --out and the writeback receipt
+    (format, boxes, masked pixels, irreversibility face) to stderr; masking
+    needs no model, no vault and no matter code table
   - a blocked delivery check (privacy/integrity/utility gate failed) prints a
     named error and exits 1 without writing the deliverable
   - review: the panel URL goes to stdout; decisions are archived under the
@@ -183,6 +203,10 @@ interface CliArgs {
   port?: number;
   modelDir?: string;
   pdfMode?: string;
+  color?: string;
+  boxesFile?: string;
+  /** mask-image boxes from --rect/--ellipse, in command-line order. */
+  maskBoxes: ImageMaskBox[];
   passwordStdin: boolean;
   noNer: boolean;
   print: boolean;
@@ -196,7 +220,14 @@ function usageError(message: string): never {
 
 function parseArgs(argv: readonly string[]): { command: string; subCommand: string; args: CliArgs } {
   const positional: string[] = [];
-  const args: CliArgs = { mode: "partial", passwordStdin: false, noNer: false, print: false, restore: false };
+  const args: CliArgs = {
+    mode: "partial",
+    maskBoxes: [],
+    passwordStdin: false,
+    noNer: false,
+    print: false,
+    restore: false,
+  };
   for (let i = 0; i < argv.length; i += 1) {
     const token = argv[i];
     if (token === "--mode") {
@@ -258,6 +289,35 @@ function parseArgs(argv: readonly string[]): { command: string; subCommand: stri
       const value = argv[i + 1];
       if (value === undefined) usageError("--pdf-mode requires a value");
       args.pdfMode = value;
+      i += 1;
+    } else if (token === "--rect" || token === "--ellipse") {
+      const value = argv[i + 1];
+      if (value === undefined) usageError(`${token} requires "x,y,width,height"`);
+      const parts = value.split(",").map((part) => part.trim());
+      if (parts.length !== 4 || parts.some((part) => part.length === 0)) {
+        usageError(`${token} expects "x,y,width,height" (4 numbers), got "${value}"`);
+      }
+      const nums = parts.map((part) => Number(part));
+      if (nums.some((n) => !Number.isFinite(n))) {
+        usageError(`${token} expects four finite numbers, got "${value}"`);
+      }
+      args.maskBoxes.push({
+        x: nums[0]!,
+        y: nums[1]!,
+        width: nums[2]!,
+        height: nums[3]!,
+        shape: token === "--rect" ? "rect" : "ellipse",
+      });
+      i += 1;
+    } else if (token === "--color") {
+      const value = argv[i + 1];
+      if (value === undefined) usageError("--color requires a #RRGGBB value");
+      args.color = value;
+      i += 1;
+    } else if (token === "--boxes-file") {
+      const value = argv[i + 1];
+      if (value === undefined) usageError("--boxes-file requires a file path");
+      args.boxesFile = value;
       i += 1;
     } else if (token === "--password-stdin") {
       args.passwordStdin = true;
@@ -770,6 +830,105 @@ async function clip(args: CliArgs): Promise<void> {
   }
 }
 
+// ── mask-image command (ticket F12): CLI wiring over the ticket-9 pixel
+//    masker — zero new masking implementation, the boxes/color ride the same
+//    scrubImageBuffer primitive the perception redact modules compose. ────────
+
+function maskBoxShape(value: unknown): ImageMaskShape {
+  if (value === undefined) return "rect";
+  if (value === "rect" || value === "ellipse") return value;
+  usageError(`boxes-file: "shape" must be "rect" or "ellipse", got ${JSON.stringify(value)}`);
+}
+
+function boxHasNumbers(entry: Record<string, unknown>, keys: readonly string[]): boolean {
+  return keys.every((key) => {
+    const value = entry[key];
+    return typeof value === "number" && Number.isFinite(value);
+  });
+}
+
+/** One --boxes-file entry → mask boxes (ticket F12 wire contract, the
+ *  perception-product hand-off). Accepted forms:
+ *  - corner box {x0,y0,x1,y1} — what every perception detector emits
+ *    (OCR PixelBox / face / signature / seal bbox / barcode hull);
+ *  - ticket-9 box {x,y,width,height};
+ *  - {"box":{...}} wrapper (face redact-receipt span entries) and
+ *    {"boxes":[...]} wrapper (OCR redact-receipt span entries) — a receipt
+ *    span array pastes verbatim;
+ *  - arrays nest at any depth. Extra fields (score, landmarks, provenance,
+ *    …) are ignored. "shape" ("rect"|"ellipse", default rect) is honored. */
+function maskBoxesFromDoc(value: unknown): ImageMaskBox[] {
+  if (Array.isArray(value)) {
+    return value.flatMap((entry) => maskBoxesFromDoc(entry));
+  }
+  if (typeof value !== "object" || value === null) {
+    usageError(`boxes-file: entry is not a box object (${JSON.stringify(value)})`);
+  }
+  const entry = value as Record<string, unknown>;
+  if (Array.isArray(entry.boxes)) return maskBoxesFromDoc(entry.boxes);
+  if (typeof entry.box === "object" && entry.box !== null) return maskBoxesFromDoc(entry.box);
+  const shape = maskBoxShape(entry.shape);
+  if (boxHasNumbers(entry, ["x0", "y0", "x1", "y1"])) {
+    const x0 = entry.x0 as number;
+    const y0 = entry.y0 as number;
+    return [
+      { x: x0, y: y0, width: (entry.x1 as number) - x0, height: (entry.y1 as number) - y0, shape },
+    ];
+  }
+  if (boxHasNumbers(entry, ["x", "y", "width", "height"])) {
+    return [
+      {
+        x: entry.x as number,
+        y: entry.y as number,
+        width: entry.width as number,
+        height: entry.height as number,
+        shape,
+      },
+    ];
+  }
+  usageError(
+    `boxes-file: entry carries neither {x0,y0,x1,y1} nor {x,y,width,height} numbers ` +
+      `(${JSON.stringify(entry)})`,
+  );
+}
+
+async function maskImage(args: CliArgs): Promise<void> {
+  if (args.in === undefined) {
+    usageError("mask-image requires --in <image file> (jpg/png; binary input is file-only)");
+  }
+  if (args.out === undefined) {
+    usageError("mask-image requires --out <file> (the masked image is binary, never stdout)");
+  }
+  if (!existsSync(args.in)) {
+    throw new Error(`input_not_found: ${args.in}`);
+  }
+  const boxes = [...args.maskBoxes];
+  if (args.boxesFile !== undefined) {
+    if (!existsSync(args.boxesFile)) {
+      throw new Error(`boxes_file_not_found: ${args.boxesFile}`);
+    }
+    let doc: unknown;
+    try {
+      doc = JSON.parse(readFileSync(args.boxesFile, "utf8"));
+    } catch (error) {
+      usageError(`boxes-file is not valid JSON — ${error instanceof Error ? error.message : String(error)}`);
+    }
+    boxes.push(...maskBoxesFromDoc(doc));
+  }
+  if (boxes.length === 0) {
+    usageError("mask-image requires at least one box: --rect/--ellipse or --boxes-file");
+  }
+  const bytes = readFileSync(args.in);
+  const result = await scrubImageBuffer(
+    new Uint8Array(bytes),
+    boxes,
+    args.color !== undefined ? { color: args.color } : {},
+  );
+  writeFileSync(args.out, result.image);
+  // Receipt convention (pdf scrub parity): the writeback face goes to stderr.
+  process.stderr.write(`${JSON.stringify(result.writeback)}\n`);
+}
+
 // ── doctor command (ticket 25, 版本漂移机制 #5): release-face diagnostic ────
 
 interface DoctorReport {
@@ -972,6 +1131,8 @@ async function main(): Promise<void> {
     await review(args);
   } else if (command === "clip") {
     await clip(args);
+  } else if (command === "mask-image") {
+    await maskImage(args);
   } else if (command === "rules") {
     if (subCommand === "list") rulesList(args);
     else if (subCommand === "apply") rulesApply(args);
