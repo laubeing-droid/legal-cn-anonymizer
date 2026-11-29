@@ -202,14 +202,21 @@ export async function runNerPipeline(
     pass2 = await runPass(windows, ctx, batchSize, memo);
   }
 
-  // Union both passes, keep the longest non-overlapping set, then purity-gate.
+  // Union both passes, keep the longest non-overlapping set.
   const union = dedupeLongest([...pass1.spans, ...(pass2?.spans ?? [])]);
-  const beforePurity = union.length;
-  const pure = union.filter((span) => isPureEntity(span.type, text.slice(span.start, span.end)));
 
   // 续行归并 / 跨页缝合, then re-dedupe (a merged span can subsume neighbours).
-  const stitched = mergeContinuations(pure, text, { seams: options.seams });
-  const spans = dedupeLongest(stitched.spans);
+  // The tightened stitch gate (ticket F4) judges fragment purity itself, so
+  // purity-failing fragments stay in the stitch input — a wrap artifact piece
+  // (e.g. a lone surname char at line end) fails the gate alone and is exactly
+  // what the both-fragments-impure merge condition needs. Unmerged fragments
+  // are dropped by the purity filter after the stitch (merged spans only ever
+  // exist with a pure concatenation, and interior newlines are gate-allowed).
+  const stitched = mergeContinuations(union, text, { seams: options.seams });
+  const pure = stitched.spans.filter((span) =>
+    isPureEntity(span.type, text.slice(span.start, span.end)),
+  );
+  const spans = dedupeLongest(pure);
 
   const meta: NerPipelineMeta = {
     modelSource: ctx.modelSource,
@@ -228,7 +235,7 @@ export async function runNerPipeline(
           inferMs: Math.round(pass2.inferMs * 1000) / 1000,
         }
       : null,
-    purityRejected: beforePurity - pure.length,
+    purityRejected: stitched.spans.length - pure.length,
     continuationMerged: stitched.mergedCount,
     totalMs: Math.round((performance.now() - t0) * 1000) / 1000,
   };

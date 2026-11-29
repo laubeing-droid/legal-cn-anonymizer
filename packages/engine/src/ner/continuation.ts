@@ -4,15 +4,29 @@
 // re-implemented from the mechanism-spec descriptions only, no competitor
 // code was read).
 //
-// Two stitch rules, both purity-gated on the concatenated surface:
+// Two stitch rules, both gated by the tightened merge criterion (ticket F4,
+// owner ruling 2026-11-29 on the ledger ticket-3 open question — the old
+// "exactly one line break + pure concatenation" gate over-merged two complete
+// names that merely sat adjacent across a wrap):
+//   merge ⇔ stitchable gap AND neither fragment passes the entity purity gate
+//           alone AND the concatenated surface passes it.
 //   续行归并 — two same-class spans separated by exactly one line break
-//              (wrapped-line artifact) merge into one span.
+//              (wrapped-line artifact; the typical true wrap is a lone
+//              surname char at line end + given-name char at line start).
 //   跨页缝合 — two same-class spans that touch exactly at a declared page
-//              seam offset merge into one span (zero-gap stitch).
+//              seam offset (zero-gap stitch) — same criterion.
+// Two fragments that each already pass the gate are each a complete entity:
+// they stay separate. A pair with one complete fragment is not the named
+// true-wrap shape and does not merge either (the wrapped name is still caught
+// whole by the full-document second pass, ledger A11).
 //
 // The merged span covers the gap characters (the newline/seam) so downstream
 // writeback replaces the whole wrapped surface; the gap itself never enters
 // the purity check — purity judges the concatenated fragments.
+//
+// The thresholds and the criterion shape stay provisional pending corpus
+// validation: recalibrate against real-case corpora (语料验证后再校准)
+// before final sign-off.
 
 import { isPureEntity } from "./purity.ts";
 
@@ -57,9 +71,16 @@ export function mergeContinuations(
       last.type === span.type &&
       stitchableGap(text, last, span, seamSet)
     ) {
-      const mergedSurface =
-        text.slice(last.start, last.end) + text.slice(span.start, span.end);
-      if (isPureEntity(span.type, mergedSurface)) {
+      const firstSurface = text.slice(last.start, last.end);
+      const secondSurface = text.slice(span.start, span.end);
+      const mergedSurface = firstSurface + secondSurface;
+      if (
+        // Tightened criterion: neither fragment may be a complete entity on
+        // its own, and the concatenation must be one.
+        !isPureEntity(span.type, firstSurface) &&
+        !isPureEntity(span.type, secondSurface) &&
+        isPureEntity(span.type, mergedSurface)
+      ) {
         // A stitched span inherits the worst token signals of both fragments
         // (min margin, max entropy) — the merged span is only as confident as
         // its weakest fragment.

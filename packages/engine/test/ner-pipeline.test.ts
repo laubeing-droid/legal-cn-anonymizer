@@ -164,7 +164,9 @@ test("ner purity gate: rejects mis-spans, keeps legitimate surfaces", () => {
   assert.equal(isPureEntity("LOC", " anywhere "), false);
 });
 
-test("ner continuation: 续行归并 merges same-class fragments across one line break", () => {
+test("ner continuation: 两完整名隔单换行不合并 (ticket F4 tightened criterion)", () => {
+  // Both fragments pass the purity gate alone — each is already a complete
+  // name — so a single line break between them is not a wrap artifact.
   const text = "甲处张晓\n明月乙处";
   const result = mergeContinuations(
     [
@@ -173,57 +175,120 @@ test("ner continuation: 续行归并 merges same-class fragments across one line
     ],
     text,
   );
+  assert.equal(result.mergedCount, 0, "two complete names must not merge");
+  assert.deepEqual(result.spans, [
+    { start: 2, end: 4, type: "PER" },
+    { start: 5, end: 7, type: "PER" },
+  ]);
+});
+
+test("ner continuation: 真折行名仍合并 — single-char wrap fragments merge (ticket F4)", () => {
+  // 姓在行尾、名在行首: "张" ends the line, "伟" starts the next one. Each
+  // fragment fails the purity gate alone (single char); the concatenated
+  // surface 张伟 passes → merge.
+  const text = "原告张\n伟与被告签订合同。";
+  const result = mergeContinuations(
+    [
+      { start: 2, end: 3, type: "PER" },
+      { start: 4, end: 5, type: "PER" },
+    ],
+    text,
+  );
   assert.equal(result.mergedCount, 1);
-  assert.deepEqual(result.spans, [{ start: 2, end: 7, type: "PER" }]);
-  // The merged surface (fragments concatenated, gap dropped) is pure.
-  assert.equal(isPureEntity("PER", "张晓明月"), true);
+  assert.deepEqual(result.spans, [{ start: 2, end: 5, type: "PER" }]);
+  assert.equal(isPureEntity("PER", "张伟"), true);
+});
+
+test("ner continuation: mixed pair (one complete + one impure fragment) does not merge (ticket F4 literal gate)", () => {
+  // The ruling merges only when both fragments fail the gate alone. A pair
+  // with one complete fragment is not the named true-wrap shape; the wrapped
+  // name is still caught whole by the full-document second pass (ledger A11).
+  const text = "原告林晓\n梅与被告签订合同。";
+  const result = mergeContinuations(
+    [
+      { start: 2, end: 4, type: "PER" }, // 林晓 — pure alone
+      { start: 5, end: 6, type: "PER" }, // 梅 — impure alone
+    ],
+    text,
+  );
+  assert.equal(result.mergedCount, 0);
+  assert.equal(result.spans.length, 2);
 });
 
 test("ner continuation: no merge across punctuation gaps or blank lines", () => {
-  const commaText = "甲处张晓，明月乙处";
+  // Single-char fragments so the gap gates are what refuse the stitch (the
+  // tightened purity criterion would pass both pairs).
+  const commaText = "甲处张，伟乙处";
   const commaResult = mergeContinuations(
     [
-      { start: 2, end: 4, type: "PER" },
-      { start: 5, end: 7, type: "PER" },
+      { start: 2, end: 3, type: "PER" },
+      { start: 4, end: 5, type: "PER" },
     ],
     commaText,
   );
   assert.equal(commaResult.mergedCount, 0);
   assert.equal(commaResult.spans.length, 2);
 
-  const blankText = "甲处张晓\n\n明月乙处";
+  const blankText = "甲处张\n\n伟乙处";
   const blankResult = mergeContinuations(
     [
-      { start: 2, end: 4, type: "PER" },
-      { start: 6, end: 8, type: "PER" },
+      { start: 2, end: 3, type: "PER" },
+      { start: 5, end: 6, type: "PER" },
     ],
     blankText,
   );
   assert.equal(blankResult.mergedCount, 0, "blank line is a paragraph break, not a wrap");
 });
 
-test("ner continuation: 跨页缝合 stitches same-class fragments at a declared seam", () => {
-  const text = "北京宏图科技有限公司";
-  const seam = 8; // page 1 ends after "有限"
-  const result = mergeContinuations(
+test("ner continuation: 跨页缝合 — seam stitch under the tightened criterion (ticket F4)", () => {
+  // 跨页缝合同判据: a true wrap whose fragments each fail the purity gate
+  // alone stitches at a declared seam; two complete fragments at a declared
+  // seam stay separate.
+  const seamResult = mergeContinuations(
     [
-      { start: 0, end: 8, type: "ORG" },
-      { start: 8, end: 10, type: "ORG" },
+      { start: 0, end: 1, type: "PER" },
+      { start: 1, end: 2, type: "PER" },
     ],
-    text,
-    { seams: [seam] },
+    "张伟",
+    { seams: [1] },
   );
-  assert.equal(result.mergedCount, 1);
-  assert.deepEqual(result.spans, [{ start: 0, end: 10, type: "ORG" }]);
+  assert.equal(seamResult.mergedCount, 1);
+  assert.deepEqual(seamResult.spans, [{ start: 0, end: 2, type: "PER" }]);
+
   // Without the seam declaration the zero-gap stitch must not fire.
   const noSeam = mergeContinuations(
     [
+      { start: 0, end: 1, type: "PER" },
+      { start: 1, end: 2, type: "PER" },
+    ],
+    "张伟",
+  );
+  assert.equal(noSeam.mergedCount, 0);
+
+  // Same criterion at seams: two complete fragments (each pure alone) are two
+  // entities and stay separate.
+  const twoComplete = mergeContinuations(
+    [
+      { start: 0, end: 2, type: "PER" },
+      { start: 2, end: 4, type: "PER" },
+    ],
+    "张晓明月",
+    { seams: [2] },
+  );
+  assert.equal(twoComplete.mergedCount, 0);
+
+  // Behavior change on the pre-F4 fixture: the org halves 北京宏图科技有 /
+  // 限公司 each pass the gate alone, so the seam stitch now refuses them; the
+  // whole name is still caught by the full-document second pass (ledger A11).
+  const orgHalves = mergeContinuations(
+    [
       { start: 0, end: 8, type: "ORG" },
       { start: 8, end: 10, type: "ORG" },
     ],
-    text,
+    "北京宏图科技有限公司",
+    { seams: [8] },
   );
-  assert.equal(noSeam.mergedCount, 0);
+  assert.equal(orgHalves.mergedCount, 0);
 });
 
 test("engine merge: deterministic rule hits win overlaps, NER fills the rest", () => {
