@@ -1,0 +1,53 @@
+{
+  "schemaVersion": "pdf-replace-eval-v1",
+  "fixture": "synthetic (invented phone/id/email; master font embedded from the pinned model asset)",
+  "checks": {
+    "mask": {
+      "maskInLayer": true,
+      "phoneGone": true,
+      "idGone": true,
+      "emailGone": true,
+      "untouchedPrefixIntact": true,
+      "page3Intact": true,
+      "residuals": 0,
+      "reversible": true,
+      "rasterBoxes": 0,
+      "detail": {
+        "editsApplied": 3,
+        "stringsRewritten": 2,
+        "streamsRewritten": 2,
+        "untouchedStreams": 1,
+        "kernsDropped": 0,
+        "widthFits": 3,
+        "widthFitSkipped": 0,
+        "fallbackFontPages": 0,
+        "passthrough": false
+      }
+    },
+    "layout": {
+      "untouchedStreamByteIdentical": true,
+      "untouchedStreamBytes": 156,
+      "streamsRewritten": 2,
+      "untouchedStreams": 1,
+      "widthFitTzValue": "106.12",
+      "expectedPhoneTz": "106.12"
+    },
+    "roundtrip": {
+      "codesInTextLayer": true,
+      "surfacesGone": true,
+      "restoredPhone": true,
+      "restoredId": true,
+      "restoredEmail": true
+    },
+    "fallback": {
+      "fallbackFontPages": 2,
+      "maskInLayer": true,
+      "residuals": 0
+    },
+    "passthrough": {
+      "byteIdentical": true,
+      "passthrough": true
+    }
+  },
+  "allOk": true
+}

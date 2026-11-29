@@ -49,6 +49,7 @@ import {
   RulesStoreError,
   applyRulesChange,
   saveRulesStore,
+  scrubPdfBuffer,
   startReviewServer,
   unsealLapx,
   migrateLapxPrivateToCodeTable,
@@ -103,8 +104,16 @@ Commands:
 Options:
   --mode <mode>   alias | partial | full | blank   (default: partial — the
                   light tier masks before send)
-  --in <file>     read input from file             (default: stdin; review requires a file)
-  --out <file>    write output to file             (default: stdout; review default: <in>.sanitized)
+  --pdf-mode <m>  pdf scrub output mode: burn | dual | replace   (default dual;
+                  replace = 矢量原位替换, content-stream in-place rewrite, no
+                  rasterization, reversible through the matter code table;
+                  burn/dual rasterize irreversibly — the three are mutually
+                  exclusive; replace ships off by default)
+  --in <file>     read input from file             (default: stdin; review requires a file;
+                  scrub: a .pdf input routes through the PDF pipeline and
+                  requires --out for the binary output)
+  --out <file>    write output to file             (default: stdout; review default: <in>.sanitized;
+                  required for pdf scrub)
   --matter <id>   project scope: scrub shares and persists the code table,
                   restore reads it (stored under the vault directory)
   --rules <file>  custom rules store (default: <app dir>/custom-rules.json);
@@ -125,6 +134,9 @@ Options:
 Notes:
   - sanitized text goes to stdout (clip: to the clipboard; --print mirrors it
     on stdout); the machine receipt goes to stderr
+  - pdf scrub (.pdf --in): the sanitized PDF bytes go to --out and the
+    writeback receipt (mode, reversible face, residuals) follows the engine
+    receipt on stderr
   - a blocked delivery check (privacy/integrity/utility gate failed) prints a
     named error and exits 1 without writing the deliverable
   - review: the panel URL goes to stdout; decisions are archived under the
@@ -164,6 +176,7 @@ interface CliArgs {
   seams?: number[];
   port?: number;
   modelDir?: string;
+  pdfMode?: string;
   passwordStdin: boolean;
   noNer: boolean;
   print: boolean;
@@ -234,6 +247,11 @@ function parseArgs(argv: readonly string[]): { command: string; subCommand: stri
       const value = argv[i + 1];
       if (value === undefined) usageError("--model-dir requires a value");
       args.modelDir = value;
+      i += 1;
+    } else if (token === "--pdf-mode") {
+      const value = argv[i + 1];
+      if (value === undefined) usageError("--pdf-mode requires a value");
+      args.pdfMode = value;
       i += 1;
     } else if (token === "--password-stdin") {
       args.passwordStdin = true;
@@ -321,6 +339,12 @@ async function scrub(args: CliArgs): Promise<void> {
   if (!isMode(args.mode)) {
     usageError(`--mode must be one of ${MODES.join(", ")}`);
   }
+  // Ticket F10: a .pdf input routes through the PDF writeback family with
+  // --pdf-mode selecting the output face (burn | dual | replace; default
+  // dual — the in-place replace face ships OFF, 参考机制同口径).
+  if (args.in !== undefined && /\.pdf$/i.test(args.in)) {
+    return scrubPdf(args);
+  }
   const input = readInput(args);
 
   let ledger: CodeLedger | undefined;
@@ -368,6 +392,100 @@ async function scrub(args: CliArgs): Promise<void> {
     writeOutput(args, result.text);
     if (backendUnavailable(result.receipt)) {
       const reason = result.receipt.ner.available ? "unknown" : String(result.receipt.ner.reason);
+      process.stderr.write(
+        `backend unavailable: ner receipt reason=${reason} (output is rules-only; use --no-ner to silence)\n`,
+      );
+      process.exitCode = 5;
+      return;
+    }
+  } finally {
+    await engine.dispose();
+    if (lockPath !== undefined) releaseMatterLock(lockPath);
+  }
+}
+
+// ── pdf scrub (.pdf input, ticket F10): --pdf-mode burn|dual|replace ────────
+
+function pdfModeOption(args: CliArgs): "burn" | "dual" | "replace" {
+  const value = args.pdfMode ?? "dual"; // 默认关：replace 永不作默认
+  if (value !== "burn" && value !== "dual" && value !== "replace") {
+    usageError(`--pdf-mode must be one of burn, dual, replace`);
+  }
+  return value;
+}
+
+async function scrubPdf(args: CliArgs): Promise<void> {
+  const pdfMode = pdfModeOption(args);
+  if (!isMode(args.mode)) {
+    usageError(`--mode must be one of ${MODES.join(", ")}`);
+  }
+  if (args.out === undefined) {
+    usageError("pdf scrub requires --out <file> (binary output never goes to stdout)");
+  }
+  if (!existsSync(args.in!)) {
+    throw new Error(`input_not_found: ${args.in}`);
+  }
+  let ledger: CodeLedger | undefined;
+  let ledgerPath: string | undefined;
+  let lockPath: string | undefined;
+  if (args.matter !== undefined) {
+    const vaultRoot = defaultVaultRoot();
+    ledgerPath = matterPathOrUnauthorized(vaultRoot, args.matter);
+    lockPath = acquireMatterLock(vaultRoot, args.matter); // busy -> exit 4
+    ledger = CodeLedger.loadOrCreate(ledgerPath, args.matter);
+  }
+  const engine = createEngine({
+    mode: args.mode,
+    ...(args.noNer ? { ner: false } : {}),
+    ...(args.modelDir !== undefined ? { ner: { modelDir: args.modelDir } } : {}),
+    ...(ledger !== undefined ? { ledger } : {}),
+    ...customRulesOption(args),
+  });
+  try {
+    const bytes = readFileSync(args.in!);
+    const result = await scrubPdfBuffer(new Uint8Array(bytes), engine, { output: pdfMode });
+    // ScrubPdfResult.receipt is the engine receipt typed as unknown at the
+    // writeback seam; narrow to the faces the CLI gate needs (same fields the
+    // text path reads off the typed receipt).
+    const receipt = result.receipt as {
+      verify: {
+        status: string;
+        gates: Record<string, string>;
+        residuals: {
+          ruleResidual: number;
+          ledgerSurfaceResidual: number;
+          renderDrift: number;
+          moneyInvariantFailures: number;
+          legalDateInvariantFailures: number;
+        };
+      };
+      ner: { available: boolean; reason?: string };
+    };
+    if (receipt.verify.status === "blocked") {
+      const { gates, residuals } = receipt.verify;
+      const failed = Object.entries(gates)
+        .filter(([, value]) => value === "fail")
+        .map(([name]) => name)
+        .join(",");
+      process.stderr.write(
+        `delivery check blocked: ${failed} ` +
+          `(ruleResidual=${residuals.ruleResidual} ledgerSurfaceResidual=${residuals.ledgerSurfaceResidual} ` +
+          `renderDrift=${residuals.renderDrift} moneyInvariantFailures=${residuals.moneyInvariantFailures} ` +
+          `legalDateInvariantFailures=${residuals.legalDateInvariantFailures})\n`,
+      );
+      process.exitCode = 1;
+      return;
+    }
+    if (ledger !== undefined && ledgerPath !== undefined) {
+      ledger.save(ledgerPath);
+    }
+    const notice = softNerNotice(receipt);
+    if (notice !== null) process.stderr.write(notice);
+    process.stderr.write(`${JSON.stringify(receipt)}\n`);
+    process.stderr.write(`${JSON.stringify(result.writeback)}\n`);
+    writeFileSync(args.out, result.pdf);
+    if (backendUnavailable(receipt)) {
+      const reason = receipt.ner.available ? "unknown" : String(receipt.ner.reason);
       process.stderr.write(
         `backend unavailable: ner receipt reason=${reason} (output is rules-only; use --no-ner to silence)\n`,
       );

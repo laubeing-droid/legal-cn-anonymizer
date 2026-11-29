@@ -201,6 +201,10 @@ export type {
   PdfWritebackReceipt,
   ScrubPdfResult,
 } from "./writeback/pdf.ts";
+// Ticket F10: vector in-place replacement primitives (default-off mode;
+// these exports are the tooling/face for the content-stream rewriter).
+export { buildWidthLookup, parseToUnicode, rewritePdfContentStreams } from "./writeback/pdf-replace.ts";
+export type { FontCodeMaps, PdfReplaceDetail, WidthLookup } from "./writeback/pdf-replace.ts";
 // Ticket F7: the PDF font rides the model-release distribution channel, not
 // the npm package — the export face resolves it from the vault (three states,
 // fail-closed) and the distribution primitives stay exported for tooling.

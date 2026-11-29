@@ -44,6 +44,7 @@ import {
 } from "@cantoo/pdf-lib";
 import { resolvePdfFontBytes } from "../dist/font.ts";
 import { spansToChanges, type WritebackSpan } from "./docx.ts";
+import { rewritePdfContentStreams, type PdfReplaceDetail } from "./pdf-replace.ts";
 import {
   openPdf,
   spanBoxes,
@@ -53,11 +54,21 @@ import {
   type RasterOptions,
 } from "./pdf-read.ts";
 
-export type PdfOutputMode = "burn" | "dual";
+// Output modes are a closed set — the mutual-exclusion semantics (ticket F10):
+//   burn    — pages rasterized; the face is destroyed by construction.
+//   dual    — burn plus an invisible sanitized text layer; face still raster.
+//   replace — content-stream in-place rewrite (pdf-replace.ts): no
+//             rasterization, the face stays live vector text and the text
+//             layer IS the sanitized text; 换轨 spans restore through the
+//             matter code table. Default is dual — replace ships OFF (参考
+//             机制 originalPdfReplaceEnabled 单机默认关的同口径).
+export type PdfOutputMode = "burn" | "dual" | "replace";
 
 export interface PdfWritebackOptions {
-  /** "burn" = 整页栅格化不可逆（无文本层）；"dual" = 烧黑 + 不可见净化文本层
-   *  （默认：外观不可逆且保留可检索性）。 */
+  /** 封闭三选一（互斥）：默认 "dual"。"burn" = 整页栅格化不可逆（无文本层）；
+   *  "dual" = 烧黑 + 不可见净化文本层（外观不可逆且保留可检索性）；
+   *  "replace" = 内容流矢量原位替换（不栅格化，可逆面，账本 restore 往返；
+   *  显式传入才启用——默认关）。 */
   output?: PdfOutputMode;
   /** 加密 PDF 的打开密码（猫覆盖面；无密码具名 pdf_password_required）。 */
   password?: string;
@@ -96,6 +107,13 @@ export interface PdfWritebackReceipt {
   hiddenSource: PdfHiddenInfo;
   hiddenOutput: PdfHiddenInfo;
   outputClean: boolean;
+  /** 可逆面声明（互斥语义，ticket F10）：replace=true——文档面仍是活文本，
+   *  换轨 span 经 matter 账本 restore 往返可还原（遮轨 span 仍按其类型不可
+   *  逆：面可逆≠span 可逆）；burn/dual=false——外观烧毁由构造保证，永不还
+   *  原（文本层可逆性与面可逆性是两回事，见 C3 口径）。 */
+  reversible: boolean;
+  /** replace 模式专有明细（内容流原位改写计数）；burn/dual 缺席。 */
+  replaceDetail?: PdfReplaceDetail;
 }
 
 export interface ScrubPdfResult {
@@ -335,6 +353,7 @@ export async function scrubPdfBuffer(
   options: PdfWritebackOptions = {},
 ): Promise<ScrubPdfResult> {
   const outputMode = options.output ?? "dual";
+  if (outputMode === "replace") return scrubPdfReplaceBuffer(input, engine, options);
   const raster: RasterOptions = {
     scale: options.raster?.scale ?? 2,
     jpegQuality: options.raster?.jpegQuality ?? 85,
@@ -499,6 +518,166 @@ export async function scrubPdfBuffer(
           !hiddenOutput.xmp &&
           hiddenOutput.attachments === 0 &&
           hiddenOutput.javascript === 0,
+        reversible: false,
+      },
+    };
+  } finally {
+    await source.destroy();
+  }
+}
+
+// ─── replace 模式：内容流矢量原位替换（ticket F10，参考机制默认关同口径） ────
+
+/** The replace path: pdfjs stays the detection surface (same spans as
+ *  burn/dual), then the content streams are rewritten in place — no
+ *  rasterization, no rebuild. The document keeps its metadata and structure
+ *  (hidden-info cleaning is NOT a side effect here, honest outputClean);
+ *  page markers / classified stamps remain available and are drawn additively.
+ *  Zero changes and no stamps → the input bytes pass through untouched. */
+async function scrubPdfReplaceBuffer(
+  input: Uint8Array,
+  engine: PdfSpanSource,
+  options: PdfWritebackOptions,
+): Promise<ScrubPdfResult> {
+  const raster: RasterOptions = {
+    scale: options.raster?.scale ?? 2,
+    jpegQuality: options.raster?.jpegQuality ?? 85,
+  };
+  if (!(raster.scale > 0)) throw new Error("pdf_bad_raster_scale");
+  const openOptions: PdfOpenOptions = {};
+  if (options.password !== undefined) openOptions.password = options.password;
+  const source: PdfSource = await openPdf(input, openOptions);
+  try {
+    const scrub = await engine.scrubText(source.joinedText, {
+      pageSeams: source.seams,
+    });
+    const spans = scrub.receipt.spans;
+    const changes = spansToChanges(source.joinedText, spans);
+
+    const pageMarker =
+      options.pageMarker === undefined
+        ? { format: DEFAULT_PAGE_MARKER, size: 9 }
+        : options.pageMarker === false
+          ? null
+          : { format: options.pageMarker.format ?? DEFAULT_PAGE_MARKER, size: options.pageMarker.size ?? 9 };
+    const classified = options.classified;
+    if (classified !== undefined && classified.label.length === 0) {
+      throw new Error("pdf_classified_label_required");
+    }
+    const passthrough = changes.length === 0 && pageMarker === null && classified === undefined;
+
+    let pdf = input;
+    let detail: PdfReplaceDetail;
+    let pageMarkers = 0;
+    if (passthrough) {
+      detail = {
+        editsApplied: 0,
+        stringsRewritten: 0,
+        streamsRewritten: 0,
+        untouchedStreams: 0,
+        kernsDropped: 0,
+        widthFits: 0,
+        widthFitSkipped: 0,
+        fallbackFontPages: 0,
+        passthrough: true,
+      };
+    } else {
+      let doc: PDFDocument;
+      try {
+        doc = await PDFDocument.load(input, { ignoreEncryption: true, updateMetadata: false });
+      } catch (error) {
+        throw new Error(`pdf_parse_failed:${error instanceof Error ? error.message : String(error)}`);
+      }
+      if (doc.isEncrypted) throw new Error("pdf_replace_encrypted");
+      detail = await rewritePdfContentStreams(doc, source, changes);
+      // Stamps stay available on the replace path, drawn additively on the
+      // original pages (they carry no source text — no residual face).
+      if (pageMarker !== null || classified !== undefined) {
+        const fontSource = await resolvePdfFontBytes();
+        const stampFont = await doc.embedFont(fontSource.bytes, { subset: true });
+        for (let p = 0; p < source.pageCount; p += 1) {
+          const page = doc.getPage(p);
+          if (pageMarker !== null) {
+            stampPageMarker(page, stampFont, pageMarker.format, p, source.pageCount, pageMarker.size);
+            pageMarkers += 1;
+          }
+          if (classified !== undefined) {
+            stampClassified(page, stampFont, classified.label, classified.size ?? 14);
+          }
+        }
+      }
+      pdf = await doc.save({ useObjectStreams: false });
+    }
+
+    const hiddenSource = await inspectPdfHidden(input);
+    const hiddenOutput = passthrough ? hiddenSource : await inspectPdfHidden(pdf);
+
+    // Face audit: re-open the output, count original surfaces that survive
+    // and verify the text layer (untouched fragments + each replacement).
+    const output = await openPdf(pdf);
+    let residualsInOutput = 0;
+    let textLayerPreserved = true;
+    try {
+      const outputText = output.items.map((item) => item.str).join("");
+      for (const span of spans) {
+        if (span.action === "keep") continue;
+        if (outputText.includes(source.joinedText.slice(span.start, span.end))) {
+          residualsInOutput += 1;
+        }
+      }
+      for (const change of changes) {
+        if (change.replacement.length > 0 && !outputText.includes(change.replacement)) {
+          textLayerPreserved = false;
+          break;
+        }
+      }
+      if (textLayerPreserved) {
+        const covered = new Set(
+          changes.flatMap((change) =>
+            source.items
+              .filter((item) => item.start < change.end && item.end > change.start)
+              .map((item) => item.start),
+          ),
+        );
+        for (const item of source.items) {
+          if (covered.has(item.start)) continue;
+          const fragment = item.str.trim();
+          if (fragment.length === 0) continue;
+          if (!outputText.includes(fragment)) {
+            textLayerPreserved = false;
+            break;
+          }
+        }
+      }
+    } finally {
+      await output.destroy();
+    }
+
+    return {
+      pdf,
+      text: scrub.text,
+      receipt: scrub.receipt,
+      writeback: {
+        output: "replace",
+        pages: source.pageCount,
+        rasterScale: raster.scale, // unused on this path (no rasterization)
+        jpegQuality: raster.jpegQuality, // unused on this path
+        redactionBoxes: 0, // no raster boxes — vector operands replaced in place
+        replacementsApplied: changes.length,
+        textLayerPreserved,
+        residualsInOutput,
+        pageMarkers,
+        classifiedLabel: classified?.label ?? null,
+        inputEncrypted: false, // encrypted inputs fail closed above (pdf_replace_encrypted)
+        hiddenSource,
+        hiddenOutput,
+        outputClean:
+          hiddenOutput.metadataFields === 0 &&
+          !hiddenOutput.xmp &&
+          hiddenOutput.attachments === 0 &&
+          hiddenOutput.javascript === 0,
+        reversible: true,
+        replaceDetail: detail,
       },
     };
   } finally {
