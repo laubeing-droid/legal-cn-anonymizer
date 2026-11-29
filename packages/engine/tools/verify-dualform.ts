@@ -179,12 +179,12 @@ async function main(): Promise<void> {
       .filter(Boolean);
     const leaks = listed.filter((m) => /node_modules|\/models\/|\/assets\/|\.tgz$/.test(m));
     assertOk("A1.tarball-hygiene", leaks.length === 0, `${listed.length} members; leaks=${leaks.length} (no node_modules/models/assets/tgz)`);
-    const faceMembers = ["package/dist/dsh.js", "package/dsh/cordis.patch.yml", "package/dist/cli/lca.js"];
+    const faceMembers = ["package/dist/dsh.js", "package/dsh/cordis.patch.yml", "package/dist/cli/lca.js", "package/dist/mcp/stdio.js"];
     const missingFaces = faceMembers.filter((f) => !listed.includes(f));
     assertOk(
       "A1.faces-present",
       missingFaces.length === 0,
-      `dist/dsh.js + dsh/cordis.patch.yml + dist/cli/lca.js in tarball (missing=${JSON.stringify(missingFaces)})`,
+      `dist/dsh.js + dsh/cordis.patch.yml + dist/cli/lca.js + dist/mcp/stdio.js in tarball (missing=${JSON.stringify(missingFaces)})`,
     );
     const manifest = JSON.parse(
       run("tar", ["-xzOf", tgzRel, "package/package.json"], { cwd: pkgRoot }).stdout,
@@ -208,6 +208,14 @@ async function main(): Promise<void> {
       "A1.manifest.exports.dsh",
       manifest.exports?.["./dsh"] === "./dist/dsh.js",
       JSON.stringify(manifest.exports),
+    );
+    // Ticket F16: the stdio MCP service rides the package face too —
+    // exports["./mcp"] is the direct entry (`node legal-cn-anonymizer/mcp`),
+    // `lca mcp` is the spawn entry (smoked on the installed face below).
+    assertOk(
+      "A1.manifest.exports.mcp",
+      manifest.exports?.["./mcp"] === "./dist/mcp/stdio.js",
+      `exports["./mcp"]=${manifest.exports?.["./mcp"]}`,
     );
     assertOk(
       "A1.manifest.channel",
@@ -276,6 +284,46 @@ async function main(): Promise<void> {
       scrubDetail = `exit=${scrubRun.status} parse-fail: ${String(error)} stderr=${scrubRun.stderr.slice(-200).replace(/\s+/g, " ")}`;
     }
     assertOk("A2.scrub", scrubOk, scrubDetail);
+
+    // ══ A2 · mcp entries (ticket F16) ═══════════════════════════════════════
+    // Spawn entry (①): the installed `lca mcp` boots the stdio MCP service —
+    // a full handshake + tools/list over the wire proves the entry for real.
+    const mcpLines = [
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "dualform-probe", version: "0.0.0" } },
+      }),
+      JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
+      JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }),
+      "",
+    ].join("\n");
+    const mcpRun = run(
+      "cmd.exe",
+      ["/c", shimA, "mcp", "--no-ner"],
+      { input: mcpLines, env: { ...process.env, LCA_VAULT_ROOT: vaultA }, timeout: 120_000 },
+    );
+    let mcpOk = false;
+    let mcpDetail = "";
+    try {
+      const responses = mcpRun.stdout
+        .split("\n")
+        .filter((line) => line.trim().length > 0)
+        .map((line) => JSON.parse(line) as Record<string, any>);
+      const init = responses.find((message) => message.id === 1);
+      const list = responses.find((message) => message.id === 2);
+      const tools = (list?.result?.tools ?? []) as Array<{ name: string }>;
+      mcpOk =
+        mcpRun.status === 0 &&
+        init?.result?.serverInfo?.name === "legal-cn-anonymizer" &&
+        tools.length === 13 &&
+        tools.every((tool) => tool.name.startsWith("pii_"));
+      mcpDetail = `exit=${mcpRun.status} server=${init?.result?.serverInfo?.name} tools=${tools.length}`;
+    } catch (error) {
+      mcpDetail = `exit=${mcpRun.status} parse-fail: ${String(error).slice(0, 160)} stdout=${mcpRun.stdout.slice(0, 120).replace(/\s+/g, " ")}`;
+    }
+    assertOk("A2.mcp-cli-entry", mcpOk, mcpDetail);
 
     // ══ A3 · doctor (机制 #5) ═══════════════════════════════════════════════
     const doctorRun = run(

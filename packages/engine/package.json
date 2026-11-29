@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "TypeScript engine for legal-cn-anonymizer. Single package, two faces (ticket 25 双形态定版): bin = the standalone CLI (下载即用), exports[\"./dsh\"] = the DSH plugin entry (仓库/npm 拉取即是插件). Sources run directly on node 26 (type stripping); build artifacts land in dist/ (git-ignored).",
+  "description": "TypeScript engine for legal-cn-anonymizer. Single package, faces (ticket 25 双形态定版 + ticket F16 MCP 入口): bin = the standalone CLI (下载即用; `lca mcp` spawns the stdio MCP service), exports[\"./dsh\"] = the DSH plugin entry (仓库/npm 拉取即是插件), exports[\"./mcp\"] = the direct stdio MCP service entry. Sources run directly on node 26 (type stripping); build artifacts land in dist/ (git-ignored).",
   "engines": {
     "node": ">=26"
   },
@@ -11,6 +11,7 @@
   "exports": {
     ".": "./dist/index.js",
     "./dsh": "./dist/dsh.js",
+    "./mcp": "./dist/mcp/stdio.js",
     "./package.json": "./package.json"
   },
   "bin": {

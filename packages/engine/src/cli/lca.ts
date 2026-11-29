@@ -26,6 +26,7 @@
 // loop (ticket 6) serves a local panel on 127.0.0.1 and archives every review
 // decision event in the same matter record.
 
+import { spawn } from "node:child_process";
 import { basename, dirname, join } from "node:path";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -89,6 +90,11 @@ Commands:
                   reversible=false); boxes come from --rect/--ellipse
                   (repeatable) and/or --boxes-file (JSON box list, the
                   perception-product hand-off form)
+  mcp             start the stdio MCP service (ticket F16): the 13 pii_*
+                  tools over the official SDK wire, spawned as a child of
+                  this command (spawn-type AI entry) — protocol messages own
+                  stdout, stdin close exits 0; the same service also ships
+                  as the legal-cn-anonymizer/mcp import (exports["./mcp"])
   rules           custom rules store management:
                     rules list               print the store (JSON)
                     rules apply --in <f>     apply one change document (JSON
@@ -161,6 +167,10 @@ Notes:
   - mask-image: the masked image bytes go to --out and the writeback receipt
     (format, boxes, masked pixels, irreversibility face) to stderr; masking
     needs no model, no vault and no matter code table
+  - mcp: the child service entry is the same file the exports["./mcp"] face
+    ships; --no-ner is forwarded; the child's exit code is this command's
+    exit code (a child crash is never a silent zero); the vault directory
+    stays the containment boundary
   - a blocked delivery check (privacy/integrity/utility gate failed) prints a
     named error and exits 1 without writing the deliverable
   - review: the panel URL goes to stdout; decisions are archived under the
@@ -1116,6 +1126,40 @@ async function lapxImport(args: CliArgs): Promise<void> {
   );
 }
 
+// ── mcp sub-command (ticket F16): the spawn-type AI entry ───────────────────
+
+/** The MCP stdio service entry shipped beside this CLI face: src/cli runs
+ *  ../mcp/stdio.ts, dist/cli runs ../mcp/stdio.js — the one service either
+ *  way (the file the exports["./mcp"] face points at). */
+function mcpStdioEntry(): string {
+  const ext = import.meta.url.endsWith(".ts") ? "ts" : "js";
+  return join(dirname(fileURLToPath(import.meta.url)), "..", "mcp", `stdio.${ext}`);
+}
+
+/** `lca mcp` spawns the stdio MCP service (the 13 pii_* tools over the
+ *  official @modelcontextprotocol/sdk wire) with inherited stdio — protocol
+ *  messages own stdout exactly as in the direct exports["./mcp"] entry;
+ *  stdin close exits 0 (the service's own lifecycle contract). Flags
+ *  understood by the service are forwarded (--no-ner); the child's exit
+ *  code is this command's exit code, so a child crash is never a silent
+ *  zero. */
+async function mcp(args: CliArgs, subCommand: string): Promise<void> {
+  if (subCommand !== "") {
+    usageError(`mcp: unexpected argument "${subCommand}" (mcp takes no sub-command)`);
+  }
+  const entry = mcpStdioEntry();
+  if (!existsSync(entry)) {
+    throw new Error(`mcp_entry_missing: ${entry}`);
+  }
+  const forwarded = args.noNer ? ["--no-ner"] : [];
+  const child = spawn(process.execPath, [entry, ...forwarded], { stdio: "inherit" });
+  const code: number | null = await new Promise((resolve, reject) => {
+    child.on("error", reject);
+    child.on("close", (exitCode) => resolve(exitCode));
+  });
+  process.exit(code ?? 1);
+}
+
 async function main(): Promise<void> {
   const { command, subCommand, args } = parseArgs(process.argv.slice(2));
 
@@ -1133,6 +1177,8 @@ async function main(): Promise<void> {
     await clip(args);
   } else if (command === "mask-image") {
     await maskImage(args);
+  } else if (command === "mcp") {
+    await mcp(args, subCommand);
   } else if (command === "rules") {
     if (subCommand === "list") rulesList(args);
     else if (subCommand === "apply") rulesApply(args);
