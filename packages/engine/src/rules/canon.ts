@@ -9,7 +9,7 @@
 // Guide words are expressed as context-window searches, never as variable-
 // length lookbehind constructs.
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
@@ -21,7 +21,15 @@ export interface CanonCategory {
   track: Track;
   enabled: boolean;
   tier: string;
-  defaultSource: string;
+  /** Field-universe tier the default switch is mapped from (ticket F2):
+   *  "universe-tier:核心" | "universe-tier:扩展" | "universe-tier:挂起" |
+   *  "universe-tier:V2". */
+  provenance: string;
+  /** V2 categories only: the perception component whose presence decides the
+   *  default (face | seal | barcode | fingerprint). */
+  perception?: string;
+  /** True for canon skeleton keys outside the 56 field-universe rows. */
+  skeleton: boolean;
   layer?: string;
   universe: string[];
   note?: string;
@@ -75,16 +83,8 @@ export interface CanonLoadOptions {
   enableAll?: boolean;
 }
 
-// --- package-local paths -----------------------------------------------------
-
-function packageRoot(): string {
-  // src/rules/canon.ts -> package root; dist/rules/canon.js -> package root.
-  return resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
-}
-
-export function canonRulesPath(): string {
-  return resolve(packageRoot(), "rules", "cn-canon-v1.yaml");
-}
+// --- package-local paths (packageRoot/canonRulesPath live with the V2
+// --- perception helpers below; single definition each) ------------------------
 
 // --- fixed-length lookbehind guard (fail-closed, JS dialect) ------------------
 
@@ -260,12 +260,33 @@ const CHECKSUMS: Record<string, (v: string) => boolean> = {
 
 // --- loading -------------------------------------------------------------------
 
+// Ticket F2 switch-matrix mapping: the four provenance values and the tier ->
+// default rule they encode. Enforced fail-closed at load: a category whose
+// static enabled contradicts its provenance tier (or a V2 category without a
+// perception slot) is a canon contract breach, not a silent default.
+const PROVENANCES = [
+  "universe-tier:核心",
+  "universe-tier:扩展",
+  "universe-tier:挂起",
+  "universe-tier:V2",
+] as const;
+
+// V2 perception slots and the load-time presence probes behind them.
+//   face        — YuNet detector assets (models manifest "face" section)
+//   seal        — seal-detector assets (models manifest "seal" section)
+//   barcode     — zxing-wasm reader (runtime dependency resolvable)
+//   fingerprint — no perception component exists in the engine (wave 3 has
+//                 face/seal/barcode/ocr/signature only) -> always absent
+const PERCEPTION_SLOTS = ["face", "seal", "barcode", "fingerprint"] as const;
+
 interface RawCategory {
   label: string;
   track: string;
-  enabled: boolean;
+  enabled?: boolean;
   tier: string;
-  default_source: string;
+  provenance: string;
+  perception?: string;
+  skeleton?: boolean;
   layer?: string;
   universe?: string[];
   note?: string;
@@ -296,6 +317,98 @@ interface RawCanon {
   >;
 }
 
+// --- V2 perception presence (ticket F2: 感知件在场才默认开) --------------------
+
+function packageRoot(): string {
+  // src/rules/canon.ts -> package root; dist/rules/canon.js -> package root.
+  return resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+}
+
+export function canonRulesPath(): string {
+  return resolve(packageRoot(), "rules", "cn-canon-v1.yaml");
+}
+
+interface MasterModels {
+  /** Directory containing models/manifest.json (walked up from the package). */
+  dir: string;
+  manifest: Record<string, unknown>;
+}
+
+function masterModels(): MasterModels | null {
+  let dir = packageRoot();
+  for (let i = 0; i < 8; i += 1) {
+    const manifestPath = resolve(dir, "models", "manifest.json");
+    if (existsSync(manifestPath)) {
+      try {
+        return { dir, manifest: JSON.parse(readFileSync(manifestPath, "utf8")) };
+      } catch {
+        return null; // corrupt manifest = asset face unverifiable -> absent
+      }
+    }
+    const parent = dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+  return null;
+}
+
+/** Manifest section lists hash-locked pins ("models/<path>"); presence = the
+ *  section exists and at least one pinned file exists on disk. */
+function manifestSlotPresent(models: MasterModels, section: string): boolean {
+  const sec = models.manifest[section];
+  if (sec === null || typeof sec !== "object") return false;
+  const files = (sec as { files?: unknown }).files;
+  if (!Array.isArray(files) || files.length === 0) return false;
+  return files.some((f) => {
+    const path = (f as { path?: unknown }).path;
+    if (typeof path !== "string" || path.length === 0) return false;
+    const rel = path.replace(/^models[/\\]/, "");
+    return existsSync(resolve(models.dir, rel));
+  });
+}
+
+function zxingReaderPresent(): boolean {
+  try {
+    import.meta.resolve("zxing-wasm");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const presenceMemo = new Map<string, boolean>();
+
+/**
+ * Whether the named V2 perception component is present on this machine.
+ * Memoized per process (machine state does not change mid-run). Unknown
+ * slots throw — the canon contract names every perception slot it uses.
+ */
+export function perceptionPresent(slot: string): boolean {
+  const hit = presenceMemo.get(slot);
+  if (hit !== undefined) return hit;
+  let present: boolean;
+  switch (slot as (typeof PERCEPTION_SLOTS)[number]) {
+    case "face":
+    case "seal": {
+      const models = masterModels();
+      present = models !== null && manifestSlotPresent(models, slot);
+      break;
+    }
+    case "barcode":
+      present = zxingReaderPresent();
+      break;
+    case "fingerprint":
+      present = false; // no fingerprint perception component in the engine
+      break;
+    default:
+      throw new Error(
+        `rules canon: unknown perception slot "${slot}" (known: ${PERCEPTION_SLOTS.join(", ")})`,
+      );
+  }
+  presenceMemo.set(slot, present);
+  return present;
+}
+
 function parseCanon(raw: RawCanon, sourcePath: string, options: CanonLoadOptions): Canon {
   if (raw.schema !== "rules-canon-v1") {
     throw new Error(`rules canon: unexpected schema "${raw.schema}" in ${sourcePath}`);
@@ -308,7 +421,55 @@ function parseCanon(raw: RawCanon, sourcePath: string, options: CanonLoadOptions
     if (c.track !== "replace" && c.track !== "mask" && c.track !== "keep") {
       throw new Error(`rules canon: category ${key} has invalid track "${c.track}"`);
     }
-    let enabled = c.enabled === true;
+    // Switch-matrix contract (ticket F2): every category maps its default
+    // from the field-universe tier. Fail closed on any drift between the
+    // declared provenance tier and the shipped default.
+    if (!(PROVENANCES as readonly string[]).includes(c.provenance)) {
+      throw new Error(
+        `rules canon: category ${key} has invalid provenance "${c.provenance}" — the switch matrix maps every category from its field-universe tier (${PROVENANCES.join(" | ")})`,
+      );
+    }
+    const universe = c.universe ?? [];
+    const skeleton = c.skeleton === true;
+    if (skeleton !== (universe.length === 0)) {
+      throw new Error(
+        `rules canon: category ${key} skeleton flag must match an empty universe list (skeleton=${skeleton}, universe rows=${universe.length})`,
+      );
+    }
+    let enabled: boolean;
+    if (c.perception !== undefined) {
+      if (c.provenance !== "universe-tier:V2") {
+        throw new Error(
+          `rules canon: category ${key} declares perception "${c.perception}" outside a universe-tier:V2 provenance`,
+        );
+      }
+      if (!(PERCEPTION_SLOTS as readonly string[]).includes(c.perception)) {
+        throw new Error(
+          `rules canon: category ${key} names unknown perception slot "${c.perception}" (known: ${PERCEPTION_SLOTS.join(", ")})`,
+        );
+      }
+      enabled = perceptionPresent(c.perception); // V2: 感知件在场才默认开
+    } else {
+      if (c.provenance === "universe-tier:V2") {
+        throw new Error(
+          `rules canon: category ${key} is universe-tier:V2 without a perception slot`,
+        );
+      }
+      enabled = c.enabled === true;
+      if (c.provenance === "universe-tier:挂起" && enabled) {
+        throw new Error(
+          `rules canon: category ${key} is universe-tier:挂起 but ships enabled`,
+        );
+      }
+      if (
+        (c.provenance === "universe-tier:核心" || c.provenance === "universe-tier:扩展") &&
+        !enabled
+      ) {
+        throw new Error(
+          `rules canon: category ${key} is ${c.provenance} but ships disabled — core/extended categories default on (owner ruling A2, ticket F2)`,
+        );
+      }
+    }
     if (options.enableAll) enabled = true;
     if (enable.has(key)) enabled = true;
     if (disable.has(key)) enabled = false;
@@ -318,9 +479,11 @@ function parseCanon(raw: RawCanon, sourcePath: string, options: CanonLoadOptions
       track: c.track,
       enabled,
       tier: c.tier,
-      defaultSource: c.default_source,
+      provenance: c.provenance,
+      perception: c.perception,
+      skeleton,
       layer: c.layer,
-      universe: c.universe ?? [],
+      universe,
       note: c.note,
     });
   }

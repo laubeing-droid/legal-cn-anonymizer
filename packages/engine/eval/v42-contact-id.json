@@ -1,12 +1,8 @@
 {
-  "tool": "v42-contact-id",
-  "profile_id": "cn-legal-rules-v1",
-  "dataset": "eval/fixtures/v42-synthetic.jsonl",
-  "docCount": 27,
   "contact": {
-    "hitCount": 12,
+    "hitCount": 15,
     "groundTruthCount": 15,
-    "value": 0.8,
+    "value": 1,
     "baseline": {
       "hitCount": 9,
       "groundTruthCount": 15,
@@ -18,20 +14,19 @@
       "1:13800002222",
       "2:010-12345678",
       "3:https://yuntu.example",
+      "5:chenjing_vc",
       "6:zhaolei@weidu.example",
       "7:e.carter@stanford.example",
       "7:+1 650 555 0142",
       "8:415-555-0199",
       "9:priya.sharma@acme.example",
       "10:02-7946-0123",
+      "11:@deep-founder",
+      "12:@quantdev_",
       "112:13900001111",
       "112:qinlang@project.test"
     ],
-    "misses": [
-      "5:chenjing_vc",
-      "11:@deep-founder",
-      "12:@quantdev_"
-    ]
+    "misses": []
   },
   "id": {
     "hitCount": 2,

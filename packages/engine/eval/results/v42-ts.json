@@ -34,9 +34,9 @@
       "id"
     ],
     "overallRecall": {
-      "hitCount": 51,
+      "hitCount": 54,
       "groundTruthCount": 98,
-      "value": 0.5204
+      "value": 0.551
     },
     "personRecall": {
       "hitCount": 23,
@@ -48,13 +48,13 @@
       "nonSensitiveCharCount": 870,
       "value": 0
     },
-    "maskedSensitiveChars": 363,
+    "maskedSensitiveChars": 396,
     "perCategory": {
       "contact": {
         "recall": {
-          "hitCount": 12,
+          "hitCount": 15,
           "groundTruthCount": 15,
-          "value": 0.8
+          "value": 1
         }
       },
       "id": {
@@ -94,13 +94,13 @@
       }
     },
     "latencyMsPerDoc": {
-      "p50": 43,
-      "p95": 64.4,
+      "p50": 27.8,
+      "p95": 74.3,
       "warmupDocs": 5,
       "measuredDocs": 22
     },
-    "peakRssMb": 489.6,
-    "evaluatedAt": "2026-11-28T10:21:01Z"
+    "peakRssMb": 495.5,
+    "evaluatedAt": "2026-11-29T06:50:30Z"
   },
   "gates": {
     "overallRecall>=90%": false,
@@ -157,11 +157,6 @@
       "doc": 4,
       "category": "org",
       "surface": "华为"
-    },
-    {
-      "doc": 5,
-      "category": "contact",
-      "surface": "chenjing_vc"
     },
     {
       "doc": 5,
@@ -254,11 +249,6 @@
       "surface": "中关村"
     },
     {
-      "doc": 11,
-      "category": "contact",
-      "surface": "@deep-founder"
-    },
-    {
       "doc": 12,
       "category": "person",
       "surface": "April May"
@@ -272,11 +262,6 @@
       "doc": 12,
       "category": "org",
       "surface": "NYSE"
-    },
-    {
-      "doc": 12,
-      "category": "contact",
-      "surface": "@quantdev_"
     },
     {
       "doc": 12,

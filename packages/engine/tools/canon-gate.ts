@@ -43,6 +43,7 @@ const gate = {
   v42,
   gates: {
     universeMECE: universe.pass,
+    switchMatrixTierMapping: universe.switchMatrix.pass,
     fixturePositives: fixtures.positiveFailures.length === 0,
     fixtureCoreRecall100: fixtures.coreRecall.value === 1,
     fixtureNegativeFpAtMost1Percent: fixtures.fpRate <= NEGATIVE_FP_LIMIT,
@@ -67,6 +68,17 @@ console.log(JSON.stringify({
     rule: universe.statusCounts.rule,
     delegated: universe.statusCounts.delegated,
     suspended: universe.statusCounts.suspended,
+    switchMatrix: {
+      categories: universe.switchMatrix.categoryCount,
+      matrixCovered: universe.switchMatrix.matrixCoveredFields.length,
+      delegated: universe.switchMatrix.delegatedRows.length,
+      lexicon: universe.switchMatrix.lexiconRows.length,
+      suspended: universe.switchMatrix.suspendedRows.length,
+      unbudgeted: universe.switchMatrix.unbudgetedRows.length,
+      provenanceMismatches: universe.switchMatrix.provenanceMismatches.length,
+      defaultViolations: universe.switchMatrix.defaultViolations.length,
+      dangling: universe.switchMatrix.danglingCategories.length,
+    },
   },
   fixtures: {
     positives: `${fixtures.positiveChecks - fixtures.positiveFailures.length}/${fixtures.positiveChecks}`,

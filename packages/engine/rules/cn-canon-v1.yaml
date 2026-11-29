@@ -13,10 +13,10 @@
 # fail-closed), and guide words are expressed as context-window searches
 # instead of variable-length lookbehind constructs.
 #
-# Switch default matrix: copied from the reference product's 2026-11-24
-# dynamic-run default checkbox face (see switch_matrix below). Categories
-# present in that face inherit its default verbatim; categories absent from
-# the face follow the documented fallback principle.
+# Switch default matrix: every category maps its default explicitly from the
+# field-universe v1 tier (owner ruling 2026-11-29: A2 = core defaults ON;
+# construction ticket F2: per-category explicit defaults — no principle-based
+# fallback vagueness, see switch_matrix below).
 #
 # Disposition (replace / mask / keep) is aligned field-by-field with the
 # field-universe ledger (universe map at the bottom of this file):
@@ -30,15 +30,24 @@ profile_id: cn-legal-rules-v1
 
 switch_matrix:
   principle: |
-    reference_on / reference_off below are the reference product's tested
-    default face, copied verbatim (2026-11-24 dynamic run). A category whose
-    default_source is face_on / face_off inherits that face. Categories
-    absent from the tested face (default_source face_absent_on /
-    face_absent_off) follow this fallback principle:
-      - guide-word-guarded direct or financial identifiers -> on (observed
-        false-positive surface ~0 in fixtures);
-      - sensitive attribute word-lists, overseas low-frequency classes,
-        logistics tracking numbers and anything visually scanned -> off.
+    Default switches are mapped per category from the field-universe v1 tier
+    (owner ruling 2026-11-29: A2 = core defaults ON; ticket F2: the
+    reference-face-absent categories are mapped from the field universe —
+    no principle-based fallback):
+      provenance "universe-tier:核心" -> enabled: true
+      provenance "universe-tier:扩展" -> enabled: true
+      provenance "universe-tier:挂起" -> enabled: false (suspended rows ship
+          no category at all; the rule stays enforced fail-closed)
+      provenance "universe-tier:V2"   -> enabled resolved at load time: on
+          only while the category's named perception component is present
+          (missing component ships the category disabled)
+    reference_on / reference_off below are the retired reference product's
+    tested default face (2026-11-24 dynamic run), kept verbatim as the
+    provenance record of what the tier mapping changed; defaults no longer
+    inherit from this face.
+    Categories outside the 56 field-universe rows (the three-source
+    classification-union skeleton keys and the non-text feature switches)
+    are marked skeleton: true and follow the 扩展 default.
   reference_on:
     - 姓名
     - 身份证号
@@ -75,601 +84,619 @@ switch_matrix:
     - 移除批注注释
     - 移除水印
 
-# categories: key -> disposition + default switch. universe keys reference the
-# field-universe ledger rows verbatim (audit cross-checks both directions).
+# categories: key -> disposition + explicit default switch. Every category
+# maps its default from the field-universe tier (owner ruling A2 + ticket F2;
+# see switch_matrix.principle). universe keys reference the field-universe
+# ledger rows verbatim (audit cross-checks both directions). skeleton: true
+# marks categories outside the 56 field-universe rows (three-source
+# classification-union keys + non-text feature switches).
 categories:
   id_card:
     label: 身份证号
     track: mask
     enabled: true
     tier: core
-    default_source: face_on        # 身份证号
+    provenance: "universe-tier:核心"   # 身份证号
     universe: [身份证号]
   passport:
     label: 护照号
     track: mask
-    enabled: false
+    enabled: true
     tier: core
-    default_source: face_off       # 出入境证件号
+    provenance: "universe-tier:核心"   # 护照号
     universe: [护照号]
   hk_macau_permit:
     label: 港澳台通行证
     track: mask
-    enabled: false
+    enabled: true
     tier: extended
-    default_source: face_off       # 出入境证件号
+    provenance: "universe-tier:扩展"   # 港澳台通行证
     universe: [港澳台通行证]
   other_cert:
     label: 其他证件号
     track: mask
     enabled: true
     tier: extended
-    default_source: face_absent_on # guide-word-guarded identifiers
+    provenance: "universe-tier:扩展"   # 其他证件号（军官证/执业证）
     universe: [其他证件号（军官证/执业证）]
   gender:
     label: 性别
     track: mask
-    enabled: false
+    enabled: true
     tier: extended
-    default_source: face_off       # 性别/年龄
+    provenance: "universe-tier:扩展"   # 性别/年龄/民族/国籍
     universe: [性别/年龄/民族/国籍]
   age:
     label: 年龄
     track: mask
-    enabled: false
+    enabled: true
     tier: extended
-    default_source: face_off       # 性别/年龄
+    provenance: "universe-tier:扩展"   # 性别/年龄/民族/国籍
     universe: [性别/年龄/民族/国籍]
   ethnicity:
     label: 民族
     track: mask
-    enabled: false
+    enabled: true
     tier: extended
-    default_source: face_off       # 民族/宗教
+    provenance: "universe-tier:扩展"   # 性别/年龄/民族/国籍
     universe: [性别/年龄/民族/国籍]
   nationality:
     label: 国籍
     track: mask
-    enabled: false
+    enabled: true
     tier: extended
-    default_source: face_off       # 性别/年龄 group (attribute)
+    provenance: "universe-tier:扩展"   # 性别/年龄/民族/国籍
     universe: [性别/年龄/民族/国籍]
   birth_date:
     label: 出生日期
     track: mask
-    enabled: false
+    enabled: true
     tier: core
-    default_source: face_off       # 日期 group
+    provenance: "universe-tier:核心"   # 出生日期（独立出现）
     universe: [出生日期（独立出现）]
   address_label:
     label: 住址
     track: mask
     enabled: true
     tier: core
-    default_source: face_on        # 地址
+    provenance: "universe-tier:核心"   # 住址（户籍/经常居住地/送达地址）+ 注册地址
     universe: [住址（户籍/经常居住地/送达地址）, 注册地址]
   postal_code:
     label: 邮编
     track: mask
     enabled: true
     tier: extended
-    default_source: face_absent_on # guide-word-guarded
+    provenance: "universe-tier:扩展"   # 邮编
     universe: [邮编]
   org_suffix:
     label: 机构名
     track: replace
     enabled: true
     tier: core
-    default_source: face_on        # 单位
+    provenance: "universe-tier:核心"   # 机构名（公司/单位/组织）
     universe: [机构名（公司/单位/组织）]
   org_court:
     label: 法院
     track: keep                    # public-law organ: owner call, never renamed
     enabled: true
     tier: core
-    default_source: face_on        # 单位
+    provenance: "universe-tier:核心"   # 机构性质分组（法院/检察院/… 12+）
     universe: [机构性质分组（法院/检察院/公安/公证/仲裁/律所/会计/保险/证券/银行/医疗/学校 12+）]
   org_procuratorate:
     label: 检察院
     track: keep
     enabled: true
     tier: core
-    default_source: face_on
+    provenance: "universe-tier:核心"
     universe: [机构性质分组（法院/检察院/公安/公证/仲裁/律所/会计/保险/证券/银行/医疗/学校 12+）]
   org_police:
     label: 公安机关
     track: keep
     enabled: true
     tier: core
-    default_source: face_on
+    provenance: "universe-tier:核心"
     universe: [机构性质分组（法院/检察院/公安/公证/仲裁/律所/会计/保险/证券/银行/医疗/学校 12+）]
   org_public_authority:
     label: 行政机关
     track: keep
     enabled: true
     tier: core
-    default_source: face_on
+    provenance: "universe-tier:核心"
     universe: [机构性质分组（法院/检察院/公安/公证/仲裁/律所/会计/保险/证券/银行/医疗/学校 12+）]
   org_notary:
     label: 公证处
     track: keep
     enabled: true
     tier: core
-    default_source: face_on
+    provenance: "universe-tier:核心"
     universe: [机构性质分组（法院/检察院/公安/公证/仲裁/律所/会计/保险/证券/银行/医疗/学校 12+）]
   org_arbitration:
     label: 仲裁机构
     track: keep
     enabled: true
     tier: core
-    default_source: face_on
+    provenance: "universe-tier:核心"
     universe: [机构性质分组（法院/检察院/公安/公证/仲裁/律所/会计/保险/证券/银行/医疗/学校 12+）]
   org_appraisal:
     label: 司法鉴定机构
     track: keep
     enabled: true
     tier: extended
-    default_source: face_on
+    provenance: "universe-tier:核心"   # 机构性质分组 row is core even though this group is extended
     universe: [机构性质分组（法院/检察院/公安/公证/仲裁/律所/会计/保险/证券/银行/医疗/学校 12+）]
   org_law_firm:
     label: 律师事务所
     track: keep                    # owner call: firms follow lawyers, default keep
     enabled: true
     tier: core
-    default_source: face_on
+    provenance: "universe-tier:核心"
     universe: [机构性质分组（法院/检察院/公安/公证/仲裁/律所/会计/保险/证券/银行/医疗/学校 12+）]
   org_accounting:
     label: 会计师事务所
     track: replace
     enabled: true
     tier: extended
-    default_source: face_on
+    provenance: "universe-tier:核心"
     universe: [机构性质分组（法院/检察院/公安/公证/仲裁/律所/会计/保险/证券/银行/医疗/学校 12+）]
   org_insurance:
     label: 保险公司
     track: replace
     enabled: true
     tier: extended
-    default_source: face_on
+    provenance: "universe-tier:核心"
     universe: [机构性质分组（法院/检察院/公安/公证/仲裁/律所/会计/保险/证券/银行/医疗/学校 12+）]
   org_securities:
     label: 证券机构
     track: replace
     enabled: true
     tier: extended
-    default_source: face_on
+    provenance: "universe-tier:核心"
     universe: [机构性质分组（法院/检察院/公安/公证/仲裁/律所/会计/保险/证券/银行/医疗/学校 12+）]
   org_bank:
     label: 银行
     track: replace
     enabled: true
     tier: core
-    default_source: face_on
+    provenance: "universe-tier:核心"
     universe: [机构性质分组（法院/检察院/公安/公证/仲裁/律所/会计/保险/证券/银行/医疗/学校 12+）]
   org_medical:
     label: 医疗机构
     track: replace
     enabled: true
     tier: extended
-    default_source: face_on
+    provenance: "universe-tier:核心"
     universe: [机构性质分组（法院/检察院/公安/公证/仲裁/律所/会计/保险/证券/银行/医疗/学校 12+）]
   org_school:
     label: 学校
     track: replace
     enabled: true
     tier: extended
-    default_source: face_on
+    provenance: "universe-tier:核心"
     universe: [机构性质分组（法院/检察院/公安/公证/仲裁/律所/会计/保险/证券/银行/医疗/学校 12+）]
   uscc:
     label: 统一社会信用代码
     track: mask
     enabled: true
     tier: core
-    default_source: face_on        # 机构代码
+    provenance: "universe-tier:核心"   # 统一社会信用代码
     universe: [统一社会信用代码]
   org_rep:
     label: 法定代表人
     track: replace
     enabled: true
     tier: core
-    default_source: face_absent_on # structure label, guide-guarded
+    provenance: "universe-tier:核心"   # 法定代表人/负责人
     universe: [法定代表人/负责人]
   case_no:
     label: 案号
     track: keep                    # owner call: case numbers stay by default
     enabled: true
     tier: core
-    default_source: face_on        # 司法案号
+    provenance: "universe-tier:核心"   # 案号（各审级/执行/仲裁/劳仲）
     universe: [案号（各审级/执行/仲裁/劳仲）]
   doc_issue_no:
     label: 发文字号
     track: keep
     enabled: true
     tier: core
-    default_source: face_on        # 发文字号
+    provenance: "universe-tier:核心"   # 发文字号
     universe: [发文字号]
   date:
     label: 法律日期
     track: keep
-    enabled: false
+    enabled: true
     tier: core
-    default_source: face_off       # 日期
+    provenance: "universe-tier:核心"   # 立案/开庭/结案日期 (keep track: classification only)
     universe: [立案/开庭/结案日期]
   court_actor:
     label: 法官书记员
     track: keep                    # owner call: judges/clerks default keep
     enabled: true
     tier: core
-    default_source: face_absent_on # structure label
+    provenance: "universe-tier:核心"   # 合议庭成员/法官/书记员/检察承办人
     universe: [合议庭成员/法官/书记员/检察承办人]
   phone:
     label: 手机号
     track: mask
     enabled: true
     tier: core
-    default_source: face_on        # 电话号码
+    provenance: "universe-tier:核心"   # 手机号
     universe: [手机号]
   landline:
     label: 座机
     track: mask
     enabled: true
     tier: core
-    default_source: face_on        # 电话号码
+    provenance: "universe-tier:核心"   # 座机/400/800 热线
     universe: [座机/400/800 热线]
   hotline:
     label: 热线号码
     track: mask
     enabled: true
     tier: core
-    default_source: face_on        # 电话号码
+    provenance: "universe-tier:核心"   # 座机/400/800 热线
     universe: [座机/400/800 热线]
   phone_intl:
     label: 国际电话
     track: mask
     enabled: true
     tier: core
-    default_source: face_on        # 电话号码
+    provenance: "universe-tier:核心"   # 座机/400/800 热线
     universe: [座机/400/800 热线]
   fax:
     label: 传真
     track: mask
     enabled: true
     tier: extended
-    default_source: face_absent_on # guide-word-guarded
+    provenance: "universe-tier:扩展"   # 传真
     universe: [传真]
   email:
     label: 邮箱
     track: mask
     enabled: true
     tier: core
-    default_source: face_on        # 邮箱
+    provenance: "universe-tier:核心"   # 邮箱
     universe: [邮箱]
   url:
     label: 网址
     track: mask
     enabled: true
     tier: core
-    default_source: face_on        # 网址
+    provenance: "universe-tier:核心"   # URL
     universe: [URL]
   weixin:
     label: 微信号
     track: mask
-    enabled: false
+    enabled: true
     tier: core
-    default_source: face_off       # 社交账号
+    provenance: "universe-tier:核心"   # 微信号/QQ 号
     universe: [微信号/QQ 号]
   qq:
     label: QQ号
     track: mask
-    enabled: false
+    enabled: true
     tier: core
-    default_source: face_off       # 社交账号
+    provenance: "universe-tier:核心"   # 微信号/QQ 号
     universe: [微信号/QQ 号]
   social_handle:
     label: 社交账号
     track: mask
-    enabled: false
+    enabled: true
     tier: extended
-    default_source: face_off       # 社交账号
+    provenance: "universe-tier:扩展"   # 社交账号（@handle）
     universe: [社交账号（@handle）]
   bank_account:
     label: 银行账号
     track: mask
     enabled: true
     tier: core
-    default_source: face_on        # 金融账户
+    provenance: "universe-tier:核心"   # 银行账号（对公/个人）
     universe: [银行账号（对公/个人）]
   bank_card:
     label: 银行卡号
     track: mask
     enabled: true
     tier: core
-    default_source: face_on        # 金融账户
+    provenance: "universe-tier:核心"   # 银行卡号
     universe: [银行卡号]
   payment_account:
     label: 支付账号
     track: mask
     enabled: true
     tier: extended
-    default_source: face_absent_on # guide-word-guarded financial identifier
+    provenance: "universe-tier:扩展"   # 支付账号（支付宝/微信支付）
     universe: [支付账号（支付宝/微信支付）]
   invoice_no:
     label: 发票号
     track: mask
     enabled: true
     tier: core
-    default_source: face_on        # 发票号码
+    provenance: "universe-tier:核心"   # 发票号
     universe: [发票号]
   policy_no:
     label: 保单号
     track: mask
     enabled: true
     tier: extended
-    default_source: face_absent_on # guide-word-guarded financial identifier
+    provenance: "universe-tier:扩展"   # 保单号
     universe: [保单号]
   stock_code:
     label: 股票代码
     track: mask
-    enabled: false
+    enabled: true
     tier: extended
-    default_source: face_off       # 股票代码
+    provenance: "universe-tier:扩展"   # 证券账户/股票代码
     universe: [证券账户/股票代码]
   money:
     label: 金额
     track: keep                    # owner call: amounts stay
-    enabled: false
+    enabled: true
     tier: core
-    default_source: face_off       # 金额
+    provenance: "universe-tier:核心"   # 金额（阿拉伯/中文大写）(keep track: classification only)
     universe: [金额（阿拉伯/中文大写）]
   interest_rate:
     label: 利率
     track: keep
-    enabled: false
+    enabled: true
     tier: core
-    default_source: face_absent_off # amount-family alignment
+    provenance: "universe-tier:核心"   # 利率 (keep track: classification only)
     universe: [利率]
   contract_no:
     label: 合同编号
     track: mask
     enabled: true
     tier: core
-    default_source: face_absent_on # guide-word-guarded (其他编号 alignment)
+    provenance: "universe-tier:核心"   # 合同编号
     universe: [合同编号]
   registration_no:
     label: 工商注册号
     track: mask
     enabled: true
     tier: extended
-    default_source: face_absent_on # guide-word-guarded
+    provenance: "universe-tier:扩展"   # skeleton: classification-union key, no universe row
+    skeleton: true
     universe: []
   standard_no:
     label: 标准号
     track: mask
-    enabled: false
+    enabled: true
     tier: extended
-    default_source: face_off       # 标准号
+    provenance: "universe-tier:扩展"   # skeleton: classification-union key, no universe row
+    skeleton: true
     universe: []
   plate:
     label: 车牌号
     track: mask
     enabled: true
     tier: core
-    default_source: face_on        # 车牌号/车架号
+    provenance: "universe-tier:核心"   # 车牌号
     universe: [车牌号]
   vin:
     label: 车架号
     track: mask
     enabled: true
     tier: core
-    default_source: face_on        # 车牌号/车架号
+    provenance: "universe-tier:核心"   # 车架号/发动机号
     universe: [车架号/发动机号]
   engine_no:
     label: 发动机号
     track: mask
     enabled: true
     tier: core
-    default_source: face_absent_on # guide-word-guarded
+    provenance: "universe-tier:核心"   # 车架号/发动机号
     universe: [车架号/发动机号]
   real_estate_cert:
     label: 不动产证号
     track: mask
-    enabled: false
+    enabled: true
     tier: core
-    default_source: face_off       # 不动产证号
+    provenance: "universe-tier:核心"   # 不动产证号/不动产单元号/宗地号
     universe: [不动产证号/不动产单元号/宗地号]
   real_estate_unit:
     label: 不动产单元号
     track: mask
-    enabled: false
+    enabled: true
     tier: core
-    default_source: face_off       # 不动产证号
+    provenance: "universe-tier:核心"   # 不动产证号/不动产单元号/宗地号
     universe: [不动产证号/不动产单元号/宗地号]
   land_parcel:
     label: 宗地号
     track: mask
-    enabled: false
+    enabled: true
     tier: core
-    default_source: face_off       # 不动产证号
+    provenance: "universe-tier:核心"   # 不动产证号/不动产单元号/宗地号
     universe: [不动产证号/不动产单元号/宗地号]
   land_cert:
     label: 土地证号
     track: mask
-    enabled: false
+    enabled: true
     tier: extended
-    default_source: face_off       # 不动产证号
+    provenance: "universe-tier:扩展"   # 土地证/规划许可/施工许可号
     universe: [土地证/规划许可/施工许可号]
   planning_permit:
     label: 规划许可号
     track: mask
-    enabled: false
+    enabled: true
     tier: extended
-    default_source: face_off       # 不动产证号
+    provenance: "universe-tier:扩展"   # 土地证/规划许可/施工许可号
     universe: [土地证/规划许可/施工许可号]
   construction_permit:
     label: 施工许可号
     track: mask
-    enabled: false
+    enabled: true
     tier: extended
-    default_source: face_off       # 不动产证号
+    provenance: "universe-tier:扩展"   # 土地证/规划许可/施工许可号
     universe: [土地证/规划许可/施工许可号]
   patent_no:
     label: 专利号
     track: mask
-    enabled: false
+    enabled: true
     tier: extended
-    default_source: face_off       # 知识产权编号
+    provenance: "universe-tier:扩展"   # 专利/商标/著作权号
     universe: [专利/商标/著作权号]
   copyright_no:
     label: 著作权号
     track: mask
-    enabled: false
+    enabled: true
     tier: extended
-    default_source: face_off       # 知识产权编号
+    provenance: "universe-tier:扩展"   # 专利/商标/著作权号
     universe: [专利/商标/著作权号]
   trademark_no:
     label: 商标号
     track: mask
-    enabled: false
+    enabled: true
     tier: extended
-    default_source: face_off       # 知识产权编号
+    provenance: "universe-tier:扩展"   # 专利/商标/著作权号
     universe: [专利/商标/著作权号]
   ip_v4:
     label: IPv4地址
     track: mask
-    enabled: false
+    enabled: true
     tier: core
-    default_source: face_off       # IP/MAC
+    provenance: "universe-tier:核心"   # IPv4/IPv6
     universe: [IPv4/IPv6]
   ip_v6:
     label: IPv6地址
     track: mask
-    enabled: false
+    enabled: true
     tier: core
-    default_source: face_off       # IP/MAC
+    provenance: "universe-tier:核心"   # IPv4/IPv6
     universe: [IPv4/IPv6]
   mac:
     label: MAC地址
     track: mask
-    enabled: false
+    enabled: true
     tier: extended
-    default_source: face_off       # IP/MAC
+    provenance: "universe-tier:扩展"   # MAC 地址
     universe: [MAC 地址]
   medical_record:
     label: 病历号
     track: mask
     enabled: true
     tier: extended
-    default_source: face_absent_on # guide-word-guarded identifier
+    provenance: "universe-tier:扩展"   # 健康信息/病历号
     universe: [健康信息/病历号]
   ssn:
     label: 社会保障号
     track: mask
-    enabled: false
+    enabled: true
     tier: extended
-    default_source: face_absent_off # overseas, low frequency
+    provenance: "universe-tier:扩展"   # skeleton: overseas classification-union key
+    skeleton: true
     universe: []
   hk_id:
     label: 港澳身份证号
     track: mask
-    enabled: false
+    enabled: true
     tier: extended
-    default_source: face_absent_off # overseas
+    provenance: "universe-tier:扩展"   # skeleton: overseas classification-union key
+    skeleton: true
     universe: []
   case_no_en:
     label: 英文案号
     track: keep
-    enabled: false
+    enabled: true
     tier: extended
-    default_source: face_absent_off # overseas
+    provenance: "universe-tier:扩展"   # skeleton: overseas classification-union key
+    skeleton: true
     universe: []
   express_no:
     label: 快递单号
     track: mask
-    enabled: false
+    enabled: true
     tier: extended
-    default_source: face_absent_off # logistics tracking, not identity
+    provenance: "universe-tier:扩展"   # skeleton: logistics classification-union key
+    skeleton: true
     universe: []
   employee_no:
     label: 工号
     track: mask
     enabled: true
     tier: extended
-    default_source: face_absent_on # guide-word-guarded identifier
+    provenance: "universe-tier:扩展"   # skeleton: classification-union key
+    skeleton: true
     universe: []
   generic_no:
     label: 其他编号
     track: mask
     enabled: true
     tier: core
-    default_source: face_on        # 其他编号
+    provenance: "universe-tier:扩展"   # skeleton: catch-all classification-union key
+    skeleton: true
     universe: []
   us_routing:
     label: 银行路由号
     track: mask
-    enabled: false
+    enabled: true
     tier: extended
-    default_source: face_absent_off # overseas
+    provenance: "universe-tier:扩展"   # skeleton: overseas classification-union key
+    skeleton: true
     universe: []
   po_box:
     label: 邮政信箱
     track: mask
-    enabled: false
+    enabled: true
     tier: extended
-    default_source: face_absent_off # overseas
+    provenance: "universe-tier:扩展"   # skeleton: overseas classification-union key
+    skeleton: true
     universe: []
   driver_license:
     label: 驾驶证号
     track: mask
-    enabled: false
+    enabled: true
     tier: extended
-    default_source: face_absent_off # overseas guide form
+    provenance: "universe-tier:扩展"   # skeleton: overseas classification-union key
+    skeleton: true
     universe: []
   jp_account:
     label: 对公账户
     track: mask
-    enabled: false
+    enabled: true
     tier: extended
-    default_source: face_absent_off # overseas guide form
+    provenance: "universe-tier:扩展"   # skeleton: overseas classification-union key
+    skeleton: true
     universe: []
-  # --- non-text layers: face entries kept for the full default matrix ---
+  # --- non-text layers: V2 visual classes follow the perception-presence
+  # rule; files/feature switches are skeleton keys of the full matrix ---
   seal:
     label: 印章
     track: mask
-    enabled: true
     tier: extended
-    default_source: face_on        # 印章
+    provenance: "universe-tier:V2"     # 签章/手印/骑缝章
+    perception: seal               # enabled at load = seal detector present
     layer: visual                  # wave 3 vision pipeline
-    universe: []
+    universe: [签章/手印/骑缝章]
   face_detect:
     label: 人脸
     track: mask
-    enabled: false
     tier: extended
-    default_source: face_off       # 人脸/指印
+    provenance: "universe-tier:V2"     # 生物识别（指纹/人脸图像）
+    perception: face               # enabled at load = YuNet detector present
     layer: visual
-    universe: []
+    universe: [生物识别（指纹/人脸图像）]
   fingerprint:
     label: 指纹
     track: mask
-    enabled: false
     tier: extended
-    default_source: face_off       # 人脸/指印
+    provenance: "universe-tier:V2"     # 生物识别（指纹/人脸图像）
+    perception: fingerprint        # no fingerprint component exists -> off
     layer: visual
-    universe: []
+    universe: [生物识别（指纹/人脸图像）]
   qr_code:
     label: 二维码
     track: mask
-    enabled: false
     tier: extended
-    default_source: face_off       # 二维码
+    provenance: "universe-tier:V2"     # 二维码/条码（可能编码身份）
+    perception: barcode            # enabled at load = zxing reader present
     layer: visual
-    universe: []
+    universe: [二维码/条码（可能编码身份）]
   filename_redact:
     label: 文件名
     track: mask
     enabled: true
     tier: extended
-    default_source: face_on        # 文件名/目录名
+    provenance: "universe-tier:扩展"   # skeleton: non-text feature switch
+    skeleton: true
     layer: files                   # filename/directory redaction ticket
     universe: []
   header_footer_removal:
@@ -677,23 +704,26 @@ categories:
     track: mask
     enabled: true
     tier: extended
-    default_source: face_on        # 移除页眉页脚
+    provenance: "universe-tier:扩展"   # skeleton: non-text feature switch
+    skeleton: true
     layer: files
     universe: []
   comment_removal:
     label: 批注注释
     track: mask
-    enabled: false
+    enabled: true
     tier: extended
-    default_source: face_off       # 移除批注注释
+    provenance: "universe-tier:扩展"   # skeleton: non-text feature switch
+    skeleton: true
     layer: files
     universe: []
   watermark_removal:
     label: 水印
     track: mask
-    enabled: false
+    enabled: true
     tier: extended
-    default_source: face_off       # 移除水印
+    provenance: "universe-tier:扩展"   # skeleton: non-text feature switch
+    skeleton: true
     layer: files
     universe: []
   custom_rules:
@@ -701,7 +731,8 @@ categories:
     track: mask
     enabled: true
     tier: extended
-    default_source: face_on        # 自定义规则
+    provenance: "universe-tier:扩展"   # skeleton: non-text feature switch
+    skeleton: true
     layer: feature                 # user-defined rule protocol, later ticket
     universe: []
 

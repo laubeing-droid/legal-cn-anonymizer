@@ -383,13 +383,15 @@ test("review flow: panel opens, submission guards (hash/round/residual/utility),
     assert.equal(started.isError, false);
     const jobId = started.payload.jobId;
     assert.equal(started.payload.state, "reviewing");
-    assert.equal(started.payload.spanTotal, 4); // phone x2 + id + case number
+    // phone x2 + id + case number + money + legal date (money/date are core
+    // keep-track classification rows, default-on since ticket F2)
+    assert.equal(started.payload.spanTotal, 6);
     assert.equal(started.payload.byType.phone, 2);
     assert.match(String(started.payload.reviewUrl), /^http:\/\/127\.0\.0\.1:\d+$/);
     assertNoSurfaces(started.text);
 
     const progress = await call(core, "pii_continue_review", { jobId });
-    assert.equal(progress.payload.byStatus.active, 4);
+    assert.equal(progress.payload.byStatus.active, 6);
     assert.equal(progress.payload.applied, false);
     assertNoSurfaces(progress.text);
 

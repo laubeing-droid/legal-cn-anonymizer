@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import type { Canon } from "../src/rules/canon.ts";
+import { perceptionPresent, type Canon } from "../src/rules/canon.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const fieldUniverseMdPath = resolve(
@@ -69,11 +69,57 @@ function tierOf(tier: string): "core" | "extended" | "suspended" | "visual" {
   return "extended";
 }
 
+/** md tier -> the provenance value the switch matrix must carry for it. */
+const TIER_PROVENANCE: Record<ReturnType<typeof tierOf>, string> = {
+  core: "universe-tier:核心",
+  extended: "universe-tier:扩展",
+  suspended: "universe-tier:挂起",
+  visual: "universe-tier:V2",
+};
+
+/** Provenance value -> the switch tier it encodes (inverse of TIER_PROVENANCE). */
+function tierFromProvenance(provenance: string): ReturnType<typeof tierOf> | null {
+  for (const [tier, value] of Object.entries(TIER_PROVENANCE)) {
+    if (value === provenance) return tier as ReturnType<typeof tierOf>;
+  }
+  return null;
+}
+
 /** Split a universe row into sub-field count (informational expansion). */
 function expandedCount(field: string): number {
   const cleaned = field.replace(/（[^）]*）/g, "");
   const parts = cleaned.split(/[、/]/).map((p) => p.trim()).filter((p) => p.length > 0);
   return Math.max(parts.length, 1);
+}
+
+export interface SwitchMatrixAudit {
+  categoryCount: number;
+  matrixCoveredFields: string[];
+  /** md rows bucketed outside the switch matrix, each with its layer. */
+  delegatedRows: string[];
+  lexiconRows: string[];
+  suspendedRows: string[];
+  /** md rows that fall into no bucket (zero-missing check). */
+  unbudgetedRows: string[];
+  /** Categories whose provenance does not match the md tier of their
+   *  universe rows (zero-dangling / provenance consistency). */
+  provenanceMismatches: Array<{
+    category: string;
+    provenance: string;
+    universeRowTiers: string[];
+  }>;
+  /** Categories violating the tier -> default mapping (ticket F2 rule). */
+  defaultViolations: Array<{
+    category: string;
+    provenance: string;
+    enabled: boolean;
+    perception?: string;
+    expected: string;
+  }>;
+  /** Categories that are neither universe-grounded nor skeleton-flagged, or
+   *  skeleton-flagged with a provenance other than 扩展. */
+  danglingCategories: string[];
+  pass: boolean;
 }
 
 export interface UniverseAuditResult {
@@ -89,6 +135,7 @@ export interface UniverseAuditResult {
   coreWithoutCoverage: string[];
   suspendedWithoutReason: string[];
   tierStatusMismatches: Array<{ field: string; mdTier: string; yamlStatus: string }>;
+  switchMatrix: SwitchMatrixAudit;
   pass: boolean;
 }
 
@@ -154,13 +201,132 @@ export function auditFieldUniverse(canon: Canon, mdPath = fieldUniverseMdPath): 
     if (!covered) coreWithoutCoverage.push(row.field);
   }
 
+  // --- switch-matrix MECE (ticket F2 core acceptance) ------------------------
+  // Every md row must land in exactly one bucket:
+  //   matrix   — >=1 switch-matrix category carries the row (provenance must
+  //              equal the row tier; default follows the tier mapping; V2
+  //              rows must equal the live perception presence);
+  //   lexicon  — always-on data table (no switch exists);
+  //   delegated— non-matrix implementation layer (ner/grammar/files);
+  //   suspended— no category by tier rule (reason already checked above).
+  // Zero dangling on the other side: every category is either
+  // universe-grounded (provenance = md tier of its rows) or skeleton-flagged
+  // with the 扩展 provenance.
+  const matrixCoveredFields: string[] = [];
+  const delegatedRows: string[] = [];
+  const lexiconRows: string[] = [];
+  const suspendedRows: string[] = [];
+  const unbudgetedRows: string[] = [];
+  const provenanceMismatches: SwitchMatrixAudit["provenanceMismatches"] = [];
+  const defaultViolations: SwitchMatrixAudit["defaultViolations"] = [];
+  const danglingCategories: string[] = [];
+
+  for (const row of mdRows) {
+    const tier = tierOf(row.tier);
+    const entry = canon.universe.find((u) => u.field === row.field);
+    const categoriesForRow = [...canon.categories.values()].filter((c) =>
+      c.universe.includes(row.field),
+    );
+    const lexiconForRow = canon.lexicons.some((l) => l.universe.includes(row.field));
+    if (categoriesForRow.length > 0) {
+      matrixCoveredFields.push(row.field);
+      for (const c of categoriesForRow) {
+        if (c.provenance !== TIER_PROVENANCE[tier]) {
+          const rowTiers = c.universe.map((f) => {
+            const md = mdRows.find((r) => r.field === f);
+            return md ? md.tier : "(unknown)";
+          });
+          provenanceMismatches.push({
+            category: c.key,
+            provenance: c.provenance,
+            universeRowTiers: rowTiers,
+          });
+        }
+        if (c.perception !== undefined) {
+          if (tier !== "visual") {
+            defaultViolations.push({
+              category: c.key,
+              provenance: c.provenance,
+              enabled: c.enabled,
+              perception: c.perception,
+              expected: "perception slot only on universe-tier:V2 rows",
+            });
+          } else if (c.enabled !== perceptionPresent(c.perception)) {
+            defaultViolations.push({
+              category: c.key,
+              provenance: c.provenance,
+              enabled: c.enabled,
+              perception: c.perception,
+              expected: `enabled == presence(${c.perception}) = ${perceptionPresent(c.perception)}`,
+            });
+          }
+        } else {
+          const provenanceTier = tierFromProvenance(c.provenance);
+          const expectedOn = provenanceTier === "core" || provenanceTier === "extended";
+          if (c.enabled !== expectedOn) {
+            defaultViolations.push({
+              category: c.key,
+              provenance: c.provenance,
+              enabled: c.enabled,
+              expected: expectedOn ? "enabled: true (核心/扩展 -> on)" : "enabled: false (挂起 -> off)",
+            });
+          }
+        }
+      }
+    } else if (lexiconForRow) {
+      lexiconRows.push(row.field);
+    } else if (entry?.status === "delegated") {
+      delegatedRows.push(row.field);
+    } else if (entry?.status === "suspended") {
+      suspendedRows.push(row.field);
+    } else {
+      unbudgetedRows.push(row.field);
+    }
+  }
+
+  for (const c of canon.categories.values()) {
+    if (c.skeleton) {
+      if (c.provenance !== TIER_PROVENANCE.extended || c.universe.length > 0) {
+        danglingCategories.push(c.key);
+      }
+      continue;
+    }
+    if (c.universe.length === 0) {
+      danglingCategories.push(c.key); // ungrounded and unflagged
+      continue;
+    }
+    const grounded = c.universe.every((f) => {
+      const md = mdRows.find((r) => r.field === f);
+      return md !== undefined && TIER_PROVENANCE[tierOf(md.tier)] === c.provenance;
+    });
+    if (!grounded) danglingCategories.push(c.key);
+  }
+
+  const switchMatrix: SwitchMatrixAudit = {
+    categoryCount: canon.categories.size,
+    matrixCoveredFields,
+    delegatedRows,
+    lexiconRows,
+    suspendedRows,
+    unbudgetedRows,
+    provenanceMismatches,
+    defaultViolations,
+    danglingCategories,
+    pass:
+      unbudgetedRows.length === 0 &&
+      provenanceMismatches.length === 0 &&
+      defaultViolations.length === 0 &&
+      danglingCategories.length === 0,
+  };
+
   const pass =
     missingInYaml.length === 0 &&
     extraInYaml.length === 0 &&
     uncoveredRuleFields.length === 0 &&
     coreWithoutCoverage.length === 0 &&
     suspendedWithoutReason.length === 0 &&
-    tierStatusMismatches.length === 0;
+    tierStatusMismatches.length === 0 &&
+    switchMatrix.pass;
 
   return {
     mdPath,
@@ -175,6 +341,7 @@ export function auditFieldUniverse(canon: Canon, mdPath = fieldUniverseMdPath): 
     coreWithoutCoverage,
     suspendedWithoutReason,
     tierStatusMismatches,
+    switchMatrix,
     pass,
   };
 }

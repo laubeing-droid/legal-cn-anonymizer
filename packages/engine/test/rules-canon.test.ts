@@ -32,30 +32,56 @@ test("canon: loads the merged canon with the full taxonomy", () => {
   }
 });
 
-test("canon: switch default matrix copied from the tested default face", () => {
-  // reference face verbatim
+test("canon: switch default matrix mapped per field-universe tier (ticket F2)", () => {
+  // retired reference face kept verbatim as the provenance record
   assert.ok(canon.matrix.referenceOn.includes("身份证号"));
   assert.ok(canon.matrix.referenceOn.includes("司法案号"));
   assert.ok(canon.matrix.referenceOff.includes("社交账号"));
   assert.ok(canon.matrix.referenceOff.includes("不动产证号"));
-  // face categories inherit; non-face categories carry documented fallbacks
+  assert.match(canon.matrix.principle, /universe-tier/);
+  // every category carries a universe-tier provenance + consistent skeleton flag
   for (const c of canon.categories.values()) {
     assert.ok(
-      ["face_on", "face_off", "face_absent_on", "face_absent_off"].includes(c.defaultSource),
-      `bad default_source ${c.defaultSource} on ${c.key}`,
+      [
+        "universe-tier:核心",
+        "universe-tier:扩展",
+        "universe-tier:挂起",
+        "universe-tier:V2",
+      ].includes(c.provenance),
+      `bad provenance ${c.provenance} on ${c.key}`,
     );
+    assert.equal(c.skeleton, c.universe.length === 0, `skeleton flag drift on ${c.key}`);
+    if (c.skeleton) {
+      assert.equal(c.provenance, "universe-tier:扩展", `skeleton ${c.key} must map to 扩展`);
+    }
   }
-  // spot checks: face_on / face_off inheritance
+  // tier -> default mapping: 核心/扩展 on; V2 = perception presence
   assert.equal(canon.categories.get("id_card")!.enabled, true);
   assert.equal(canon.categories.get("phone")!.enabled, true);
   assert.equal(canon.categories.get("uscc")!.enabled, true);
   assert.equal(canon.categories.get("case_no")!.enabled, true);
-  assert.equal(canon.categories.get("weixin")!.enabled, false);
-  assert.equal(canon.categories.get("social_handle")!.enabled, false);
-  assert.equal(canon.categories.get("real_estate_cert")!.enabled, false);
-  assert.equal(canon.categories.get("ip_v4")!.enabled, false);
-  assert.equal(canon.categories.get("money")!.enabled, false);
-  assert.equal(canon.categories.get("date")!.enabled, false);
+  // categories the reference face kept off are recovered by the tier mapping
+  assert.equal(canon.categories.get("passport")!.enabled, true);
+  assert.equal(canon.categories.get("weixin")!.enabled, true);
+  assert.equal(canon.categories.get("qq")!.enabled, true);
+  assert.equal(canon.categories.get("social_handle")!.enabled, true);
+  assert.equal(canon.categories.get("real_estate_cert")!.enabled, true);
+  assert.equal(canon.categories.get("ip_v4")!.enabled, true);
+  assert.equal(canon.categories.get("birth_date")!.enabled, true);
+  assert.equal(canon.categories.get("gender")!.enabled, true);
+  // keep-track facts classify by default too (money/date stay untouched)
+  assert.equal(canon.categories.get("money")!.enabled, true);
+  assert.equal(canon.categories.get("date")!.enabled, true);
+  assert.equal(canon.categories.get("money")!.track, "keep");
+  assert.equal(canon.categories.get("date")!.track, "keep");
+  // V2 visual classes follow the perception presence (in the repo master all
+  // perception assets except fingerprint exist)
+  assert.equal(canon.categories.get("seal")!.provenance, "universe-tier:V2");
+  assert.equal(canon.categories.get("seal")!.perception, "seal");
+  assert.equal(canon.categories.get("face_detect")!.perception, "face");
+  assert.equal(canon.categories.get("qr_code")!.perception, "barcode");
+  assert.equal(canon.categories.get("fingerprint")!.perception, "fingerprint");
+  assert.equal(canon.categories.get("fingerprint")!.enabled, false, "no fingerprint component");
 });
 
 test("canon: visual/files layer entries carry no text rules", () => {
@@ -103,9 +129,13 @@ test("engine: canon scan respects tracks and produces honest receipts", () => {
   assert.equal(card.ruleId, "bank.card");
   const caseSpan = spans.find((s) => s.type === "case_no")!;
   assert.equal(caseSpan.track, "keep");
-  // disabled category (weixin) never fires
+  // weixin is default-on since ticket F2 (微信号/QQ 号 is a core universe row)
   const wx = runRules("微信号是 chenjing_vc");
-  assert.equal(wx.length, 0, "weixin is default-off per face matrix");
+  const wxSpan = wx.find((s) => s.type === "weixin")!;
+  assert.equal("微信号是 chenjing_vc".slice(wxSpan.start, wxSpan.end), "chenjing_vc");
+  // and an explicit disable still wins over the tier default
+  const off = runRules("微信号是 chenjing_vc", { disable: ["weixin"] });
+  assert.equal(off.find((s) => s.type === "weixin"), undefined);
 });
 
 test("engine: scanCanon with enableAll fires guide-word social rule", () => {
@@ -146,4 +176,31 @@ test("universe: MECE audit passes against the field-universe rows", () => {
   assert.equal(audit.mdRowCount, 56);
   assert.equal(audit.statusCounts.suspended, 5, "five suspended rows per universe tiers");
   assert.equal(audit.pass, true);
+});
+
+test("universe: switch-matrix MECE — every row bucketed, every category grounded (ticket F2)", () => {
+  const audit = auditFieldUniverse(canon);
+  const m = audit.switchMatrix;
+  // zero missing: all 56 rows land in exactly one bucket
+  assert.deepEqual(m.unbudgetedRows, [], "rows bucketed into nothing");
+  assert.equal(
+    m.matrixCoveredFields.length + m.delegatedRows.length + m.lexiconRows.length + m.suspendedRows.length,
+    audit.mdRowCount,
+    "matrix + delegated + lexicon + suspended must cover all rows exactly once",
+  );
+  // zero dangling: provenance matches row tier, tier -> default holds,
+  // every category is universe-grounded or skeleton-flagged
+  assert.deepEqual(m.provenanceMismatches, [], "provenance must equal the row tier");
+  assert.deepEqual(m.defaultViolations, [], "tier -> default mapping violations");
+  assert.deepEqual(m.danglingCategories, [], "ungrounded categories");
+  assert.equal(m.pass, true);
+  // buckets as ledgered: 引导词 rides the lexicons, the five suspended rows
+  // carry no category, the rest of the delegated rows name their layer
+  assert.deepEqual(m.lexiconRows, ["引导词（原告/被告/乙方…角色词）"]);
+  assert.equal(m.suspendedRows.length, 5);
+  for (const field of m.delegatedRows) {
+    const entry = canon.universe.find((u) => u.field === field)!;
+    assert.equal(entry.status, "delegated");
+    assert.ok(entry.layer, `delegated row ${field} must name its layer`);
+  }
 });
