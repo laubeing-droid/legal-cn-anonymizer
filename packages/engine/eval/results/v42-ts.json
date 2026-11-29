@@ -23,7 +23,7 @@
   "claimScope": "specified_benchmark_only",
   "benchmark": {
     "id": "v42-synthetic",
-    "revision": "146cff21d12ff455af97279715ac189ceb60d7a104d644ed2e6b7a7ef753f71a",
+    "revision": "9916ed807f73aa068d501d7e049a9f486676281a4c5b45f19d3b8d7122748a55",
     "sampleCount": 27,
     "scoredScope": [
       "person",
@@ -94,13 +94,13 @@
       }
     },
     "latencyMsPerDoc": {
-      "p50": 21.5,
-      "p95": 60.3,
+      "p50": 17.8,
+      "p95": 45.8,
       "warmupDocs": 5,
       "measuredDocs": 22
     },
-    "peakRssMb": 495.5,
-    "evaluatedAt": "2026-11-29T07:49:26Z"
+    "peakRssMb": 494.8,
+    "evaluatedAt": "2026-11-29T08:08:31Z"
   },
   "gates": {
     "overallRecall>=90%": false,

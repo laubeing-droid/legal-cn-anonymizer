@@ -1,22 +1,22 @@
 {
   "schemaVersion": "v42-parity-v1",
-  "comparedAt": "2026-11-29T07:25:13Z",
+  "comparedAt": "2026-11-29T08:08:14Z",
   "config": "D:\\Codex\\1.法律工作区\\legal-cn-anonymizer工作区\\legal-cn-anonymizer\\packages\\engine\\eval\\fixtures\\v42-cnrules-parity.json",
   "dataset": "D:\\Codex\\1.法律工作区\\legal-cn-anonymizer工作区\\legal-cn-anonymizer\\eval\\fixtures\\v42-synthetic.jsonl",
   "fixtureIdentity": {
-    "pinnedRevisionSha256": "146cff21d12ff455af97279715ac189ceb60d7a104d644ed2e6b7a7ef753f71a",
-    "datasetRevisionSha256": "146cff21d12ff455af97279715ac189ceb60d7a104d644ed2e6b7a7ef753f71a",
-    "rawWorkingTreeSha256": "65b80dce560bc75344593c4d22409248c5aa36670b346c80aa548964b13d50e8",
+    "pinnedRevisionSha256": "9916ed807f73aa068d501d7e049a9f486676281a4c5b45f19d3b8d7122748a55",
+    "datasetRevisionSha256": "9916ed807f73aa068d501d7e049a9f486676281a4c5b45f19d3b8d7122748a55",
+    "rawWorkingTreeSha256": "9916ed807f73aa068d501d7e049a9f486676281a4c5b45f19d3b8d7122748a55",
     "note": "dataset normalized to the committed LF byte form; raw working-tree hash records the checkout EOL artifact"
   },
   "pythonReport": {
     "path": "D:\\Codex\\1.法律工作区\\legal-cn-anonymizer工作区\\legal-cn-anonymizer\\packages\\engine\\eval\\results\\v42-parity-python.json",
-    "sha256": "9417b2ac4d51a4491c048f54ffa3be610cb444dd00df2ed0e1ca90529983bd90",
+    "sha256": "5ec10c99e393d462159f6bf2f640f5341f729c61af10a25ad4812008cdb0580c",
     "ruler": "legacy-python-eval/evaluate_release.py"
   },
   "typescriptReport": {
     "path": "D:\\Codex\\1.法律工作区\\legal-cn-anonymizer工作区\\legal-cn-anonymizer\\packages\\engine\\eval\\results\\v42-parity-ts.json",
-    "sha256": "861879884b881a59d54f608b4ba2f2426033e3908a1566a0d9dd140c4795e7c4"
+    "sha256": "05bfeab398044b3f680b9eb0b5783b3d5e26acd3d1fc00bf2fdfd89a3adf9914"
   },
   "comparedFields": [
     "revision",

@@ -17,7 +17,7 @@
   "claimScope": "specified_benchmark_only",
   "benchmark": {
     "id": "v42-synthetic",
-    "revision": "146cff21d12ff455af97279715ac189ceb60d7a104d644ed2e6b7a7ef753f71a",
+    "revision": "9916ed807f73aa068d501d7e049a9f486676281a4c5b45f19d3b8d7122748a55",
     "sampleCount": 27,
     "scoredScope": [
       "person",
@@ -93,8 +93,8 @@
       "warmupDocs": 5,
       "measuredDocs": 22
     },
-    "peakRssMb": 84.7,
-    "evaluatedAt": "2026-11-29T07:25:13Z"
+    "peakRssMb": 85.1,
+    "evaluatedAt": "2026-11-29T08:08:14Z"
   },
   "gates": {
     "overallRecall>=90%": false,
@@ -495,7 +495,7 @@
     {
       "doc": 103,
       "category": "org",
-      "surface": "华宇建工"
+      "surface": "云岭建工"
     },
     {
       "doc": 104,
@@ -515,7 +515,7 @@
     {
       "doc": 108,
       "category": "org",
-      "surface": "深圳华宇科技集团有限公司北京分公司"
+      "surface": "苏州云岭科技集团有限公司无锡分公司"
     },
     {
       "doc": 109,

@@ -43,7 +43,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const evalDir = resolve(here, "..", "eval");
 const repoRoot = resolve(here, "..", "..", "..");
 const datasetPath = resolve(repoRoot, "eval", "fixtures", "v42-synthetic.jsonl");
-const PINNED_REVISION = "146cff21d12ff455af97279715ac189ceb60d7a104d644ed2e6b7a7ef753f71a";
+const PINNED_REVISION = "9916ed807f73aa068d501d7e049a9f486676281a4c5b45f19d3b8d7122748a55";
 const pythonReportPath = resolve(evalDir, "results", "v42-parity-python.json");
 const parityConfigPath = resolve(evalDir, "fixtures", "v42-cnrules-parity.json");
 

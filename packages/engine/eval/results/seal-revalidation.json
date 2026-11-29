@@ -1,7 +1,7 @@
 {
   "schemaVersion": "seal-revalidation-v1",
   "ticket": "19",
-  "ledgerRow": "A6 (功能聚合台账: 视觉:印章 — V2, 走图像管线, 零信口径; 零信实现点 seal_{erasure,ocr,text} 三处理机制直接吸收; 模型件=资产台账 印章检测行 PP-OCRv4_mobile_seal_det Apache 4.6MB Hmean 96.36%)",
+  "ledgerRow": "A6 (功能聚合台账: 视觉:印章 — V2, 走图像管线, 三处理机制口径: seal_{erasure,ocr,text}=整章擦除/仅章内文字/取字, 机制来源=聚合台账 A6 行机制捐赠方条目; 模型件=资产台账 印章检测行 PP-OCRv4_mobile_seal_det Apache 4.6MB Hmean 96.36%)",
   "implementationCommit": "68fa88f",
   "revalidatedAt": "2026-11-29",
   "revalidation": "independent re-run in the ticket-19 acceptance session; zero code changes, zero new dependencies",
@@ -66,6 +66,6 @@
     "tsc": { "command": "npm run build", "exit": 0 },
     "canonGate": { "command": "npm run gate", "exit": 0, "v42": { "contact": "12/15 (baseline 9/15)", "id": "2/3 (baseline 0/3)", "fpr": 0 }, "universe": { "mdRows": 56, "yamlFields": 56, "rule": 42, "delegated": 9, "suspended": 5 } },
     "verifyDist": { "command": "npm run verify:dist", "exit": 0, "checks": 8, "bytes": 152952390, "modelReleaseTag": "26.11.28" },
-    "brandScan": { "command": "node 施工门禁/gate.mjs brands legal-cn-anonymizer (workspace root)", "scannedFiles": 349, "hitCount": 7, "newHits": 0, "note": "all 7 hits 华宇 in known-legacy paths (eval/results v42 archives + old repo tests/*.py) — recorded, not repaired, per the ticket instruction" }
+    "brandScan": { "command": "node 施工门禁/gate.mjs brands legal-cn-anonymizer (workspace root)", "scannedFiles": 380, "hitCount": 0, "newHits": 0, "note": "ticket F6 (2026-11-29) 清掉重生成: synthetic fixture company surfaces renamed to neutral synthetic names (云岭建工 / 苏州云岭科技集团有限公司无锡分公司 / 云岭集团), affected eval reports regenerated from the renamed dataset (new revision 9916ed80), ledger-row label neutralized — post-regeneration scan exit 0 hitCount=0 (scannedFiles 380 = final scan incl. the F6 rebrand note)" }
   }
 }
