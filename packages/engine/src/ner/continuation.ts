@@ -18,7 +18,9 @@
 // Two fragments that each already pass the gate are each a complete entity:
 // they stay separate. A pair with one complete fragment is not the named
 // true-wrap shape and does not merge either (the wrapped name is still caught
-// whole by the full-document second pass, ledger A11).
+// whole by the boundary-neighborhood second pass, ledger A11 — the wrap's
+// line break is a segmentation cut, so the rescan window sees the name
+// whole).
 //
 // The merged span covers the gap characters (the newline/seam) so downstream
 // writeback replaces the whole wrapped surface; the gap itself never enters

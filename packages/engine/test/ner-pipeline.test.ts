@@ -11,11 +11,12 @@ import { test } from "node:test";
 import { BertWordPieceTokenizer } from "../src/ner/tokenizer.ts";
 import {
   BUDGET_TOKENS,
-  RESCAN_OVERLAP_CHARS,
+  RESCAN_NEIGHBORHOOD_CHARS,
   runNerPipeline,
 } from "../src/ner/pipeline.ts";
 import {
-  slidingWindows,
+  boundaryNeighborhoodWindows,
+  sentenceBoundaryOffsets,
   splitOverlong,
   splitSentences,
 } from "../src/ner/segment.ts";
@@ -127,19 +128,104 @@ test("ner segmenter: over-budget hard cut without secondary cut points", () => {
   assert.equal(covered, solid.length);
 });
 
-test("ner segmenter: second-pass windows cover the full document with overlap", () => {
-  const text = "字".repeat(2000);
-  const windows = slidingWindows(text, BUDGET_TOKENS, RESCAN_OVERLAP_CHARS);
-  assert.ok(windows.length >= 3);
-  let coverageEnd = 0;
+test("ner segmenter: boundary-neighborhood windows sit only on segmentation cuts (ticket F5, 台账 A11)", () => {
+  // A long delimiter-free stretch (commas only — not a sentence boundary):
+  // the converged scan surface must leave its interior unwindowed.
+  const stretch = "事实，".repeat(70); // 210 chars, no 。！？；\n
+  const text = `原告张三起诉。${stretch}被告李四答辩。`;
+  const boundaries = sentenceBoundaryOffsets(text);
+  assert.deepEqual(boundaries, [7, 7 + stretch.length + 7]);
+  const windows = boundaryNeighborhoodWindows(
+    text,
+    BUDGET_TOKENS,
+    RESCAN_NEIGHBORHOOD_CHARS,
+    boundaries,
+  );
+  // Every window straddles at least one cut, stays within the named width,
+  // and re-slices exactly.
   for (const window of windows) {
-    assert.ok(window.end - window.start <= BUDGET_TOKENS);
+    assert.ok(window.end - window.start <= RESCAN_NEIGHBORHOOD_CHARS);
     assert.equal(window.text, text.slice(window.start, window.end));
-    // overlap guarantee: next window starts at most RESCAN_OVERLAP_CHARS back
-    assert.ok(window.start <= coverageEnd, "windows must overlap to bridge cuts");
-    coverageEnd = Math.max(coverageEnd, window.end);
+    assert.ok(
+      boundaries.some((b) => b > window.start && b <= window.end),
+      `window [${window.start},${window.end}) covers no segmentation cut`,
+    );
   }
-  assert.equal(coverageEnd, text.length);
+  // Converged surface: one window per cut, each reaching at most half the
+  // named width into the delimiter-free stretch — its interior is never
+  // scanned.
+  assert.equal(windows.length, 2);
+  assert.ok(
+    windows[0]!.end <= 7 + RESCAN_NEIGHBORHOOD_CHARS / 2,
+    `first window must hug the first cut: end=${windows[0]!.end}`,
+  );
+  assert.ok(
+    windows[1]!.start >= 7 + stretch.length - RESCAN_NEIGHBORHOOD_CHARS / 2,
+    `second window must hug the second cut: start=${windows[1]!.start}`,
+  );
+  assert.ok(
+    windows.every((w) => w.end <= 100 || w.start >= 160),
+    `stretch interior [100,160) must stay unwindowed: ${JSON.stringify(windows.map((w) => [w.start, w.end]))}`,
+  );
+  const scanned = windows.reduce((sum, w) => sum + (w.end - w.start), 0);
+  assert.ok(scanned < text.length, `scanned=${scanned} must stay below doc length=${text.length}`);
+});
+
+test("ner segmenter: cut-split entity is seen whole inside one neighborhood window (ticket F5)", () => {
+  // The wrap cut falls mid-name; the window around the line-break boundary
+  // carries the whole name (the A11 guarantee the whole-document pass used to
+  // provide, at a converged scan surface).
+  const text = "本院经审理查明，甲公司委托代理人为北京宏图科技有\n限公司职员，负责对接工程结算事宜。";
+  const windows = boundaryNeighborhoodWindows(
+    text,
+    BUDGET_TOKENS,
+    RESCAN_NEIGHBORHOOD_CHARS,
+    sentenceBoundaryOffsets(text),
+  );
+  assert.ok(
+    windows.some((w) => w.text.includes("北京宏图科技有\n限公司")),
+    `no window sees the wrapped name whole; windows=${JSON.stringify(windows.map((w) => w.text))}`,
+  );
+});
+
+test("ner segmenter: declared page seams are boundaries too (ticket F5)", () => {
+  // No delimiter in the text — only the declared seam offset opens a window.
+  const text = "北京宏图科技有限公司";
+  const windows = boundaryNeighborhoodWindows(
+    text,
+    BUDGET_TOKENS,
+    RESCAN_NEIGHBORHOOD_CHARS,
+    [5],
+  );
+  assert.equal(windows.length, 1);
+  assert.equal(windows[0]!.text, text, "the clipped seam window covers the whole short name");
+});
+
+test("ner segmenter: window width is the adjustable named constant (ticket F5)", () => {
+  const text = `${"一".repeat(30)}。${"一".repeat(30)}。`;
+  const boundaries = sentenceBoundaryOffsets(text);
+  assert.deepEqual(boundaries, [31, 62]);
+  const narrow = boundaryNeighborhoodWindows(text, BUDGET_TOKENS, 20, boundaries);
+  const wide = boundaryNeighborhoodWindows(text, BUDGET_TOKENS, 400, boundaries);
+  for (const window of narrow) assert.ok(window.end - window.start <= 20);
+  // Budget clamp: an over-wide call can never exceed the token budget.
+  for (const window of wide) assert.ok(window.end - window.start <= BUDGET_TOKENS);
+  const scanned = (ws: ReturnType<typeof boundaryNeighborhoodWindows>) =>
+    ws.reduce((sum, w) => sum + (w.end - w.start), 0);
+  assert.ok(scanned(narrow) < scanned(wide), "narrow width must scan less than wide width");
+});
+
+test("ner segmenter: clustered boundaries share one window (containment dedupe)", () => {
+  const text = "甲。乙。丙。丁。戊。己。庚。辛。";
+  const boundaries = sentenceBoundaryOffsets(text);
+  assert.equal(boundaries.length, 8);
+  const windows = boundaryNeighborhoodWindows(
+    text,
+    BUDGET_TOKENS,
+    RESCAN_NEIGHBORHOOD_CHARS,
+    boundaries,
+  );
+  assert.ok(windows.length < boundaries.length, `windows=${windows.length} boundaries=${boundaries.length}`);
 });
 
 test("ner purity gate: rejects mis-spans, keeps legitimate surfaces", () => {
@@ -202,7 +288,8 @@ test("ner continuation: 真折行名仍合并 — single-char wrap fragments mer
 test("ner continuation: mixed pair (one complete + one impure fragment) does not merge (ticket F4 literal gate)", () => {
   // The ruling merges only when both fragments fail the gate alone. A pair
   // with one complete fragment is not the named true-wrap shape; the wrapped
-  // name is still caught whole by the full-document second pass (ledger A11).
+  // name is still caught whole by the boundary-neighborhood second pass
+  // (ledger A11) — the wrap's line break is a segmentation cut.
   const text = "原告林晓\n梅与被告签订合同。";
   const result = mergeContinuations(
     [
@@ -279,7 +366,8 @@ test("ner continuation: 跨页缝合 — seam stitch under the tightened criteri
 
   // Behavior change on the pre-F4 fixture: the org halves 北京宏图科技有 /
   // 限公司 each pass the gate alone, so the seam stitch now refuses them; the
-  // whole name is still caught by the full-document second pass (ledger A11).
+  // whole name is still caught by the boundary-neighborhood second pass
+  // (ledger A11) — the declared seam offset is a boundary the rescan windows.
   const orgHalves = mergeContinuations(
     [
       { start: 0, end: 8, type: "ORG" },
@@ -352,8 +440,9 @@ test("ner pipeline: plain sentence yields exact-offset PER spans", async () => {
 });
 
 test("ner pipeline: 折行名不丢 — wrapped org name survives the line break", async () => {
-  // The wrap point falls mid-name; the full-document second pass sees the
-  // name whole (whitespace between CJK chars is invisible to this tokenizer).
+  // The wrap point falls mid-name; the boundary-neighborhood rescan (the line
+  // break is a segmentation cut) sees the name whole (whitespace between CJK
+  // chars is invisible to this tokenizer).
   const text = "本院经审理查明，甲公司委托代理人为北京宏图科技有\n限公司职员，负责对接工程结算事宜。";
   const { spans, meta } = await runNerPipeline(text, await nerContext());
   const wrapped = spans.find(

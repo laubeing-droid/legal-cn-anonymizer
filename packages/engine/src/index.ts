@@ -54,8 +54,13 @@ export type {
 export type { ReceiptLedgerStats } from "./engine.ts";
 export { NerWorkerClient } from "./ner/client.ts";
 export type { InferMeta, InferResult } from "./ner/client.ts";
-export { BUDGET_TOKENS, RESCAN_OVERLAP_CHARS, runNerPipeline } from "./ner/pipeline.ts";
-export { splitOverlong, splitSentences, slidingWindows } from "./ner/segment.ts";
+export { BUDGET_TOKENS, RESCAN_NEIGHBORHOOD_CHARS, runNerPipeline } from "./ner/pipeline.ts";
+export {
+  boundaryNeighborhoodWindows,
+  sentenceBoundaryOffsets,
+  splitOverlong,
+  splitSentences,
+} from "./ner/segment.ts";
 export { ENTITY_LIMITS, isPureEntity, NER_ENTITY_TYPES } from "./ner/purity.ts";
 export { mergeContinuations } from "./ner/continuation.ts";
 export {

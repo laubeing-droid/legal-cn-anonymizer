@@ -1,9 +1,11 @@
-// Ticket 3 NER pipeline: sentence-split inference + full-document second pass
-// + purity gate + continuation/page-seam stitching, assembled from the
-// absorbed mechanism descriptions in the construction order:
+// Ticket 3 NER pipeline: sentence-split inference + boundary-neighborhood
+// second pass + purity gate + continuation/page-seam stitching, assembled from
+// the absorbed mechanism descriptions in the construction order:
 //   sentence splitting (。！？；+ newline), 512 over-long forward fallback,
 //   batch-16 dynamic padding, entity purity filter,
-//   full-document second-pass rescan (anti-segmentation misses, ledger A11),
+//   boundary-neighborhood rescan (anti-segmentation misses, ledger A11; scan
+//   surface converged to segmentation-cut neighborhoods — owner ruling
+//   2026-11-29 二次回扫改边界邻域),
 //   continuation merge / page-seam stitch (wrapped long names).
 //
 // The pipeline returns document-offset spans for exactly the three model
@@ -19,8 +21,9 @@ import {
 import { BertWordPieceTokenizer } from "./tokenizer.ts";
 import {
   BUDGET_TOKENS,
-  RESCAN_OVERLAP_CHARS,
-  slidingWindows,
+  RESCAN_NEIGHBORHOOD_CHARS,
+  boundaryNeighborhoodWindows,
+  sentenceBoundaryOffsets,
   splitOverlong,
   splitSentences,
 } from "./segment.ts";
@@ -28,7 +31,7 @@ import { isPureEntity, NER_ENTITY_TYPES } from "./purity.ts";
 import { mergeContinuations, type NerSpan } from "./continuation.ts";
 import { dedupeLongest } from "../rules/engine.ts";
 
-export { BUDGET_TOKENS, RESCAN_OVERLAP_CHARS } from "./segment.ts";
+export { BUDGET_TOKENS, RESCAN_NEIGHBORHOOD_CHARS } from "./segment.ts";
 
 export interface NerContext {
   session: InferenceSession;
@@ -43,7 +46,7 @@ export interface NerPipelineOptions {
   batch?: number;
   /** Page seam offsets for 跨页缝合. */
   seams?: readonly number[];
-  /** Full-document second pass (台账 A11). Default true. */
+  /** Boundary-neighborhood second pass (台账 A11). Default true. */
   secondPass?: boolean;
 }
 
@@ -193,11 +196,22 @@ export async function runNerPipeline(
   );
   const pass1 = await runPass(segments, ctx, batchSize, memo);
 
-  // Pass 2 — 全文档二次回扫 (A11): boundary-ignoring sliding windows.
+  // Pass 2 — 边界邻域回扫 (A11, 业主裁决 2026-11-29): neighborhood windows
+  // only around pass-1 segmentation cuts — sentence delimiters (。！？；+
+  // 换行) and declared page seams — instead of whole-document sliding windows.
   let pass2: PassOutcome | null = null;
   let windowCount = 0;
   if (secondPass) {
-    const windows = slidingWindows(text, BUDGET_TOKENS, RESCAN_OVERLAP_CHARS);
+    const boundaries = [
+      ...sentenceBoundaryOffsets(text),
+      ...(options.seams ?? []),
+    ];
+    const windows = boundaryNeighborhoodWindows(
+      text,
+      BUDGET_TOKENS,
+      RESCAN_NEIGHBORHOOD_CHARS,
+      boundaries,
+    );
     windowCount = windows.length;
     pass2 = await runPass(windows, ctx, batchSize, memo);
   }

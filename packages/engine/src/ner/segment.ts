@@ -1,6 +1,9 @@
 // Ticket 3 segmentation for the NER pipeline (absorbed mechanisms: sentence
 // splitting + 512 over-long forward fallback from the mechanism-spec
-// description; full-document second-pass windows absorb ledger row A11).
+// description; boundary-neighborhood second-pass windows absorb ledger row
+// A11 — owner ruling 2026-11-29 (二次回扫改边界邻域) converged the scan
+// surface from whole-document sliding windows to neighborhood windows around
+// segmentation boundaries only).
 //
 // Everything here is offset-exact: every segment keeps its [start, end) range
 // in the document text so decoded spans map straight back.
@@ -116,26 +119,60 @@ export function splitOverlong(
   return out;
 }
 
-// Full-document second-pass windows (台账 A11 全文档二次回扫): fixed-budget
-// sliding windows that ignore sentence/newline boundaries, so entities broken
-// across segment boundaries are seen whole at least once. The overlap covers
-// the largest entity the purity gate allows, so a window cut can never split a
-// pure entity in both windows at once.
-export const RESCAN_OVERLAP_CHARS = 64;
+// Boundary-neighborhood rescan (台账 A11, owner ruling 2026-11-29: 全文档
+// 二次回扫收敛为边界邻域回扫 — scan only around segmentation cuts, not the
+// whole document). Entities broken across segment boundaries live exactly at
+// those cuts: a boundary-neighborhood window sees each broken entity whole,
+// so the A11 anti-segmentation-miss goal is unchanged while the scanned
+// surface shrinks from ~document-length to ~boundary count × window width.
+//
+// Width covers the largest entity the purity gate allows on each side of the
+// cut: 2 × address max (60, ENTITY_LIMITS) = 120 — the same guarantee shape
+// the old whole-document overlap carried (a gate-pure entity cut at a
+// boundary can never be split in both the pass-1 segments and the window).
+// Named constant on purpose: the ruling makes it an adjustable knob.
+export const RESCAN_NEIGHBORHOOD_CHARS = 120;
 
-export function slidingWindows(
+// Document offsets where pass-1 segmentation cuts: right after each sentence
+// delimiter (。！？；+ newline — the delimiter attaches to the segment it
+// ends, so offset i+1 is the cut position). Page seams arrive separately as
+// declared options.seams offsets.
+export function sentenceBoundaryOffsets(text: string): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < text.length; i += 1) {
+    if (SENTENCE_DELIM_RE.test(text[i]!)) out.push(i + 1);
+  }
+  return out;
+}
+
+// One neighborhood window per boundary: [b - floor(width/2), b + ceil(width/2))
+// clipped to the document and the token budget. Windows fully contained in an
+// already-emitted window are dropped (dense punctuation clusters share one
+// window), keeping the scan surface at the converged size the ruling asks for.
+export function boundaryNeighborhoodWindows(
   text: string,
   budget: number,
-  overlap: number,
+  width: number,
+  boundaries: readonly number[],
 ): Segment[] {
+  const effective = Math.min(width, budget);
+  const before = Math.floor(effective / 2);
+  const after = Math.ceil(effective / 2);
+  const candidates: Array<{ start: number; end: number }> = [];
+  for (const boundary of boundaries) {
+    candidates.push({
+      start: Math.max(0, boundary - before),
+      end: Math.min(text.length, boundary + after),
+    });
+  }
+  candidates.sort((a, b) => a.start - b.start || b.end - a.end);
   const windows: Segment[] = [];
-  let pos = 0;
-  while (pos < text.length) {
-    const end = Math.min(pos + budget, text.length);
-    pushSegment(windows, text, pos, end);
-    if (end >= text.length) break;
-    const next = end - overlap;
-    pos = next > pos ? next : pos + 1;
+  for (const candidate of candidates) {
+    const last = windows.length > 0 ? windows[windows.length - 1]! : undefined;
+    if (last !== undefined && candidate.start < last.end && candidate.end <= last.end) {
+      continue; // contained in the previous window — nothing new to scan
+    }
+    pushSegment(windows, text, candidate.start, candidate.end);
   }
   return windows;
 }

@@ -10,8 +10,8 @@
 //   ticket 7  receipt graduates to the signed delivery contract
 //
 // Ticket 3 NER wiring: the ner-worker runs the ticket-3 pipeline (sentence
-// split, batch 16 dynamic padding, purity gate, full-document second pass,
-// continuation/page-seam stitch) and returns document-offset spans for the
+// split, batch 16 dynamic padding, purity gate, boundary-neighborhood second
+// pass, continuation/page-seam stitch) and returns document-offset spans for the
 // three model classes PER/ORG/address. Merge/arbitration keeps the minimal
 // deterministic form of the station-3 priority chain — deterministic rule hits
 // win overlaps, NER fills the rest; the full confidence-tiered arbitration
@@ -177,7 +177,7 @@ export interface NerEngineOptions {
   vaultRoot?: string;
   /** Page seam offsets for 跨页缝合. */
   seams?: readonly number[];
-  /** Full-document second pass (台账 A11). Default true. */
+  /** Boundary-neighborhood second pass (台账 A11). Default true. */
   secondPass?: boolean;
 }
 
