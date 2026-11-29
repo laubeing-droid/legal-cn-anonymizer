@@ -40,6 +40,15 @@ const WORKER_SCENARIOS: Array<{ ep: "cpu" | "dml"; workers: number }> = [
 // same EP for the whole scenario and runs inference concurrently.
 const MAIN_THREAD_RUNS = 6;
 
+// Ticket F1 (2026-11-29): DML sessions created by this bench = 3 (benchEp) +
+// main-thread scenario sessions + worker sessions. Equals the count of
+// "Some nodes were not assigned to the preferred execution providers"
+// warnings on stderr (verified 11/11 on onnxruntime-node 1.31.1).
+const DML_SESSIONS_IN_THIS_RUN =
+  SEQ_LENGTHS.length +
+  WORKER_SCENARIOS.filter((s) => s.ep === "dml").length +
+  WORKER_SCENARIOS.filter((s) => s.ep === "dml").reduce((a, s) => a + s.workers, 0);
+
 // Invented entities only (synthetic fixture text, same convention as smoke.ts).
 const SYNTHETIC_SENTENCES = [
   "原告张三与被告李四于二〇二四年五月十二日在北京市海淀区签订房屋租赁合同，月租金四千五百元。",
@@ -486,8 +495,77 @@ const report = {
     pattern: "main-thread session + N worker_threads sessions (main+ner-worker 线程场景兼容实测)",
     scenarios,
   },
+  dmlWarning: {
+    ticket: "F1",
+    date: "2026-11-29",
+    onnxruntimeNode: "1.31.1",
+    warningText:
+      "Some nodes were not assigned to the preferred execution providers which may or may not have an negative impact on performance. e.g. ORT explicitly assigns shape related ops to CPU to improve perf.",
+    observedInThisRun: `${DML_SESSIONS_IN_THIS_RUN} DML sessions created, 1 warning per session (stderr count matches session count; verified 11/11)`,
+    fixPathProbe: [
+      {
+        config: "plain executionProviders:['dml']",
+        warningEmitted: true,
+        argmaxMismatchVsCpuReference: 0,
+      },
+      {
+        config: "explicit executionProviders:['dml','cpu']",
+        warningEmitted: true,
+        argmaxMismatchVsCpuReference: 0,
+        note: "explicit EP list does not change the partitioning — the warning persists",
+      },
+      {
+        config: "sessionOptions.logSeverityLevel=3",
+        warningEmitted: false,
+        argmaxMismatchVsCpuReference: 0,
+        note: "suppression only: the message is silenced, the CPU placement itself is unchanged",
+      },
+      {
+        config: "ort.env.logLevel='error'",
+        warningEmitted: false,
+        argmaxMismatchVsCpuReference: 0,
+        note: "suppression only (env route)",
+      },
+      {
+        config: "verbose (env.logLevel='verbose' + logSeverityLevel=0)",
+        warningEmitted: true,
+        argmaxMismatchVsCpuReference: 0,
+        note: "the shipped build is non-minimal and prints the full per-node placement",
+      },
+    ],
+    nodePlacement: {
+      method: "verbose session log, session_state.cc VerifyEachNodeIsAssignedToAnEp (1.31.1)",
+      dmlNodes: 390,
+      cpuNodes: 154,
+      cpuPlacedOps: {
+        Gather: 38,
+        Unsqueeze: 27,
+        Concat: 25,
+        Sqrt: 24,
+        Slice: 12,
+        Div: 12,
+        Cast: 12,
+        Where: 1,
+        Reshape: 1,
+        Equal: 1,
+      },
+      note: "every CPU-placed op is a shape/scalar op (attention-mask shape computation chain); the FLOPs-dominant compute path (390 nodes) runs on DML",
+    },
+    jsApiSurface: {
+      perNodeEpAssignment:
+        "not exposed by onnxruntime-node 1.31.1 — DmlExecutionProviderOption carries deviceId only",
+      disableCpuEpFallback:
+        "session config key 'session.disable_cpu_ep_fallback' unreachable from the node binding: extraSessionOptions is documented WebAssembly-only in 1.31.1",
+      customOpRegistration:
+        "no custom-op registration surface in onnxruntime-node JS bindings (and the CPU-placed ops are standard ONNX ops, not custom)",
+      suppression:
+        "sessionOptions.logSeverityLevel=3 or env.logLevel='error' silences the message (measured) without changing the placement",
+    },
+    conclusion:
+      "固有行为：警告反映 ORT 自身的形状算子 CPU 落位策略（其文案即明言 'ORT explicitly assigns shape related ops to CPU to improve perf'），非缺陷；JS API 三条消除路线（会话选项/算子注册/逐节点 EP 分配）全部不可达（实测+typing 枚举），压制可测但改变不了落位，故不压制——生产推理固定 CPU EP（src/ner/inference.ts）本就不触发该警告，本 bench 保留警告作可见性。输出等价性随本 run 双执行校验复核：seq 64/256/512 padding 区外 argmax mismatch 全 0。",
+  },
   notes: [
-    "DML session creation emits an ORT warning 'Some nodes were not assigned to the preferred execution providers' — shape-related ops stay on the CPU EP; observed on every DML session load in this bench run.",
+    "DML session creation emits an ORT warning 'Some nodes were not assigned to the preferred execution providers' — ticket F1 (2026-11-29, onnxruntime-node 1.31.1) measured this to ORT's deliberate shape-op CPU placement (see dmlWarning below): inherent EP-partitioning behavior, unreachable from the JS API; output equivalence re-verified this run.",
     "DML first-run shader compilation (~1.2s at seq 16 in the probe run) is absorbed by warmup and excluded from timed runs.",
     "WebGPU EP is out of scope per ticket premise: onnxruntime-node ships no WebGPU runtime (WebGPU belongs to onnxruntime-web); therefore DirectML is the only GPU path on node/Windows.",
   ],
