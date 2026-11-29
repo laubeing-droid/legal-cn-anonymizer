@@ -18,7 +18,10 @@
 //                         文案必填 fail-closed，无默认密级——不发明政策）。
 //
 // CJK 字体装载：Google 官方 NotoSansCJK SC（SIL OFL 1.1）subset 嵌入，
-// 页码标识/密级章/双层文本层共用；字体缺失具名失败（fail-closed）。
+// 页码标识/密级章/双层文本层共用。字体不入 npm 包（票F7 渠道 assetId 裁决，
+// 包体红线）：导出面经 modelReleaseTag 分发通道 vault 懒取——在场即用 /
+// 缺席=首跑拉取 / 拉取不可用=具名 pdf_font_absent fail-closed+离线整包安装
+// 指引（src/dist/font.ts 三态解析器）。
 //
 // 输出是全新装配的文档：源页面对象（文本/元数据/附件/JS）永不复制进输出，
 // 不可逆由构造保证，不靠"盖住"。加密输入走 pdfjs 解密 + 整本重建（需
@@ -39,8 +42,7 @@ import {
   degrees,
   rgb,
 } from "@cantoo/pdf-lib";
-import { readFileSync } from "node:fs";
-
+import { resolvePdfFontBytes } from "../dist/font.ts";
 import { spansToChanges, type WritebackSpan } from "./docx.ts";
 import {
   openPdf,
@@ -52,20 +54,6 @@ import {
 } from "./pdf-read.ts";
 
 export type PdfOutputMode = "burn" | "dual";
-
-/** Google 官方 NotoSansCJK SC Regular（SIL OFL 1.1，随包分发）。 */
-export const NOTO_SANS_SC_PATH = new URL(
-  "../../assets/fonts/NotoSansSC-Regular.otf",
-  import.meta.url,
-);
-
-function loadCjkFontBytes(): Uint8Array {
-  try {
-    return new Uint8Array(readFileSync(NOTO_SANS_SC_PATH));
-  } catch {
-    throw new Error("pdf_font_missing");
-  }
-}
 
 export interface PdfWritebackOptions {
   /** "burn" = 整页栅格化不可逆（无文本层）；"dual" = 烧黑 + 不可见净化文本层
@@ -389,14 +377,15 @@ export async function scrubPdfBuffer(
       throw new Error("pdf_classified_label_required");
     }
     // CJK 字体仅在需要画文本时装载（双层文本层/页码标识/密级章）；纯 burn
-    // 无章无层走纯栅格路径，不触字体。
+    // 无章无层走纯栅格路径，不触字体。三态 vault 懒取（票F7）。
     const needsFont =
       outputMode === "dual" || pageMarker !== null || classified !== undefined;
     let font: PDFFont | null = null;
     const out = await PDFDocument.create();
     out.registerFontkit(fontkit);
     if (needsFont) {
-      font = await out.embedFont(loadCjkFontBytes(), { subset: true });
+      const fontSource = await resolvePdfFontBytes();
+      font = await out.embedFont(fontSource.bytes, { subset: true });
     }
     out.setCreator("legal-cn-anonymizer");
     out.setProducer("legal-cn-anonymizer");

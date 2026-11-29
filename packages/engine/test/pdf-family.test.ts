@@ -15,7 +15,7 @@
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { test } from "node:test";
+import { after, before, test } from "node:test";
 
 import {
   PDFDocument,
@@ -39,9 +39,34 @@ import {
   spanBoxes,
   type PdfTextItem,
 } from "../src/writeback/pdf-read.ts";
+import {
+  makeFontChannelFixture,
+  MASTER_FONT_PATH,
+  type FontChannelFixture,
+} from "../eval/font-channel.ts";
 
-const FONT_BYTES = () =>
-  readFileSync(new URL("../assets/fonts/NotoSansSC-Regular.otf", import.meta.url));
+// Ticket F7: the export face takes the CJK font from the vault (model-release
+// channel), never from the npm package — this file runs against a seeded temp
+// vault (in-vault state); the lazy-pull state lives in pdf-font.test.ts.
+let fontFixture: FontChannelFixture;
+const previousVault = process.env.LCA_VAULT_ROOT;
+const previousChannel = process.env.LCA_RELEASE_CHANNEL;
+
+before(async () => {
+  fontFixture = await makeFontChannelFixture();
+  process.env.LCA_VAULT_ROOT = fontFixture.vaultRoot;
+  delete process.env.LCA_RELEASE_CHANNEL;
+});
+
+after(() => {
+  if (previousVault === undefined) delete process.env.LCA_VAULT_ROOT;
+  else process.env.LCA_VAULT_ROOT = previousVault;
+  if (previousChannel === undefined) delete process.env.LCA_RELEASE_CHANNEL;
+  else process.env.LCA_RELEASE_CHANNEL = previousChannel;
+  fontFixture?.dispose();
+});
+
+const FONT_BYTES = () => readFileSync(MASTER_FONT_PATH);
 
 // Synthetic surfaces (invented; id carries a valid GB 11643 check digit).
 const NAME = "张伟";

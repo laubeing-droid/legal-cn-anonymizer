@@ -22,8 +22,16 @@
 //   | pdf dual p95 >= PDF_GATE_SECONDS | xlsx p95 >= XLSX_GATE_SECONDS.
 // Run: npm run bench [output.json]
 
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
+import { tmpdir } from "node:os";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 import JSZip from "jszip";
@@ -31,16 +39,35 @@ import ExcelJS from "exceljs";
 import { PDFDocument } from "@cantoo/pdf-lib";
 import fontkit from "@cantoo/fontkit";
 import {
-  NOTO_SANS_SC_PATH,
   createEngine,
   scrubDocxBuffer,
   scrubPdfBuffer,
   scrubXlsxBuffer,
 } from "../src/index.ts";
+import { buildReleaseManifest, RELEASE_MANIFEST_NAME } from "../src/dist/release.ts";
+import { pullRelease } from "../src/dist/pull.ts";
+import { PDF_FONT_ASSET_ID, PDF_FONT_FILE_NAME } from "../src/dist/font.ts";
 
 const here = join(dirname(fileURLToPath(import.meta.url)), "..");
 const outPath =
   process.argv[2] ?? join(here, "eval", "results", "perf.json");
+
+// Ticket F7: the PDF export face takes its CJK font from the vault through the
+// model-release channel (never from the npm package). Seed a bench-local vault
+// via the same release machinery and point LCA_VAULT_ROOT at it, so the bench
+// measures the real deliverable path hermetically.
+const benchVault = mkdtempSync(join(tmpdir(), "lca-bench-vault-"));
+process.env.LCA_VAULT_ROOT = benchVault;
+const benchChannel = mkdtempSync(join(tmpdir(), "lca-bench-channel-"));
+const fontMasterDir = join(here, "..", "..", "models", PDF_FONT_ASSET_ID);
+const benchManifest = await buildReleaseManifest([fontMasterDir]);
+writeFileSync(join(benchChannel, RELEASE_MANIFEST_NAME), JSON.stringify(benchManifest));
+mkdirSync(join(benchChannel, PDF_FONT_ASSET_ID), { recursive: true });
+for (const name of Object.keys(benchManifest.assets[PDF_FONT_ASSET_ID]!.files)) {
+  cpSync(join(fontMasterDir, name), join(benchChannel, PDF_FONT_ASSET_ID, name));
+}
+await pullRelease(benchChannel, benchVault, PDF_FONT_ASSET_ID);
+const masterFontPath = join(fontMasterDir, PDF_FONT_FILE_NAME);
 
 // ── synthetic fixtures (invented values only, never real case data) ─────────
 
@@ -121,7 +148,7 @@ const PDF_PAGE_LINES = [
 async function buildFixturePdf(): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
-  const font = await doc.embedFont(readFileSync(NOTO_SANS_SC_PATH), { subset: true });
+  const font = await doc.embedFont(readFileSync(masterFontPath), { subset: true });
   for (let p = 0; p < PDF_PAGES; p += 1) {
     const page = doc.addPage([595, 842]);
     let y = 780;
@@ -418,6 +445,9 @@ const report = {
 
 mkdirSync(dirname(outPath), { recursive: true });
 writeFileSync(outPath, `${JSON.stringify(report, null, 2)}\n`, "utf8");
+// Bench-local vault/channel fixtures are disposable (ticket F7 seeding).
+rmSync(benchChannel, { recursive: true, force: true });
+rmSync(benchVault, { recursive: true, force: true });
 console.log(`perf.json written: ${outPath}`);
 console.log(
   JSON.stringify(

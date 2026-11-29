@@ -20,9 +20,9 @@ import { once } from "node:events";
 import { join } from "node:path";
 import {
   assertReleaseManifest,
+  assetOf,
   compareReleaseTags,
   RELEASE_MANIFEST_NAME,
-  singleAsset,
   type FileSpec,
   type PullResult,
 } from "./release.ts";
@@ -63,11 +63,17 @@ async function copyVerified(src: string, dst: string, spec: FileSpec): Promise<v
   }
 }
 
-export async function pullRelease(channelDir: string, vaultRoot: string): Promise<PullResult> {
+// Channel layout (ticket F7): release-manifest.json at the root, pinned files
+// under one subdirectory per assetId (assets never share a file namespace).
+export async function pullRelease(
+  channelDir: string,
+  vaultRoot: string,
+  assetId: string,
+): Promise<PullResult> {
   const manifest = assertReleaseManifest(
     JSON.parse(readFileSync(join(channelDir, RELEASE_MANIFEST_NAME), "utf8")),
   );
-  const { assetId, files } = singleAsset(manifest);
+  const { files } = assetOf(manifest, assetId);
 
   const current = latestInstalledTag(vaultRoot, assetId);
   if (current !== null && compareReleaseTags(current, manifest.modelReleaseTag) >= 0) {
@@ -88,7 +94,7 @@ export async function pullRelease(channelDir: string, vaultRoot: string): Promis
   try {
     mkdirSync(staging, { recursive: true });
     for (const [name, spec] of Object.entries(files)) {
-      await copyVerified(join(channelDir, name), join(staging, name), spec);
+      await copyVerified(join(channelDir, assetId, name), join(staging, name), spec);
       copied += 1;
       bytes += spec.bytes;
     }

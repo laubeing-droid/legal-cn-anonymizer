@@ -144,31 +144,58 @@ export function readMasterManifest(modelDir: string): MasterManifest {
   };
 }
 
-// This ticket ships one asset slot per release manifest (the NER slot);
-// future assets join as their own master manifests and channels.
-export function singleAsset(
-  manifest: ReleaseManifest,
-): { assetId: string; files: Record<string, FileSpec> } {
-  const ids = Object.keys(manifest.assets);
-  if (ids.length !== 1) {
-    throw new Error(`release manifest must carry exactly one asset slot, got: ${ids.join(", ")}`);
-  }
-  return { assetId: ids[0], files: manifest.assets[ids[0]].files };
+// Ticket F7: a release manifest carries one slot per asset (the NER slot from
+// ticket 0c, the PDF font slot from ticket F7 — each with its own assetId and
+// SHA-256 pins under one release tag).
+export function assetIds(manifest: ReleaseManifest): string[] {
+  return Object.keys(manifest.assets);
 }
 
-// Build the distributable release manifest from the master model directory:
-// verifies the pinned files first (master drift fails closed), then adds the
-// master manifest.json itself to the pin set so vault copies can re-verify it.
-export async function buildReleaseManifest(modelDir: string): Promise<ReleaseManifest> {
-  const master = readMasterManifest(modelDir);
-  await verifyDirAgainstSpecs(modelDir, master.files);
-  const manifestSpec = await sha256File(join(modelDir, "manifest.json"));
+// Named lookup of one asset slot; a manifest that does not carry the requested
+// assetId fails closed with the offender named.
+export function assetOf(
+  manifest: ReleaseManifest,
+  assetId: string,
+): { assetId: string; files: Record<string, FileSpec> } {
+  const asset = manifest.assets[assetId];
+  if (asset === undefined) {
+    throw new Error(
+      `release manifest carries no asset ${assetId} (has: ${assetIds(manifest).join(", ")})`,
+    );
+  }
+  return { assetId, files: asset.files };
+}
+
+// Build the distributable release manifest from one or more master asset
+// directories: verifies every pinned file first (master drift fails closed),
+// then adds each master manifest.json itself to the pin set so vault copies
+// can re-verify it. All masters must carry the same modelReleaseTag — one
+// release train, per-slot assets (a split tag is a named error).
+export async function buildReleaseManifest(
+  modelDirs: string | readonly string[],
+): Promise<ReleaseManifest> {
+  const dirs = Array.isArray(modelDirs) ? modelDirs : [modelDirs];
+  if (dirs.length === 0) {
+    throw new Error("buildReleaseManifest requires at least one master asset directory");
+  }
+  const assets: ReleaseManifest["assets"] = {};
+  let tag: string | null = null;
+  for (const modelDir of dirs) {
+    const master = readMasterManifest(modelDir);
+    if (tag === null) tag = master.modelReleaseTag;
+    else if (tag !== master.modelReleaseTag) {
+      throw new Error(
+        `release manifest tag mismatch across assets: ${tag} vs ${master.modelReleaseTag} (${master.assetId})`,
+      );
+    }
+    await verifyDirAgainstSpecs(modelDir, master.files);
+    const manifestSpec = await sha256File(join(modelDir, "manifest.json"));
+    assets[master.assetId] = { files: { ...master.files, "manifest.json": manifestSpec } };
+  }
   return {
     manifest_version: RELEASE_MANIFEST_VERSION,
-    modelReleaseTag: master.modelReleaseTag,
-    assets: {
-      [master.assetId]: { files: { ...master.files, "manifest.json": manifestSpec } },
-    },
+    modelReleaseTag: tag as string,
+    assets,
   };
 }
 

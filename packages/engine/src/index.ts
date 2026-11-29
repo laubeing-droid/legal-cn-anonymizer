@@ -192,7 +192,6 @@ export type {
 export {
   cleanPdfHiddenInfo,
   inspectPdfHidden,
-  NOTO_SANS_SC_PATH,
   scrubPdfBuffer,
 } from "./writeback/pdf.ts";
 export type {
@@ -202,6 +201,16 @@ export type {
   PdfWritebackReceipt,
   ScrubPdfResult,
 } from "./writeback/pdf.ts";
+// Ticket F7: the PDF font rides the model-release distribution channel, not
+// the npm package — the export face resolves it from the vault (three states,
+// fail-closed) and the distribution primitives stay exported for tooling.
+export {
+  PDF_FONT_ASSET_ID,
+  PDF_FONT_FILE_NAME,
+  PdfFontAbsentError,
+  resolvePdfFontBytes,
+} from "./dist/font.ts";
+export type { PdfFontResolution } from "./dist/font.ts";
 export { openPdf, spanBoxes, spanItemRanges } from "./writeback/pdf-read.ts";
 export type {
   PdfOpenOptions,

@@ -55,7 +55,8 @@ import {
   PortableError,
 } from "../index.ts";
 import type { CompiledCustomRules } from "../index.ts";
-import { defaultVaultRoot } from "../dist/vault.ts";
+import { defaultVaultRoot, latestInstalledTag } from "../dist/vault.ts";
+import { PDF_FONT_ASSET_ID } from "../dist/font.ts";
 import { readClipboard, writeClipboard } from "./clipboard.ts";
 
 const HELP = `legal-cn-anonymizer engine CLI
@@ -731,9 +732,11 @@ async function doctor(): Promise<number> {
     }
   }
 
-  // Shipped asset faces (fonts ride outside the npm package — review report E5).
-  const pdfFontPath = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "assets", "fonts", "NotoSansSC-Regular.otf");
-  report.assets.pdfFont = existsSync(pdfFontPath) ? "present" : "absent";
+  // PDF font (ticket F7): rides the model-release channel, never the npm
+  // package (review report E5 tarball red line) — presence = a verified vault
+  // install of the pdf-font-noto-sans-sc asset.
+  report.assets.pdfFont =
+    latestInstalledTag(vaultRoot, PDF_FONT_ASSET_ID) !== null ? "present" : "absent";
   report.rulesStore.exists = existsSync(report.rulesStore.path);
 
   process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);

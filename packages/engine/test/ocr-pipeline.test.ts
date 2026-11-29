@@ -40,7 +40,12 @@ import { createEngine } from "../src/engine.ts";
 import type { PixelBox } from "../src/ocr/det.ts";
 import type { OcrImageResult } from "../src/ocr/pipeline.ts";
 
-const FONT_PATH = fileURLToPath(new URL("../assets/fonts/NotoSansSC-Regular.otf", import.meta.url));
+// Ticket F7: the font master lives under models/ (model-release channel
+// asset), no longer in the package assets — the OCR fixture registers it from
+// the master copy directly (whole-file use, canvas glyph rendering).
+const FONT_PATH = fileURLToPath(
+  new URL("../../../models/pdf-font-noto-sans-sc/NotoSansSC-Regular.otf", import.meta.url),
+);
 GlobalFonts.registerFromPath(FONT_PATH, "NotoSansSC");
 
 async function renderLines(lines: readonly string[], fontSize = 36): Promise<Uint8Array> {
