@@ -13,8 +13,10 @@ import { CodeLedger } from "../src/ledger/ledger.ts";
 import {
   deliverMd,
   mdFenceDelimiters,
+  nearestSafeAnchorOffset,
   restoreMd,
   scanMdFences,
+  scanMdInlineUnsafeZones,
   scrubMd,
   verifyMdExport,
 } from "../src/writeback/md.ts";
@@ -221,4 +223,208 @@ test("md fence protection: an altered delimiter line is fail-closed", async () =
     },
   };
   await assert.rejects(scrubMd(MD_FIXTURE, mangled), /md_fence_delimiter_altered/);
+});
+
+// ── ticket F13: inline-syntax-aware anchor injection ────────────────────────
+// Owner ruling: optimize here — anchors must never land where an HTML comment
+// would corrupt inline MD syntax (link/image destinations in parens, angle
+// brackets, inline code); nearest safe offset, occurrence-order mapping keeps
+// restore-point equivalence. Fixtures combine links, images, inline code,
+// tables and fences; roundtrip identity is part of the suite.
+
+const F13_LINK_PHONE = "13812345678";
+const F13_IMAGE_PHONE = "13900139000";
+const F13_CODE_PHONE = "13777778888";
+const F13_HTML_PHONE = "13600001111";
+const F13_PROSE_PHONE = "13555559999";
+const F13_TABLE_PHONE1 = "13333334444";
+const F13_TABLE_PHONE2 = "13555556666";
+const F13_FENCE_PHONE = "13400002222";
+
+const F13_FIXTURE = [
+  "# 附件与联络方式",
+  "",
+  `承办人电话见[档案](tel:${F13_LINK_PHONE})。`,
+  "",
+  `名片扫描见![名片](img/${F13_IMAGE_PHONE}.png)。`,
+  "",
+  "登记编号存于`" + F13_CODE_PHONE + "`一栏。",
+  "",
+  `联络页<a href="tel:${F13_HTML_PHONE}">值班专线</a>长期有效。`,
+  "",
+  `值班电话${F13_PROSE_PHONE}。`,
+  "",
+  "| 当事人 | 联系方式 |",
+  "|---|---|",
+  `| 档案一 | ${F13_TABLE_PHONE1} |`,
+  `| 证人 | ${F13_TABLE_PHONE2} |`,
+  "",
+  "```text",
+  `围栏内备用号${F13_FENCE_PHONE}`,
+  "```",
+  "",
+].join("\n");
+
+test("ticket F13: inline unsafe-zone scanner offsets", () => {
+  const text = [
+    "a[link](tel:110105199003074210)x",
+    "`13812345678`y",
+    "<tag href=\"v\">z<手机号A>w",
+    "<https://auto.example/1>",
+    "<!--source comment-->",
+  ].join("");
+  const zones = scanMdInlineUnsafeZones(text, []);
+  // merged, sorted, disjoint: dest parens, inline code, raw tag, autolink,
+  // source HTML comment — the CJK alias code <手机号A> stays unzoned
+  const tagLt = text.indexOf("<tag");
+  const autoLt = text.indexOf("<https");
+  const commentLt = text.indexOf("<!--");
+  const expected = [
+    { start: text.indexOf("](tel:") + 1, end: text.indexOf(")") + 1 },
+    {
+      start: text.indexOf("`138") + 1,
+      end: text.indexOf("`138") + "`13812345678`".length,
+    },
+    { start: tagLt + 1, end: text.indexOf(">", tagLt) + 1 },
+    { start: autoLt + 1, end: text.indexOf(">", autoLt) + 1 },
+    { start: commentLt + 1, end: text.indexOf("-->") + 3 },
+  ];
+  assert.deepEqual(zones, expected);
+  // the alias code region carries no zone of its own
+  const aliasAt = text.indexOf("<手机号A>");
+  assert.equal(
+    zones.some((z) => z.start <= aliasAt && aliasAt < z.end),
+    false,
+    "alias code <手机号A> is literal text, not a zone",
+  );
+});
+
+test("ticket F13: nearest safe offset — nearest boundary wins, ties forward", () => {
+  const zones = [{ start: 1, end: 5 }];
+  assert.equal(nearestSafeAnchorOffset(4, zones), 5, "1 forward beats 4 backward");
+  assert.equal(nearestSafeAnchorOffset(1, zones), 0, "0 backward beats 4 forward");
+  assert.equal(nearestSafeAnchorOffset(3, zones), 5, "tie goes forward");
+  assert.equal(nearestSafeAnchorOffset(7, zones), 7, "safe offsets pass through");
+});
+
+test("ticket F13: anchors displaced out of link/image/code/html; tables and prose stay adjacent", async () => {
+  const engine = createEngine({ mode: "alias", ner: false });
+  try {
+    const result = await scrubMd(F13_FIXTURE, engine);
+    const md = result.md;
+    // 8 phone sites sanitized; the fence site takes no anchor
+    assert.equal(result.anchorsInjected, 7);
+    assert.equal(result.anchorsSkippedInFence, 1);
+    // displacement counter: link dest + image dest + inline code + raw HTML
+    // attribute move to the nearest safe offset; prose and table-cell
+    // anchors stay right after their alias codes
+    assert.equal(result.anchorsDisplaced, 4);
+    // no anchor sits inside a link/image destination paren
+    assert.equal(
+      /\]\([^)\n]*<!--lca:\d+-->/.test(md),
+      false,
+      "no anchor inside a destination paren",
+    );
+    // link + image anchors sit right AFTER the closing paren
+    assert.equal((md.match(/\)<!--lca:\d+-->/g) ?? []).length, 2);
+    // no anchor inside an inline code span; it moved past the closing tick
+    assert.equal(
+      /`[^`\n]*<!--lca:\d+-->[^`\n]*`/.test(md),
+      false,
+      "no anchor inside an inline code span",
+    );
+    assert.equal((md.match(/`<!--lca:\d+-->/g) ?? []).length, 1);
+    // no anchor inside an angle-bracket tag/autolink/comment; the raw HTML
+    // tag's anchor moved past the tag's closing `>`
+    assert.equal(/<[a-zA-Z/!][^\n>]*<!--lca:\d+-->/.test(md), false);
+    assert.ok(
+      /<a href="tel:[^"]*"><!--lca:\d+-->/.test(md),
+      "html tag anchor sits after the tag close",
+    );
+    // the prose anchor stays adjacent to its alias (not displaced)
+    const proseAliasGt = md.indexOf(">", md.indexOf("值班电话"));
+    assert.ok(
+      md.startsWith("<!--lca:", proseAliasGt + 1),
+      "prose anchor adjacent right after its alias code",
+    );
+    // table rows keep their cell structure; anchors live inside cells
+    const tableLine = md
+      .split("\n")
+      .find((l) => l.includes("|") && /<!--lca:\d+-->/.test(l));
+    assert.ok(tableLine !== undefined, "anchor lands inside a table cell");
+    assert.equal((tableLine!.match(/\|/g) ?? []).length, 3, "row pipe structure intact");
+    // fence delimiters survive byte-exact; fence content sanitized
+    assert.deepEqual(mdFenceDelimiters(md), mdFenceDelimiters(F13_FIXTURE));
+    assert.ok(!md.includes(F13_FENCE_PHONE));
+    assert.equal(result.residual.status, "pass");
+  } finally {
+    await engine.dispose();
+  }
+});
+
+test("ticket F13: occurrence-order mapping keeps restore-point equivalence (roundtrip identity)", async () => {
+  const engine = createEngine({ mode: "alias", ner: false });
+  try {
+    const result = await scrubMd(F13_FIXTURE, engine);
+    // anchors map back to the input offsets of their occurrences, in input
+    // order (link, image, code, html, prose, table 1, table 2)
+    const inputOrder = [
+      F13_LINK_PHONE,
+      F13_IMAGE_PHONE,
+      F13_CODE_PHONE,
+      F13_HTML_PHONE,
+      F13_PROSE_PHONE,
+      F13_TABLE_PHONE1,
+      F13_TABLE_PHONE2,
+    ];
+    assert.equal(result.anchors.length, 7);
+    inputOrder.forEach((phone, i) => {
+      assert.equal(result.anchors[i]!.seq, i + 1);
+      assert.equal(result.anchors[i]!.start, F13_FIXTURE.indexOf(phone));
+      assert.equal(result.anchors[i]!.end, F13_FIXTURE.indexOf(phone) + phone.length);
+    });
+    // roundtrip: strip the (displaced) anchors + resolve codes = original
+    const back = restoreMd(result.md, result.ledger);
+    assert.equal(back.text, F13_FIXTURE, "byte-exact roundtrip");
+    assert.equal(back.anchorsStripped, 7);
+    assert.equal(back.restored, 8, "seven anchored + one fenced site resolve");
+    // leftover = restored-text angle strings per the ticket-5 ledger
+    // heuristic (unresolved-alias tripwire): the fixture's restored raw
+    // HTML tags trip it by design; the point here is that NO alias code
+    // (<手机号X>) remains unresolved
+    assert.deepEqual(back.leftover, [
+      `<a href="tel:${F13_HTML_PHONE}">`,
+      "</a>",
+    ]);
+  } finally {
+    await engine.dispose();
+  }
+});
+
+test("ticket F13: mask mode displaces the same way; roundtrip keeps masks", async () => {
+  const engine = createEngine({ mode: "partial", ner: false });
+  try {
+    const result = await scrubMd(F13_FIXTURE, engine);
+    const md = result.md;
+    assert.equal(result.anchorsInjected, 7);
+    assert.equal(result.anchorsDisplaced, 4);
+    // mask renderings carry no angle brackets, but the dest/code/html zones
+    // still force the same four displacements
+    assert.equal(/\]\([^)\n]*<!--lca:\d+-->/.test(md), false);
+    assert.equal(
+      /`[^`\n]*<!--lca:\d+-->[^`\n]*`/.test(md),
+      false,
+      "no anchor inside an inline code span",
+    );
+    assert.equal(/<[a-zA-Z/!][^\n>]*<!--lca:\d+-->/.test(md), false);
+    assert.equal((md.match(/\)<!--lca:\d+-->/g) ?? []).length, 2);
+    assert.equal((md.match(/`<!--lca:\d+-->/g) ?? []).length, 1);
+    // masks are irreversible: restore strips anchors, resolves nothing
+    const back = restoreMd(md, result.ledger);
+    assert.equal(back.restored, 0);
+    assert.equal(back.anchorsStripped, 7);
+    assert.ok(!md.includes(F13_LINK_PHONE));
+  } finally {
+    await engine.dispose();
+  }
 });

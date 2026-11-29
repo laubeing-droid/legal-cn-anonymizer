@@ -18,6 +18,15 @@
 //                       rendered document) — a per-occurrence restore point
 //                       written back into the deliverable; the result maps
 //                       each anchor back to its input-text offsets.
+//   inline syntax      — an anchor never lands where an HTML comment would
+//                       corrupt inline MD syntax: link/image destinations in
+//                       parentheses, autolinks and raw inline HTML in angle
+//                       brackets, inline code spans, source HTML comments.
+//                       Such sites take the nearest safe offset (end of the
+//                       enclosing construct wins ties). The occurrence-order
+//                       mapping (seq -> input offsets) carries the restore
+//                       point, so a displaced anchor keeps restore-point
+//                       equivalence (ticket F13 inline-syntax awareness).
 //   residual check    — the delivery-grade privacy residual scan runs over
 //                       the FINAL exported MD artifact (anchors included):
 //                       sensitive information never leaks into the export
@@ -130,6 +139,190 @@ export function verifyMdExport(md: string, ledger: CodeLedger): MdResidualReport
   };
 }
 
+// ─── inline-syntax-aware anchor placement (ticket F13) ──────────────────────
+
+/** Injection-offset interval where an HTML-comment anchor would corrupt
+ *  inline MD syntax. Half-open [start, end): an insert at offset p is
+ *  unsafe iff start <= p < end. */
+export interface MdUnsafeZone {
+  start: number;
+  end: number;
+}
+
+interface MdPendingRun {
+  start: number;
+  len: number;
+}
+
+/** Merge overlapping/touching intervals: sorted output, pairwise disjoint
+ *  (next.start > cur.end), so both zone.end and zone.start - 1 are safe
+ *  offsets for any single zone. */
+function mergeZones(zones: MdUnsafeZone[]): MdUnsafeZone[] {
+  const sorted = [...zones].sort((a, b) => a.start - b.start);
+  const out: MdUnsafeZone[] = [];
+  for (const z of sorted) {
+    const last = out[out.length - 1];
+    if (last !== undefined && z.start <= last.end) {
+      if (z.end > last.end) last.end = z.end;
+    } else {
+      out.push({ start: z.start, end: z.end });
+    }
+  }
+  return out;
+}
+
+/** Jump over a quoted attribute value; -1 when the quote never closes. */
+function skipQuoted(text: string, i: number): number {
+  const q = text[i]!;
+  let j = i + 1;
+  while (j < text.length && text[j] !== q && text[j] !== "\n") j += 1;
+  return text[j] === q ? j + 1 : -1;
+}
+
+/** Link/image destination zone for the "](" at cb: [cb+1, closeParen+1) —
+ *  an anchor anywhere between the label and the closing paren (including
+ *  right after "]") would break the link. Parens nest, quotes guard `)`,
+ *  backslash escapes; a destination never spans a line. */
+function linkDestZone(text: string, cb: number): MdUnsafeZone | null {
+  let j = cb + 2;
+  let depth = 1;
+  while (j < text.length) {
+    const c = text[j]!;
+    if (c === "\n") return null;
+    if (c === "\\") {
+      j += 2;
+      continue;
+    }
+    if (depth === 1 && (c === '"' || c === "'")) {
+      const after = skipQuoted(text, j);
+      if (after === -1) return null;
+      j = after;
+      continue;
+    }
+    if (c === "(") depth += 1;
+    else if (c === ")") {
+      depth -= 1;
+      if (depth === 0) return { start: cb + 1, end: j + 1 };
+    }
+    j += 1;
+  }
+  return null;
+}
+
+/** Angle-bracket construct zone at the `<` at lt: autolink, raw inline tag,
+ *  HTML comment, CDATA, processing instruction, declaration — [lt+1, gt+1)
+ *  (an insert just before `<` or just after `>` stays safe). `<` followed by
+ *  a non-opener (CJK text, digit, whitespace — including alias codes like
+ *  <手机号A>) is literal text and stays unzoned. Tags and autolinks are
+ *  same-line constructs; attribute quotes guard the closing `>`; comments
+ *  and CDATA may span lines. */
+function angleZone(text: string, lt: number): MdUnsafeZone | null {
+  const c1 = text[lt + 1] ?? "";
+  if (c1 === "!" && text.startsWith("<!--", lt)) {
+    const close = text.indexOf("-->", lt + 4);
+    return close === -1 ? null : { start: lt + 1, end: close + 3 };
+  }
+  if (c1 === "!" && text.startsWith("<![", lt)) {
+    const close = text.indexOf("]]>", lt + 3);
+    return close === -1 ? null : { start: lt + 1, end: close + 3 };
+  }
+  const opens =
+    c1 === "/" ||
+    c1 === "!" ||
+    c1 === "?" ||
+    (c1 >= "a" && c1 <= "z") ||
+    (c1 >= "A" && c1 <= "Z");
+  if (!opens) return null;
+  const lineEnd = text.indexOf("\n", lt + 1);
+  const bound = lineEnd === -1 ? text.length : lineEnd;
+  let j = lt + 1;
+  while (j < bound) {
+    const c = text[j]!;
+    if (c === '"' || c === "'") {
+      const after = skipQuoted(text, j);
+      if (after === -1 || after > bound) return null;
+      j = after;
+      continue;
+    }
+    if (c === ">") return { start: lt + 1, end: j + 1 };
+    j += 1;
+  }
+  return null;
+}
+
+/** The offsets where injecting an anchor would corrupt inline MD syntax:
+ *  link/image destinations in parentheses, autolinks and raw inline HTML in
+ *  angle brackets, source HTML comments, inline code spans. Scanned over the
+ *  sanitized text; fence regions are skipped (fenced replacements receive no
+ *  anchor anyway, and a fence boundary is a block edge that closes open code
+ *  spans). Output merged: sorted, pairwise disjoint. */
+export function scanMdInlineUnsafeZones(
+  text: string,
+  fences: MdFenceSegment[],
+): MdUnsafeZone[] {
+  const raw: MdUnsafeZone[] = [];
+  const pendingRuns: MdPendingRun[] = [];
+  let i = 0;
+  while (i < text.length) {
+    const fence = fences.find((f) => i >= f.start && i < f.end);
+    if (fence !== undefined) {
+      i = fence.end;
+      pendingRuns.length = 0;
+      continue;
+    }
+    const c = text[i]!;
+    if (c === "`") {
+      let j = i;
+      while (j < text.length && text[j] === "`") j += 1;
+      const len = j - i;
+      const open = pendingRuns.findIndex((p) => p.len === len);
+      if (open !== -1) {
+        // code span: the whole span including both delimiter runs is unsafe
+        raw.push({ start: pendingRuns[open]!.start + 1, end: j });
+        pendingRuns.splice(open, 1);
+      } else {
+        pendingRuns.push({ start: i, len });
+      }
+      i = j;
+      continue;
+    }
+    if (c === "]" && text[i + 1] === "(") {
+      const zone = linkDestZone(text, i);
+      if (zone !== null) {
+        raw.push(zone);
+        i = zone.end;
+        continue;
+      }
+    }
+    if (c === "<") {
+      const zone = angleZone(text, i);
+      if (zone !== null) {
+        raw.push(zone);
+        i = zone.end;
+        continue;
+      }
+    }
+    i += 1;
+  }
+  return mergeZones(raw);
+}
+
+/** Nearest safe anchor offset for an insert position inside a zone: the
+ *  closer zone boundary wins, ties go forward (the anchor stays after the
+ *  construct it annotates). With merged disjoint zones both boundaries are
+ *  safe: zone.end (insert after the last zone char) and zone.start - 1
+ *  (insert before the first zone char). */
+export function nearestSafeAnchorOffset(
+  at: number,
+  zones: readonly MdUnsafeZone[],
+): number {
+  const zone = zones.find((z) => z.start <= at && at < z.end);
+  if (zone === undefined) return at;
+  const forward = zone.end;
+  const backward = zone.start - 1;
+  return forward - at <= at - backward ? forward : backward;
+}
+
 // ─── scrub + anchor write-back ───────────────────────────────────────────────
 
 export interface MdSpan {
@@ -180,6 +373,9 @@ export interface MdScrubResult {
   anchorsInjected: number;
   /** Replaced sites inside fenced code: sanitized, but no inline anchor. */
   anchorsSkippedInFence: number;
+  /** Anchors moved off their natural site to the nearest offset that does
+   *  not corrupt inline MD syntax (ticket F13). */
+  anchorsDisplaced: number;
   fences: number;
   /** MD export residual check over the final artifact (this very md). */
   residual: MdResidualReport;
@@ -206,6 +402,9 @@ export async function scrubMd(
   );
   const sanitized = scrub.text;
   const { fences } = walkFences(sanitized);
+  // Inline-syntax safety zones of the sanitized text (ticket F13): where an
+  // HTML-comment anchor must not be injected.
+  const unsafeZones = scanMdInlineUnsafeZones(sanitized, fences);
 
   // Output-text end offset per receipt span (input offsets + replacement
   // deltas); every replaced site gets an anchor, keep spans stay untouched.
@@ -244,7 +443,34 @@ export async function scrubMd(
       ...(mark.span.code !== undefined ? { code: mark.span.code } : {}),
     });
   }
-  // Inject descending so earlier offsets stay valid.
+  // Move anchors off inline-syntax-unsafe offsets to the nearest safe one
+  // (ticket F13). The occurrence-order mapping (anchors[].seq -> input
+  // offsets) is unchanged, so restore-point equivalence survives the move.
+  const fenceStarts = new Set(fences.map((f) => f.start));
+  const insideFenceContent = (p: number): boolean =>
+    fences.some((f) => p > f.start && p < f.end);
+  let anchorsDisplaced = 0;
+  for (const mark of marks) {
+    if (mark.anchor === "") continue;
+    let pos = nearestSafeAnchorOffset(mark.at, unsafeZones);
+    if (pos !== mark.at) {
+      // boundary insurance: never drop an anchor onto a fence delimiter line
+      // or inside fenced content — both would alter the fence and fail the
+      // delimiter check below; fall back to the opposite zone boundary.
+      const zone = unsafeZones.find((z) => z.start <= mark.at && mark.at < z.end);
+      if (
+        zone !== undefined &&
+        (fenceStarts.has(pos) || insideFenceContent(pos))
+      ) {
+        pos = pos === zone.end ? zone.start - 1 : zone.end;
+      }
+      anchorsDisplaced += 1;
+      mark.at = pos;
+    }
+  }
+  // Inject descending so earlier offsets stay valid; the stable sort keeps
+  // occurrence (seq) order for anchors that land on the same offset.
+  marks.sort((a, b) => a.at - b.at);
   let md = sanitized;
   for (let k = marks.length - 1; k >= 0; k -= 1) {
     const mark = marks[k]!;
@@ -271,6 +497,7 @@ export async function scrubMd(
     anchors,
     anchorsInjected: anchors.length,
     anchorsSkippedInFence,
+    anchorsDisplaced,
     fences: fences.length,
     residual,
   };

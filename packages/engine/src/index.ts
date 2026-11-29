@@ -237,8 +237,10 @@ export {
   deliverMd,
   mdFenceDelimiters,
   MdDeliveryBlockedError,
+  nearestSafeAnchorOffset,
   restoreMd,
   scanMdFences,
+  scanMdInlineUnsafeZones,
   scrubMd,
   verifyMdExport,
 } from "./writeback/md.ts";
@@ -253,6 +255,7 @@ export type {
   MdScrubOptions,
   MdScrubResult,
   MdSpan,
+  MdUnsafeZone,
 } from "./writeback/md.ts";
 export { parseCfb, rootStream, writeCfb } from "./writeback/cfb.ts";
 export type { CfbFile, CfbNode } from "./writeback/cfb.ts";
