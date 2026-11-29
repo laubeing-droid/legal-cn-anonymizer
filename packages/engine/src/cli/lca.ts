@@ -7,14 +7,18 @@
 // then send (默认轻档先遮再发; --mode switches the mask style). The machine
 // receipt (sanitization-report-v1) goes to stderr and carries the delivery
 // check: a blocked delivery is never written out. NER runs in the ner-worker;
-// an unavailable model keeps the rules-only path with the reason recorded in
-// the receipt — never a silent pass.
+// a worker failure mid-run keeps the rules-only delivery flagged, and a
+// missing model (no vault release, no local copy) is a hard exit-5 failure
+// with an offline-bundle / release-channel pointer (ticket F11 owner ruling) —
+// never a silent pass.
 //
 // Exit-code contract (absorbed semantics, aggregated ledger row D6):
 //   0 success                       3 unauthorized (matter_not_found / bad
 //   1 runtime failure (including      matter id — no authorized record)
 //     a blocked delivery check)     4 busy (matter locked / port in use)
-//   2 usage error                   5 backend unavailable (ner-worker failed)
+//   2 usage error                   5 backend unavailable (ner-worker failed,
+//                                     or model missing — ticket F11 owner
+//                                     ruling: a run prerequisite, hard fail)
 //
 // Matter records (ticket 5 seam): --matter keeps the project code table under
 // the vault directory (LCA_VAULT_ROOT overrides the root for tests and
@@ -147,7 +151,9 @@ Notes:
     are runtime failures — named portable_project_* error, exit 1; the wrong
     password and a tampered file are the same named failure by design
   - exit codes: 0 success, 1 runtime failure (blocked delivery included),
-    2 usage error, 3 unauthorized, 4 busy, 5 backend unavailable
+    2 usage error, 3 unauthorized, 4 busy, 5 backend unavailable (ner-worker
+    failed / model not installed — ticket F11: install the offline bundle zip
+    into the vault or pull from the model release channel)
 `;
 
 /** Unauthorized access to a matter record (CLI exit 3). */
@@ -308,25 +314,44 @@ function matterPathOrUnauthorized(vaultRoot: string, matterId: string): string {
   }
 }
 
-/** The ner-worker backend produced no model output this run (exit 5). An
- *  unavailable model FILES stay soft (exit 0 + receipt reason): that is the
- *  first-run pull scenario of the distribution face. */
+/** The ner backend produced no model output this run (exit 5, the backend/
+ *  dependency-unavailable tier). Two named faces:
+ *  - ner_worker_failed / ner_inference_failed: the worker hit a real failure
+ *    mid-run — the rules-only delivery stays (flagged) as before.
+ *  - model_unavailable (ticket F11, owner ruling ㉙): no vault release and no
+ *    local model copy is a run prerequisite not met — hard-failed with an
+ *    offline-bundle / release-channel pointer instead of the soft exit 0. */
 function backendUnavailable(receipt: { ner: { available: boolean; reason?: string } }): boolean {
   return (
     !receipt.ner.available &&
-    (receipt.ner.reason === "ner_worker_failed" || receipt.ner.reason === "ner_inference_failed")
+    (receipt.ner.reason === "ner_worker_failed" ||
+      receipt.ner.reason === "ner_inference_failed" ||
+      receipt.ner.reason === "model_unavailable")
   );
 }
 
-/** Honest notice for the soft NER-absence faces (ticket 25 兜底面: model not
- *  pulled yet / optional native runtime skipped by --omit=optional). Printed
- *  BEFORE the receipt line so the receipt stays stderr's last line. */
+/** The exit-5 stderr flag, named per reason. model_unavailable carries the
+ *  remediation pointer (offline bundle / release channel, ticket F11). */
+function backendUnavailableNotice(receipt: { ner: { available: boolean; reason?: string } }): string {
+  const reason = receipt.ner.available ? "unknown" : String(receipt.ner.reason);
+  if (reason === "model_unavailable") {
+    return (
+      `backend unavailable: model_unavailable — the NER model is not installed ` +
+      "(no vault release, no local copy). 运行前提不满足：安装离线整包 zip 到 vault、" +
+      "或从模型发布渠道拉取（首跑拉取）、或 --model-dir 指向本地模型目录；" +
+      "本次仅规则层交付，姓名等 NER 实体不保证命中，使用前须人工确认\n"
+    );
+  }
+  return `backend unavailable: ner receipt reason=${reason} (output is rules-only; use --no-ner to silence)\n`;
+}
+
+/** Honest notice for the remaining soft NER-absence face (optional native
+ *  runtime skipped by --omit=optional). model_unavailable left the soft path
+ *  in ticket F11 (hard exit-5). Printed BEFORE the receipt line so the
+ *  receipt stays stderr's last line on a green run. */
 function softNerNotice(receipt: { ner: { available: boolean; reason?: string } }): string | null {
   if (receipt.ner.available) return null;
-  if (
-    receipt.ner.reason === "model_unavailable" ||
-    receipt.ner.reason === "runtime_dependency_absent"
-  ) {
+  if (receipt.ner.reason === "runtime_dependency_absent") {
     return (
       `ner unavailable (${receipt.ner.reason}): rules-only output — ` +
       "姓名等 NER 实体不保证命中，姓名覆盖=人工复核兜底；使用前须人工确认\n"
@@ -391,10 +416,7 @@ async function scrub(args: CliArgs): Promise<void> {
     process.stderr.write(`${JSON.stringify(result.receipt)}\n`);
     writeOutput(args, result.text);
     if (backendUnavailable(result.receipt)) {
-      const reason = result.receipt.ner.available ? "unknown" : String(result.receipt.ner.reason);
-      process.stderr.write(
-        `backend unavailable: ner receipt reason=${reason} (output is rules-only; use --no-ner to silence)\n`,
-      );
+      process.stderr.write(backendUnavailableNotice(result.receipt));
       process.exitCode = 5;
       return;
     }
@@ -485,10 +507,7 @@ async function scrubPdf(args: CliArgs): Promise<void> {
     process.stderr.write(`${JSON.stringify(result.writeback)}\n`);
     writeFileSync(args.out, result.pdf);
     if (backendUnavailable(receipt)) {
-      const reason = receipt.ner.available ? "unknown" : String(receipt.ner.reason);
-      process.stderr.write(
-        `backend unavailable: ner receipt reason=${reason} (output is rules-only; use --no-ner to silence)\n`,
-      );
+      process.stderr.write(backendUnavailableNotice(receipt));
       process.exitCode = 5;
       return;
     }
@@ -742,10 +761,7 @@ async function clip(args: CliArgs): Promise<void> {
       );
     }
     if (backendUnavailable(result.receipt)) {
-      const reason = result.receipt.ner.available ? "unknown" : String(result.receipt.ner.reason);
-      process.stderr.write(
-        `backend unavailable: ner receipt reason=${reason} (output is rules-only; use --no-ner to silence)\n`,
-      );
+      process.stderr.write(backendUnavailableNotice(result.receipt));
       process.exitCode = 5;
     }
   } finally {

@@ -329,18 +329,27 @@ test("cli: ner backend failure exits 5 (backend unavailable; rules-only output s
   }
 });
 
-test("cli: model files missing stays soft (exit 0 + receipt reason, first-run pull scenario)", () => {
+test("cli: model files missing is a hard failure (exit 5, named model_unavailable + offline/channel pointer — ticket F11)", () => {
   const vault = tempDir();
   try {
+    // No vault release and no local model copy: a run prerequisite not met.
+    // Owner ruling (ticket F11): hard-fail on the backend/unavailable tier —
+    // the rules-only output is still delivered (same tier as a worker
+    // failure) but the exit code is 5 with the offline-bundle / release-
+    // channel pointer, never the soft exit 0.
     const run = runCli(
       ["scrub", "--model-dir", join(vault, "no-such-model")],
       "联系电话13812345678。",
       { LCA_VAULT_ROOT: vault },
     );
-    assert.equal(run.status, 0, `stderr: ${run.stderr}`);
-    const receipt = JSON.parse(run.stderr!.trim().split("\n").at(-1)!) as ScrubReceipt;
-    assert.deepEqual(receipt.ner, { available: false, reason: "model_unavailable" });
+    assert.equal(run.status, 5, `stderr: ${run.stderr}`);
+    assert.ok(run.stderr!.includes("model_unavailable"), `stderr: ${run.stderr}`);
+    assert.ok(run.stderr!.includes("离线整包"), `offline-bundle pointer: ${run.stderr}`);
+    assert.ok(run.stderr!.includes("渠道"), `release-channel pointer: ${run.stderr}`);
     assert.ok(run.stdout!.includes("138****5678"), "rules-only path still delivers");
+    // The receipt still names the reason (the exit-5 flag is stderr's last line).
+    const receipt = JSON.parse(run.stderr!.trim().split("\n").at(-2)!) as ScrubReceipt;
+    assert.deepEqual(receipt.ner, { available: false, reason: "model_unavailable" });
     assert.equal(receipt.verify.status, "pass");
   } finally {
     rmSync(vault, { recursive: true, force: true });
