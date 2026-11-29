@@ -29,9 +29,9 @@
     "misses": []
   },
   "id": {
-    "hitCount": 2,
+    "hitCount": 3,
     "groundTruthCount": 3,
-    "value": 0.6667,
+    "value": 1,
     "baseline": {
       "hitCount": 0,
       "groundTruthCount": 3,
@@ -39,12 +39,11 @@
     },
     "strictlyAboveBaseline": true,
     "hits": [
+      "2:110101199003078888",
       "14:EMP-4471",
       "15:京A·88888"
     ],
-    "misses": [
-      "2:110101199003078888"
-    ]
+    "misses": []
   },
   "falsePositiveRate": {
     "maskedNonSensitiveCharCount": 0,

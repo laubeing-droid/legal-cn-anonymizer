@@ -111,7 +111,11 @@ export function runV42(writeOutput = true): V42Result {
   let nonsensitiveTotal = 0;
 
   for (const doc of docs) {
-    const spans = scanCanon(doc.text, canon);
+    // Ticket F3: checksum candidates are engine predictions (the checksum-
+    // mismatch suspect is detected, kept for human review) — they join the
+    // scan so the frozen id gold they overlap records as a hit. Their keep
+    // track still excludes them from the false-positive masking count.
+    const spans = scanCanon(doc.text, canon, { checksumCandidates: true });
     const preds: Array<{ bucket: "contact" | "id"; start: number; end: number }> = [];
     for (const s of spans) {
       const bucket = bucketOf(s.type);

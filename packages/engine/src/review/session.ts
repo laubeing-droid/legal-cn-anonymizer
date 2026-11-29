@@ -62,6 +62,9 @@ export interface ReviewSpanView {
    *  decision marker for box-select patches. */
   provenance: SpanProvenance;
   ruleId?: string;
+  /** Ticket F3: "id_checksum_mismatch" on checksumCandidate spans — the panel
+   *  can show why this hit is only a review candidate. */
+  reason?: string;
   action: Action;
   status: SpanStatus;
   /** Allocated code for active code-action spans (edited in the panel). */
@@ -267,19 +270,18 @@ export class ReviewSession {
   spansView(): ReviewSpanView[] {
     const views: ReviewSpanView[] = [];
     this.detected.forEach((span, i) => {
-      views.push(
-        this.viewOf(
-          i,
-          span.start,
-          span.end,
-          span.type,
-          span.codeLabel,
-          span.provenance,
-          span.ruleId,
-          span.role,
-          actionFor(this.mode, span.track),
-        ),
+      const view = this.viewOf(
+        i,
+        span.start,
+        span.end,
+        span.type,
+        span.codeLabel,
+        span.provenance,
+        span.ruleId,
+        span.role,
+        actionFor(this.mode, span.track),
       );
+      views.push(span.reason !== undefined ? { ...view, reason: span.reason } : view);
     });
     this.state.patches.forEach((patch, j) => {
       const index = this.detected.length + j;
@@ -557,6 +559,7 @@ export class ReviewSession {
       action: view.action,
       provenance: view.provenance,
       ...(view.ruleId !== undefined ? { ruleId: view.ruleId } : {}),
+      ...(view.reason !== undefined ? { reason: view.reason } : {}),
       codeLabel: view.typeLabel,
       role: view.role,
     }));

@@ -38,7 +38,12 @@
 
 import { createHash } from "node:crypto";
 import { actionFor, type Action, type Mode, type Track } from "./modes.ts";
-import { dedupeLongest, runRules, type RuleSpan } from "./rules/engine.ts";
+import {
+  dedupeConfirmedFirst,
+  isChecksumCandidate,
+  runRules,
+  type RuleSpan,
+} from "./rules/engine.ts";
 import {
   filterWhitelist,
   scanBlacklist,
@@ -60,7 +65,15 @@ import {
 
 // Station-3 honest receipt provenance (priority-chain PC-7 closed set plus the
 // human-review decision label; each value names the real trigger path).
-export type SpanProvenance = "ruleOverride" | "modelConfirmed" | "defaultMasked" | "manual";
+// Ticket F3 adds "checksumCandidate": a GB11643 checksum-mismatch suspect —
+// the surface stays untouched (keep) pending the human review decision, so it
+// is a source of its own, not a mask justification.
+export type SpanProvenance =
+  | "ruleOverride"
+  | "modelConfirmed"
+  | "defaultMasked"
+  | "checksumCandidate"
+  | "manual";
 
 // Station-3 confidence bands over the model's normalized token entropy
 // (机钉口径: confident band H̃ < 0.25, hesitation band H̃ ∈ [0.25, 0.70],
@@ -98,6 +111,9 @@ export interface ReceiptSpan {
   /** 1-based page number when page seams were declared (页码标识). */
   page?: number;
   code?: string;
+  /** Ticket F3: "id_checksum_mismatch" on checksumCandidate spans — the named
+   *  reason the span is only a review candidate. */
+  reason?: string;
   // Never the original surface — offsets and actions only.
 }
 
@@ -180,6 +196,8 @@ export interface DetectedSpan {
   /** Model confidence signals (model spans only). */
   score?: number;
   entropy?: number;
+  /** Ticket F3: "id_checksum_mismatch" on checksumCandidate spans. */
+  reason?: string;
   codeLabel: string;
   /** Role override for name spans (原告/律师/...) — split tag + code prefix. */
   role: string | null;
@@ -202,6 +220,8 @@ export interface RenderPlanSpan {
   ruleId?: string;
   score?: number;
   entropy?: number;
+  /** Ticket F3: "id_checksum_mismatch" on checksumCandidate spans. */
+  reason?: string;
   codeLabel: string;
   role: string | null;
 }
@@ -293,6 +313,7 @@ interface MergedSpan {
   ruleId?: string;
   score?: number;
   entropy?: number;
+  reason?: string;
   codeLabel: string;
 }
 
@@ -334,6 +355,9 @@ function scanRoleTag(words: readonly string[], text: string, start: number): str
 // structured rule always beats the model), NER fills the rest with the honest
 // tier from its confidence signals (modelConfirmed / defaultMasked — a
 // universe miss never vetoes a model span, hesitant spans mask anyway).
+// Ticket F3: checksum candidates are the low-confidence tail — provenance
+// checksumCandidate, rank 2, they lose overlap arbitration to both rule hits
+// and model spans (they only ever fill untouched ground).
 // Greedy over (start, longer first, rule before model).
 export function mergeRuleAndNerSpans(
   ruleSpans: readonly RuleSpan[],
@@ -344,16 +368,22 @@ export function mergeRuleAndNerSpans(
     rank: number;
   }
   const candidates: Candidate[] = [
-    ...ruleSpans.map((span) => ({
-      start: span.start,
-      end: span.end,
-      type: span.type,
-      track: span.track,
-      provenance: "ruleOverride" as const,
-      ruleId: span.ruleId,
-      codeLabel: span.codeLabel,
-      rank: 0,
-    })),
+    ...ruleSpans.map((span) => {
+      const checksumCandidate = isChecksumCandidate(span);
+      return {
+        start: span.start,
+        end: span.end,
+        type: span.type,
+        track: span.track,
+        provenance: checksumCandidate
+          ? ("checksumCandidate" as const)
+          : ("ruleOverride" as const),
+        ruleId: span.ruleId,
+        ...(checksumCandidate ? { reason: span.reason } : {}),
+        codeLabel: span.codeLabel,
+        rank: checksumCandidate ? 2 : 0,
+      };
+    }),
     ...nerSpans.flatMap((span) => {
       const category = nerCategory(canon, span.type);
       if (category === null) return [];
@@ -440,15 +470,21 @@ export function createEngine(options: EngineOptions = {}): Engine {
   // the review loop both consume the same tags, so the reviewed view and the
   // rendered output agree.
   const detect = async (text: string): Promise<DetectResult> => {
-    let ruleSpans = runRules(text);
+    // Ticket F3: the engine scan emits GB11643 checksum mismatches as named
+    // keep-track candidates — never silently rejected, the review loop decides.
+    let ruleSpans = runRules(text, undefined, { checksumCandidates: true });
     if (customRules !== undefined) {
       // Ticket 23: custom regex rules and blacklist literals join the
-      // deterministic scan (same disjoint-span discipline as the canon).
-      ruleSpans = dedupeLongest([
-        ...ruleSpans,
-        ...scanCustomRules(text, customRules),
-        ...scanBlacklist(text, customRules),
-      ]);
+      // deterministic scan (same disjoint-span discipline as the canon);
+      // candidates still only fill the gaps (dedupeConfirmedFirst).
+      ruleSpans = dedupeConfirmedFirst(
+        [
+          ...ruleSpans,
+          ...scanCustomRules(text, customRules),
+          ...scanBlacklist(text, customRules),
+        ],
+        isChecksumCandidate,
+      );
     }
     reviewSink.onSpans(ruleSpans);
 
@@ -465,6 +501,7 @@ export function createEngine(options: EngineOptions = {}): Engine {
       ...(span.ruleId !== undefined ? { ruleId: span.ruleId } : {}),
       ...(span.score !== undefined ? { score: span.score } : {}),
       ...(span.entropy !== undefined ? { entropy: span.entropy } : {}),
+      ...(span.reason !== undefined ? { reason: span.reason } : {}),
       codeLabel: span.codeLabel,
       role: span.type === "name" ? scanRoleTag(roleWords, text, span.start) : null,
     }));
@@ -486,6 +523,7 @@ export function createEngine(options: EngineOptions = {}): Engine {
     ruleId?: string;
     score?: number;
     entropy?: number;
+    reason?: string;
     codeLabel: string;
     role: string | null;
   }
@@ -523,6 +561,7 @@ export function createEngine(options: EngineOptions = {}): Engine {
           ...(span.ruleId !== undefined ? { ruleId: span.ruleId } : {}),
           ...(span.score !== undefined ? { score: span.score } : {}),
           ...(span.entropy !== undefined ? { entropy: span.entropy } : {}),
+          ...(span.reason !== undefined ? { reason: span.reason } : {}),
           codeLabel: span.codeLabel,
           role: span.role,
         }));
@@ -587,6 +626,7 @@ export function createEngine(options: EngineOptions = {}): Engine {
           ...(span.ruleId !== undefined ? { ruleId: span.ruleId } : {}),
           ...(span.score !== undefined ? { score: span.score } : {}),
           ...(span.entropy !== undefined ? { entropy: span.entropy } : {}),
+          ...(span.reason !== undefined ? { reason: span.reason } : {}),
           ...(sortedSeams.length > 0 ? { page: pageFor(span.start, sortedSeams) } : {}),
           ...(code !== undefined ? { code } : {}),
         }),

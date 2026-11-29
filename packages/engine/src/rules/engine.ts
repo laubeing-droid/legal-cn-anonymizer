@@ -6,6 +6,14 @@
 // taxonomy, the switch default matrix and the field-universe MECE ledger;
 // loading/compilation/checksums live in canon.ts. Synthetic test material
 // only, never real cases.
+//
+// Ticket F3 (owner ruling on ledger row A3): a GB11643 checksum FAILURE on an
+// id-shaped match is no longer a silent rejection. Opt-in per scan
+// ({checksumCandidates: true}), the suspect string is emitted as a named
+// low-confidence candidate span (reason "id_checksum_mismatch", keep track —
+// the surface stays untouched and the human decides in the review loop).
+// Default scans stay confirmed-only, so the delivery-check rescan, the
+// fixture suite and the header preconditions keep their exact pre-F3 power.
 
 import type { Track } from "../modes.ts";
 import {
@@ -26,6 +34,9 @@ export interface RuleSpan {
   provenance: "rule";
   ruleId: string;
   codeLabel: string; // label used to build alias codes, e.g. "电话号码"
+  /** Ticket F3: set only on checksum-mismatch candidates ("id_checksum_mismatch")
+   *  — the named low-confidence keep-track review candidate. */
+  reason?: string;
 }
 
 export interface RuleEngine {
@@ -58,8 +69,44 @@ export function dedupeLongest<T extends { start: number; end: number }>(
   return out;
 }
 
+// Ticket F3: the named low-confidence candidate for a GB11643 checksum
+// mismatch (owner ruling: 不删，转人工复核候选 — never silently rejected,
+// never masked by default; the review loop decides).
+export const CHECKSUM_CANDIDATE_REASON = "id_checksum_mismatch";
+
+export function isChecksumCandidate(span: { reason?: string }): boolean {
+  return span.reason === CHECKSUM_CANDIDATE_REASON;
+}
+
+/** Longest-non-overlapping dedupe where confirmed spans win overlaps;
+ *  checksum candidates (F3, low confidence) only fill the gaps — a candidate
+ *  never suppresses a confirmed hit, and two candidates still dedupe to the
+ *  longest. Returned list is sorted by start. */
+export function dedupeConfirmedFirst<T extends { start: number; end: number }>(
+  spans: readonly T[],
+  isCandidate: (s: T) => boolean,
+): T[] {
+  const confirmed = dedupeLongest(spans.filter((s) => !isCandidate(s)));
+  const candidates = dedupeLongest(spans.filter(isCandidate)).filter(
+    (c) => !confirmed.some((h) => c.start < h.end && h.start < c.end),
+  );
+  return [...confirmed, ...candidates].sort((a, b) => a.start - b.start);
+}
+
+export interface ScanCanonOptions {
+  /** Ticket F3: emit a GB11643 checksum failure as a named keep-track
+   *  candidate (id_checksum_mismatch) instead of silently rejecting it.
+   *  Other checksum families (GB 32100 / Luhn / IPv4) keep the silent
+   *  reject — the ruling is scoped to 身份证校验位. */
+  checksumCandidates?: boolean;
+}
+
 /** Scan with an explicitly loaded canon (test/audit entry). */
-export function scanCanon(text: string, canon: Canon): RuleSpan[] {
+export function scanCanon(
+  text: string,
+  canon: Canon,
+  options?: ScanCanonOptions,
+): RuleSpan[] {
   const hits: RuleSpan[] = [];
   for (const rule of canon.rules) {
     if (!canon.categories.get(rule.category)?.enabled) continue;
@@ -78,39 +125,63 @@ export function scanCanon(text: string, canon: Canon): RuleSpan[] {
         }
       }
       if (end > start) {
-        let ok = true;
+        let checksumFailed = false;
         if (rule.checksum && !CHECKSUMS[rule.checksum]!(text.slice(start, end))) {
-          ok = false;
+          checksumFailed = true;
         }
-        if (ok && rule.contextRe) {
+        let guardsPass = true;
+        if (guardsPass && rule.contextRe) {
           const lo = Math.max(0, start - rule.contextWindow);
           const hi = Math.min(text.length, end + rule.contextWindow);
-          if (!rule.contextRe.test(text.slice(lo, hi))) ok = false;
+          if (!rule.contextRe.test(text.slice(lo, hi))) guardsPass = false;
         }
-        if (ok && rule.rejectRe && rule.rejectRe.test(m[0])) ok = false;
-        if (ok) {
+        if (guardsPass && rule.rejectRe && rule.rejectRe.test(m[0])) guardsPass = false;
+        if (guardsPass) {
           const category = canon.categories.get(rule.category)!;
-          hits.push({
-            start,
-            end,
-            type: rule.category,
-            track: category.track,
-            provenance: "rule",
-            ruleId: rule.id,
-            codeLabel: category.label,
-          });
+          if (checksumFailed) {
+            // Ticket F3: GB11643 checksum mismatch on a pattern-passing,
+            // guard-passing match = named candidate (keep track, human
+            // review); guards still veto — only the checksum itself may
+            // demote a match to a candidate, nothing else.
+            if (options?.checksumCandidates === true && rule.checksum === "id_card") {
+              hits.push({
+                start,
+                end,
+                type: rule.category,
+                track: "keep", // 不遮不改写原文，交人审
+                provenance: "rule",
+                ruleId: rule.id,
+                codeLabel: category.label,
+                reason: CHECKSUM_CANDIDATE_REASON,
+              });
+            }
+          } else {
+            hits.push({
+              start,
+              end,
+              type: rule.category,
+              track: category.track,
+              provenance: "rule",
+              ruleId: rule.id,
+              codeLabel: category.label,
+            });
+          }
         }
       }
       if (m[0].length === 0) rule.re.lastIndex += 1; // zero-width guard
     }
   }
-  return dedupeLongest(hits);
+  return dedupeConfirmedFirst(hits, isChecksumCandidate);
 }
 
 /** Default entry: scan with the memoized default-matrix canon. */
-export function runRules(text: string, options?: CanonLoadOptions): RuleSpan[] {
+export function runRules(
+  text: string,
+  options?: CanonLoadOptions,
+  scanOptions?: ScanCanonOptions,
+): RuleSpan[] {
   const canon = loadCanon(options);
-  return scanCanon(text, canon);
+  return scanCanon(text, canon, scanOptions);
 }
 
 // Ticket 10 header semantics (ledger B6/A13): a semantic column's header IS

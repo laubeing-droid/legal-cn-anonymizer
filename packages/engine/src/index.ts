@@ -64,8 +64,16 @@ export {
   currentModelReleaseTag,
   resolveNerModelSource,
 } from "./ner/model-source.ts";
-export { dedupeLongest, runRules, scanCanon, scanCategoryStructural } from "./rules/engine.ts";
-export type { RuleEngine, RuleSpan } from "./rules/engine.ts";
+export {
+  CHECKSUM_CANDIDATE_REASON,
+  dedupeConfirmedFirst,
+  dedupeLongest,
+  isChecksumCandidate,
+  runRules,
+  scanCanon,
+  scanCategoryStructural,
+} from "./rules/engine.ts";
+export type { RuleEngine, RuleSpan, ScanCanonOptions } from "./rules/engine.ts";
 export {
   CUSTOM_RULES_SCHEMA,
   DEFAULT_RULE_LABEL,

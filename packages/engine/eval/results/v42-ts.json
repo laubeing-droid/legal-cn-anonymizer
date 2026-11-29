@@ -34,9 +34,9 @@
       "id"
     ],
     "overallRecall": {
-      "hitCount": 54,
+      "hitCount": 55,
       "groundTruthCount": 98,
-      "value": 0.551
+      "value": 0.5612
     },
     "personRecall": {
       "hitCount": 23,
@@ -48,7 +48,7 @@
       "nonSensitiveCharCount": 870,
       "value": 0
     },
-    "maskedSensitiveChars": 396,
+    "maskedSensitiveChars": 414,
     "perCategory": {
       "contact": {
         "recall": {
@@ -59,9 +59,9 @@
       },
       "id": {
         "recall": {
-          "hitCount": 2,
+          "hitCount": 3,
           "groundTruthCount": 3,
-          "value": 0.6667
+          "value": 1
         }
       },
       "location": {
@@ -94,13 +94,13 @@
       }
     },
     "latencyMsPerDoc": {
-      "p50": 27.8,
-      "p95": 74.3,
+      "p50": 21.7,
+      "p95": 59,
       "warmupDocs": 5,
       "measuredDocs": 22
     },
-    "peakRssMb": 495.5,
-    "evaluatedAt": "2026-11-29T06:50:30Z"
+    "peakRssMb": 495.6,
+    "evaluatedAt": "2026-11-29T07:25:01Z"
   },
   "gates": {
     "overallRecall>=90%": false,
@@ -127,11 +127,6 @@
       "doc": 1,
       "category": "project",
       "surface": "Orca"
-    },
-    {
-      "doc": 2,
-      "category": "id",
-      "surface": "110101199003078888"
     },
     {
       "doc": 3,

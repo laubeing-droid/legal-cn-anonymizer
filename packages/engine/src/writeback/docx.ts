@@ -40,6 +40,7 @@ import JSZip from "jszip";
 import type { Action, Mode } from "../modes.ts";
 import type { CodeLedger } from "../ledger/ledger.ts";
 import { loadCanon, type Canon } from "../rules/canon.ts";
+import { CHECKSUM_CANDIDATE_REASON } from "../rules/engine.ts";
 import { renderMask, spliceChanges } from "./text.ts";
 import {
   headerColumnSemantics,
@@ -210,6 +211,9 @@ export interface WritebackSpan {
   type: string;
   action: Action;
   code?: string;
+  /** Ticket F3: "id_checksum_mismatch" on checksumCandidate keep spans —
+   *  header semantics mask over candidates (they are not dispositions). */
+  reason?: string;
 }
 
 // The engine satisfies this structurally: scrubText accepts the ticket-10
@@ -805,13 +809,18 @@ function headerHitChanges(
     const cellText = extract.text.slice(cell.docStart, cell.docEnd);
     const structural = structuralSpansForCell(canon, sem.category, cellText);
     for (const span of structural) {
-      // Document-text offsets; engine hits win overlaps.
+      // Document-text offsets; engine hits win overlaps. Ticket F3: a
+      // checksum candidate is the low-confidence tail, not an engine
+      // disposition — the deterministic header semantics mask over it
+      // (station-3 tier 1: 结构化字段规则永远赢，犹豫先遮).
       const docStart = cell.docStart + span.start;
       const docEnd = cell.docStart + span.end;
       if (
         scrubbedSpans.some(
           (engineSpan) =>
-            docStart < engineSpan.end && engineSpan.start < docEnd,
+            engineSpan.reason !== CHECKSUM_CANDIDATE_REASON &&
+            docStart < engineSpan.end &&
+            engineSpan.start < docEnd,
         )
       ) {
         continue;
