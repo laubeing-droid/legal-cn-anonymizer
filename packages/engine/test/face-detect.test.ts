@@ -236,15 +236,20 @@ describe("ticket 17: YuNet face detection (OpenCV Zoo ONNX)", () => {
     }
   });
 
-  test("int8bq variant → named fail-closed (block-quantized DQ not executable under onnxruntime CPU EP)", async () => {
-    await assert.rejects(
-      () => FaceSession.create({ variant: "int8bq" }),
-      (err: Error) => {
-        assert.equal(err.name, "FaceModelUnavailableError");
-        assert.match(err.message, /^face_model_variant_unsupported:int8bq/);
-        return true;
-      },
-    );
+  test("int8bq variant → executable via the ticket-F9 auto-swap (native-first, folded asset with named annotation)", async () => {
+    // Was a named fail-closed until ticket F9 (owner ruling A6): the CPU EP
+    // still cannot execute blocked DequantizeLinear, so create() now falls
+    // through to the pinned folded derivation instead of rejecting.
+    const session = await FaceSession.create({ variant: "int8bq" });
+    try {
+      const r = await session.detect(faceCanvas(480, "#e8e8e8", [{ cx: 240, cy: 250, fw: 95, fh: 120 }]));
+      assert.equal(r.variant, "int8bq");
+      assert.equal(r.resolvedVia, "folded");
+      assert.equal(r.foldNote, "face_model_variant_folded");
+      assert.ok(r.faces.length >= 1, "int8bq (folded) detects the synthetic face");
+    } finally {
+      await session.dispose();
+    }
   });
 
   test("model pin integrity: missing file / tampered byte → named rejection, never silent", async () => {

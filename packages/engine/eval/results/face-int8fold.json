@@ -1,0 +1,134 @@
+{
+  "schemaVersion": "face-int8fold-v1",
+  "ticket": "F9",
+  "ruling": "A6 「要让它真能跑」 (int8bq must actually run)",
+  "generatedAt": "2026-11-29",
+  "algorithm": "dequantize-block-fold-v1",
+  "assets": {
+    "source": {
+      "file": "face_detection_yunet_2023mar_int8bq.onnx",
+      "bytes": 122489,
+      "sha256": "49f000ec501fef24739071fc7e68267d32209045b6822c0c72dce1da25726f10"
+    },
+    "derived": {
+      "file": "face_detection_yunet_2023mar_int8bq_folded.onnx",
+      "bytes": 248774,
+      "sha256": "9f4f73b653c1bc57ffaee36036f0b42b7633aed566026aee7e2d9b96111a4475",
+      "pinnedSha256": "9f4f73b653c1bc57ffaee36036f0b42b7633aed566026aee7e2d9b96111a4475",
+      "pinMatchesDerived": true,
+      "derivedFrom": true
+    },
+    "floatMain": {
+      "file": "face_detection_yunet_2023mar.onnx",
+      "bytes": 232589
+    }
+  },
+  "fold": {
+    "foldMs": 27.8,
+    "foldedDqNodes": 64,
+    "deterministic": true,
+    "blockSizes": [
+      9,
+      16,
+      27,
+      32,
+      64
+    ],
+    "axes": [
+      0,
+      1
+    ],
+    "elementsFolded": 52638
+  },
+  "weightCrossCheck": {
+    "compared": 64,
+    "meanRelL2": 0.005302,
+    "worstRelL2": 0.009294,
+    "worstTensor": "bbox_head.multi_level_kps.1.conv1.weight"
+  },
+  "runtime": {
+    "onnxruntimeVersion": "1.31.1",
+    "int8bqNativeVerdict": "create-ok-run-fails: Non-zero status code returned while running DequantizeLinear node. Name:'backbone.model2.conv2.conv1.bias_quantized_node' Status Message: N:\\_work\\1\\s\\onnxrunti",
+    "resolvedVia": "folded",
+    "foldNote": "face_model_variant_folded",
+    "foldReason": "Error: Non-zero status code returned while running DequantizeLinear node. Name:'backbone.model2.conv2.conv1.bias_quantized_node' Status Message: N:\\_work\\1\\s\\onnxruntime\\core\\providers\\cpu\\quantization\\quantize_linear.cc:81 onnxruntime::PrepareForQDQ quant_block_size == 0 was false. block_size must be 0 for per-tensor quantization.\n"
+  },
+  "detectionComparison": [
+    {
+      "fixture": "single-face-480",
+      "foldedFaces": 1,
+      "floatFaces": 1,
+      "foldedBest": {
+        "score": 0.8349,
+        "box": [
+          147,
+          144,
+          332,
+          361
+        ]
+      },
+      "floatBest": {
+        "score": 0.8349,
+        "box": [
+          148,
+          147,
+          332,
+          360
+        ]
+      },
+      "boxIoU": 0.9763,
+      "scoreDelta": 0.0001,
+      "foldedInferMs": 16,
+      "floatInferMs": 26.8
+    },
+    {
+      "fixture": "pair-800",
+      "foldedFaces": 2,
+      "floatFaces": 2,
+      "foldedBest": {
+        "score": 0.8381,
+        "box": [
+          132,
+          133,
+          266,
+          285
+        ]
+      },
+      "floatBest": {
+        "score": 0.8392,
+        "box": [
+          133,
+          133,
+          266,
+          285
+        ]
+      },
+      "boxIoU": 0.9925,
+      "scoreDelta": 0.0011,
+      "foldedInferMs": 14.8,
+      "floatInferMs": 30.8
+    },
+    {
+      "fixture": "blank-480",
+      "foldedFaces": 0,
+      "floatFaces": 0,
+      "foldedBest": null,
+      "floatBest": null,
+      "boxIoU": null,
+      "scoreDelta": null,
+      "foldedInferMs": 33.4,
+      "floatInferMs": 9.4
+    },
+    {
+      "fixture": "noise-480",
+      "foldedFaces": 0,
+      "floatFaces": 0,
+      "foldedBest": null,
+      "floatBest": null,
+      "boxIoU": null,
+      "scoreDelta": null,
+      "foldedInferMs": 29.3,
+      "floatInferMs": 11.6
+    }
+  ]
+}

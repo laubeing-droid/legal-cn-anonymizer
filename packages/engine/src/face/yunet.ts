@@ -19,10 +19,13 @@
 // back through the scale factor when the max-side cap or the fixed-640
 // letterbox applies.
 //
-// The int8bq slot is pinned for provenance but not executable under
-// onnxruntime's CPU EP (block-quantized DequantizeLinear, block_size=64;
-// verified on 1.23.2 and 1.31.1) — selecting it fails closed with a named
-// error instead of failing silently.
+// The int8bq slot is pinned for provenance; it is not executable under
+// onnxruntime's CPU EP (block-quantized DequantizeLinear: 1.23.2 rejects at
+// session creation, 1.31.1 resolves the graph but the kernel fails at run
+// time). Runtime policy (ticket F9, owner ruling A6): prefer native — attempt
+// the int8bq session and confirm it with a canary run — and when the CPU EP
+// cannot execute, auto-swap to the pinned float derivation produced by the
+// TS offline dequantization fold (int8fold.ts), annotated face_model_variant_folded.
 
 import sharp from "sharp";
 import type * as OrtTypes from "onnxruntime-node";
@@ -33,6 +36,7 @@ import {
   type FaceModelSource,
   type FaceModelVariant,
 } from "./models.ts";
+import { ensureFoldedModel } from "./int8fold.ts";
 
 export { FaceModelUnavailableError };
 export type { FaceModelVariant };
@@ -79,6 +83,11 @@ export interface FaceDetectResult {
   /** model pixels = original pixels × scaleFactor (1 = native). */
   scaleFactor: number;
   variant: FaceModelVariant;
+  /** How the ONNX session for `variant` was obtained (ticket F9): the native
+   *  asset, or the auto-swapped folded derivation. */
+  resolvedVia: "native" | "folded";
+  /** Named annotation present exactly when resolvedVia = "folded". */
+  foldNote: "face_model_variant_folded" | null;
   faces: FaceBox[];
   timings: { decodeMs: number; inferMs: number };
 }
@@ -121,19 +130,46 @@ function gridOf(
   return { data: tensor.data as Float32Array, rows, cols, stride };
 }
 
+/** One throwaway inference to prove the session actually executes (the CPU EP
+ *  rejects blocked DequantizeLinear kernels at run time, not create time).
+ *  The 2023mar int8bq export is a static 640×640 graph; dynamic dims reported
+ *  by the session are substituted with the same fixed size. */
+async function canaryRun(
+  session: OrtTypes.InferenceSession,
+  ort: typeof OrtTypes,
+): Promise<void> {
+  const meta = session.inputMetadata[0];
+  const reported = meta !== undefined && meta.isTensor ? meta.shape : [];
+  const shape: number[] = reported.length === 4
+    ? reported.map((d) => {
+        const n = Number(d);
+        return Number.isInteger(n) && n > 0 ? n : FIXED640;
+      })
+    : [1, 3, FIXED640, FIXED640];
+  const size = shape.reduce((a, b) => a * b, 1);
+  const input = new ort.Tensor("float32", new Float32Array(size), shape);
+  await session.run({ [session.inputNames[0]!]: input });
+}
+
 export class FaceSession {
   private readonly source: FaceModelSource;
   private readonly variant: FaceModelVariant;
   private readonly session: OrtTypes.InferenceSession;
+  private readonly resolvedVia: "native" | "folded";
+  private readonly foldReason: string | null;
 
   private constructor(
     source: FaceModelSource,
     variant: FaceModelVariant,
     session: OrtTypes.InferenceSession,
+    resolvedVia: "native" | "folded",
+    foldReason: string | null,
   ) {
     this.source = source;
     this.variant = variant;
     this.session = session;
+    this.resolvedVia = resolvedVia;
+    this.foldReason = foldReason;
   }
 
   static async create(
@@ -141,20 +177,35 @@ export class FaceSession {
   ): Promise<FaceSession> {
     const variant = options.variant ?? "dynamic";
     const source = await resolveFaceModels(options);
-    if (variant === "int8bq") {
-      // Named fail-closed: the block-quantized export runs under OpenCV DNN
-      // but onnxruntime's CPU EP rejects DequantizeLinear with block_size
-      // (verified on 1.23.2 and 1.31.1). The asset stays pinned for
-      // provenance; it never runs half-working.
+    const ort = await loadOrt();
+    if (variant !== "int8bq") {
+      const session = await ort.InferenceSession.create(
+        variant === "dynamic" ? source.files.dynamic : source.files.fixed640,
+      );
+      return new FaceSession(source, variant, session, "native", null);
+    }
+    // Native-first (ticket F9): try the block-quantized asset itself. A
+    // session that merely creates is not proof — onnxruntime 1.31.1 resolves
+    // the graph but its CPU EP kernel rejects blocked DequantizeLinear at run
+    // time — so native counts only after a canary run passes.
+    let native: OrtTypes.InferenceSession | null = null;
+    let nativeFailure = "";
+    try {
+      native = await ort.InferenceSession.create(source.files.int8bq);
+      await canaryRun(native, ort);
+      return new FaceSession(source, variant, native, "native", null);
+    } catch (err) {
+      nativeFailure = `${err instanceof Error ? err.name : "Error"}: ${err instanceof Error ? err.message : String(err)}`;
+      if (native !== null) await native.release();
+    }
+    if (source.folded === undefined) {
       throw new FaceModelUnavailableError(
-        "face_model_variant_unsupported:int8bq block-quantized DequantizeLinear (block_size=64) not executable under onnxruntime CPU EP (verified 1.23.2/1.31.1)",
+        `face_model_fold_unpinned:no derived-asset pin for ${options.modelsDir ?? "master"} manifest (native failure: ${nativeFailure})`,
       );
     }
-    const ort = await loadOrt();
-    const session = await ort.InferenceSession.create(
-      variant === "dynamic" ? source.files.dynamic : source.files.fixed640,
-    );
-    return new FaceSession(source, variant, session);
+    const folded = ensureFoldedModel(source.dir, source.files.int8bq, source.folded.pin);
+    const session = await ort.InferenceSession.create(folded.path);
+    return new FaceSession(source, variant, session, "folded", nativeFailure);
   }
 
   get modelOrigin(): FaceModelSource["origin"] {
@@ -163,6 +214,20 @@ export class FaceSession {
 
   get modelVariant(): FaceModelVariant {
     return this.variant;
+  }
+
+  get modelResolvedVia(): "native" | "folded" {
+    return this.resolvedVia;
+  }
+
+  /** Named annotation for the auto-swap (ticket F9 face_model_variant_folded);
+   *  carries the native failure reason for honest receipts. */
+  get modelFoldNote(): "face_model_variant_folded" | null {
+    return this.resolvedVia === "folded" ? "face_model_variant_folded" : null;
+  }
+
+  get modelFoldReason(): string | null {
+    return this.foldReason;
   }
 
   /** Detect faces in one image. Returns boxes/landmarks in original pixels. */
@@ -185,8 +250,9 @@ export class FaceSession {
     let sW: number; // model-space size
     let sH: number;
     let scaleFactor: number; // model = original × scaleFactor
-    if (this.variant === "fixed640") {
+    if (this.variant === "fixed640" || this.variant === "int8bq") {
       // Letterbox: fit inside 640x640 preserving aspect, pad bottom/right.
+      // int8bq is the same fixed-640 export, weight-quantized (ticket F9).
       scaleFactor = Math.min(FIXED640 / width, FIXED640 / height);
       sW = Math.min(FIXED640, Math.max(1, Math.round(width * scaleFactor)));
       sH = Math.min(FIXED640, Math.max(1, Math.round(height * scaleFactor)));
@@ -236,6 +302,8 @@ export class FaceSession {
       height,
       scaleFactor,
       variant: this.variant,
+      resolvedVia: this.resolvedVia,
+      foldNote: this.modelFoldNote,
       faces,
       timings: { decodeMs, inferMs },
     };

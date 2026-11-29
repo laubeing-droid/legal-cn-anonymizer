@@ -33,6 +33,11 @@ export interface FaceRedactReceipt {
   schemaVersion: "face-redaction-receipt-v1";
   variant: FaceSession["modelVariant"];
   modelOrigin: FaceSession["modelOrigin"];
+  /** How the ONNX session was obtained (ticket F9): native asset or the
+   *  auto-swapped folded derivation. */
+  modelResolvedVia: FaceSession["modelResolvedVia"];
+  /** Named annotation present exactly when modelResolvedVia = "folded". */
+  modelFoldNote: FaceSession["modelFoldNote"];
   detect: {
     width: number;
     height: number;
@@ -79,6 +84,8 @@ export async function scrubImageFaces(
       receipt: {
         schemaVersion: "face-redaction-receipt-v1",
         variant: session.modelVariant,
+        modelResolvedVia: session.modelResolvedVia,
+        modelFoldNote: session.modelFoldNote,
         modelOrigin: session.modelOrigin,
         detect: {
           width: result.width,
@@ -111,6 +118,8 @@ export async function scrubImageFaces(
     receipt: {
       schemaVersion: "face-redaction-receipt-v1",
       variant: session.modelVariant,
+      modelResolvedVia: session.modelResolvedVia,
+      modelFoldNote: session.modelFoldNote,
       modelOrigin: session.modelOrigin,
       detect: {
         width: result.width,

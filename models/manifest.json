@@ -204,9 +204,22 @@
       {
         "path": "models/face_detection_yunet_2023mar_int8bq.onnx",
         "sha256": "49f000ec501fef24739071fc7e68267d32209045b6822c0c72dce1da25726f10",
-        "repo_path": "face_detection_yunet_2023mar_int8bq.onnx"
+        "repo_path": "face_detection_yunet_2023mar_int8bq.onnx",
+        "derived": {
+          "repo_path": "face_detection_yunet_2023mar_int8bq_folded.onnx",
+          "sha256": "9f4f73b653c1bc57ffaee36036f0b42b7633aed566026aee7e2d9b96111a4475",
+          "fold": "dequantize-block-fold-v1"
+        }
+      },
+      {
+        "path": "models/face_detection_yunet_2023mar_int8bq_folded.onnx",
+        "sha256": "9f4f73b653c1bc57ffaee36036f0b42b7633aed566026aee7e2d9b96111a4475",
+        "repo_path": "face_detection_yunet_2023mar_int8bq_folded.onnx",
+        "derived_from": "face_detection_yunet_2023mar_int8bq.onnx",
+        "source_sha256": "49f000ec501fef24739071fc7e68267d32209045b6822c0c72dce1da25726f10",
+        "fold": "dequantize-block-fold-v1"
       }
     ],
-    "note": "Hash-locked at install time; re-verified on every engine init. Missing/mismatched model fails closed, never downloads. Production slot = 2026may (dynamic H/W re-export of the 2023mar model, native-resolution inference after bottom/right /32 padding). 2023mar = fixed 640x640 export (letterboxed). 2023mar_int8bq = block-quantized variant (block_size=64, upstream tools/quantize/block_quantize.py) — NOT executable under onnxruntime CPU EP (DequantizeLinear block quantization rejected; verified on 1.23.2 and 1.31.1); selecting it fails closed with face_model_variant_unsupported."
+    "note": "Hash-locked at install time; re-verified on every engine init. Missing/mismatched model fails closed, never downloads. Production slot = 2026may (dynamic H/W re-export of the 2023mar model, native-resolution inference after bottom/right /32 padding). 2023mar = fixed 640x640 export (letterboxed). 2023mar_int8bq = weight-only block-quantized variant (DequantizeLinear block_size per-tensor-group, opset 21) — not executable under onnxruntime CPU EP (1.23.2 rejects at session create; 1.31.1 resolves the graph but the kernel rejects at run); selecting it auto-swaps at runtime to its pinned float derivation (ticket F9 owner ruling A6: native-first with a canary run, then the folded asset, annotated face_model_variant_folded). face_detection_yunet_2023mar_int8bq_folded.onnx = deterministic TS-side offline dequantization fold of the int8bq asset (every blocked DequantizeLinear folded to a float32 initializer per ONNX DequantizeLinear-21 semantics; derivation recomputable byte-identically; bidirectional SHA256 bind: derived pin carries derived_from + source_sha256, source pin carries the derived record; the old fail-closed face_model_variant_unsupported is retired — the int8bq slot now runs through the folded derivation)."
   }
 }
