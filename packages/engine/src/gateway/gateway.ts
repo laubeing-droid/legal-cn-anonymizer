@@ -7,6 +7,13 @@
 // down). Key rotation rewrites the discovery record with a fresh secret; new
 // handshakes then require it. The secret is never echoed back or logged, and
 // the discovery record stays inside the vault.
+//
+// Ticket F17 (连接器常驻+MCP走管道): with `mcpCore` set, the whole pii_* MCP
+// tool face rides the pipe — every handshaken connection gets a per-session
+// official SDK Server, and every non-gateway line on that connection is an
+// MCP JSON-RPC message dispatched to the local core (pipe request → local
+// MCP tool call → result back over the pipe). The handshake gate is
+// unchanged and still fronts the MCP traffic: no secret, no MCP.
 
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type Server, type Socket } from "node:net";
@@ -25,6 +32,8 @@ import {
   type GatewayAdapter,
   type GatewayDiscovery,
 } from "./discovery.ts";
+import { attachMcpFace, type GatewayPipeServerTransport } from "./mcppipe.ts";
+import type { McpCore } from "../mcp/tools.ts";
 
 export interface GatewayOptions {
   vaultRoot: string;
@@ -32,6 +41,11 @@ export interface GatewayOptions {
   adapter: GatewayAdapter;
   /** Override the generated pipe name (must be a safe name). */
   pipeName?: string;
+  /** Serve the MCP pii_* tool face over the pipe behind the handshake gate
+   *  (ticket F17). The core stays owned by the caller; the gateway tears
+   *  down its per-connection SDK sessions at close but never closes the
+   *  core. */
+  mcpCore?: McpCore;
 }
 
 export interface GatewayStatus {
@@ -115,7 +129,7 @@ function freshSessionSecret(): string {
  *  for the same adapter is fail-closed ("gateway_already_running") — no
  *  silent takeover; a stale one (dead pid) is replaced. */
 export async function startGateway(options: GatewayOptions): Promise<GatewayHandle> {
-  const { vaultRoot, adapter } = options;
+  const { vaultRoot, adapter, mcpCore } = options;
   const pipeName = options.pipeName ?? `legal-cn-anonymizer-gw-${adapter}-${process.pid}-${randomBytes(3).toString("hex")}`;
   if (!isPipeNameShape(pipeName)) {
     throw new GatewayError("gateway_invalid_pipe_name", `pipe name is not a safe name: ${pipeName}`);
@@ -171,6 +185,7 @@ export async function startGateway(options: GatewayOptions): Promise<GatewayHand
     sockets.add(socket);
     socket.setEncoding("utf8");
     let handshaken = false;
+    let mcpTransport: GatewayPipeServerTransport | undefined;
     const split = createLineSplitter();
 
     /** Send a fatal error reply and tear the connection down only after the
@@ -208,6 +223,12 @@ export async function startGateway(options: GatewayOptions): Promise<GatewayHand
       }
       stats.handshakesOk += 1;
       handshaken = true;
+      // Ticket F17: with the MCP face mounted, this handshaken connection
+      // now carries the MCP JSON-RPC wire (per-session SDK Server, shared
+      // core) — every non-gateway line from here on is MCP traffic.
+      if (mcpCore !== undefined) {
+        mcpTransport = attachMcpFace(mcpCore, socket);
+      }
       socket.write(
         okMessage(id, {
           protocol: GATEWAY_PROTOCOL_VERSION,
@@ -243,6 +264,13 @@ export async function startGateway(options: GatewayOptions): Promise<GatewayHand
         socket.write(okMessage(id, status()));
         return true;
       }
+      if (mcpTransport !== undefined) {
+        // Post-handshake MCP JSON-RPC: pipe request → local MCP tool call →
+        // result back over this pipe (the transport filters on the jsonrpc
+        // wire shape; SDK-level errors are named JSON-RPC errors).
+        mcpTransport.feedLine(line);
+        return true;
+      }
       socket.write(errorMessage(id, "method_not_found", `unknown method: ${String(message.method)}`));
       return true;
     };
@@ -255,6 +283,9 @@ export async function startGateway(options: GatewayOptions): Promise<GatewayHand
     });
     const drop = (): void => {
       sockets.delete(socket);
+      // The per-session MCP teardown rides the transport's socket-close path;
+      // an explicit close here also covers gateway.close() destroying sockets.
+      mcpTransport?.close().catch(() => {});
     };
     socket.on("close", drop);
     socket.on("error", drop);

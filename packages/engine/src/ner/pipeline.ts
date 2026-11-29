@@ -196,21 +196,21 @@ export async function runNerPipeline(
   );
   const pass1 = await runPass(segments, ctx, batchSize, memo);
 
-  // Pass 2 — 边界邻域回扫 (A11, 业主裁决 2026-11-29): neighborhood windows
-  // only around pass-1 segmentation cuts — sentence delimiters (。！？；+
-  // 换行) and declared page seams — instead of whole-document sliding windows.
+  // Pass 2 — 边界邻域回扫 (A11): include the actual cuts created by packing
+  // and hard-splitting overlong sentences, plus sentence boundaries and seams.
   let pass2: PassOutcome | null = null;
   let windowCount = 0;
   if (secondPass) {
-    const boundaries = [
-      ...sentenceBoundaryOffsets(text),
-      ...(options.seams ?? []),
-    ];
+    const boundaries = new Set([...sentenceBoundaryOffsets(text), ...(options.seams ?? [])]);
+    for (const segment of segments) {
+      if (segment.start > 0) boundaries.add(segment.start);
+      if (segment.end < text.length) boundaries.add(segment.end);
+    }
     const windows = boundaryNeighborhoodWindows(
       text,
       BUDGET_TOKENS,
       RESCAN_NEIGHBORHOOD_CHARS,
-      boundaries,
+      [...boundaries],
     );
     windowCount = windows.length;
     pass2 = await runPass(windows, ctx, batchSize, memo);

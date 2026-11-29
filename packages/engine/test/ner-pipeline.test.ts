@@ -128,6 +128,28 @@ test("ner segmenter: over-budget hard cut without secondary cut points", () => {
   assert.equal(covered, solid.length);
 });
 
+test("ner segmenter: long-document chunks preserve source offsets after the first sentence", () => {
+  tokenizer ??= new BertWordPieceTokenizer(join(MASTER_DIR, "vocab.txt"), {
+    doLowerCase: true,
+    tokenizeChineseChars: true,
+  });
+  const countTokens = (part: string): number => tokenizer.tokenizePieces(part).length;
+  const text = `${"本院查明".repeat(25)}。${"事实".repeat(40)}林晓梅${"证据".repeat(270)}陈小禾`;
+  const sentence = splitSentences(text)[1]!;
+  assert.ok(sentence.start > 0);
+  assert.ok(countTokens(sentence.text) > BUDGET_TOKENS);
+
+  const packed = splitOverlong(sentence, BUDGET_TOKENS, countTokens);
+  let nextStart = sentence.start;
+  for (const segment of packed) {
+    assert.equal(segment.start, nextStart);
+    assert.equal(segment.text, text.slice(segment.start, segment.end));
+    assert.ok(countTokens(segment.text) <= BUDGET_TOKENS);
+    nextStart = segment.end;
+  }
+  assert.equal(nextStart, sentence.end);
+});
+
 test("ner segmenter: boundary-neighborhood windows sit only on segmentation cuts (ticket F5, 台账 A11)", () => {
   // A long delimiter-free stretch (commas only — not a sentence boundary):
   // the converged scan surface must leave its interior unwindowed.
@@ -468,6 +490,21 @@ test("ner pipeline: second pass can be disabled (meta reports null)", async () =
     secondPass: false,
   });
   assert.equal(meta.pass2, null);
+});
+
+test("ner pipeline: long-document rescan recovers the exact name span across a hard cut", async () => {
+  const name = "林晓梅";
+  const start = BUDGET_TOKENS - 1;
+  const text = `${"据".repeat(start)}${name}${"事实".repeat(40)}`;
+
+  const { spans, meta } = await runNerPipeline(text, await nerContext());
+
+  assert.equal(meta.pass1.segments, 2);
+  assert.equal(meta.pass2?.windows, 1);
+  assert.ok(
+    spans.some((span) => span.start === start && span.end === start + name.length && span.type === "PER"),
+    `expected the full cross-cut name, got ${JSON.stringify(spans)}`,
+  );
 });
 
 test("ner pipeline: batch 16 splits long documents into multiple batches", async () => {

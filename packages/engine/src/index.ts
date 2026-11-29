@@ -435,10 +435,18 @@ export { SERVER_INSTRUCTIONS, createProtocolServer, serveStdio } from "./mcp/pro
 // liveness) inside the vault, connector side with the gateway_ping handshake
 // and the three adapter identities (cli/mcp/dsh) — identity mismatch and
 // wrong secrets are rejected at initialize; key rotation is app-side only.
+// Ticket F17 (连接器常驻+MCP走管道): the pii_* MCP tool face rides the pipe
+// behind the same handshake gate (mcpCore on startGateway), the connector
+// entry gains the resident daemon mode (stdio↔pipe relay + reconnect), and
+// clients can carry the official SDK Client transport over the pipe.
 export { startGateway, pipeAddress, createLineSplitter } from "./gateway/gateway.ts";
 export type { GatewayHandle, GatewayOptions, GatewayStatus } from "./gateway/gateway.ts";
 export { connectGateway, handshakeOnPipe } from "./gateway/connector.ts";
 export type { ConnectGatewayOptions, GatewayConnection, GatewayHello } from "./gateway/connector.ts";
+export { attachMcpFace, connectMcpOverPipe, isJsonRpcMessage, GatewayPipeServerTransport } from "./gateway/mcppipe.ts";
+export type { McpPipeClient } from "./gateway/mcppipe.ts";
+export { runConnectorDaemon } from "./gateway/daemon.ts";
+export type { ConnectorDaemonHandle, ConnectorDaemonOptions } from "./gateway/daemon.ts";
 export {
   GATEWAY_ADAPTERS,
   GATEWAY_DISCOVERY_SCHEMA,

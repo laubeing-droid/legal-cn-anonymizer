@@ -76,19 +76,20 @@ export function splitOverlong(
   budget: number,
   countTokens: CountTokens,
 ): Segment[] {
-  if (countTokens(segment.text) <= budget) return [segment];
+  const { text, start: offset } = segment;
+  if (countTokens(text) <= budget) return [segment];
 
-  // Atomic chunks end after each secondary cut char (or at the segment end).
+  // Work in sentence-local offsets until each chunk has been sliced.
   const atomics: Array<{ start: number; end: number }> = [];
-  let atomicStart = segment.start;
-  for (let i = segment.start; i < segment.end; i += 1) {
-    if (SECONDARY_CUT_RE.test(segment.text[i - segment.start]!)) {
+  let atomicStart = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    if (SECONDARY_CUT_RE.test(text[i]!)) {
       atomics.push({ start: atomicStart, end: i + 1 });
       atomicStart = i + 1;
     }
   }
-  if (atomicStart < segment.end) {
-    atomics.push({ start: atomicStart, end: segment.end });
+  if (atomicStart < text.length) {
+    atomics.push({ start: atomicStart, end: text.length });
   }
 
   const out: Segment[] = [];
@@ -96,12 +97,12 @@ export function splitOverlong(
   let accTokens = 0;
   const flushAcc = () => {
     if (acc.length === 0) return;
-    pushSegment(out, segment.text, acc[0]!.start, acc[acc.length - 1]!.end);
+    pushSegment(out, text, acc[0]!.start, acc[acc.length - 1]!.end);
     acc = [];
     accTokens = 0;
   };
   for (const atomic of atomics) {
-    const tokens = countTokens(segment.text.slice(atomic.start, atomic.end));
+    const tokens = countTokens(text.slice(atomic.start, atomic.end));
     if (accTokens + tokens <= budget) {
       acc.push(atomic);
       accTokens += tokens;
@@ -112,11 +113,15 @@ export function splitOverlong(
       acc = [atomic];
       accTokens = tokens;
     } else {
-      out.push(...hardCut(segment.text, atomic.start, atomic.end, budget));
+      out.push(...hardCut(text, atomic.start, atomic.end, budget));
     }
   }
   flushAcc();
-  return out;
+  return out.map(({ start, end, text }) => ({
+    start: start + offset,
+    end: end + offset,
+    text,
+  }));
 }
 
 // Boundary-neighborhood rescan (台账 A11, owner ruling 2026-11-29: 全文档
@@ -133,10 +138,8 @@ export function splitOverlong(
 // Named constant on purpose: the ruling makes it an adjustable knob.
 export const RESCAN_NEIGHBORHOOD_CHARS = 120;
 
-// Document offsets where pass-1 segmentation cuts: right after each sentence
-// delimiter (。！？；+ newline — the delimiter attaches to the segment it
-// ends, so offset i+1 is the cut position). Page seams arrive separately as
-// declared options.seams offsets.
+// Sentence delimiter offsets (the delimiter attaches to the sentence it ends).
+// Overlong-sentence cuts and declared page seams are added by the caller.
 export function sentenceBoundaryOffsets(text: string): number[] {
   const out: number[] = [];
   for (let i = 0; i < text.length; i += 1) {
