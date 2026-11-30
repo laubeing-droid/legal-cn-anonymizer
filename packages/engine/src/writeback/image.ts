@@ -178,15 +178,16 @@ export async function scrubImageBuffer(
     boxesByShape[box.shape] += 1;
   }
 
-  const reencode =
-    meta.format === "jpeg"
-      ? sharp(data, {
-          raw: { width: info.width, height: info.height, channels: info.channels },
-        }).jpeg({ quality: options.jpegQuality ?? JPEG_DEFAULT_QUALITY })
-      : sharp(data, {
-          raw: { width: info.width, height: info.height, channels: info.channels },
-        }).png();
-  const image = await reencode.toBuffer();
+  // 重编码面同样钉灰度：sharp 从 1 通道 raw 构建时缺省仍按 srgb 出 3 通道
+  // 文件（2026-12-01 复验实证——0a3f55b 只钉了解码面，重编码面漏钉导致
+  // 回执 channels=1/b-w 与输出 3ch sRGB 自相矛盾），b-w 输入在重编码链上
+  // 显式钉 b-w，输出文件才是真单通道灰度。
+  const rawPixels = { width: info.width, height: info.height, channels: info.channels };
+  let reencodePipeline = sharp(data, { raw: rawPixels });
+  if (space === "b-w") reencodePipeline = reencodePipeline.toColourspace("b-w");
+  const image = await (meta.format === "jpeg"
+    ? reencodePipeline.jpeg({ quality: options.jpegQuality ?? JPEG_DEFAULT_QUALITY })
+    : reencodePipeline.png()).toBuffer();
 
   return {
     image,

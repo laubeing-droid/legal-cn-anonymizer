@@ -1,16 +1,25 @@
 {
-  "schemaVersion": "image-revalidation-v1",
+  "schemaVersion": "image-revalidation-v2",
   "ticket": "9",
   "ledgerRow": "B4 (功能聚合台账: 图片遮罩 — JPG/PNG 矩形/椭圆遮罩 | 涂盖色块不可逆声明 | 形状遮罩照脱敏猫, 决策 V2; 色可调口径=--redaction-color \"#RRGGBB\" 全局或本次〔参考方 CLI help 实测〕)",
   "implementationCommit": "29fc469",
-  "revalidatedAt": "2026-11-30",
-  "revalidation": "independent re-run in the ticket-9 acceptance session (after e9506f6 ticket-8 closure, HEAD at session start; working tree clean). NOT zero-code: one minimal root-cause fix to src/writeback/image.ts (grayscale b-w pipeline pin, see fixInThisSession) — everything else re-verified unchanged.",
+  "priorRevalidations": [
+    {
+      "commit": "0a3f55b",
+      "date": "2026-11-30",
+      "schemaVersion": "image-revalidation-v1",
+      "suite": "7/7",
+      "probeRunsByteIdentical": true
+    }
+  ],
+  "revalidatedAt": "2026-12-01",
+  "sessionHeadAtStart": "38974cc (ticket-8 fourth-round closure; ticket-9 face files zero-diff since 0a3f55b, verified via git diff 0a3f55b HEAD -- src/writeback/image.ts test/image-mask.test.ts test/cli-mask-image.test.ts test/mcp-scrub-image.test.ts src/mcp/image.ts = empty)",
+  "revalidation": "third acceptance round (second revalidation session) for ticket 9, independently executed in this session (hermes node v26.13.1). NOT zero-code: probe caught a regression the suite does not cover — the 0a3f55b grayscale fix pinned the DECODE raw pipeline to b-w but left the RE-ENCODE pipeline unpinned, so sharp still emitted a 3-channel sRGB file from 1-band raw while the receipt claimed channels=1/space=b-w (diagnostic repro: output meta {channels:3, space:srgb} vs receipt {channels:1, space:b-w}). Minimal root-cause fix in src/writeback/image.ts (see fixInThisSession). Everything else re-verified unchanged.",
   "fixInThisSession": {
     "file": "packages/engine/src/writeback/image.ts",
-    "found": "for a grayscale (b-w) PNG input, sharp's default raw decode PROMOTES 1-band to 3-channel sRGB (repro: sharp(gray).raw() → info.channels=3, 600 bytes for 20×10). The old code relied on raw band preservation, so the documented luma branch (maskPixel channels<3) was dead code for real inputs and the receipt self-contradicted: channels=3 alongside space=\"b-w\", and the output silently became a 3-channel sRGB PNG.",
-    "fix": "pin the raw pipeline to b-w for grayscale inputs (sharp(input).toColourspace(\"b-w\")) so 1 band stays 1 band; comment aligned (1ch is the only sub-3-band form raw can yield). srgb 3/4-band and non-native (CMYK→srgb) paths untouched; masking behavior for all previously-working paths byte-identical (suite 7/7 green before and after).",
-    "behavior": "gray input now re-encodes as grayscale PNG, receipt channels=1 + space=\"b-w\" consistent, interior pixels carry luma(color) (BT.601) exactly, outside byte-identical",
-    "scopeNote": "gray+alpha native inputs: both old and new behavior drop the alpha band on re-encode (sharp cannot keep a 2-band raw pipeline); receipt is honest about what came out (channels=1). RGBA 4-band inputs keep alpha untouched (maskPixel writes RGB only) — probe-verified alphaKept 720/720."
+    "found": "re-encode face: sharp(raw {channels:1}) defaults to srgb and emits a 3-channel file — 0a3f55b pinned only the decode side, so for grayscale (b-w) inputs the output PNG/JPEG was 3ch sRGB while the receipt said channels=1/space=b-w (self-contradicting honest receipt). Proven by probe: sharp(out).metadata() → {channels:3, space:srgb}.",
+    "fix": "pin toColourspace(b-w) on the re-encode pipeline when space === b-w (+8/-6 one hunk); output file is now a true single-band grayscale (diag: output meta channels=1 space=b-w, receipt self-consistent) on both PNG and JPEG branches.",
+    "verified": "grayscale PNG out meta {channels:1, space:b-w}; grayscale JPEG out meta {format:jpeg, channels:1, space:b-w}; interior luma 64 exact 1600/1600 px (PNG) and 720/900 (JPEG, rest inside q85 quantization band); suite 7/7 and CLI 4/4 and MCP 4/4 re-run green after the fix"
   },
   "suite": {
     "command": "node --test test/image-mask.test.ts",
@@ -18,18 +27,16 @@
     "pass": 7,
     "fail": 0,
     "exitCode": 0,
+    "reRunAfterFix": true,
     "measured": {
-      "pngRectInterior": "every pixel in the box carries the exact #204080, edges included",
-      "pngOutside": "byte-identical to source (lossless roundtrip), full-frame sweep",
-      "jpgEllipseInteriorDeltaMax": 7,
-      "jpgOutsideHaloDriftMax": 2,
-      "ellipseCorners": "bounding-box corners + 0.8r diagonal point stay source-like (≤10/channel)",
-      "maskedPixelsVsEllipseArea": "π/4·w·h within ±3%",
-      "colors": "default black + #FF8000 override (normalized lowercase) + 5 bad-color rejections",
-      "failClosed": "webp → image_unsupported_format:webp; zero/negative/out-of-canvas/NaN boxes named; 16-bit ushort → image_unsupported_depth:ushort",
-      "extras": "EXIF stripped; CMYK jpeg normalized to srgb with interior in q85 band; empty box list = identity roundtrip"
-    },
-    "material": "synthetic sharp-composed sheets only — zero real case data"
+      "pngRectInterior": "3840/3840 px exact #7b1fa2 incl. box edges (probe r2-A; suite face: #204080 exact)",
+      "jpgEllipseInteriorDeltaMax": "5/255 (probe r2-C at q90; suite face q85 max 7)",
+      "jpgOutsideHaloDriftMax": "0 (probe r2-C; suite face max 2)",
+      "ellipseGeometry": "center/0.9r-axial/0.5-diag masked; 4 corners + 0.8-diag untouched (probe r2-B)",
+      "maskedPixelsVsEllipseArea": "5024 vs pi/4*6400=5027 (-0.06%, within ±3%)",
+      "failClosed": "fully-outside box named image_bad_box:outside-canvas; 16-bit ushort named; bad color named",
+      "extras": "EXIF 208B stripped to null on both formats; empty-box identity 284B byte-equal"
+    }
   },
   "cliSuite": {
     "command": "node --test test/cli-mask-image.test.ts",
@@ -37,7 +44,7 @@
     "pass": 4,
     "fail": 0,
     "exitCode": 0,
-    "covers": "lca mask-image argument parsing (usage exit 2 named; missing files exit 1 named; engine named errors ride runtime tier), PNG rect roundtrip with stdout silent + receipt on stderr last line matching pixel truth, JPEG ellipse roundtrip, --boxes-file perception hand-off (corner boxes {x0,y0,x1,y1}, ticket-9 {x,y,width,height}, receipt span wrappers, accumulation with --rect/--ellipse)"
+    "reRunAfterFix": true
   },
   "mcpSuite": {
     "command": "node --test test/mcp-scrub-image.test.ts",
@@ -45,28 +52,61 @@
     "pass": 4,
     "fail": 0,
     "exitCode": 0,
-    "note": "supplementary evidence only: pii_scrub_image is the MCP face (ticket 21 surface) over the same ticket-9 masker — base64 + vault workspace handle paths and named errors re-verified green"
+    "reRunAfterFix": true
   },
   "probe": {
-    "command": "staging-ticket9-image/revalidate-20261130-probe.mjs (outside the repo; engine module + sharp imported by absolute URL; two independent runs over identical fixture construction, stdout byte-identical — RUNS_IDENTICAL=true; stderr 0 bytes both runs)",
-    "fixture": "fresh synthetic set distinct from the suite (different dimensions/blocks/colors, plus two branches the suite never exercises): A PNG 321×217 rect #0a7a3c; B JPEG 257×163 ellipse #C0FFEE; C grayscale 1ch b-w PNG rect #FF8000 (the fixed branch); D RGBA 4ch PNG rect #102030 (alpha preservation); empty-box identity 173×109",
-    "run1EqualsRun2": true,
+    "command": "staging-ticket9-image-r2/revalidate-20261201-probe.mjs (outside the repo; engine module + sharp imported by absolute URL; two independent runs, stdout byte-identical via cmp run1.json run2.json → RUNS_IDENTICAL, 2059 bytes, stderr 0 bytes both runs)",
+    "fixture": "fresh synthetic set distinct from BOTH the suite and the 2026-11-30 r1 probe: A PNG 192x96 rect #7b1fa2; B PNG 96x96 ellipse #00bcd4; C JPEG 160x160 ellipse #b23a67 q90; D grayscale b-w PNG 72x72 rect #404040; E RGBA PNG 88x88 #00bcd4; F clamp/reject/identity on 96x96; G EXIF strip on 48x48 pair. Zero real case data.",
+    "checks": "22/22 pass, fail 0",
     "numbers": {
-      "A_pngRect": { "interiorPixelsChecked": 2987, "interiorViolations": 0, "outsidePixelsChecked": 66670, "outsideViolations": 0, "receipt": { "maskedPixels": 2987, "color": "#0a7a3c", "space": "srgb", "reversible": false } },
-      "B_jpgEllipse": { "interiorPixels": 3927, "interiorMaxDelta": 4, "q85BandLimit": 8, "cornerMaxDelta": 0, "haloPixels": 25627, "haloMaxDrift": 0, "haloLimit": 10, "maskedPixels": 8456, "ellipseArea": 8445, "maskedPixelsWithin3pct": true, "colorNormalized": "#c0ffee" },
-      "C_grayscaleFixed": { "fixtureChannels": 1, "lumaExpected": 151, "interiorViolations": 0, "outsideChecked": 5424, "outsideViolations": 0, "receipt": { "channels": 1, "space": "b-w", "color": "#ff8000", "maskedPixels": 720 } },
-      "D_rgba": { "fixtureChannels": 4, "interiorChecked": 720, "interiorViolations": 0, "alphaKept": 720, "outsideChecked": 5424, "outsideViolations": 0, "receipt": { "channels": 4, "space": "srgb", "color": "#102030" } },
-      "identity": { "pixelsChecked": 18857, "violations": 0, "boxesApplied": 0 }
+      "pngRectInteriorExactPx": "3840/3840 (edges included)",
+      "pngOutsideByteDiff": 0,
+      "ellipseMaskedPixels": "5024 (expect pi/4*6400=5027, -0.06%)",
+      "jpgInteriorDeltaMax": "5/255 (axial +-0.6r sampling, >=0.4r=24px from fill edge, >3 DCT blocks)",
+      "jpgOutsideDriftMax": 0,
+      "jpgCornerDeltas": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "grayReceiptChannelsSpace": "1/b-w; output file meta channels=1 space=b-w (the fixed face)",
+      "grayInteriorLuma": "64 exact 1600/1600",
+      "rgbaAlphaKept": "1600/1600, RGB exact [0,188,212]",
+      "clampNegativeOrigin": "400/400 px, receipt maskedPixels=400",
+      "namedReject": "image_bad_box:outside-canvas",
+      "emptyBoxIdentity": "284 bytes byte-equal",
+      "exifStripped": "before 208B → after null (png+jpeg)"
     },
-    "honestNotes": [
-      "fixtureC initially failed through two probe-side construction bugs (composite keeps 3 bands; toLowerCase drops nothing — #C0FFEE normalizes to #c0ffee with leading zero kept), then exposed the real implementation defect recorded in fixInThisSession — the probe did its job",
-      "JPEG halo drift max 0/255 on this fixture (plain white sheet + flat blocks quantizes stably); the suite's textured-edge measurement (max 2) remains the honest general band",
-      "gray+alpha 2-band native input drops alpha on re-encode (sharp cannot keep a 2-band raw pipeline; old behavior also dropped it) — receipt honest, recorded in fixInThisSession.scopeNote"
-    ]
+    "honestNotes": "probe initially tripped its own JPEG interior band (<=8) sampled at r2<=0.85 which reaches 9px from the fill edge — inside 8px-DCT block-range ringing (diag: q90 core r2<=0.6 max 2, ring up to 9 on this high-saturation palette). Sampling realigned to the suite construction (axial 0.6r, >3 DCT blocks from edge); suite q85 assertions untouched and green."
   },
   "gates": {
-    "build": { "command": "npm run build (tsc -p tsconfig.json)", "exitCode": 0 },
-    "fullRegression": { "command": "node --test test/ (hermes node v26.13.1)", "tests": 398, "suites": 21, "pass": 398, "fail": 0, "exitCode": 0, "durationMs": 345820 },
-    "brandScan": { "command": "node 施工门禁/gate.mjs brands legal-cn-anonymizer", "scannedFiles": 409, "hitCount": 8, "allHitsIn": "/eval/results/ known-legacy revalidation artifacts (delivery/docx/ner provenance annotations; ticket-face-exempt, recorded not fixed)", "ticketArtifactsHits": 0, "exitCode": 0 }
+    "build": {
+      "command": "npm run build (tsc -p tsconfig.json, hermes npm channel)",
+      "exitCode": 0
+    },
+    "fullRegression": {
+      "command": "node --test test/ (hermes node v26.13.1)",
+      "tests": 400,
+      "suites": 21,
+      "pass": 400,
+      "fail": 0,
+      "exitCode": 0,
+      "durationMs": 358019.6528,
+      "note": "400 = 398 at 0a3f55b + 2 tests added on HEAD by tickets 11/12 (legacy-formats +31 lines, md-writeback +27 lines) — count reconciled, zero regression"
+    },
+    "canonGate": {
+      "command": "node tools/canon-gate.ts",
+      "exitCode": 0,
+      "v42": "contact 15/15, id 3/3, fpr 0, defaultMatrix 87/87 (disabled 0)"
+    },
+    "brandScan": {
+      "command": "node 施工门禁/gate.mjs brands legal-cn-anonymizer",
+      "scannedFiles": 417,
+      "hitCount": 7,
+      "allHitsIn": "/eval/results/ known-legacy revalidation artifacts (docx 4 + image 1 + ner 1 + delivery-class 1 provenance annotation lines; ticket-face-exempt, recorded not fixed)",
+      "ticketArtifactsHits": 0,
+      "exitCode": 0
+    }
   }
 }
