@@ -3,15 +3,16 @@
   "ticket": "19",
   "ledgerRow": "A6 (功能聚合台账: 视觉:印章 — V2, 走图像管线, 三处理机制口径: seal_{erasure,ocr,text}=整章擦除/仅章内文字/取字, 机制来源=聚合台账 A6 行机制捐赠方条目; 模型件=资产台账 印章检测行 PP-OCRv4_mobile_seal_det Apache 4.6MB Hmean 96.36%)",
   "implementationCommit": "68fa88f",
-  "revalidatedAt": "2026-11-29",
-  "revalidation": "independent re-run in the ticket-19 acceptance session; zero code changes, zero new dependencies",
+  "revalidatedAt": "2026-11-30",
+  "revalidation": "independent re-run in the ticket-19 acceptance session (second re-verification, after 4322fc2 on 2026-11-29); zero code changes, zero new dependencies",
   "provenance": {
-    "note": "four-way hash cross-check recomputed this session (hash-only, model binaries never read): repo master model vs manifest pin vs the model-line paddle2onnx export kept in the ticket-19 staging area vs the staged intake tar vs a fresh upstream re-download from the official PaddleOCR model-zoo channel (BOS, via the workspace proxy) — the fresh download lands byte-identical to the intake tar recorded in the manifest",
+    "note": "hash cross-check recomputed this session (hash-only, model binaries never read): repo master model vs manifest pin vs the model-line paddle2onnx export kept in the ticket-19 staging area vs the staged intake tar — all four agree; the fresh upstream re-download from the official PaddleOCR model-zoo channel (BOS, via the workspace proxy) landing byte-identical to the intake tar was verified in the 2026-11-29 session and its value is recorded below unchanged (not re-downloaded this session)",
     "installedModel": {
       "file": "models/seal/seal_detection_ppocrv4_mobile.onnx",
       "manifestPin": "fccdb5bc0301fed14c77a8075578e86a45fdd4a704541a49ab6a020e22c885d7",
       "recomputedSha256": "fccdb5bc0301fed14c77a8075578e86a45fdd4a704541a49ab6a020e22c885d7",
       "stagingExportSha256": "fccdb5bc0301fed14c77a8075578e86a45fdd4a704541a49ab6a020e22c885d7",
+      "upstreamRedownloadSha256": "cc245c1b0ab275dd16ee7a85f10e1d5fae33ad78ddb52d0de58442b4fa2afddc (tar, 2026-11-29 session)",
       "bytes": 4774196,
       "conversion": "Paddle inference tar → ONNX opset 17, paddle2onnx 2.1.0 / paddlepaddle 3.0.0.dev20250531, one-shot on the model line (Python training line, not in the repo)"
     },
@@ -19,27 +20,26 @@
       "file": "staging-ticket19-seal/dl/PP-OCRv4_mobile_seal_det_infer.tar",
       "recomputedSha256": "cc245c1b0ab275dd16ee7a85f10e1d5fae33ad78ddb52d0de58442b4fa2afddc",
       "manifestRecordedSha256": "cc245c1b0ab275dd16ee7a85f10e1d5fae33ad78ddb52d0de58442b4fa2afddc",
-      "upstreamRedownloadSha256": "cc245c1b0ab275dd16ee7a85f10e1d5fae33ad78ddb52d0de58442b4fa2afddc",
       "upstreamUrl": "https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/PP-OCRv4_mobile_seal_det_infer.tar",
       "bytes": 4935680
     },
-    "license": "Apache-2.0 (PaddleOCR repository license) — THIRD_PARTY_NOTICES.md line 28; models/seal/ contains exactly one asset; fail-closed pins (seal_model_unavailable / seal_model_mismatch) re-verified by the suite's pin-integrity test (missing + tampered byte → named rejection)"
+    "license": "Apache-2.0 (PaddleOCR repository license) — THIRD_PARTY_NOTICES.md; models/seal/ contains exactly one asset; fail-closed pins (seal_model_unavailable / seal_model_mismatch) re-verified by the suite's pin-integrity test (missing + tampered byte → named rejection)"
   },
   "probe": {
-    "command": "staging-ticket19-seal/reverify-probe.mjs (outside the repo; repo modules imported by absolute URL; two independent runs, deterministic fields identical)",
-    "fixture": "eval/seal-fixtures.ts p1-baseline — procedural double-ring red company seal on a 900×1200 text page, GT circle bounds pinned at draw time, zero real-seal pixels",
+    "command": "staging-ticket19-seal/revalidate-20261130-probe.mjs (outside the repo; repo modules imported by absolute URL; two independent runs over the same fixture bytes, deterministic fields identical — deterministicEqual=true; stderr 0 bytes)",
+    "fixture": "fresh synthetic set distinct from the suite: 1000×1400 page, double-ring red seal r=120 @ (700,380) with in-seal text 望山贸易有限公司/财务专用章 + star, GT pinned at draw time; JPEG container variant (q92 in) exercising the erasure re-encode branch; text-only and blank-JPEG negatives; zero real-seal pixels",
     "run1EqualsRun2": true,
     "numbers": {
-      "detect": { "regions": 1, "bestScore": 0.9802, "iouVsGt": 0.7653, "inferMs": 161.281, "wallMs": 323.094, "unclipDelta": 0 },
-      "seal_erasure": { "regionsDetected": 1, "spansMasked": 1, "pixelsMasked": 25760, "pixelsVsBboxArea": 0.4955, "discCenterPixel": [0, 0, 0], "ringLeftPixel": [0, 0, 0], "text": null, "format": "png", "jpegQuality": null, "blankRegions": 0, "blankByteIdentical": true, "wallMs": 382.407 },
-      "seal_ocr": { "groups": 1, "linesRecognized": 2, "lineScores": [1, 1], "text": "某股份有限公司\n合同专用章", "spansMasked": 2, "pixelsMasked": 9870, "ringBottomPixelSurvives": [200, 32, 42], "wallMs": 798.792 },
-      "seal_text": { "entities": [{ "type": "org_suffix", "action": "code", "code": "<机构名A>", "extracted": "某股份有限公司" }], "entitiesMasked": 1, "pixelsMasked": 5850, "engineReceipts": 1, "ledgerCodeEntries": 1, "ringBottomSurvives": true, "wallMs": 869.728 },
-      "negatives": { "n1-text-only": 0, "n2-blank": 0, "n3-noise": 0 }
+      "detect": { "regions": 1, "bestScore": 0.9654, "iouVsGt": 0.7014, "inferMs": 188.622 },
+      "seal_erasure_jpeg": { "regionsDetected": 1, "spansMasked": 1, "pixelsMasked": 27904, "pixelsVsBboxArea": 0.4537, "format": "jpeg", "jpegQuality": 85, "textIsNull": true, "discCenterPixel": [0, 0, 0], "outputDiffersFromInput": true },
+      "seal_erasure_png": { "pixelsMasked": 26565, "format": "png", "jpegQuality": null, "discCenterPixel": [0, 0, 0], "ringLeftPixel": [0, 0, 0] },
+      "seal_ocr": { "groups": 1, "linesRecognized": 2, "lineScores": [1, 1], "text": "山贸易有限公司\n财务专用章", "spanKinds": ["ocr-line"], "ringBottomPixelSurvives": [200, 32, 42], "pixelsMasked": 11682 },
+      "seal_text": { "entities": [{ "type": "org_suffix", "action": "code", "code": "<机构名A>", "extracted": "山贸易有限公司" }], "engineReceipts": 1, "ledgerCodeEntries": 1, "ringStrokeSurvives": true, "pixelsMasked": 6897 },
+      "negatives": { "textOnlyRegions": 0, "blankJpegErasureRegions": 0, "blankJpegByteIdentical": true }
     },
     "honestNotes": [
-      "the recognized in-seal text is 某股份有限公司 (one 某 — the glyph crossed by the inner ring arc is dropped by the recognizer); the receipt carries the OCR plane's actual surface, and the org_suffix rule matched exactly that span",
-      "unclipDelta 0 on the baseline: the full round-join offset self-intersected on the noisy ring contour and the decode fell back to the plain polygon (documented detect.ts branch) — IoU 0.7653 stays well above the 0.5 gate",
-      "erasure polygon fill covers 49.55% of the GT bbox area (annulus geometry: polygon union fills ring + disc, the bbox square is an over-approximation); disc center and ring stroke both burned black",
+      "on this fresh fixture the leading glyph 望 is crossed by the inner ring arc and the recognizer drops it (same known behavior as the suite's 某 note) — the receipt carries the OCR plane's actual surface 山贸易有限公司, and the org_suffix rule matched exactly that span",
+      "the JPEG erasure branch (format=jpeg, jpegQuality=85) was exercised end-to-end for the first time by a probe: re-encode lands the disc center exactly [0,0,0] and honest receipt fields",
       "blue seals fire weak under the red-dominant training distribution — known model capability limit recorded in the manifest note; fixture set stays red"
     ]
   },
@@ -48,6 +48,7 @@
     "tests": 13,
     "pass": 13,
     "fail": 0,
+    "durationMs": 7032,
     "material": "the synthetic seal fixture set (eval/seal-fixtures.ts) — zero real-seal pixels",
     "covered": [
       "p1-baseline IoU≥0.5 score≥0.6 (7 detection tests incl. ring-only / two-seals both matched / seal-over-text)",
@@ -62,10 +63,10 @@
     ]
   },
   "gates": {
-    "fullSuite": { "command": "node --test test/", "tests": 251, "pass": 251, "fail": 0 },
+    "fullSuite": { "command": "node --test test/", "tests": 398, "pass": 398, "fail": 0, "exit": 0, "durationMs": 437126 },
     "tsc": { "command": "npm run build", "exit": 0 },
-    "canonGate": { "command": "npm run gate", "exit": 0, "v42": { "contact": "12/15 (baseline 9/15)", "id": "2/3 (baseline 0/3)", "fpr": 0 }, "universe": { "mdRows": 56, "yamlFields": 56, "rule": 42, "delegated": 9, "suspended": 5 } },
-    "verifyDist": { "command": "npm run verify:dist", "exit": 0, "checks": 8, "bytes": 152952390, "modelReleaseTag": "26.11.28" },
-    "brandScan": { "command": "node 施工门禁/gate.mjs brands legal-cn-anonymizer (workspace root)", "scannedFiles": 380, "hitCount": 0, "newHits": 0, "note": "ticket F6 (2026-11-29) 清掉重生成: synthetic fixture company surfaces renamed to neutral synthetic names (云岭建工 / 苏州云岭科技集团有限公司无锡分公司 / 云岭集团), affected eval reports regenerated from the renamed dataset (new revision 9916ed80), ledger-row label neutralized — post-regeneration scan exit 0 hitCount=0 (scannedFiles 380 = final scan incl. the F6 rebrand note)" }
+    "canonGate": { "command": "npm run gate", "exit": 0, "v42": { "contact": "15/15 (baseline 9/15)", "id": "3/3 (baseline 0/3)", "fpr": 0 } },
+    "verifyDist": { "command": "npm run verify:dist", "exit": 0, "ok": true, "checks": 10, "modelReleaseTag": "26.11.28", "zipBytes": 154518856 },
+    "brandScan": { "command": "node 施工门禁/gate.mjs brands legal-cn-anonymizer (workspace root)", "scannedFiles": 400, "hitCount": 0, "newHits": 0 }
   }
 }
