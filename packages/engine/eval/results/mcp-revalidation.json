@@ -1,0 +1,47 @@
+{
+  "schemaVersion": "ticket21-mcp-revalidation-v1",
+  "ranAt": "2026-11-30",
+  "session": "票21 独立复验（复验留数刷新，零代码改动零新增依赖）",
+  "implementationProvenance": {
+    "ticket21Commit": "bd7aba6",
+    "isAncestorOfHead": true,
+    "headAtRevalidation": "c06e847",
+    "followUpCommits": { "F14_officialSdk": "f8b2d93", "F15_imageEntry": "6b4a472", "F16_cliEntry": "0b5a84b", "F17_gatewayPipe": "f853960" },
+    "allAncestorsOfHead": true
+  },
+  "toolFace": {
+    "tools": 13,
+    "naming": "all pii_* prefix, zero brand tokens (brand gate below)",
+    "original12MappingCoverage": "12/12 (resume/list-settings/start-redaction/manual-review/restoration/delivery-check/receive/submit-reviewed/open-restore/continue-review/capabilities/restore-completion) + pii_scrub_image (ticket F15)"
+  },
+  "suiteRuns": {
+    "ticket21Suite": { "command": "node --test test/mcp-face.test.ts", "tests": 16, "pass": 16, "fail": 0, "durationMs": 10817 },
+    "faceFamily": { "command": "node --test test/mcp-entries.test.ts test/mcp-scrub-image.test.ts test/gateway-mcp.test.ts", "tests": 11, "pass": 11, "fail": 0, "durationMs": 26155 },
+    "tscBuild": { "command": "node node_modules/typescript/bin/tsc -p tsconfig.json", "exit": 0 }
+  },
+  "independentProbe": {
+    "script": "workspace staging-ticket21-mcp/probe.mjs (outside repo, fresh synthetic case, disjoint from suite fixtures)",
+    "service": "spawn node src/mcp/stdio.ts --no-ner, LCA_VAULT_ROOT=temp vault",
+    "wire": "raw newline-delimited JSON-RPC 2.0 (initialize/notifications/initialized/tools/list/tools/call)",
+    "exit": 0,
+    "elapsedMs": 1391,
+    "assertions": {
+      "toolsListed": 13,
+      "allPiiPrefix": true,
+      "capabilityMappingCoverage": "12/12",
+      "initialize": "serverInfo.name=legal-cn-anonymizer, protocolVersion negotiated, privacy instructions present",
+      "syntheticChain": "partial job sanitized (counts partialMask=4 keep=2, byCategory date/id_card/phone/email/org_suffix/case_no), delivery pass (privacy/integrity/utility), receive delivered with sha256 binding, deliverable carries mask renderings not raw surfaces",
+      "antiDoubleBackfill": "second receive → job_already_received (named)",
+      "restoreSemantics": "mask track restored=0 (irreversible by declaration, counts-only note); alias job same matter: restored=4 leftover=0, shared restorable mapping, completion restoredCount=4",
+      "namedErrors": ["unknown_tool (wire)", "category_unknown", "workspace_document_not_found"],
+      "transcriptLeaks": 0,
+      "exitCode": 0
+    },
+    "probeFixNotes": [
+      "run1: probe-side assertion shape wrong (counts is per-action, no total field) — probe fixed, product behavior correct (state=sanitized, verify pass)",
+      "run2: probe-side restore expectation wrong for partial mode (mask track restored=0 is the declared semantics, matching the suite assertion) — probe extended with an alias-track leg, product behavior correct"
+    ]
+  },
+  "brandGate": { "command": "node 施工门禁/gate.mjs brands legal-cn-anonymizer", "scannedFiles": 400, "hitCount": 0, "exit": 0 },
+  "notes": "本会话零产品代码改动；工作树含一处会话前遗留 bench 留数漂移（perf.json，上会话实测刷新，门内且更优），随 git add -A 入账"
+}
