@@ -123,10 +123,12 @@ async function buildFixtureDocx(): Promise<Uint8Array> {
 //   deliverable chain（rules + NER ner-worker + pdfjs 读/栅格化/pdf-lib 写,
 //   exceljs 模型逐格引擎）。
 // Headroom: pdf pinned at the only external anchor on file（施工方案审核报告
-// B9 建议默认线：文本型 PDF ≤ docx 门×2 = 20s；定标实测 dual p95 8.004s，
-// 留 2.5×）；xlsx 无外部锚 — pinned ≈2× measured rounded up to the 5s grid
-// （定标实测 13.812s ×2 → 30s，覆盖 archived post-整改 跨会话全距
-// 13.541-23.741s，≥1.26× 余量）。
+// B9 建议默认线：文本型 PDF ≤ docx 门×2 = 20s；独立定标复跑实测 dual
+// p95 1.509s 留 13.3×，archived 跨会话最慢 8.004s 仍留 2.5×）；
+// xlsx 无外部锚 — pinned ≈2× measured rounded up to the 5s grid, but the
+// grid result yields to the hard constraint of covering the archived
+// cross-session spread（独立定标复跑实测 2.152s，字面取整 5s < archived
+// 跨会话全距上限 23.741s，会高负载假红 → 30s ≥1.26× 覆盖全距）。
 // Re-calibration on another machine: set the constant to null, run
 // `npm run bench`, read the measured p95 from perf-calibration.json, pin back.
 const PDF_GATE_SECONDS: number | null = 20;
