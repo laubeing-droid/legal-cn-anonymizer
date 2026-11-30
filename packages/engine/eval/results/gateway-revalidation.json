@@ -1,15 +1,15 @@
 {
   "schemaVersion": "ticket22-gateway-revalidation-v1",
-  "ranAt": "2026-11-30",
-  "session": "票22 AI 协作网关复验收口轮（编排器复派；本会话零代码改动零新增依赖；实现本体已在库）",
+  "ranAt": "2026-12-01",
+  "session": "票22 AI 协作网关复验收口轮（编排器复派；本会话零代码改动零新增依赖；实现本体已在库；第二复验轮=2026-11-30 a3250cc）",
   "implementationProvenance": {
     "ticket22Commit": "c4e94b3",
     "ticket22CommitMessage": "feat(engine): 票22 AI 协作网关——命名管道+64-hex sessionSecret+pid 存活校验+三适配器身份错配即拒（台账 D5）",
     "ticket22Files": "src/gateway/{gateway,discovery,connector,entry}.ts + src/index.ts exports + test/gateway.test.ts (1141 insertions)",
     "isAncestorOfHead": true,
-    "headAtRevalidation": "db1d7ef",
+    "headAtRevalidation": "00ef376",
     "followUpCommit": { "F17_gatewayPipeMcp": "f853960 (mcppipe.ts + daemon.ts + entry --daemon; 票22 握手门原样前置 MCP 流量)" },
-    "ancestryCheck": "git merge-base --is-ancestor c4e94b3 HEAD → yes; f853960 HEAD → yes"
+    "ancestryCheck": "git merge-base --is-ancestor c4e94b3 HEAD → yes (2026-12-01 实核); a3250cc HEAD → yes; f853960 HEAD → yes"
   },
   "mechanismMapping": {
     "ledgerRow": "D5 (功能聚合台账: AI 协作网关 — 命名管道+64-hex sessionSecret+pid 存活校验+三适配器身份错配即拒, 决策 V2, 聚合结论=参照其身份校验设计)",
@@ -23,11 +23,11 @@
     "namedErrors": ["gateway_already_running", "gateway_stale", "gateway_discovery_missing", "gateway_discovery_invalid", "gateway_handshake_required", "connector_mismatch", "session_secret_mismatch", "gateway_unreachable", "gateway_timeout", "method_not_found", "invalid_json"]
   },
   "suiteRuns": {
-    "ticket22Suite": { "command": "node --test test/gateway.test.ts", "tests": 9, "pass": 9, "fail": 0, "durationMs": 5384.9582, "note": "every flow runs over a REAL pipe; the connector entry is spawned as an independent process for the cross-process legs — suite IS the live probe" },
-    "f17Regression": { "command": "node --test test/gateway-mcp.test.ts", "tests": 4, "pass": 4, "fail": 0, "durationMs": 6878.7414, "note": "gate fronting MCP: cross-process mismatch + wrong secret rejected with no MCP flow; rotation over pipe (stale rejected/fresh works/live session keeps serving); reconnect across gateway restart re-reads discovery (new pid/pipe/secret picked up)" },
+    "ticket22Suite": { "command": "node --test test/gateway.test.ts", "tests": 9, "pass": 9, "fail": 0, "durationMs": 3819.6572, "note": "every flow runs over a REAL pipe; the connector entry is spawned as an independent process for the cross-process legs — suite IS the live probe (2026-12-01 第三轮实测)" },
+    "f17Regression": { "command": "node --test test/gateway-mcp.test.ts", "tests": 4, "pass": 4, "fail": 0, "durationMs": 5974.5884, "note": "gate fronting MCP: cross-process mismatch + wrong secret rejected with no MCP flow; rotation over pipe (stale rejected/fresh works/live session keeps serving); reconnect across gateway restart re-reads discovery (new pid/pipe/secret picked up)" },
     "tscBuild": { "command": "npm run build (tsc -p tsconfig.json)", "exit": 0 },
-    "verifyDist": { "command": "node src/dist/verify-dist.ts", "exit": 0, "nerFiles": 6, "fontFiles": 2, "zipBytes": 154518856 },
-    "fullRegression": { "command": "node --test test/", "tests": 400, "suites": 21, "pass": 400, "fail": 0, "cancelled": 0, "skipped": 0, "durationMs": 395450.9896, "exit": 0, "baselineNote": "400/400 与票13-20 收口链基线计数一致（机载时长 345-481s 带内）" }
+    "verifyDist": { "command": "node src/dist/verify-dist.ts", "exit": 0, "nerFiles": 6, "fontFiles": 2, "zipBytes": 154518856, "elapsedMs": 20401 },
+    "fullRegression": { "command": "node --test test/", "tests": 401, "suites": 21, "pass": 401, "fail": 0, "cancelled": 0, "skipped": 0, "durationMs": 352287.7073, "exit": 0, "baselineNote": "401/401 与票21 收口后基线计数一致（含 gateway 9+gateway-mcp 4；机载时长 345-481s 带内）" }
   },
   "acceptanceAssertions": {
     "pipeHandshake": "gateway.test.ts 'pipe handshake'：connectGateway 读 vault 发现记录→pid 存活→握手 ok（hello.protocol/adapter/gatewayPid 断言，secret 不在 hello）；跨进程 entry 实测 verdict ok=true gatewayPid=宿主 gateway；server 计数 handshakesOk=1（keepalive 不重复计）",
@@ -38,12 +38,12 @@
   },
   "brandGate": {
     "command": "node 施工门禁/gate.mjs brands legal-cn-anonymizer",
-    "scannedFiles": 415,
-    "hitCount": 9,
-    "hitsAllInKnownLegacyPath": "packages/engine/eval/results/{delivery,docx,image,ner}-revalidation.json（来源注记行；票面口径：/eval/results 命中记录不修）",
+    "scannedFiles": 417,
+    "hitCount": 7,
+    "hitsAllInKnownLegacyPath": "packages/engine/eval/results/{docx(5),image(1),ner(1)}-revalidation.json（来源注记行；票面口径：/eval/results 命中记录不修；exit=1 系 hitCount>0，历轮同口径）",
     "ticketNewFaceHits": 0,
-    "ticketNewFaceCheck": "src/gateway 五件+两测试文件品牌词独立 grep=0 命中（适配器身份用中性词 cli|mcp|dsh）",
-    "exit": 0
+    "ticketNewFaceCheck": "src/gateway 六件（gateway/discovery/connector/entry/daemon/mcppipe）+两测试文件品牌词独立 grep（-icE 全词表）=0 命中（适配器身份用中性词 cli|mcp|dsh；2026-12-01 实跑）",
+    "exit": 1
   },
-  "notes": "本会话零产品代码改动零新增依赖；工作树开工时净（HEAD=db1d7ef）；gateway 套件本身即跨进程真管道实测（entry 以独立子进程 spawn），故未另起仓外 staging 探针——验收三断言（管道握手/身份错配拒/密钥轮换）均已具名实测留数。旧编号对照：施工方案审核报告 A9 所称「票22=rules CLI JSON 变更协议」系 v4 旧编号残留（其 A3 同以旧号引用票20/23），v4.1 §1 票表票22=AI 协作网关为准；rules CLI JSON 变更协议（台账 A13）在 v4.1 编号下无对应票，属票表级缺口、非本票范围。"
+  "notes": "本会话（2026-12-01 第三复验轮）零产品代码改动零新增依赖；工作树开工时净（仅瞬态 crashpad debug.log 未跟踪，历轮惯例不入库；HEAD=00ef376）；gateway 套件本身即跨进程真管道实测（entry 以独立子进程 spawn），故未另起仓外 staging 探针——验收三断言（管道握手/身份错配拒/密钥轮换）均已具名实测留数。旧编号对照：施工方案审核报告 A9 所称「票22=rules CLI JSON 变更协议」系 v4 旧编号残留（其 A3 同以旧号引用票20/23），v4.1 §1 票表票22=AI 协作网关为准（波4 验收员已记业主待拍板项）；rules CLI JSON 变更协议（台账 A13）在 v4.1 编号下无对应票，属票表级缺口、非本票范围。"
 }
