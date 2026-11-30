@@ -54,7 +54,11 @@ export interface MdFenceSegment {
   closed: boolean;
 }
 
-const FENCE_OPEN_RE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+// A trailing \r is part of a CRLF line (the line text excludes only the \n,
+// and JS `.` never matches \r) — without the `\r?` a CRLF-authored fence is
+// not recognized at all and fenced sites would take prose anchors inside a
+// rendered code block (CommonMark: \r\n is a line ending).
+const FENCE_OPEN_RE = /^ {0,3}(`{3,}|~{3,})(.*)\r?$/;
 const FENCE_CLOSE_RE = /^ {0,3}(`{3,}|~{3,})\s*$/;
 
 interface MdLine {

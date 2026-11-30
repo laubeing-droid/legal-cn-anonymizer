@@ -1,34 +1,40 @@
 {
-  "schemaVersion": "md-revalidation-v1",
+  "schemaVersion": "md-revalidation-v2",
   "ticket": "11",
   "ledgerRow": "B5 (功能聚合台账: Markdown — MD 脱敏+导出+锚点回写+MD 导出残留校验+假名稿 MD 失败时备用视觉稿交付 | 入口面 CLI --format markdown 归票23 全量命令面 | fence 围栏保护〔上游遗产〕)",
-  "implementationCommits": "a0a8db5 (票11本体: scrubMd 围栏保护+逐替换点锚回写+verifyMdExport 导出级残留校验+deliverMd 备用视觉稿兜底+restoreMd 往返) + 0d0f10d (票F13 行内语法感知锚注入: scanMdInlineUnsafeZones+nearestSafeAnchorOffset+anchorsDisplaced)",
-  "revalidatedAt": "2026-11-30",
-  "revalidation": "independent re-run in the ticket-11 acceptance session (after a13927b ticket-10 closure, HEAD at session start; working tree clean). One minimal root-cause fix to src/writeback/md.ts found by the out-of-repo probe (fixInThisSession); everything else re-verified unchanged.",
+  "implementationCommits": "a0a8db5 (票11本体: scrubMd 围栏保护+逐替换点锚回写+verifyMdExport 导出级残留校验+deliverMd 备用视觉稿兜底+restoreMd 往返) + 0d0f10d (票F13 行内语法感知锚注入: scanMdInlineUnsafeZones+nearestSafeAnchorOffset+anchorsDisplaced) + aeb8f36 (第一轮复验收口: 未闭合围栏 EOF 边界修复+回归钉死)",
+  "revalidatedAt": "2026-12-01",
+  "revalidation": "second-round independent re-validation closure (orchestrator re-dispatched construction session; HEAD 29c25e9 ticket-10 second closure at session start, working tree clean except transient crashpad debug.log). One minimal root-cause fix to src/writeback/md.ts found by the new out-of-repo r2 probe (fixInThisSession); everything else re-verified unchanged.",
   "fixInThisSession": {
     "file": "packages/engine/src/writeback/md.ts",
-    "found": "unclosed-fence-to-EOF boundary: a replaced site whose sanitized end offset lands exactly at f.end===text.length passed the skip check 'at >= f.start && at < f.end' as OUTSIDE the fence, so an anchor was appended at EOF — literal visible text inside the still-open code block, violating the fence-protection design (code blocks receive no inline anchor). Not covered by the suite (both suite fixtures use closed fences); found by the independent probe's unclosed ``` fixture (probe first run: AssertionError anchorsInjected 10 !== expected 9 — pre-fix staging run1.err was overwritten by the post-fix run1; the failure trace lives in the ticket-11 session transcript and is reproduced by the new suite regression test).",
-    "fix": "+closed:boolean on MdFenceSegment (walkFences records closed=false for the EOF push); the anchor skip check and the displacement boundary insurance treat p===f.end as inside for !closed fences only (a closed fence's end sits past its delimiter line, where an insert is between blocks and safe). md.ts diff +26/-3 (three call sites: segment type, walkFences push, skip+insurance membership).",
-    "regressionTest": "test/md-writeback.test.ts 'md unclosed fence to EOF: replaced site at text end is skipped, no anchor lands in the block' (suite 12 -> 13)"
+    "found": "CRLF fence recognition: line.text in walkFences excludes only the \\n, and FENCE_OPEN_RE used (.*)$ — JS `.` never matches \\r, so a CRLF-authored fence (```text\\r) was NOT recognized at all: fences=0, fenced sites took prose anchors as literal text INSIDE the rendered code block (violating the fence-protection design intent 'a code block receives no inline anchor'), and the delimiter-survival check was silently skipped. CommonMark defines \\r\\n as a line ending; CRLF is the Windows-native encoding for a Windows-first MD pipeline. Found by the r2 probe's CRLF roundtrip section (assert fences 0 !== expected 1); LF behavior byte-identical pre/post fix.",
+    "fix": "FENCE_OPEN_RE (.*)$ -> (.*)\\r?$ (+4 comment lines; single regex line, md.ts diff +6/-1). FENCE_CLOSE_RE already tolerated \\r via \\s*. Delimiter comparison unaffected (input/output delimiters processed by the same pipeline).",
+    "regressionTest": "test/md-writeback.test.ts 'md CRLF roundtrip: fence recognized, site skipped, byte-exact restore' (suite 13 -> 14)"
   },
-  "ticketSuite": { "command": "node --test test/md-writeback.test.ts (hermes node 26)", "tests": 13, "pass": 13, "fail": 0 },
-  "fullRegression": { "command": "node --test test/ (hermes node 26)", "tests": 399, "pass": 399, "fail": 0, "exitCode": 0, "durationMs": 349686, "note": "398 pre-existing (ticket-10 baseline) + 1 new unclosed-fence regression test from this session; zero regressions" },
-  "build": { "command": "npm run build (tsc -p tsconfig.json)", "exitCode": 0 },
-  "canonGate": { "command": "node tools/canon-gate.ts", "exitCode": 0, "v42": "contact 15/15 (baseline 9/15), id 3/3, fpr 0", "fixtures": "positives 87/87, negatives 28/28 (fpRate 0), coreRecall 42/42, defaultMatrix 87/87" },
-  "distVerify": { "command": "node src/dist/verify-dist.ts", "exitCode": 0, "zipBytes": 154518856 },
-  "brandScan": { "command": "node gate.mjs brands legal-cn-anonymizer (from workspace root)", "scannedFiles": 411, "hitCount": 9, "ticketArtifactsHits": 0, "note": "9 hits all in known-legacy /eval/results/ revalidation artifacts of tickets 7/3/9/10 (source-label prose in ledgerRow provenance strings) — recorded, not fixed, per ticket rule; this ticket's own files (md.ts, md-writeback.test.ts, md-revalidation.json) zero hits" },
-  "independentProbe": {
-    "location": "out-of-repo staging (staging-ticket11-md/probe.ts), fresh synthetic fixture zero overlap with the suite suite fixtures (new surfaces: 10 phones + program-checksummed GB11643 id; new structures: setext heading, blockquote, two-column table, closed ~~~json fence, unclosed ``` fence to EOF, link/image dest, inline code span, raw inline HTML)",
-    "command": "node probe.ts (hermes node 26), three runs, stdout byte-compared",
-    "runs": 3,
+  "ticketSuite": { "command": "node --test test/md-writeback.test.ts (hermes node 26.13.1)", "tests": 14, "pass": 14, "fail": 0 },
+  "fullRegression": { "command": "node --test test/ (hermes node 26.13.1)", "tests": 401, "pass": 401, "fail": 0, "exitCode": 0, "durationMs": 348603, "note": "401 = 400 HEAD baseline (29c25e9 ticket-10 second closure; pre-fix run this session also 400/400 exit 0 347533ms) + 1 new CRLF regression test from this session; zero regressions" },
+  "build": { "command": "node_modules/typescript/bin/tsc --noEmit -p tsconfig.json (hermes node channel)", "exitCode": 0 },
+  "canonGate": { "command": "node tools/canon-gate.ts", "exitCode": 0, "v42": "contact 15/15 (baseline 9/15), id 3/3, fpr 0", "defaultMatrix": "87/87 (disabled 0)" },
+  "brandScan": { "command": "node gate.mjs brands legal-cn-anonymizer (from workspace root)", "scannedFiles": 417, "hitCount": 7, "ticketArtifactsHits": 0, "note": "7 hits all in known-legacy /eval/results/ revalidation artifacts (docx-revalidation.json 5 + image-revalidation.json 1 + ner-revalidation.json 1, source-label provenance prose) — recorded, not fixed, per established ticket rule; this ticket's own files (md.ts, md-writeback.test.ts, md-revalidation.json) zero hits" },
+  "r1ProbeRepro": { "location": "staging-ticket11-md/probe.ts (out-of-repo, unchanged)", "command": "node probe.ts > run4.txt (hermes node 26.13.1)", "exitCode": 0, "stdoutBytes": 808, "stderrBytes": 0, "byteIdenticalToRun1": true },
+  "independentProbeR2": {
+    "location": "out-of-repo staging (staging-ticket11-md/probe2.ts), fresh synthetic material zero overlap with the suite and r1 probe (all-new phone/id surface values; GB11643 check digits computed programmatically)",
+    "command": "node probe2.ts, two runs, stdout byte-compared",
+    "runs": 2,
     "runsByteIdentical": true,
-    "bytesPerRun": 808,
-    "checks": {
-      "P1_anchorRoundtrip": "alias scrub -> anchored md -> restoreMd byte-exact identity: anchorsInjected=9, anchorsSkippedInFence=2 (closed ~~~json + unclosed ``` sites), anchorsDisplaced=4 (link/image/code/html), fences=2, restored=11 (9 anchored + 2 fenced resolve), anchorsStripped=9, anchors seq->input-offsets all 9 verified, delimiters byte-exact, no anchor inside dest parens/code span/angle tags, prose+blockquote+table anchors adjacent with table pipes intact (3 per row), residual pass 0/0",
-      "P2_residualTriggers": "fresh-surface append -> blocked ruleResidual=1 ledgerSurfaceResidual=0; ledger-known writing append -> blocked ledgerSurfaceResidual=1; blocked export with visual artifact present -> MdDeliveryBlockedError rethrown (never silently re-packaged as the visual fallback)",
-      "P3_visualFallback": "empty text layer + visual -> delivered=visual fallbackReason=markdown_unavailable bytes untouched (tiff); null text layer -> same path; scrub runtime failure + visual -> visual fallback bytes byte-identical; runtime failure no visual -> named rethrow md_runtime_failed; no text no visual -> md_delivery_no_visual_fallback; partial-mode success path delivered=md residual pass, restore resolves 0 (masks irreversible), anchorsStripped=9, mask rendering kept",
-      "P4_fenceFailClosed": "writeback defect eating the ~~~json closing delimiter line -> md_fence_delimiter_altered rejection (fencesInFixture=2)"
-    }
+    "bytesPerRun": 929,
+    "newQuadrants": [
+      "N1 mode-matrix completion: full (surface-length stars, anchors injected, restore keeps mask, restored=0) and blank/erase (empty replacement — surface fully gone, no stars, anchor still injected at the site byte-exact '涉密<!--lca:1-->存档。'; blank-emptied link dest '[](tel:)<!--lca:1-->' with the anchor displaced out of the paren, displaced=1) — suite and r1 only ever ran alias/partial",
+      "N5 shared-ledger cross-file consistency (C1 seam): one CodeLedger across two engines, same surface -> same alias code, ledger.codeEntryCount=1, both drafts restoreMd byte-exact",
+      "N3 fence-walk variants: closed ``` fence at EOF (end===text.length, content sanitized+skipped, roundtrip restored=1); longer closing run (```js opened, ```` closed); <=3-space indented fence; info-string-with-backtick line is NOT a fence (CommonMark) -> its prose anchored, line byte-exact; plain-prose EOF anchor (document ends with alias+anchor, no fence)",
+      "N4 inline-syntax new constructs: quoted-title image dest ![函](img/P.png \"加急\") (quote-guard path, anchor after the paren, displaced=1); bold-emphasis anchor **<alias><!--lca:N-->**; autolink <tel:P> replacement site — functional invariants pinned (no leak, anchor right after the alias closing angle inside the mangled construct <tel:<alias><!--lca:N-->>, roundtrip byte-exact, residual pass); the F13 cosmetic zone invariant regexes are not applicable to a pre-mangled construct (observation, recorded honestly)",
+      "N4b CRLF full-document roundtrip byte-exact (the fix driver; now also a suite regression test)",
+      "N6 residual triggers with a new surface class: program-checksummed fresh id -> blocked ruleResidual=1 ledgerSurfaceResidual=0; ledger-known id re-entering -> blocked ledgerSurfaceResidual=1",
+      "N7 empty visual bytes (Uint8Array length 0) + no text layer -> md_delivery_no_visual_fallback named rejection (empty artifact is no fallback)",
+      "N8 deliverMd success path: delivered md === result.md, receipt mode=alias and spans passthrough"
+    ],
+    "r2FixtureAChecks": "anchorsInjected=9 anchorsSkippedInFence=3 anchorsDisplaced=1 fences=3 restored=12 roundtripByteExact=true sameSurfaceSameCode=true residual 0/0; anchors seq->input-offsets all 9 verified incl twice-occurrence and EOF site",
+    "probeSideDeviations": "two assertion bugs in the probe itself, both caught by the probe's own asserts and fixed probe-side, engine correct in both: (a) hand-computed GB11643 expected literal '7' was wrong (correct '4' at map index 8) — the anti-hand-math pre-assert flagged it; (b) the autolink template literal had a doubled '>' after the alias code that the real output does not have. Recorded per the honest-deviation convention."
   },
   "verdict": "pass"
 }

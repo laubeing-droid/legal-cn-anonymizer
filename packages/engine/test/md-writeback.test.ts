@@ -252,6 +252,38 @@ test("md fence protection: an altered delimiter line is fail-closed", async () =
   await assert.rejects(scrubMd(MD_FIXTURE, mangled), /md_fence_delimiter_altered/);
 });
 
+// ── CRLF roundtrip (r2 probe finding): a CRLF-authored fence must be
+// recognized (CommonMark: \r\n is a line ending). Pre-fix the trailing \r
+// defeated FENCE_OPEN_RE, so fenced sites took prose anchors INSIDE the
+// rendered code block and the delimiter check was silently skipped. ──────────
+
+test("md CRLF roundtrip: fence recognized, site skipped, byte-exact restore", async () => {
+  const engine = createEngine({ mode: "alias", ner: false });
+  try {
+    const crlf =
+      "# 纪要\r\n\r\n直线15300004444。\r\n\r\n```text\r\n档13622223333\r\n```\r\n";
+    const result = await scrubMd(crlf, engine);
+    assert.equal(result.fences, 1, "CRLF fence recognized");
+    assert.equal(result.anchorsInjected, 1, "prose site anchored");
+    assert.equal(result.anchorsSkippedInFence, 1, "fenced site skipped, no anchor in the block");
+    assert.deepEqual(
+      mdFenceDelimiters(result.md),
+      mdFenceDelimiters(crlf),
+      "CRLF delimiter lines survive",
+    );
+    assert.ok(!result.md.includes("15300004444"));
+    assert.ok(!result.md.includes("13622223333"));
+    assert.ok(!/<!--lca:\d+-->\r?\n```/.test(result.md), "no anchor lands before the delimiter");
+    assert.equal(result.residual.status, "pass");
+    const back = restoreMd(result.md, result.ledger);
+    assert.equal(back.text, crlf, "CRLF roundtrip byte-exact identity");
+    assert.equal(back.restored, 2, "prose + fenced sites resolve");
+    assert.equal(back.anchorsStripped, 1);
+  } finally {
+    await engine.dispose();
+  }
+});
+
 // ── ticket F13: inline-syntax-aware anchor injection ────────────────────────
 // Owner ruling: optimize here — anchors must never land where an HTML comment
 // would corrupt inline MD syntax (link/image destinations in parens, angle
