@@ -129,7 +129,7 @@ function maskPixel(
     data[index + 2] = rgb.b;
     return;
   }
-  // 1ch=灰度 / 2ch=灰度+alpha：写灰度位，alpha 通道保持不动。
+  // 1ch=灰度（b-w 钉死后 raw 唯一低于 3 通道的形态）：写灰度位。
   data[index] = lumaOf(rgb);
 }
 
@@ -152,9 +152,16 @@ export async function scrubImageBuffer(
   }
 
   // 非 srgb/b-w 空间（CMYK 扫描件等）先转 srgb 再进像素流程，回执如实记录。
+  // b-w 输入必须显式钉 b-w 色彩空间——sharp 的 raw 解码缺省把灰度升为 3 通道
+  // sRGB（2026-11-30 复验实证），不钉则回执 channels 与 space 自相矛盾。
   const nativeSpace = meta.space === "srgb" || meta.space === "b-w";
   const space = nativeSpace ? (meta.space ?? "srgb") : "srgb";
-  const pipeline = nativeSpace ? sharp(input) : sharp(input).toColourspace("srgb");
+  const pipeline =
+    meta.space === "b-w"
+      ? sharp(input).toColourspace("b-w")
+      : nativeSpace
+        ? sharp(input)
+        : sharp(input).toColourspace("srgb");
   const { data, info } = await pipeline.raw().toBuffer({ resolveWithObject: true });
 
   let maskedPixels = 0;

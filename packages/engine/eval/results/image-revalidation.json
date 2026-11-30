@@ -1,0 +1,72 @@
+{
+  "schemaVersion": "image-revalidation-v1",
+  "ticket": "9",
+  "ledgerRow": "B4 (功能聚合台账: 图片遮罩 — JPG/PNG 矩形/椭圆遮罩 | 涂盖色块不可逆声明 | 形状遮罩照脱敏猫, 决策 V2; 色可调口径=--redaction-color \"#RRGGBB\" 全局或本次〔参考方 CLI help 实测〕)",
+  "implementationCommit": "29fc469",
+  "revalidatedAt": "2026-11-30",
+  "revalidation": "independent re-run in the ticket-9 acceptance session (after e9506f6 ticket-8 closure, HEAD at session start; working tree clean). NOT zero-code: one minimal root-cause fix to src/writeback/image.ts (grayscale b-w pipeline pin, see fixInThisSession) — everything else re-verified unchanged.",
+  "fixInThisSession": {
+    "file": "packages/engine/src/writeback/image.ts",
+    "found": "for a grayscale (b-w) PNG input, sharp's default raw decode PROMOTES 1-band to 3-channel sRGB (repro: sharp(gray).raw() → info.channels=3, 600 bytes for 20×10). The old code relied on raw band preservation, so the documented luma branch (maskPixel channels<3) was dead code for real inputs and the receipt self-contradicted: channels=3 alongside space=\"b-w\", and the output silently became a 3-channel sRGB PNG.",
+    "fix": "pin the raw pipeline to b-w for grayscale inputs (sharp(input).toColourspace(\"b-w\")) so 1 band stays 1 band; comment aligned (1ch is the only sub-3-band form raw can yield). srgb 3/4-band and non-native (CMYK→srgb) paths untouched; masking behavior for all previously-working paths byte-identical (suite 7/7 green before and after).",
+    "behavior": "gray input now re-encodes as grayscale PNG, receipt channels=1 + space=\"b-w\" consistent, interior pixels carry luma(color) (BT.601) exactly, outside byte-identical",
+    "scopeNote": "gray+alpha native inputs: both old and new behavior drop the alpha band on re-encode (sharp cannot keep a 2-band raw pipeline); receipt is honest about what came out (channels=1). RGBA 4-band inputs keep alpha untouched (maskPixel writes RGB only) — probe-verified alphaKept 720/720."
+  },
+  "suite": {
+    "command": "node --test test/image-mask.test.ts",
+    "tests": 7,
+    "pass": 7,
+    "fail": 0,
+    "exitCode": 0,
+    "measured": {
+      "pngRectInterior": "every pixel in the box carries the exact #204080, edges included",
+      "pngOutside": "byte-identical to source (lossless roundtrip), full-frame sweep",
+      "jpgEllipseInteriorDeltaMax": 7,
+      "jpgOutsideHaloDriftMax": 2,
+      "ellipseCorners": "bounding-box corners + 0.8r diagonal point stay source-like (≤10/channel)",
+      "maskedPixelsVsEllipseArea": "π/4·w·h within ±3%",
+      "colors": "default black + #FF8000 override (normalized lowercase) + 5 bad-color rejections",
+      "failClosed": "webp → image_unsupported_format:webp; zero/negative/out-of-canvas/NaN boxes named; 16-bit ushort → image_unsupported_depth:ushort",
+      "extras": "EXIF stripped; CMYK jpeg normalized to srgb with interior in q85 band; empty box list = identity roundtrip"
+    },
+    "material": "synthetic sharp-composed sheets only — zero real case data"
+  },
+  "cliSuite": {
+    "command": "node --test test/cli-mask-image.test.ts",
+    "tests": 4,
+    "pass": 4,
+    "fail": 0,
+    "exitCode": 0,
+    "covers": "lca mask-image argument parsing (usage exit 2 named; missing files exit 1 named; engine named errors ride runtime tier), PNG rect roundtrip with stdout silent + receipt on stderr last line matching pixel truth, JPEG ellipse roundtrip, --boxes-file perception hand-off (corner boxes {x0,y0,x1,y1}, ticket-9 {x,y,width,height}, receipt span wrappers, accumulation with --rect/--ellipse)"
+  },
+  "mcpSuite": {
+    "command": "node --test test/mcp-scrub-image.test.ts",
+    "tests": 4,
+    "pass": 4,
+    "fail": 0,
+    "exitCode": 0,
+    "note": "supplementary evidence only: pii_scrub_image is the MCP face (ticket 21 surface) over the same ticket-9 masker — base64 + vault workspace handle paths and named errors re-verified green"
+  },
+  "probe": {
+    "command": "staging-ticket9-image/revalidate-20261130-probe.mjs (outside the repo; engine module + sharp imported by absolute URL; two independent runs over identical fixture construction, stdout byte-identical — RUNS_IDENTICAL=true; stderr 0 bytes both runs)",
+    "fixture": "fresh synthetic set distinct from the suite (different dimensions/blocks/colors, plus two branches the suite never exercises): A PNG 321×217 rect #0a7a3c; B JPEG 257×163 ellipse #C0FFEE; C grayscale 1ch b-w PNG rect #FF8000 (the fixed branch); D RGBA 4ch PNG rect #102030 (alpha preservation); empty-box identity 173×109",
+    "run1EqualsRun2": true,
+    "numbers": {
+      "A_pngRect": { "interiorPixelsChecked": 2987, "interiorViolations": 0, "outsidePixelsChecked": 66670, "outsideViolations": 0, "receipt": { "maskedPixels": 2987, "color": "#0a7a3c", "space": "srgb", "reversible": false } },
+      "B_jpgEllipse": { "interiorPixels": 3927, "interiorMaxDelta": 4, "q85BandLimit": 8, "cornerMaxDelta": 0, "haloPixels": 25627, "haloMaxDrift": 0, "haloLimit": 10, "maskedPixels": 8456, "ellipseArea": 8445, "maskedPixelsWithin3pct": true, "colorNormalized": "#c0ffee" },
+      "C_grayscaleFixed": { "fixtureChannels": 1, "lumaExpected": 151, "interiorViolations": 0, "outsideChecked": 5424, "outsideViolations": 0, "receipt": { "channels": 1, "space": "b-w", "color": "#ff8000", "maskedPixels": 720 } },
+      "D_rgba": { "fixtureChannels": 4, "interiorChecked": 720, "interiorViolations": 0, "alphaKept": 720, "outsideChecked": 5424, "outsideViolations": 0, "receipt": { "channels": 4, "space": "srgb", "color": "#102030" } },
+      "identity": { "pixelsChecked": 18857, "violations": 0, "boxesApplied": 0 }
+    },
+    "honestNotes": [
+      "fixtureC initially failed through two probe-side construction bugs (composite keeps 3 bands; toLowerCase drops nothing — #C0FFEE normalizes to #c0ffee with leading zero kept), then exposed the real implementation defect recorded in fixInThisSession — the probe did its job",
+      "JPEG halo drift max 0/255 on this fixture (plain white sheet + flat blocks quantizes stably); the suite's textured-edge measurement (max 2) remains the honest general band",
+      "gray+alpha 2-band native input drops alpha on re-encode (sharp cannot keep a 2-band raw pipeline; old behavior also dropped it) — receipt honest, recorded in fixInThisSession.scopeNote"
+    ]
+  },
+  "gates": {
+    "build": { "command": "npm run build (tsc -p tsconfig.json)", "exitCode": 0 },
+    "fullRegression": { "command": "node --test test/ (hermes node v26.13.1)", "tests": 398, "suites": 21, "pass": 398, "fail": 0, "exitCode": 0, "durationMs": 345820 },
+    "brandScan": { "command": "node 施工门禁/gate.mjs brands legal-cn-anonymizer", "scannedFiles": 409, "hitCount": 8, "allHitsIn": "/eval/results/ known-legacy revalidation artifacts (delivery/docx/ner provenance annotations; ticket-face-exempt, recorded not fixed)", "ticketArtifactsHits": 0, "exitCode": 0 }
+  }
+}
