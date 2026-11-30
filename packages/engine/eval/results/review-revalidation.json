@@ -1,0 +1,66 @@
+{
+  "schemaVersion": "ticket6-review-revalidation-v1",
+  "ranAt": "2026-11-30",
+  "session": "票6 复核环 独立复验（复验留数刷新，零代码改动零新增依赖）",
+  "implementationProvenance": {
+    "ticket6Commit": "2c74dff",
+    "ticket6CommitFull": "2c74dff76e5d51b10432d2a4a39707c279c2f2e8",
+    "isAncestorOfHead": true,
+    "headAtRevalidation": "6d3b0a2",
+    "worktreeCleanAtStart": true,
+    "note": "实现本体已在 2c74dff 落码（复核环核心 archive/session + 本地面板服务 server/panel + CLI review 命令 + 引擎缝 detectText/计划渲染/账本不计次预配号），后经票F3 复核候选队列等按既定缝位扩展；本会话 merge-base --is-ancestor 实核 2c74dff 为 HEAD 祖先、开工工作树零改动。"
+  },
+  "ticketFace": {
+    "decisionEventArchive": "决策事件入档 review-decision-events.json 事项档（vault matters/<matterId>/ 内，安全边界同代号表）：append-only 事件列 seq 1..n 无缝、重载 fail-closed（schema 门 review_events_schema_unsupported / matter 错配具名拒 / seq 断缝 review_events_corrupt_seq / 白名单条目损坏具名拒），全 kind=session_open/confirm/exempt/unexempt/patch_add/annotate/drop/rename_code/undo/redo/apply，actor human|engine（src/review/archive.ts:20-25,45-83,85-101）",
+    "whitelistExemption": "白名单豁免入档+跨会话继承：exempt 为 surface 级（同一写法处处豁免，两种出现同染）、写通落盘 whitelist 段（addedAtSeq 簿记），后续会话开档即继承 exempt 态零新事件，解除豁免回写（session.ts:399-425,206-213；archive.ts:103-116）",
+    "groupedHitPanel": "命中面板分组：groups 按类型计数、每个非 dropped span 恰入一组（session.ts:305-320）；三档徽标与票F3 校验位候选徽标贯通（ReviewSpanView.reason）",
+    "patchAdd": "框选补标：人工 span 带显式处置动作、provenance=manual 诚实进回执；越界/负区间 review_bad_patch_range、未知类型 review_unknown_type、重叠（含豁免面）review_patch_overlap 具名拒，移除标注才腾位；姓名补标吃角色词前缀（申请人X→<申请人A>）（session.ts:473-496）",
+    "annotate": "标注可改：五动作闭集 code/partialMask/fullMask/erase/keep 逐 span 覆盖（review_bad_action 具名拒），from/to 入档（session.ts:444-460）",
+    "undoRedo": "撤销重做：决策态快照栈（whitelist/drop/actions/patches 全量序列化，undoLimit 100），undo/redo 亦入档、白名单随快照回写；空栈 review_undo_empty/review_redo_empty；代号改名走账本自身 UNIQUE 历史链不入标注栈（粒度决定已记施工单 designQuestion，session.ts:369-373,515-535）",
+    "renameCode": "逐实体编辑代号+代号表行内编辑：ledger.rename UNIQUE 守卫（撞现显名 ledger_display_taken 具名拒）同步全文件历史别名链、入档 rename_code（session.ts:507-513）",
+    "locateOriginal": "定位原文：代号表行 firstOffset= reviewed 文本内首现偏移，面板定位跳转（session.ts:82-89,322-333）",
+    "planRender": "复核定稿按人审所见精确渲染：buildPlan 只收 active span（豁免/dropped 不进计划）、按 start 排序、重叠具名 review_plan_overlap；engine.scrubText({plan}) 走计划渲染不再二次检出；预配号不计次（allocateFor count=false），渲染真实计次出现数不失真（session.ts:540-548,553-581）",
+    "localPanelServer": "独立可运行面板：startReviewServer 127.0.0.1 单绑（默认临时口）+同源 JSON API（GET / 面板页、GET /api/state、POST /api/decision|apply|shutdown）+写来源守卫（POST 必带 x-lca-review:1 头，跨源无 CORS 预检不可驱动=403 review_write_origin_guard，server.ts:21,158-162）+单页零外部资产面板（原文高亮/框选补标/分组命中面板/代号表行内编辑/决策事件列表/撤销重做/定稿回执，panel.ts PANEL_HTML）；apply 写调用方指定 outPath、回执不携原文面、定稿后决策冻结、双定稿 review_already_applied 具名拒；关服存代号表",
+    "cliReview": "CLI 交互形态：lca review --matter(必带) --in(必带) --out(默认 <in>.sanitized) --no-ner --port；面板 URL 走 stdout、review panel: http://127.0.0.1:<port>；检出一次、定稿落盘、关闭时存代号表、shutdown 退 0、用法错退 2（src/cli/lca.ts:614-690）",
+    "engineSeams": "引擎缝：detectText（规则+NER+合并+角色标签一次检出，NER 在场即真推理）供复核视图与渲染输出同源；错误面=review_matter_mismatch/review_applied/review_bad_span_index 具名拒",
+    "jusciteNote": "juscite 面板直调属波4 接口面，本票按票面落复核环核心+独立面板两形态（本地服务+CLI），验收=人审全流程走通，两形态均已实测"
+  },
+  "acceptanceRuns": {
+    "ticketSuite": {
+      "command": "node --test test/review-loop.test.ts（hermes node 26，packages/engine）",
+      "exit": 0,
+      "numbers": "tests 12 / pass 12 / fail 0 / duration_ms 8050",
+      "covers": "会话视图/分组/预配号；confirm/exempt/drop/annotate 入档 seq 1..n 无缝+豁免 surface 级两种同染；计划等价 parity（无决策计划渲染=plain scrub 逐字节+counts 全同+出现次数 [1,2] 簿记）；计划渲染按人审所见（豁免不进计划/补标 manual 进计划+角色前缀/标注改 keep/回执零原文/还原往返恒等 restored=1）；undo/redo 含白名单回写+空栈具名拒+undo/redo 入档；改名 UNIQUE 具名拒+入档；白名单跨会话继承零新事件+落盘 schema 门；补标越界/重叠/未知类型/坏动作/坏索引/定稿后冻结全具名拒；档案损坏具名错（schema/seq）；HTTP 全流程 walkthrough（面板页/state/403 守卫/决策五连/undo-redo 往返/422 具名错/apply 落盘/双定稿拒/定稿冻结/事项档 9 kind/持久代号表还原恒等）；CLI e2e（面板 URL/补标+定稿/shutdown 退 0/事项档+代号表+输出落盘）；用法错退 2"
+      },
+    "independentProbe": {
+      "command": "node probe.mjs（仓外 staging-ticket6-review，dist 构建面，全新合成材料与套件/前票探针夹具池零交叠：容云筝/霍栖梧/嵩岳文传传媒有限公司/13387650921/15601347259/案号（2026）津和执保全12号；GB11643 合规证号 11010219881111415X 脚本内现算）",
+      "exit": 0,
+      "numbers": "PROBE_PASS=true checks=57 failed=0（复跑两次确定性全同）",
+      "covers": "票面主验收=人审全流程走通四段：①引擎面会话全决策链（session_open 入档/分组 partition/预配号 4 span/keep 轨案号不动/代号表 firstOffset 逐行解析回表面/框选补标<申请人A>带角色前缀/exempt surface 级入档/confirm/annotate id→keep/undo-annotate/undo-whitelist 回空/redo 双恢复/改名 org 代号→〈机构丙〉+UNIQUE 撞名 ledger_display_taken 具名拒/计划渲染=补标角色前缀+豁免两种原样+keep 证号原样+案号原样+改名代号在场+原机构名零残留/回执零原文面+manual provenance/restore 往返恒等 restored=2 leftover=[]/定稿 apply 入档 11 事件 seq 无缝 9 kind 全）；②跨会话白名单继承（新会话开档 phone 即 exempt 零新事件/计划不含豁免面/活跃面补标可入/豁免面补标 review_patch_overlap 具名拒）；③HTTP 面板面（面板页含框选补标提示/state 端点/403 写来源守卫/confirm-exempt-patch-annotate 四决策 200/重叠 422 具名/undo-redo 往返/apply 落盘逐字节=返回 text/partial 形状 容****筝+豁免原样+keep 原样/双定稿 422/定稿冻结 422/事项档 8 事件 seq 无缝/持久代号表 restore）；④CLI 子进程端到端（面板 URL/补标+定稿 counts code=1 partialMask=4/shutdown 200/退出 0/事项档含 apply+代号表+输出三件落盘）；⑤fail-closed 三门（档案 schema 具名拒/seq 断缝具名拒/matterId 穿越 review_bad_matter_id 具名拒）",
+      "honestFirstRunFixes": "首跑 2 处失败均系探针自写 bug 非产品行为，如实记录：①改名目标误取已被人审 annotate→keep 的 id_card span 的 code（keep 轨无代号 code=null），账本以 ledger_unknown_code: null 具名拒——fail-closed 正确行为，改取活跃 code 轨 org span；②manual span 回执 code 断言误写全角〈申请人A〉，实际渲染与回执为半角 <申请人A>（与套件断言 <原告A> 同款形状），改半角后过。另初稿两处草稿残留（Part2 无意义断言、Part3 未用变量）在首跑前已清理不计失败。"
+    },
+    "fullRegression": {
+      "command": "npm test（node --test test/，21 套件）",
+      "exit": 0,
+      "numbers": "tests 398 / pass 398 / fail 0 / duration_ms 351759——与票2/票3/票4/票5 复验基线 398/398 逐数一致"
+    },
+    "build": { "command": "npm run build（tsc -p tsconfig.json）", "exit": 0 },
+    "canonGate": {
+      "command": "node tools/canon-gate.ts",
+      "exit": 0,
+      "numbers": "v42 contact 15/15（基线 9/15）、id 3/3（基线 0/3）、fpr 0、defaultMatrix 87/87（disabled 0）、fixtures 87/87+28/28（fpRate 0）、coreRecall 42/42——与 HEAD 钉值一致"
+    },
+    "verifyDist": {
+      "command": "node src/dist/verify-dist.ts",
+      "exit": 0,
+      "numbers": "nerFiles 6 / fontFiles 2 / fontBytes 16438472 / zipBytes 154518856——与钉值一致"
+    }
+  },
+  "brandScan": {
+    "command": "node 施工门禁/gate.mjs brands legal-cn-anonymizer（工作区根）",
+    "exit": 1,
+    "numbers": "scannedFiles 407 / hitCount 7",
+    "disposition": "7 命中全部位于 /eval/results/ 已知遗留路径（docx-revalidation.json 6 条+ner-revalidation.json 1 条，均系票3/票4 复验会话留数内的来源对照文字），按票面明文豁免记录不修；本票新增面（本文件+仓外 staging 探针）品牌零命中，无其他命中。"
+  },
+  "verdict": "票6 验收断言（人审全流程走通）全数独立实跑通过：票6 套件 12/12 + 仓外独立探针 57/57（会话全决策链/跨会话白名单继承/HTTP 面板 walkthrough/CLI 子进程端到端/fail-closed 三门，两形态=本地服务+CLI 均实测）+ 全量回归 398/398 与四票基线逐数一致 + tsc/canon-gate/verify:dist 钉值全对上。台账 D1（逐 span 复核环/决策事件入档/白名单豁免/命中面板分组/框选补标/标注可改/撤销重做）与 C2（逐实体编辑代号/代号表行内编辑/定位原文）机制行为面逐项实测在案；juscite 面板直调按票面留波4，不在本票验收内。"
+}
