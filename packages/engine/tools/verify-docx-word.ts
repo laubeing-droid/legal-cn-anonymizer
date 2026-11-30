@@ -150,7 +150,11 @@ async function main(): Promise<void> {
   const engine = createEngine({ mode: "partial", ner: false });
   let result;
   try {
-    result = await scrubDocxBuffer(original, engine);
+    // The comment cleanup is a ticket-13 switch (default OFF = kept state,
+    // covered by test/docx-parts.test.ts). This script is the ticket-4
+    // acceptance face ("delText/清批注 + layout trace-free in Word"), so it
+    // opts into the removal switch to exercise that face end to end in Word.
+    result = await scrubDocxBuffer(original, engine, { removeComments: true });
   } finally {
     await engine.dispose();
   }

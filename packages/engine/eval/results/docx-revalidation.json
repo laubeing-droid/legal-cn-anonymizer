@@ -1,0 +1,95 @@
+{
+  "schemaVersion": "ticket4-docx-writeback-revalidation-v1",
+  "ranAt": "2026-11-30",
+  "session": "票4 docx 原位替换 独立复验（复验留数刷新；一处在票验收脚本内的一行修复，如实记录见 staleAssertionFix）",
+  "implementationProvenance": {
+    "ticket4Commit": "8f03afa",
+    "ticket4CommitFull": "8f03afa56ef6e9d4b9f534078449ac42922360d7",
+    "isAncestorOfHead": true,
+    "headAtRevalidationStart": "1d5632b3855120f08f20c3ee9c1e1787ea3969e3",
+    "followUpCommitsTouchingThisFace": {
+      "ticket13_commentSwitch": "13f3847",
+      "ticket10_wordTables": "b9f0aa7",
+      "ticket5_ledger": "8686ce2",
+      "ticket7_deliveryCheck": "6deee19"
+    },
+    "allAncestorsOfHead": true,
+    "ancestryCheck": "git merge-base --is-ancestor <c> HEAD → exit 0 逐个实核（8f03afa/13f3847/b9f0aa7/8686ce2/6deee19 全部 ancestor-ok）",
+    "note": "docx 面在其后各票按既定缝位扩展（票13 批注/页眉页脚/水印开关化、票10 Word 表格引擎挂进 extractDocxText 与回执），票4 主缝位（跨 w:t 绝对偏移原位替换/掩码变体回配/双路）未改名"
+  },
+  "equivalenceMapping": {
+    "ledgerRow": "B1（docx 原位替换；随验涉及 B7 清批注开关态、C3 expandMaskVariants 面）",
+    "crossWtAbsoluteOffset": "元典 DocxInPlaceRestoreService 机制（机制规格 §11.4）→ src/writeback/docx.ts applyInPlace（raw-offset XML 扫描器充当 DOM，替换面外逐字节保真）",
+    "maskVariantRefit": "元典 expandMaskVariants → docx.ts expandMaskVariants + locateByText(maskVariants)（半/全角星号×星串宽度笛卡尔展开）",
+    "dualPath": "元典 IN_PLACE 优先/GENERATED 兜底（FileWordDocumentService）→ docx.ts scrubDocxBuffer strategy=in_place|rebuilt（跨段 gap 具名 docx_apply_change_crosses_gap 即回退）",
+    "delTextCommentCleanup": "脱敏猫 delText+清批注历史 → docx.ts cleanDocumentXml（w:del 块整除/commentRange 标记摘除/comments* 部件+Content_Types Override+rels Relationship+trackChanges 旗标；票13 起移除为开关 removeComments，默认保留态就地净化）",
+    "libreOffice": "零信 LibreOffice 渲染预览按台账 B1 裁决不背（无此依赖）"
+  },
+  "staleAssertionFix": {
+    "found": "复验首跑 npm run verify:docx-word 得 comments_cleared=false 确定性失败（此前两次『exit 0』系本会话管道写法 $? 取 tail 退出码的假象，非验脚本真绿）",
+    "rootCause": "tools/verify-docx-word.ts 自票4 提交后从未改过；票13（13f3847）把清批注改为默认保留的开关时只更新了测试套件、漏了这份票4 验收脚本——脚本脱敏调用不传 removeComments，净化稿合法保留 1 条批注，而断言仍要求 sanitized comments==0（票4 原语义）",
+    "fix": "脚本脱敏调用显式 { removeComments: true }（+5/-1 行）：票4 验收脚本的脸=清批注+版面无痕，走开关即验票面；保留态语义由 test/docx-parts.test.ts 13 断言把守（现行默认）",
+    "postFixRun": "11/11 checks 全真 exit 0（sanitized {paras:7,tables:1,comments:0,revisions:0} / original {paras:7,tables:1,comments:1,revisions:1}）",
+    "ownerNote": "如业主意指验收脚本应验保留态（comments==1 且文本已净化）而非移除态，一行可切回——现按票4 脸（清批注）执行"
+  },
+  "acceptanceRuns": {
+    "ticket4Suite": {
+      "command": "node --test test/docx-writeback.test.ts（hermes node 26）",
+      "result": "tests 9 / pass 9 / fail 0 / duration_ms 327",
+      "coverage": "跨三 w:t 手机号掩码落位、实体 &amp; 解码往返、跨段落 gap 具名失败、掩码变体全角匹配、E2E in_place/alias/rebuilt 三路、keep 跳过与 code 缺失具名错"
+    },
+    "ticket13SwitchSuite": {
+      "command": "node --test test/docx-parts.test.ts",
+      "result": "tests 13 / pass 13 / fail 0 / duration_ms 342",
+      "coverage": "开关矩阵 8 态全绿（默认保留态就地净化+水印忽略不记账+三移除件 references/overrides/rels/部分件一致摘除）+ keep 态结构存活"
+    },
+    "wordComAcceptance": {
+      "command": "node tools/verify-docx-word.ts（票4 指名验收：Word 打开版面无痕）",
+      "exit": 0,
+      "checks": ["word_opened_original", "word_opened_sanitized", "tables_equal", "paragraphs_equal", "comments_cleared", "revisions_cleared", "text_has_mask", "text_has_id_mask", "text_original_phone_absent", "text_hidden_phone_absent", "original_kept_for_compare"],
+      "result": "pass=true 11/11 全真",
+      "wordView": "sanitized paras=7 tables=1 comments=0 revisions=0；original paras=7 tables=1 comments=1 revisions=1；每文件独立 Word 实例（COM RPC 0x800706Bx 怪癖，quit_failed 记录不致命）"
+    },
+    "build": {
+      "command": "npm run build (tsc -p tsconfig.json)",
+      "exit": 0
+    },
+    "independentProbe": {
+      "command": "仓外 temp 驱动脚本直引 dist/index.js 构建面 + 全新合成夹具（值与套件夹具零交叠）跑 scrubDocxBuffer → 解包 XML 往返比对",
+      "exit": 0,
+      "probePass": true,
+      "evidence": "strategy=in_place；结构计数 {p:3,tbl:1,tr:1,tc:1} before==after（结构 diff 零差）；textRoundTrip=true；zipReparsed=true；residualHits=0；掩码落位 186****1866 与 440301********5534；原手机/证号/邮箱 raw XML 零残留；案号（2025）深宝法民初77号 保留；w:tbl/w:tc 结构存活",
+      "bonusObservation": "首版夹具证号校验位错（GB11643 真校验位=4）引擎拒遮——F3 fail-closed 行为顺带实证后换合规证号复跑",
+      "honesty": "首跑 PROBE_EXIT=1 系探针夹具错误（非法校验位证号），非引擎缺陷；已在结果中如实留痕"
+    },
+    "canonGate": {
+      "command": "npm run gate",
+      "exit": 0,
+      "v42": "contact 15/15（基线 9/15）id 3/3（基线 0/3）fpr 0",
+      "fixtures": "positives 87/87 negatives 28/28（fpRate 0）coreRecall 42/42 defaultMatrix 87/87"
+    },
+    "verifyDist": {
+      "command": "npm run verify:dist",
+      "exit": 0,
+      "numbers": "nerFiles 6 fontFiles 2 fontBytes 16438472 zipBytes 154518856"
+    },
+    "fullRegression": {
+      "command": "node --test test/",
+      "exit": 0,
+      "result": "tests 398 / pass 398 / fail 0 / suites 21 / duration_ms 351938",
+      "baselineMatch": "与票2/票3 复验基线 398/398·21 套件逐数一致（含本票新断言在内无回归）"
+    },
+    "brandScan": {
+      "command": "施工门禁/gate.mjs brands legal-cn-anonymizer（工作区根执行）",
+      "exit": 1,
+      "result": "405 文件扫描 1 命中",
+      "hit": "packages/engine/eval/results/ner-revalidation.json:15「元典」——位于票面明文豁免的 /eval/results/ 已知遗留路径（票3 复验会话留数文件），按票面记录不修；非本票新增面，越票改动留业主/票3 口径处理"
+    }
+  },
+  "ticketFaceVerdict": {
+    "inPlaceFirst": "真实证：套件 E2E in_place + Word COM + 独立探针三路 strategy=in_place 零回退；重建兜底路 strategy=rebuilt 套件实证（强制 + 段落=行数断言）",
+    "maskVariantRefit": "真实证：expandMaskVariants 全角/半角/星串宽度展开 + locateByText 变体定位命中断言",
+    "delTextCommentCleanup": "真实证：removedDelTextBlocks=1 / removedCommentParts=1（移除态）/ comments 部件 text+author 元数据就地净化与全遮（保留态）/ trackChangesFlagRemoved=true / revisions 1→0",
+    "layoutTraceFree": "真实证：Word COM 11/11（表格数/段落数与原件一致、掩码可见、原表面不可见）+ 结构 diff 双路零差 + zip 重解析通过"
+  }
+}
