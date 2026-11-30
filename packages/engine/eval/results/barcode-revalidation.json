@@ -3,13 +3,14 @@
   "ticket": "20",
   "ledgerRow": "A7 (功能聚合台账: 视觉:二维码/条码 — V2, 复用 zxing; 字段宇宙 §8 二维码/条码(可能编码身份)→遮, 视觉 zxing; 站2 路C 感知五路之一)",
   "implementationCommit": "a4a5c41",
-  "revalidatedAt": "2026-11-30",
-  "revalidation": "independent re-run in the orchestrator re-dispatch closure round (third re-verification, after afaf6e7 and c06e847); zero code changes, zero new dependencies",
+  "revalidatedAt": "2026-12-01",
+  "revalidation": "independent re-run in the orchestrator re-dispatch closure round (fourth re-verification, after afaf6e7 / c06e847 / af0b7e9); zero code changes, zero new dependencies",
   "lineage": {
     "implementationCommit": "a4a5c41 (feat(engine): 二维码票 — zxing-wasm@3.1.8, src/barcode detect+redact, suite, THIRD_PARTY_NOTICES)",
     "firstRevalidation": "afaf6e7 (2026-11-29)",
     "secondRevalidation": "c06e847 (2026-11-30, ran at HEAD=4181c44)",
-    "ancestryCheck": "git merge-base --is-ancestor: a4a5c41 → HEAD(b50fe20) YES; working tree clean at session start (git status 0 entries); zxing-wasm re-read at node_modules/zxing-wasm/package.json → 3.1.8"
+    "thirdRevalidation": "af0b7e9 (2026-11-30, ran at HEAD=b50fe20)",
+    "ancestryCheck": "git merge-base --is-ancestor: a4a5c41 → HEAD(301063e, 票19 第四轮收口) YES; working tree clean at session start (only the transient untracked packages/engine/debug.log crashpad file, per convention never committed); zxing-wasm re-read at node_modules/zxing-wasm/package.json → 3.1.8"
   },
   "provenance": {
     "npmPackage": {
@@ -26,7 +27,7 @@
     "tests": 19,
     "pass": 19,
     "fail": 0,
-    "durationMs": 48568.4037,
+    "durationMs": 3010.4766,
     "coverage": [
       "six-symbology synthetic encode/decode roundtrip identity (QR CJK / DataMatrix / Code128 / Aztec / PDF417 / EAN-13)",
       "page-level detection GT IoU >= 0.6; two symbols on one page; symbology filter formats:['QRCode']",
@@ -37,55 +38,63 @@
   },
   "fullRegression": {
     "command": "node --test test/ (packages/engine)",
-    "tests": 400,
-    "pass": 400,
+    "tests": 401,
+    "suites": 21,
+    "pass": 401,
     "fail": 0,
-    "durationMs": 481470.1106,
+    "cancelled": 0,
+    "skipped": 0,
+    "durationMs": 433980.1869,
     "exitCode": 0,
-    "note": "400/400 matches the ticket-16/18/19 closure baseline; duration slower than the 345-353s band of prior sessions (machine load this session), a timing number not a gate"
+    "note": "401/401 matches the ticket-16/17/18/19 closure baseline; duration inside the observed 345-481s band of prior sessions"
   },
   "gates": {
-    "tsc": "tsc -p tsconfig.json → TSC_EXIT=0",
-    "canonGate": "tools/canon-gate.ts → GATE_EXIT=0; v42 contact 15/15 (baseline 9/15), id 3/3 (baseline 0/3), fpr 0 — matches pinned values recorded through the 16/18/19 closure chain",
+    "tsc": "npm run build (tsc -p tsconfig.json) → TSC_EXIT=0",
+    "canonGate": "tools/canon-gate.ts → GATE_EXIT=0; v42 contact 15/15 (baseline 9/15), id 3/3 (baseline 0/3), fpr 0 — matches pinned values recorded through the 16/17/18/19 closure chain",
     "verifyDist": "src/dist/verify-dist.ts → VERIFY_DIST_EXIT=0, ok:true, nerFiles 6, fontFiles 2, fontBytes 16438472, zipBytes 154518856"
   },
   "probe": {
-    "command": "staging-ticket20-barcode/probe-barcode.mjs (workspace staging, OUTSIDE the repo; engine src imported by absolute file URL; sharp/zxing-wasm resolved via createRequire anchored at packages/engine) → EXIT=0 run1 and run2",
-    "fixtures": "freshly generated and disjoint from BOTH the suite fixtures (SYN-TICKET20-*) and the first-revalidation probe (REVAL-T20-*): payloads PROBE20-QR-律隐探针-7f3a9c / PROBE20-DM-探针-0x2B / PROBE-39-2026; three-symbol page 1000x1400 (suite: two-symbol 800x1100, prior probe: two-symbol 1300x1100); symbology mix QR+DataMatrix+Code39 (fresh: Code39 stretched 3x vertically — vertical stretch does not change 1D decodability, removes thin-axis GT IoU sensitivity; suite used Code128); placements (620,120)/(120,620)/(120,1280); 30deg-rotated QR page; JPEG q88; margin 6; mask color #0055aa; zero real-case pixels",
-    "checksTotal": 42,
+    "command": "staging-ticket20-barcode-r4/probe-barcode-r4.mjs (workspace staging, OUTSIDE the repo; engine src imported by absolute file URL; sharp/zxing-wasm resolved via createRequire anchored at packages/engine) → EXIT=0 run1 and run2",
+    "fixtures": "freshly generated and disjoint from the suite fixtures (SYN-TICKET20-*) AND all three prior probes (REVAL-T20-* / PROBE20-*): payloads RND4-QR-探针R4-c81e7d / RND4-P417-合成-r4-2026 / EAN 5901234123457 (valid check digit) / RND4-DM-INV-4488; three-symbol page 960x1320 (suite: two-symbol 800x1100 & 1400x1200; probes: 1000x1400 & 1300x1100); symbology mix QR+PDF417+EAN-13 (suite page: QR+Code128; probe3: QR+DataMatrix+Code39), PDF417/EAN stretched vertically (fit:fill — decodability unchanged, thin-axis GT IoU sensitivity removed); placements (600,90)/(80,760)/(80,1120); QR rotated -25deg (probe3: +30deg, suite: none); INVERTED DataMatrix recall scene (suite inverted: QRCode only; prior probes: none); JPEG q92 (suite 85, probe3 88); margin runs default-2 and 10 (suite 12, probe3 6); mask color #3465a4 (suite #ff0000, probe3 #0055aa); symbology filter formats:['PDF417'] (suite & probe3: 'QRCode'); zero real-case pixels",
+    "checksTotal": 52,
     "checksFailed": 0,
-    "determinism": "two runs EXIT=0 both; probe-results.json deterministic fields identical (session timestamp excluded), stdout byte-identical across runs, stderr 0 bytes",
+    "determinism": "two runs EXIT=0 both; stdout byte-identical across runs (cmp), stderr 0 bytes both runs; probe-results.json 52 ok:true / 0 ok:false",
     "roundtrip": {
       "QR-CJK": { "payloadIdentity": true },
-      "DataMatrix": { "payloadIdentity": true },
-      "Code39": { "payloadIdentity": true }
+      "PDF417-stretched": { "payloadIdentity": true },
+      "EAN13-stretched": { "payloadIdentity": true }
     },
     "pageDetection": {
       "threeSymbolsFound": 3,
-      "iou": { "qr": 1.0, "dm": 0.9819, "c39": 0.9008 },
-      "symbologyFilterQRCodeOnly": true,
-      "rotatedQr": { "found": true, "rotationReported": 30 }
+      "iou": { "qr": 1.0, "p417": 1.0, "ean": 1.0 },
+      "symbologyFilterPDF417Only": true,
+      "rotatedQr": { "found": true, "rotationReported": -25 },
+      "invertedDataMatrix": { "found": true, "isInverted": true, "payloadIdentity": true }
     },
     "kill": {
       "measured": "after scrubImageBarcodes the masked output is fed back through zxing's own reader with default options AND generous recall knobs (tryHarder/tryRotate/tryInvert all on) — the undecodable claim is measured, never assumed",
-      "png": { "detected": 3, "masked": 3, "pixelsMasked": 124675, "decodeDefault": 0, "decodeGenerous": 0 },
-      "jpeg088": { "masked": 3, "decodeGenerous": 0 },
-      "margin6": { "pixelsMasked": 132815, "decodeGenerous": 0 },
-      "customColor0055aa": { "burnCenter": "[0,85,170]", "decodeGenerous": 0 },
+      "png": { "detected": 3, "masked": 3, "pixelsMasked": 149473, "decodeDefault": 0, "decodeGenerous": 0 },
+      "jpeg092": { "masked": 3, "decodeGenerous": 0 },
+      "rotatedPage": { "masked": 1, "decodeGenerous": 0 },
+      "invertedPage": { "masked": 1, "decodeGenerous": 0 },
+      "margin10": { "pixelsMasked": 173089, "decodeGenerous": 0 },
+      "customColor3465a4": { "burnCenter": "[52,101,164]", "decodeGenerous": 0 },
       "receiptPayloadLeak": false,
       "receiptSchema": "barcode-redaction-receipt-v1",
+      "spansFormatExact": ["EAN13", "PDF417", "QRCode"],
       "outputSha256MatchesOutput": true,
       "cleanPassthroughByteIdentical": true,
       "pixelPlane": "all three burn centers [0,0,0]; far corner (5,5) untouched [255,255,255]"
     },
     "ok": true,
-    "note": "first run of this probe session had two probe-side bugs, honestly recorded: Code39 at writer scale 5 overflowed the 1000px page (sharp composite dimension error) → payload shortened + vertical stretch; an invalid URL construction in the result-dump line → plain relative path. Both were probe-script fixes; zero engine code touched. The earlier Code39 IoU 0.5930 (<0.6) at scale 4 unstretched is likewise probe-fixture geometry, not an engine miss — the engine burned and killed the symbol regardless (margin default 2 covers the measured 1-2px zxing position slop on linear codes)."
+    "capabilityBoundary": "honest annotation measured this session: zxing-wasm@3.1.8 decodes inverted reflectance for QRCode/DataMatrix/Aztec ONLY — PDF417 and 1D linear codes do not decode inverted (diagnostic: negate() then readBarcodes with generous knobs → 0 decodes). The engine's recall knobs are all ON; the ceiling is the pinned upstream library. Consequence: an inverted-print linear/PDF417 symbol is not recalled and therefore not burned. Whether to add an engine-side negate-retry second pass is a ticket-unspecified design decision, recorded as a design question for the owner (not built, anti-overengineering default).",
+    "note": "first probe attempt of this session had a probe-side fixture choice the library could not satisfy (inverted PDF417 scene → 0 detections, TypeError in the probe's own assertion line); a 7-symbology diagnostic identified the inverted-decodable set and the fixture moved to inverted DataMatrix. Probe-script fix only; zero engine code touched."
   },
   "brandScan": {
     "command": "\"C:/Users/being/AppData/Local/hermes/node/node.exe\" 施工门禁/gate.mjs brands legal-cn-anonymizer (workspace root)",
-    "scannedFiles": 415,
-    "hitCount": 9,
+    "scannedFiles": 417,
+    "hitCount": 7,
     "newCodeHits": 0,
-    "note": "all 9 hits live in /eval/results/ revalidation-record files refreshed by OTHER tickets' closure sessions (票3 ner / 票4 docx / 票7 delivery / 票9 image records carrying source-attribution texts) — the ticket-ruled known-legacy class (记录不修); zero hits on any ticket-20 surface (src/barcode, test/barcode-detect.test.ts, package.json, package-lock, THIRD_PARTY_NOTICES, index.ts). Reconciliation with the previous record's 400/0: that state held at HEAD=4181c44 after the F6 rebrand (64d3ec4); the 9 known-legacy hits returned when tickets 3/4/7/9 closure sessions re-wrote their own record files with source attributions, and the 16/18/19 closure chain measured the same 415/9. Honest measurement of the current HEAD, not a regression of this ticket."
+    "note": "all 7 hits live in /eval/results/ revalidation-record files refreshed by OTHER tickets' closure sessions (docx-revalidation.json ×5, image-revalidation.json ×1, ner-revalidation.json ×1, all carrying source-attribution texts) — the ticket-ruled known-legacy class (记录不修); zero hits on any ticket-20 surface (src/barcode, test/barcode-detect.test.ts, package.json, package-lock, THIRD_PARTY_NOTICES, index.ts). File-count reconciliation: 417 now vs 415 in the previous record because other tickets' closure rounds have since added their own record files under /eval/results/."
   }
 }
