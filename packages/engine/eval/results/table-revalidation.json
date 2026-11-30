@@ -1,7 +1,7 @@
 {
-  "schemaVersion": "ticket10-table-revalidation-v1",
-  "ranAt": "2026-11-30",
-  "session": "票10 Excel 原生+Word 表格引擎 复验收口——本会话独立复验零代码改动零新增依赖（复验留数落账载体）",
+  "schemaVersion": "ticket10-table-revalidation-v2",
+  "ranAt": "2026-12-01",
+  "session": "票10 Excel 原生+Word 表格引擎 第二轮独立复验收口（编排器 2026-12-01 复验波，与票3-票9 各获第二轮/第三轮复验提交同一模式）——本会话零代码改动零新增依赖（复验留数落账载体）",
   "implementationProvenance": {
     "ticket10MainCommit": "b9f0aa7",
     "ticket10MainCommitFull": "b9f0aa7d631ab727df168a1fbea635a73a6e65d5",
@@ -11,68 +11,73 @@
       "ticketF8_zipThreeFaces": "b3e9fa8 (2026-11-29)",
       "note1_perfTextDedupCache": "53a5321 (2026-11-30)"
     },
-    "headAtRevalidationStart": "0a3f55b34b4b0dcb793561936c6d15aed6f07d86",
-    "ancestryCheck": "git merge-base --is-ancestor <c> HEAD → exit 0 逐个实核（b9f0aa7/b3e9fa8/53a5321 全部 ancestor-ok）；开工工作树零改动（git status 空）"
+    "firstClosureCommit": "a13927b (2026-11-30 17:11, 第一轮复验收口，r1 探针 30 检查三路实跑)",
+    "headAtRevalidationStart": "7a0a6d8186ded35301cf0be7cfc0e289b8a2f31a (票9 第三轮复验收口提交)",
+    "ancestryCheck": "git merge-base --is-ancestor b9f0aa7 HEAD / a13927b HEAD → 全 ancestor-ok 实核；开工工作树零改动（git status 仅 crashpad 瞬态 debug.log）",
+    "zeroCodeChangeProof": "git diff HEAD --stat -- packages/engine/src/writeback/spreadsheet.ts packages/engine/src/writeback/table-header.ts packages/engine/src/writeback/docx.ts packages/engine/test/table-engine.test.ts packages/engine/package.json THIRD_PARTY_NOTICES.md → 空（票10 面六文件零改动）"
   },
   "equivalenceMapping": {
     "ledgerRow": "B6（表格：Word 表格引擎 V1.5 + Excel 原生 V2 → 本票落地；A13 表头行命中机制同缝）",
     "excelNativeModelPath": "参考实现 Excel 原生机制（exceljs 原位改字保结构）→ src/writeback/spreadsheet.ts editViaExcelModel：单元格文本/富文本分片/超链接文字/数字型逐格走引擎 seam，写后 verifyExcelModelOutput 做条目集 diff + 逐格内容往返 + 公式结构往返 + 合并数对账，验证不过即降级（fallbackReason 具名）",
     "zipFallback": "票面『降级=zip 级 sharedStrings 替换』→ scrubViaZipPath 三面（票F8）：xl/sharedStrings.xml 字符串 + 工作表 <f> 公式字符串字面量与 t=\"str\" 缓存 <v> + inlineStr 单元格，一本工作簿账本贯穿；面外全部部件（图表/透视表/VBA/无面工作表）逐字节恒等断言",
     "encryptedNeverCrack": "票面『加密件=明确报错转人工，不破解』+ 施工单 §0.6 排除项 → assertPlainXlsxContainer：OLE 魔数 + EncryptedPackage 流 → xlsx_encrypted_manual_review（默认与强制 zip 策略 alike 拒绝，模块内无任何密码处理路径）；老格式 OLE → xlsx_unsupported_container（票12 口径具名）",
-    "headerRowHit": "参考方 spreadsheetHeaderSearchRows 思路（表头行命中，台账 A13 面，转译为正典类别关键词表）→ table-header.ts HEADER_FIELD_KEYWORDS 数据表 + xlsx spreadsheetHeaderSearchRows 选项（默认 [1]）+ docx tableHeaderRows 选项（每表统一生效，声明行不做数据行扫描——机制按设计，探针首轮即实证该语义）",
+    "headerRowHit": "参考方 spreadsheetHeaderSearchRows 思路（表头行命中，台账 A13 面，转译为正典类别关键词表）→ table-header.ts HEADER_FIELD_KEYWORDS 数据表 + xlsx spreadsheetHeaderSearchRows 选项（默认 [1]）+ docx tableHeaderRows 选项（每表统一生效，声明行不做数据行扫描）",
     "wordTableEngine": "台账 B6 Word 表格引擎 → docx.ts 嵌套感知 tbl/tr/tc 记账（栈式 table id）+ 表头语义列回执（locator=tableN）+ 跨 w:t 单元格内替换复用票4 原位机制",
-    "multiSheetUnifiedMapping": "多 Sheet 统一映射 → 工作簿级单账本（engine.ts ScrubTextOptions.ledger 票10 缝）：同面同号跨表/跨面（字符串/数字型/富文本/超链接文字/公式字面量/缓存结果/inlineStr）一致，账本 restore 往返恒等"
+    "multiSheetUnifiedMapping": "多 Sheet 统一映射 → 工作簿级单账本（engine.ts ScrubTextOptions.ledger 票10 缝）：同面同号跨表/跨面（字符串/数字型/富文本/超链接文字/公式字面量/缓存结果/inlineStr）一致，账本 restore 往返恒等",
+    "sharedFormulaFace_r2New": "本轮深化钉死（套件与 r1 均只到 cellValueInfo 单元级）：干净 shared formula 工作簿 exceljs 模型路全程处理——载入 master={formula,result,ref,shareType:shared}/slave={sharedFormula,result}，模型内字面量+缓存消毒，回写 <f t=\"shared\" ref=\"A2:A3\" si=\"0\"> 与 <f t=\"shared\" si=\"0\"/> zip 级结构存活；脏工作簿（同行号重复 <row> 元素）exceljs 丢 master 值且 slave 回写 prepare 硬抛 'Shared Formula master must exist above and or left of clone' → 模型路抛错 → 具名 fallbackReason → zip 路保 <f> 结构并消毒字面量+缓存、面外逐字节恒等——fail-safe 链全绿"
   },
   "acceptanceRuns": {
     "ticket10Suite": {
       "command": "node --test test/table-engine.test.ts（hermes node 26 解释器）",
-      "result": "tests 16 / pass 16 / fail 0 / duration_ms 799.5",
+      "result": "tests 16 / pass 16 / fail 0 / duration_ms 795.1",
       "coverage": "excel_model 多表统一映射+表头语义+公式结构+合并存活；未知部件触发降级且面外部件逐字节恒等；强制 zip 三面（票F8）+表头语义诚实申报 not applicable；zip 三面夹具 chart/pivot/VBA 逐字节恒等；无面工作簿零改动；加密/老格式具名拒绝（默认+强制 alike）；spreadsheetHeaderSearchRows 行2 命中/默认行1 不命中/非法行具名错；scanSharedStrings 扫描器单元；cellValueInfo 值型分派；关键词表最长命中；docx 表格引擎（表头语义掩码+结构计数+往返/alias 代码+rebuilt 兜底不掉表头命中/非语义表头零增益/嵌套表独立 id）"
     },
-    "docxRelatedSuites": {
-      "command": "node --test test/docx-writeback.test.ts test/docx-parts.test.ts",
-      "result": "tests 22 / pass 22 / fail 0 / duration_ms 365.3"
-    },
     "build": {
-      "command": "npm run build (tsc -p tsconfig.json)",
+      "command": "node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json（hermes node 26）",
       "exit": 0
     },
     "fullRegression": {
       "command": "node --test test/",
       "exit": 0,
-      "result": "tests 398 / pass 398 / fail 0 / suites 21 / duration_ms 345717.9",
-      "baselineMatch": "与票2-票9 复验基线 398/398·21 套件逐数一致（本票面无回归）"
+      "result": "tests 400 / pass 400 / fail 0 / suites 21 / duration_ms 346150.5",
+      "baselineMatch": "400=HEAD 基线（票9 收口提交口径：0a3f55b 时 398 + 票11/12 在 HEAD 各加 1 测试计数对账），21 套件零回归"
     },
-    "independentProbe": {
-      "command": "仓外 staging-ticket10-table/probe.ts 直引仓库 src + 仓库 node_modules（jszip/exceljs 经 createRequire 同版本解析）+ 全新合成夹具（表面/结构/参数与套件夹具零交叠）",
+    "r1ProbeRerun": {
+      "command": "仓外 staging-ticket10-table/probe.ts 复跑（第一轮收口探针原样）",
+      "exit": 0,
+      "result": "ALL_OK checks=30（留痕 staging-ticket10-table/run4.txt，本轮独立实跑非引用旧日志）"
+    },
+    "independentProbeR2": {
+      "command": "仓外 staging-ticket10-table-r2/probe.ts 直引仓库 src + 仓库 node_modules（jszip/exceljs 经 createRequire 同版本解析）+ 全新合成夹具（表面值/表名/结构参数与套件及 r1 探针零交叠：xlsx/docx 表头行均在第 3 行、docx 跨格手机号拆三个 w:t run、全新 7 组表面值、动态校验位坏证号主体 33010619881102563）",
       "exit": 0,
       "probePass": true,
-      "determinism": "三轮实跑：首轮发现探针自错两处+长度手误一处（见 probeFirstRunHonesty）；修正后连跑两轮输出逐字节 IDENTICAL（31 行 ALL_OK checks=30）",
-      "p1_xlsxModel": "3 表（名册A/财务B/附件C）excel_model：zip 条目集 in=13 out=13 lost=0 added=0；合并 before=1 after=1；同机构跨表同号 <机构名A>（他表异号 <机构名B>）；同手机号三面同号 <手机号A>（字符串/数字型/普通格）；数字型改写文本 numericTypeChanged=1；公式字面量+缓存消毒 literal=1 cached=1 且 SUM(12,30) 结果 42 原样；表头列 8 栏 hits=1（校验位坏证号仅表头语义能抓，格子出 <身份证号A>）；输出文本 0/6 表面残留；加粗表头/日期格/超链接目标保结构（链接文字出代码且可还原）；账本 restore 往返恒等（代码↔原文逐字节）",
-      "p2_zipFallback": "外来部件自然触发降级 fallbackReason=verify:entries_lost:xl/charts/chartP.xml,…；条目集一致；面外 15/15 部件逐字节恒等（图表/透视/VBA/custom/名册A 与附件C 工作表/workbook/rels）；sharedStrings 重解析 si=21 逐项往返恒等、0/5 表面残留（校验位坏证号如实保留=zip 路无表头语义的诚实行为，非泄漏）；公式面 f=2 字面量+缓存消毒、SUM 字面量原样；强制 zip（无外来部件）fallbackReason=undefined residualHits=0",
-      "p3_encrypted": "OLE+EncryptedPackage（偏移 1024，与套件不同）→ xlsx_encrypted_manual_review（默认与强制 zip 双路拒绝，无解密路径）；老格式 OLE → xlsx_unsupported_container（票12 具名）；空输入 → xlsx_empty_input",
-      "p4_docxTables": "三表夹具（表1 表头语义+跨 run 手机号；表2 行2 表头+嵌套表；表3=嵌套）tableHeaderRows=[2]：partial 掩码面 in_place、结构计数 before===after（tables=3 cells=19 tbl=3）0/6 残留；跨 run 手机号连续掩码 137****6666；坏证号（表头独有命中）与合规证号（引擎命中）均掩码；嵌套表手机号 159****1111；表头列回执 locator=table1/table2/table3 共 6 栏；alias 代码面 codes=6、机构/手机号代码账本还原恒等、跨 run 格出连续单代码 <手机号A>；alias 路结构 diff 同样 before===after",
-      "p5_headerRowNegative": "负控：默认 [1]（行1=说明行）headerColumns=0 且校验位坏证号原样保留（无语义不遮，诚实）；声明 [2] → id_card 命中掩码、tbl 结构计数保持"
+      "determinism": "两轮实跑输出逐字节 IDENTICAL（cmp run1.txt run2.txt → 相同，2654 字节，ALL_OK checks=35）",
+      "q1_xlsxModelHeaderRow3": "3 表（花名册/台账/附录）excel_model、spreadsheetHeaderSearchRows=[3]：表头列 5 栏全在行3；hits=1（校验位坏证号 330106198811025636 仅表头语义能抓，格子出 <身份证号A>，基本规则前置复核实漏）；zip 条目集 in=13 out=13 lost=0 added=0；合并 before=1 after=1；同机构跨表同号 <机构名A>；同手机号四面三型（字符串/数字型/普通串/超链文字）同号 <手机号A>；numericTypeChanged=1；公式字面量+缓存消毒 literal=1 cached=1 且 ROUND(1234.5*2,0) 结果 2469 原样；加粗表头/日期格（2027-08-09）/超链目标（archive.example.org）保结构；账本 restore 往返恒等；输出文本 0/7 表面残留",
+      "q2_zipFallback": "外来部件（xl/queryTables/queryP.xml + xl/userCustoms/usrP.bin + docProps/appP.xml，全新路径）自然触发 fallbackReason=verify:entries_lost:xl/queryTables/queryP.xml,…；条目集一致；面外 12/12 部件逐字节恒等；sharedStrings 重解析 si=6 逐项往返恒等、0/3 表面残留；强制 zip fallbackReason=undefined residualHits=0",
+      "q3_encrypted": "OLE+EncryptedPackage（偏移 512，与 r1 的 1024/套件值不同）→ xlsx_encrypted_manual_review（默认与强制 zip 双路拒绝，无解密路径）；老格式 OLE → xlsx_unsupported_container（票12 具名）；空输入 → xlsx_empty_input",
+      "q4_sharedFormula": "a) 干净件：excel_model cells=3 literals=1 cached=2 residual=0；zip 级 <f t=\"shared\" ref=\"A2:A3\" si=\"0\"> 与 <f t=\"shared\" si=\"0\"/> 结构存活；回读 master shareType=shared ref=A2:A3 公式带代码 <手机号A>、slave sharedFormula 指回 A2、缓存消毒；账本 restore 恒等。b) 脏件（重复行元素）：具名降级 fallbackReason='Shared Formula master must exist above and or left of clone'→ zip 路；条目集恒等；面外 5/5 部件逐字节恒等；master <f t=shared ref> 结构+字面量消毒（&lt;手机号A&gt; 转义落盘）+slave 自闭 f 原样；f=2 v=2（数值缓存 <v> 无 t 属性如实不收）+<v>2469</v> 字节原样；literal=1 cached=2 residual=0；restore 恒等",
+      "q5_docxTables": "三表（表1 表头行3+三 run 跨格手机号+坏/好证号；表2 表头行3+嵌套表同面手机号；表3=嵌套）tableHeaderRows=[3]：partial 掩码面 in_place、结构计数 before===after（tables=3 cells=31）0/6 残留；三 run 手机号连续掩码 186****7890；坏证号（表头独有命中）330106********XXXX 与合规证号 320102********0291 均掩码；表头列回执 locator=table1/table2/table3 共 7 栏全在行3；alias 代码面 codes=6、手机/机构代码账本还原恒等、三 run 格出连续单代码；alias 路结构 diff 同样 before===after",
+      "q6_headerRowNegative": "负控：默认 [1]（行1=说明行）headerColumns=0 且校验位坏证号原样保留（无语义不遮，诚实）；声明 [3] → id_card 命中掩码、tbl 结构计数保持"
     },
-    "probeFirstRunHonesty": {
-      "found": "首跑三处探针自错，均非引擎缺陷，如实留痕",
-      "fix1": "校验位手算错：310104198812055315 的 GB11643 合法校验位恰为 5（map[7]='5'，此前误算为 6）——该『坏证号』实为合规证号被引擎基本规则抓走，表头命中因重叠让位为 0；追加 3 破坏校验位后行为符合预期（探针内部顺带实证了校验位闸与表头语义的重叠让位规则）",
-      "fix2": "tableHeaderRows 夹具摆错：该选项每表统一生效，声明 [1,2] 后每表行2 均按表头行处理（headerRows.has(cell.row)→跳过数据行语义扫描）——table1 行2 是数据行故不命中；属机制按设计行事，改夹具为全表统一『行1标题/行2表头/行3起数据』+声明 [2]",
-      "fix3": "17 位主体长度手误（15 位）导致动态校验位出 undefined，改 6+8+3=17 位"
+    "probeSelfErrorHonesty": {
+      "found": "本轮探针开发期三处探针侧偏差，均非引擎缺陷，如实留痕（首跑未落盘，修正后 run1/run2 为证据）",
+      "fix1": "预检夹具手误：preflight-shared.ts 把 A2/B2 写成两个重复 <row r=\"2\"> 元素，据此把『exceljs 载入 shared master 丢值+回写崩溃』误诊为 shared formula 语义固有缺陷——干净 XML 实证（inspect-clean.ts）后纠正：干净件模型路全程可用（Q4a），重复行脏件才有丢 master+崩溃链（Q4b）——两条行为各自钉死，误诊记录在案",
+      "fix2": "withForeignParts 夹具字面量语法手误（0xr2=0）当场修复",
+      "fix3": "Q4b『numeric formula+cache untouched』断言写严：scan.text 不含数值缓存 '2469' 是如实出界行为（B2 无 t 属性→t=\"str\" 面不收），拆为 f 面文本断言+输出 <v>2469</v> 字节原样断言"
     },
     "brandScan": {
       "command": "施工门禁/gate.mjs brands legal-cn-anonymizer（工作区根执行，hermes node 26）",
       "exit": 0,
-      "result": "410 文件扫描 9 命中",
-      "hits": "全部位于 /eval/results/ 已知遗留复验留数路径（delivery/docx/image/ner-revalidation.json 的来源对照文字，前票落账载体，票面明文豁免记录不修）；本票新增工件（本文件+探针）品牌零命中，无其他命中"
+      "result": "417 文件扫描 7 命中",
+      "hits": "全部位于 /eval/results/ 已知遗留复验留数路径（docx-revalidation.json 4 + image-revalidation.json 1 + ner-revalidation.json 1 的来源对照文字，前票落账载体，票面明文豁免记录不修）；本票新增工件（本文件 v2+r2 探针）品牌零命中，无其他命中"
     }
   },
   "ticketFaceVerdict": {
-    "excelNativeStructureKept": "真实证：探针 P1 zip 条目集 13→13 lost=0 added=0 + 合并 1→1 + 加粗/日期/超链接目标保结构；套件 excel_model 断言同向",
-    "fallbackZipSharedStrings": "真实证：探针 P2 外来部件触发+强制两路；面外 15/15 部件逐字节恒等；sharedStrings 重解析逐项恒等；套件 zip 三面断言同向（票F8 面）",
-    "encryptedNamedErrorNeverCrack": "真实证：探针 P3 三路具名拒绝（默认/强制/老格式/空输入），模块内无密码处理路径（assertPlainXlsxContainer 先于一切解析）",
-    "roundTripIdentity": "真实证：探针 P1/P4 账本 restore 代码↔原文逐字节恒等（含代码+后缀句式）；zip 面 sharedStrings/sheet 重解析逐项恒等；套件 restore 断言同向",
-    "headerRowHit": "真实证：探针 P1 xlsx 表头列 8 栏+坏证号独有命中、P5 docx 行声明正反两路；套件 xlsx 行2 命中/默认不命中/非法行具名错断言同向",
-    "wordTableEngine": "真实证：探针 P4 三表+嵌套+跨 run 单元格全绿、结构 diff before===after；套件 docx 表格引擎 4 断言同向"
+    "excelNativeStructureKept": "真实证：r2 探针 Q1 zip 条目集 13→13 lost=0 added=0 + 合并 1→1 + 加粗/日期/超链目标保结构；Q4a shared formula zip 级结构存活；套件 excel_model 断言同向",
+    "fallbackZipSharedStrings": "真实证：r2 探针 Q2 外来部件触发+强制两路、面外 12/12 部件逐字节恒等、sharedStrings 重解析逐项恒等；Q4b 脏件具名降级链全绿；套件 zip 三面断言同向（票F8 面）",
+    "encryptedNamedErrorNeverCrack": "真实证：r2 探针 Q3 三路具名拒绝（默认/强制/老格式/空输入），模块内无密码处理路径（assertPlainXlsxContainer 先于一切解析）",
+    "roundTripIdentity": "真实证：r2 探针 Q1/Q4/Q5 账本 restore 代码↔原文逐字节恒等；zip 面 sharedStrings/sheet 重解析逐项恒等；套件 restore 断言同向",
+    "headerRowHit": "真实证：r2 探针 Q1 xlsx 表头行3 五栏+坏证号独有命中、Q6 docx 行声明正反两路；套件 xlsx 行2 命中/默认不命中/非法行具名错断言同向",
+    "wordTableEngine": "真实证：r2 探针 Q5 三表+嵌套+三 run 跨格单元格全绿、结构 diff before===after；套件 docx 表格引擎 4 断言同向"
   }
 }
