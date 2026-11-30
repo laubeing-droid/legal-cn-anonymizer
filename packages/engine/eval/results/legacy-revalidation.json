@@ -1,0 +1,35 @@
+{
+  "schemaVersion": "legacy-revalidation-v1",
+  "ticket": "12",
+  "ledgerRow": "功能台账 B1 docx 行·老格式双轨直读注（word97/xls97/CFB 系列为引擎侧二进制直读，不依赖文档转换器）+ 资产台账「word97/CFB 双轨直读机制」行（抄机制：容器/记录模型自研直读清单，配 docx 层）",
+  "implementationCommit": "7814315 (票12本体: writeback/cfb.ts CFB 复合文件解析器+写入器, writeback/xls97.ts BIFF8 记录模型 SST/LABELSST/LABEL/FORMULA+STRING 逐记录重发回写, writeback/word97.ts FIB+CLX 分片表主域提取+文本区重建, tools/legacy-samples.ts 自产合成样本生成器+CLI 落盘, test/legacy-formats.test.ts, test/fixtures/legacy/office-probe.{doc,xls} 本机办公套件实产夹具〔tools/probe-legacy-com.ps1 由合成文本生成〕)",
+  "revalidatedAt": "2026-11-30",
+  "revalidation": "independent re-run in the ticket-12 acceptance session (after aeb8f36 ticket-11 closure, HEAD at session start; working tree clean). One minimal root-cause fix to src/writeback/word97.ts found by the out-of-repo probe (fixInThisSession); everything else re-verified unchanged.",
+  "fixInThisSession": {
+    "file": "packages/engine/src/writeback/word97.ts",
+    "found": "piece-straddling detection crash: scrubDoc97Buffer scrubs the pieces-joined text, then maps each change into per-piece slices without clipping — a surface crossing a piece boundary (possible in genuinely edited documents; piece boundaries fall at arbitrary CP offsets) produced a negative start in the continuation piece, so spliceChanges threw change_overlap and the writeback was refused for a legitimate document. Not covered by the suite: the multi-piece fixture splits defaultDocParagraphs at mid=45 which lands in a plain region, so no surface ever straddled; the test name claimed cross-piece coverage it did not deliver. Found by the independent probe's fresh fixture whose split point lands inside the phone number (probe first run crashed at the split-piece check with change_overlap; failure trace in the ticket-12 session transcript, reproduced by the new suite regression test).",
+    "fix": "clip the per-piece mapping: start=max(0,c.start-sliceStart), end=min(sliceEnd-sliceStart,c.end-sliceStart), and carry the replacement only in the piece containing the change's start (continuation fragments become deletions) so the joined text still equals scrub.text exactly — the existing doc97_verify_text_roundtrip verify enforces this. Module diff +7/-3 (one mapping block + comment).",
+    "regressionTest": "test/legacy-formats.test.ts 'word97: detection straddling a piece boundary writes back once (regression)' (suite 17 -> 18): split point asserted inside the phone, code applied exactly once (no per-fragment duplication), re-parse equality, restore round trip over the straddling surface"
+  },
+  "ticketSuite": { "command": "node --test test/legacy-formats.test.ts (hermes node 26)", "tests": 18, "pass": 18, "fail": 0 },
+  "fullRegression": { "command": "node --test test/ (hermes node 26)", "tests": 400, "pass": 400, "fail": 0, "exitCode": 0, "durationMs": 353424, "note": "399 pre-existing (ticket-11 baseline) + 1 new piece-straddle regression test from this session; zero regressions" },
+  "build": { "command": "npm run build (tsc -p tsconfig.json)", "exitCode": 0 },
+  "canonGate": { "command": "node tools/canon-gate.ts", "exitCode": 0, "v42": "contact 15/15 (baseline 9/15), id 3/3, fpr 0", "fixtures": "positives 87/87, negatives 28/28 (fpRate 0), coreRecall 42/42, defaultMatrix 87/87" },
+  "distVerify": { "command": "node src/dist/verify-dist.ts", "exitCode": 0, "zipBytes": 154518856 },
+  "brandScan": { "command": "node gate.mjs brands legal-cn-anonymizer (from workspace root)", "scannedFiles": 412, "hitCount": 9, "ticketArtifactsHits": 0, "note": "9 hits all in known-legacy /eval/results/ revalidation artifacts of earlier tickets (source-label prose in provenance strings) — recorded, not fixed, per ticket rule; this ticket's own files (word97.ts, legacy-formats.test.ts, legacy-revalidation.json) zero hits" },
+  "independentProbe": {
+    "location": "out-of-repo staging (staging-ticket12-cfb/probe.mts), fresh synthetic surfaces zero overlap with the suite fixtures (suite: 13812345678/13900139000/110105199003074210/test.user@example.com; probe: 18674219955/15929175831/probe.ticket12@example.org/GB11643 check digit computed in-script/结算方/存查 sheets), run against the dist build face",
+    "command": "node probe.mts (hermes node 26), three runs, stdout byte-compared",
+    "runs": 3,
+    "runsByteIdentical": true,
+    "bytesPerRun": 1981,
+    "sampleArtifactsWrittenToDisk": ["cfb-fresh.bin 9216B", "cfb-difat.bin 7762944B", "probe-fresh.xls 2560B", "probe-fresh.doc 7168B"],
+    "checks": 51,
+    "checkGroups": {
+      "P1_cfbContainer": "fresh tree (mini 288B/416B + regular 6000B + nested storage) write->parse streams byte-exact, rebuild idempotent, DIFAT-overflow path (7.7MB stream, fatCount>109 -> DIFAT sector chain) byte-exact round trip, bad magic named cfb_bad_magic",
+      "P2_xls97": "record_rebuild strategy; codes in cells (<手机号A>/<邮箱A>/<手机号B>); originals absent; residualHits=0; sharedStringsReplaced=2; inlineLabelsEdited=1; extsstDropped=1; structurePreserved; rules-only bare names kept (honest, NER-only class); sheet names survive; lbPlyPos lands on each sheet BOF; rebuilt SST exact sanitized set; restore round trip byte-exact; partial mode 186****9955 mask style; workbook-scoped ledger same surface same code across two files; FilePass planted fresh -> xls97_encrypted_manual_review",
+      "P3_word97": "single-piece extract exact + cpBeyondMain=0; text_region_rebuild; four codes; originals absent; changesApplied=4; residualHits=0; ccpTextOut honest; re-parse equals receipt text; fcMin stable; fcMac=fcMin+2*len; restore round trip exact; piece-straddling phone (split mid=15 inside phone [11,22)) scrubs with pieces=2 and exactly one code — the fix-in-this-session path; compressed cp1252 piece extracts/sanitizes/re-parses/restores; no-PII container byte-exact passthrough; fEncrypted named doc97_encrypted_manual_review"
+    }
+  },
+  "verdict": "pass"
+}

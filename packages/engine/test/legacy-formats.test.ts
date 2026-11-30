@@ -329,6 +329,37 @@ test("word97: multi-piece piece table scrubs across piece boundaries", async () 
   }
 });
 
+test("word97: detection straddling a piece boundary writes back once (regression)", async () => {
+  // The split point must land INSIDE the phone number: joined length 28,
+  // mid=14, phone occupies [9,20) — the piece boundary cuts "13812345678"
+  // into "1381234" + "5678". Pre-fix this crashed with change_overlap
+  // (negative clipped start in the continuation piece) and the old
+  // multi-piece fixture never actually straddled a surface.
+  const engine = createEngine({ ner: false, mode: "alias" });
+  try {
+    const joined = `被告李四，联系电话${PHONE}，案由合同纠纷。`;
+    const mid = Math.floor(joined.length / 2);
+    assert.ok(
+      mid > joined.indexOf(PHONE) && mid < joined.indexOf(PHONE) + PHONE.length,
+      `split point ${mid} inside phone [${joined.indexOf(PHONE)},${joined.indexOf(PHONE) + PHONE.length})`,
+    );
+    const doc = buildDoc97Sample({ paragraphs: [joined], splitPiece: true });
+    const result = await scrubDoc97Buffer(doc, engine, {});
+    assert.equal(result.writeback.pieces, 2);
+    assert.equal(result.text.split("<手机号A>").length - 1, 1, "code applied exactly once, not per fragment");
+    const cfb2 = parseCfb(result.doc);
+    const wd2 = rootStream(cfb2.root, "WordDocument")!;
+    const tbl2 = rootStream(cfb2.root, "0Table")!;
+    const fib2 = parseFib(wd2, tbl2.length);
+    const rt = extractDocText(wd2, parseClx(tbl2, fib2.fcClx, fib2.lcbClx), fib2.lw[3]!);
+    assert.equal(rt.text, result.text, "rebuilt piece table re-parses to the receipt text");
+    const restored = result.ledger.restore(result.text);
+    assert.equal(restored.text, joined, "restore round trip over the straddling surface");
+  } finally {
+    await engine.dispose();
+  }
+});
+
 test("word97: compressed (cp1252) piece extracts and round trips", async () => {
   const engine = createEngine({ ner: false, mode: "alias" });
   try {

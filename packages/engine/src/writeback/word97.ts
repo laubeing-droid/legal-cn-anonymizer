@@ -424,12 +424,16 @@ export async function scrubDoc97Buffer(
       const sliceStart = docCursor;
       const sliceEnd = sliceStart + mainCount;
       const slice = doc.text.slice(sliceStart, sliceEnd);
+      // Straddling changes (a surface crossing the piece boundary — possible
+      // in genuinely edited documents): the replacement rides the piece that
+      // contains the change's start; continuation fragments in later pieces
+      // clip to deletions, so the joined text still equals scrub.text exactly.
       const inSlice = changes
         .filter((c) => c.start < sliceEnd && c.end > sliceStart)
         .map((c) => ({
-          start: c.start - sliceStart,
-          end: c.end - sliceStart,
-          replacement: c.replacement,
+          start: Math.max(0, c.start - sliceStart),
+          end: Math.min(sliceEnd - sliceStart, c.end - sliceStart),
+          replacement: c.start >= sliceStart ? c.replacement : "",
         }));
       const mainText = inSlice.length > 0 ? spliceChanges(slice, inSlice) : slice;
       docCursor = sliceEnd;
