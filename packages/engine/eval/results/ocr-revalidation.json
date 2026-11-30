@@ -3,9 +3,9 @@
   "ticket": "16",
   "ledgerRow": "A8 (功能聚合台账: OCR 扫描件 — 图片 OCR+涂盖; PaddleOCR 转 ONNX 走 ort 减 Python 边车; 断点续传+纠错三范围; 纠错证据链 ocr_correction{candidates,evidence,geometry}+repeat_digits; V2)",
   "implementationCommit": "24a4c0d",
-  "priorRevalidationCommit": "960818f",
+  "priorRevalidationCommit": "f37194b",
   "revalidatedAt": "2026-11-30",
-  "revalidation": "independent re-run in the ticket-16 acceptance session (master table note: ticket 16 had no standalone revalidation artifact while siblings 17-20 do — this file closes that completeness gap); zero code changes, zero new dependencies; re-run against HEAD ab40613 with ~30 intervening commits (MCP/gateway/CLI/PDF-replace/excel/ner) — no OCR-path drift observed",
+  "revalidation": "independent re-run in the ticket-16 closure dispatch session (the orchestrator re-dispatched the ticket after the sibling closures; this file refreshes the revalidation record with a fresh full-gate run); zero code changes, zero new dependencies; re-run against HEAD d656ab7 (ticket-15 closure) — no OCR-path drift observed",
   "provenance": {
     "note": "hash-only recomputation this session (model binaries never read): repo master files vs models/manifest.json 'ocr' pins — all four match exactly; the manifest records the intake source (RapidOCR e7edb012372f9ec5cf9e38a1e1e7b6abd489a2e7, Apache-2.0, redistribution in THIRD_PARTY_NOTICES.md); fail-closed pin integrity (missing/tampered/no-manifest → ocr_model_unavailable / ocr_model_mismatch) re-verified by the suite's asset test",
     "assets": [
@@ -41,13 +41,14 @@
     "fixture": "fresh synthetic PNG — four lines rendered with the in-repo NotoSansSC master font (valid mod-11 ID, mobile phone, doubled-trailing-digit ID run, agent name); surfaces distinct from the test suite's fixtures; zero real-case data",
     "runs": 2,
     "run1EqualsRun2DeterministicFields": true,
+    "crossSessionNote": "this session's two fresh rounds (staging probe-run3/probe-run4) are deterministic-field-equal to each other and to the prior closure session's stored rounds (probe-run1/probe-run2); only wall-clock timings vary",
     "numbers": {
       "ocr": {
         "lineCount": 4,
         "textIdenticalToFixture": true,
         "lineScores": [0.9999, 0.9999, 0.9998, 0.9999],
         "meanLineScore": 0.9999,
-        "timingsMs": { "det": 307.608, "cls": 27.953, "rec": 138.773 }
+        "timingsMs": { "det": 293.664, "cls": 26.356, "rec": 145.92 }
       },
       "recognition": {
         "spansOnCorrectedText": ["id_card", "phone", "id_card", "name"],
@@ -102,17 +103,18 @@
   },
   "suites": {
     "ticket16Tests": "13/13 pass, 0 fail (node --test test/ocr-pipeline.test.ts, exit 0)",
-    "fullRegression": "397/397 pass, 0 fail (node --test test/, exit 0)",
+    "fullRegression": "400/400 pass, 0 fail (node --test test/, exit 0, 349.8s — matches the ticket-15 closure baseline)",
     "tsc": "exit 0",
     "canonGate": "exit 0 (v42 contact 15/15, id 3/3, fpr 0, defaultMatrix 87/87 — pinned values)",
-    "verifyDist": "exit 0 (10 checks, modelReleaseTag 26.11.28, assets ner-cn-v3 + pdf-font-noto-sans-sc, fontBytes 16438472)",
-    "brandScan": "exit 0 — 400 files scanned, 0 hits (this artifact included; probe script with synthetic surfaces stays outside the repo in the ticket-16 staging dir)"
+    "verifyDist": "exit 0 (nerFiles 6, fontFiles 2, fontBytes 16438472, zipBytes 154518856)",
+    "brandScan": "exit 0 — 415 files scanned, 9 hits, all inside packages/engine/eval/results/ known-legacy record files (delivery/docx/image/ner revalidation artifacts quoting ledger-row and mechanism-spec attributions); ticket-face rule: hits under /eval/results/ are recorded legacy, not fixed; zero hits in OCR source/tests/manifest/this artifact (kept brand-word-free by construction)"
   },
   "notes": [
     "checkpoint container is the engine's own ocr-checkpoint-v1 JSON matter record — the mechanism (pause/resume, per-item persistence, skip-completed-on-resume, finish-removes-container, corrupt fail-closed) is transcribed; the container format is not copied (equivalence, not format clone)",
     "correction evidence chain: ocr_correction{candidates, evidence, geometry} with evidence-gated auto-apply (checksum/pattern) and candidate-only honesty when no structural evidence; repeat_digits is the doubled-pair collapse rule; three scopes occurrence/document/project with project sync store (ocr-project-corrections-v1) in the vault-side matter dir",
     "surface containment: full before/after surfaces live only in the vault-side chain (repo rule 2); receipts carry lengths + single-char candidates, zero surface leak re-verified by probe and suite",
     "image masks are irreversible at type level (reversible:false per span); text plane is the engine's sanitization-report-v1 over the corrected OCR text",
-    "performance left as recorded numbers only (chain wallMs 1591.535ms for a 4-line image this machine) — no gate; performance double-gates are wave-end matters"
+    "performance left as recorded numbers only (chain wallMs 1529.178ms for a 4-line image this session; det 293.664 + cls 26.356 + rec 145.92 ms) — no gate; performance double-gates are wave-end matters",
+    "companion change recorded honestly: the working tree carried a perf.json raw-number refresh (previous session's bench rerun leftover, docx p95 2.952s still inside the 10s gate) — committed with this dispatch per house precedent, not produced by this ticket"
   ]
 }
