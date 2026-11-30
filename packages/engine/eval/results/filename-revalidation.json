@@ -1,0 +1,49 @@
+{
+  "schemaVersion": "filename-revalidation-v1",
+  "ticket": "14",
+  "ledgerRow": "A14 (功能聚合台账: 文件名/目录名脱敏 — 参考方特色类目〔默认开启〕, 决策 V2 小件; 验收口径=合成文件树改名往返+回执含文件名变更记录)",
+  "implementationCommit": "789e2c4",
+  "revalidatedAt": "2026-11-30",
+  "revalidation": "independent re-run in the ticket-14 acceptance session (HEAD at session start = d1d3022, the ticket-13 closure commit; implementation commit 789e2c4 verified as a HEAD ancestor via merge-base --is-ancestor; working tree clean at start). Zero product-code changes in this session — all first-run probe failures were probe-side expectation bugs, recorded in honestNotes; engine behavior matched the committed suite throughout.",
+  "wiring": {
+    "canonSwitch": "rules/cn-canon-v1.yaml filename_redact (label 文件名, track mask, enabled true, skeleton true, layer files) — off = feature no-op with receipt enabled:false",
+    "exports": "scanTreeNames/splitStemExt/sanitizeTreeNames/restoreTreeNames/matterRenameMapPath + receipt/map types re-exported from src/index.ts",
+    "detectorSeam": "injectable NameDetector; default rulesNameDetector (deterministic rules), engine.detectText plugs in structurally unchanged"
+  },
+  "suite": {
+    "command": "node --test test/filename.test.ts",
+    "tests": 7,
+    "pass": 7,
+    "fail": 0,
+    "exitCode": 0,
+    "covers": "alias rename round-trip with full receipt records (tree + contents byte-identical after restore, receipt carries per-span type/action/provenance/code/rendered and zero original surfaces), engine.detectText detector seam, partial/full fullwidth-filler rendering and round-trip, keep-track case number stays + structural extension guard (ASCII trailing segment structural; non-ASCII pseudo-extension stays in the scan surface), fail-closed (unreadable root / rename conflict / erased-empty name / map schema / path escape / state mismatch / target exists), canon switch off = no-op"
+  },
+  "probe": {
+    "command": "staging-ticket14-filenames/probe.mjs (outside the repo; engine imported from the dist build face by absolute file URL; three runs, stdout byte-identical — 139B x 3, cmp clean)",
+    "fixture": "fresh synthetic tree distinct from the suite fixture pool: phone 17763201985; org 嵩阳规划勘察设计有限公司 (suffix-detectable, 12 chars); id 440301198911156024 (GB11643 checksum computed in-script); keep-track case number （2026）沪0107民初8765号; 5 files + 2 directories (one directory carries the phone writing)",
+    "runsIdentical": true,
+    "numbers": {
+      "aliasRoundtrip": { "scannedFiles": 5, "scannedDirectories": 2, "changes": 4, "unchanged": 3, "countsCode": 4, "countsKeep": 1, "residualHits": 0, "mapEntries": 4 },
+      "c1CrossSurface": "phone writing pre-booked on the matter ledger the way a content run would; file name AND directory name spans both reuse the same code <手机号A>",
+      "receiptHonesty": "receipt JSON carries zero original surfaces (phone/org/id strings absent) and no originalName field; originals live only in the vault-side rename map under matterRenameMapPath",
+      "diskSafety": "all sanitized name components free of Windows reserved characters < > : \" / \\ | ? * and control chars; case-number file untouched (keep track); renamed directory reachable with its child",
+      "restore": { "restored": 4, "nameTreeIdentical": true, "contentsByteIdentical": true },
+      "partial": { "phone": "177＊＊＊＊1985", "org": "嵩阳规＊＊＊＊限公司 (head ceil(12/4)=3 + 4 fillers + tail 3 = 10 chars)", "restored": 2 },
+      "failClosed": "pre-existing target name → filename_rename_conflict named rejection, tree untouched; switch off → enabled:false, changes 0, tree untouched",
+      "probeChecks": { "checks": 48, "failed": 0, "probePass": true }
+    },
+    "honestNotes": [
+      "probe first run: 3 failures, all probe-side expectation bugs, zero engine defects — (1)/(2) own tree miscounted as 4 files/2 unchanged where the fixture builds 5 files (unchanged 3 = unchanged dir + case-no file + unchanged child); (3) partial org length guessed as 12 (n) where renderMask keeps ceil(n/4) head + FIXED 4 fillers + ceil(n/4) tail = 10 for a 12-char span (consistent with the suite's 8-char org → 2+4+2=8)",
+      "probe material generation bug, caught by the engine's fail-closed shape: an 18-char id body + appended check digit = a 19-char string correctly matched by NO rule (the 18-digit shape is a hard precondition) — regenerated from a 17-char body, script-computed check digit 4, fires id_card mask track (precheck-verified)",
+      "probe exit code is 0 by construction (assertions report through PROBE_PASS/checks/failed, not process exit) — pass/fail reads from the printed counters"
+    ]
+  },
+  "gates": {
+    "build": { "command": "npm run build (tsc -p tsconfig.json)", "exitCode": 0 },
+    "canonGate": { "command": "npm run gate", "exitCode": 0, "v42": { "contact": "15/15", "id": "3/3", "fpr": 0, "defaultMatrix": "87/87" } },
+    "verifyDist": { "command": "npm run verify:dist", "exitCode": 0, "nerFiles": 6, "fontFiles": 2, "zipBytes": 154518856 },
+    "fullRegression": { "command": "node --test test/ (hermes node v26.13.1)", "tests": 400, "suites": 21, "pass": 400, "fail": 0, "exitCode": 0, "durationMs": 344886 },
+    "brandScan": { "command": "node 施工门禁/gate.mjs brands legal-cn-anonymizer (workspace root)", "scannedFiles": 414, "hitCount": 9, "allHitsIn": "eval/results/ known-legacy revalidation artifacts (ticket-face-exempt, recorded not fixed)", "ticketArtifactsHits": 0, "exitCode": 0 }
+  },
+  "material": "synthetic file trees only — zero real case data; rename maps written to probe tmpdirs"
+}
