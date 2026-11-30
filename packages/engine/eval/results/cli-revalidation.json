@@ -1,0 +1,48 @@
+{
+  "schemaVersion": "ticket23-cli-revalidation-v1",
+  "ranAt": "2026-12-01",
+  "session": "票23 CLI 全量+剪贴板/直贴 复验留数刷新（编排器复派；本会话零代码改动零新增依赖；实现本体已在库；钦定 hermes node v26.13.1 通道）",
+  "implementationProvenance": {
+    "ticket23Commit": "305ef93",
+    "ticket23CommitMessage": "feat(engine): 票23 CLI 全量+剪贴板/直贴——rules 子命令（revision+add/update/remove/enable JSON 变更协议+黑白名单+spreadsheetHeaderSearchRows，台账 A13/D6）+clip 剪贴板/直贴入口（台账 D7）+退出码契约回归套件（0/1/2/3/4/5 全数实测）",
+    "ticket23Files": "src/cli/lca.ts + src/cli/clipboard.ts + src/rules/custom.ts + src/index.ts exports（customRules/白名单豁免/whitelistResidual 具名计数）+ test/cli-full.test.ts",
+    "isAncestorOfHead": true,
+    "headAtRevalidation": "de686f1",
+    "ancestryCheck": "git merge-base --is-ancestor 305ef93 HEAD → yes；305ef93 de686f1 → yes（2026-12-01 实核）",
+    "postImplementationDrift": "lca.ts +641 行/index.ts +149 行系后续票按各自票面对 CLI 的扩展（F10 pdf-mode/F11 model 硬败/F12 mask-image/F16 mcp 入口/票24 lapx/票25 doctor）；票23 专属三件（src/rules/custom.ts、src/cli/clipboard.ts、test/cli-full.test.ts）自 305ef93 零漂移（git diff --stat 实核）"
+  },
+  "mechanismMapping": {
+    "ledgerRows": "D6（CLI：退出码契约 0/1/2/3(未授权)/4(忙碌)/5(后台不可用) 照捐赠方语义吸收+rules 子命令）+ D7（剪贴板/直贴=「输入文本」入口 → clip 命令）+ A13（rules CLI JSON 变更协议 revision+add/update/remove/enable+黑白名单+spreadsheetHeaderSearchRows 表头命中；LLM 生成正则部分按台账仍 V2 不在本票）",
+    "donorSpecCrossCheck": "竞品机制规格 .md 行为描述对表（干净室：只读机制规格）：三命令面退出码契约 0/1/2/3(未授权)/4(忙碌)/5(后台不可用)、rules list/apply JSON 变更协议（revision+add/update/remove/spreadsheetHeaderSearchRows/enable）、文本直贴入口——三面语义全数吸收，CLI 命令名保留本仓中性命名（scrub/restore/clip/rules），台账 D6 聚合结论「保留我们 CLI+吸收退出码契约语义」逐字落地",
+    "exitCodes": "0=成功；1=运行时失败（含交付检查 blocked/剪贴板工具失败/portable_project_*）；2=用法错（未知命令/缺参/rules 协议具名违规 rules_revision_conflict|rules_add_exists|rules_update_missing|rules_remove_missing|rules_enable_missing|rules_bad_rule|rules_bad_document|rules_list_conflict）；3=未授权（matter_not_found/ledger_bad_matter_id）；4=忙碌（matter_busy 活 pid 锁/review 端口占用）；5=后台不可用（ner_worker_failed/ner_inference_failed/model_unavailable——票 F11 业主裁硬败口径）",
+    "rulesStore": "custom-rules-v1 落 <app dir>/custom-rules.json（配置不在 vault 映射边界内；fail-closed：schema 校验+正则编译+定长先行断言门+tmp/rename 原子写；拒批文档零变更）",
+    "clip": "OS 工具桥零依赖：win32=Set-Clipboard/Get-Clipboard base64 命令行桥（CJK 免 OEM 码页失真、内容不落临时文件、30k 命令行字符帽超帽具名拒）；darwin=pbcopy/pbpaste；linux=wl-clipboard/xclip/xsel 三退；--text 直贴/剪贴板源/--print 镜像 stdout/--restore 反向走 matter 代号表（遮/擦轨类型级不可逆声明如实回执）"
+  },
+  "suiteRuns": {
+    "ticket23Suite": { "command": "node --test test/cli-full.test.ts", "tests": 18, "pass": 18, "fail": 0, "cancelled": 0, "skipped": 0, "durationMs": 48039.2646, "note": "2026-12-01 实测：真子进程 CLI（spawnSync hermes node）+真 OS 剪贴板（PowerShell）+合成材料（虚构手机号/卷宗号/人名，临时目录全部 OS tmp）" },
+    "tscBuild": { "command": "npm run build (tsc -p tsconfig.json)", "exit": 0 },
+    "verifyDist": { "command": "node src/dist/verify-dist.ts", "exit": 0, "nerFiles": 6, "fontFiles": 2, "fontBytes": 16438472, "zipBytes": 154518856, "elapsedMs": 23363 },
+    "fullRegression": { "command": "node --test test/", "tests": 401, "suites": 21, "pass": 401, "fail": 0, "cancelled": 0, "skipped": 0, "durationMs": 349737.947, "exit": 0, "baselineNote": "401/401 与票22 收口后基线计数一致（含 cli-full 18；机载时长 345-481s 带内）" }
+  },
+  "acceptanceAssertions": {
+    "exitZero": "cli contract exit 0：scrub --rules --no-ner（自定义规则+黑名单+白名单同面）→ status 0、stdout=卷宗号****456/王****明偏转、白名单精确面手机号豁免、stderr 回执 sanitization-report-v1 verify.status=pass whitelistResidual=1、span 带 ruleId=dossier/blacklist",
+    "exitOne": "cli contract exit 1：--in 缺文件 → runtime failure 具名 exit 1；clip 剪贴板工具 PATH 剥空 → clipboard_tool_failed exit 1；blocked 交付不落剪贴板（前后剪贴板逐字节相等实测）",
+    "exitTwo": "cli contract exit 2：未知命令/无参/rules 协议八类具名违规（revision 冲突/坏 JSON/add 重复 id/update|remove|enable 缺 id/变长后行断言/未知键/未知子命令）全数 exit 2",
+    "exitThree": "cli contract exit 3：clip --restore 未知 matter → matter_not_found；scrub --matter ../escape → ledger_bad_matter_id（逃逸 matter 命名空间=未授权非崩溃）",
+    "exitFour": "cli contract exit 4：活 pid（测试进程自身）matter 锁 → matter_busy exit 4",
+    "exitFive": "cli contract exit 5：自洽假 manifest（sha256 一致的垃圾 onnx）→ ner_inference_failed backend unavailable exit 5 具名",
+    "rulesLifecycle": "rules 协议单测+CLI 生命周期：add/update/enable/remove 全程 revision 0→4、编译扫描/黑名单/白名单豁免/停用不扫描逐项断言、13 类冲突 fail-closed 且拒批零变更；CLI 侧 apply→list→scrub 反映→停用→复用→remove 全链实测",
+    "clipRoundTrip": "clip 真剪贴板：--text 直贴→剪贴板脱敏面（旧内容被替换）；剪贴板源→--print 镜像 stdout 逐字节断言+回执 sanitization-report-v1；--restore 经 matter 代号表反写剪贴板 restored>=1；blocked 负向=剪贴板零触碰；参数冲突=usage exit 2",
+    "engineIntegration": "引擎级 replace 轨自定义规则入账 codeEntries、verify 绿、span action=code reversible=true（与 canon 不相交 span 纪律共存）"
+  },
+  "brandGate": {
+    "command": "node 施工门禁/gate.mjs brands legal-cn-anonymizer",
+    "scannedFiles": 417,
+    "hitCount": 7,
+    "hitsAllInKnownLegacyPath": "packages/engine/eval/results/{docx(5),image(1),ner(1)}-revalidation.json（来源注记行；票面口径：/eval/results 命中记录不修；exit=1 系 hitCount>0，历轮同口径）",
+    "ticketNewFaceHits": 0,
+    "ticketNewFaceCheck": "票23 五件（src/cli/lca.ts、src/cli/clipboard.ts、src/rules/custom.ts、src/rules/engine.ts、test/cli-full.test.ts）grep -icE 全词表逐文件=0 命中（2026-12-01 实跑）",
+    "exit": 1
+  },
+  "notes": "本会话（2026-12-01）零产品代码改动零新增依赖；工作树开工时净（仅瞬态 crashpad debug.log 未跟踪，历轮惯例不入库；HEAD=de686f1）。勘误：票22 留数记录曾记「rules CLI JSON 变更协议（台账 A13）在 v4.1 编号下无对应票、属票表级缺口」——按 v4.1 §1 票表票23=「CLI 全量+剪贴板/直贴」且本票面明载 rules 子命令（revision+add/update/remove 变更协议），A13 的 rules 协议面已随 305ef93 在票23 落地，该缺口记注就此闭合；A13 剩余 V2 面（LLM 生成正则）按台账仍挂 V2 不在本票。性能双门按施工单 §0-7 只在波末验收把关，本票未设卡。不 push。"
+}
