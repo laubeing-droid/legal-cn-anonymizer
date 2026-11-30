@@ -236,6 +236,35 @@ describe("ticket 17: YuNet face detection (OpenCV Zoo ONNX)", () => {
     }
   });
 
+  test("fixed slots letterbox non-square images to the full static 640×640 (bottom/right pad)", async () => {
+    // 800×600: scale-to-fit gives 640×480 — the static export needs the
+    // bottom/right padding carried to the full 640×640, not /32 rounding.
+    const canvas = createCanvas(800, 600);
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#e8e8e8";
+    ctx.fillRect(0, 0, 800, 600);
+    drawFaceAt(ctx, 400, 300, 95, 120);
+    const png = new Uint8Array(canvas.toBuffer("image/png"));
+    for (const variant of ["fixed640", "int8bq"] as const) {
+      const session = await FaceSession.create({ variant });
+      try {
+        const r = await session.detect(png);
+        assert.equal(r.variant, variant);
+        assert.ok(Math.abs(r.scaleFactor - 0.8) < 1e-3, `${variant} scaleFactor ${r.scaleFactor}`);
+        assert.ok(r.faces.length >= 1, `${variant} detects on non-square letterbox`);
+        const best = r.faces.reduce((a, b) => (b.score > a.score ? b : a));
+        // 0.8-gate fixtures use native-resolution canvases; this letterboxed
+        // 76×96 model-space face lands lower — assert the default 0.6 gate.
+        assert.ok(best.score >= 0.6, `${variant} score ${best.score}`);
+        const cx = (best.x0 + best.x1) / 2;
+        const cy = (best.y0 + best.y1) / 2;
+        assert.ok(Math.abs(cx - 400) < 60 && Math.abs(cy - 300) < 60, `${variant} box center ${cx},${cy} near 400,300`);
+      } finally {
+        await session.dispose();
+      }
+    }
+  });
+
   test("int8bq variant → executable via the ticket-F9 auto-swap (native-first, folded asset with named annotation)", async () => {
     // Was a named fail-closed until ticket F9 (owner ruling A6): the CPU EP
     // still cannot execute blocked DequantizeLinear, so create() now falls

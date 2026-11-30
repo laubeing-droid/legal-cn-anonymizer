@@ -2,9 +2,13 @@
   "schemaVersion": "face-revalidation-v1",
   "ticket": "17",
   "ledgerRow": "A4 (功能聚合台账: 视觉:人脸 — YuNet 232KB, face 默认关, V2, Apache 直接用)",
-  "implementationCommit": "cefc89e",
-  "revalidatedAt": "2026-11-29",
-  "revalidation": "independent re-run in the ticket-17 acceptance session; zero code changes",
+  "implementationCommits": {
+    "body": "cefc89e",
+    "int8bqExecutable": "c7e9e91 (ticket F9, owner ruling A6: TS offline dequantization fold + native-first auto-swap)",
+    "thisSession": "fixed-slot letterbox completion: non-square images letterboxed bottom/right to the full static 640×640 (previously padTo only rounded up to /32, so e.g. 960×720 → 640×480 input was rejected by the static export shape with a raw onnxruntime dimension error; found by this session's independent probe, fixed in src/face/yunet.ts, regression test added)"
+  },
+  "revalidatedAt": "2026-11-30",
+  "revalidation": "independent re-run in the ticket-17 closure session; one in-scope defect fixed (fixed-slot letterbox), otherwise zero code changes",
   "provenance": {
     "note": "triple cross-check recomputed this session: repo files vs manifest pins vs upstream Git-LFS pointer OIDs (raw.githubusercontent.com/opencv/opencv_zoo master) vs the RE-archived vendor-packaged asset (hash-only, contents never read)",
     "dynamic": {
@@ -22,7 +26,7 @@
       "recomputedSha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
       "upstreamLfsOid": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
       "upstreamLfsSize": 232589,
-      "vendorCrossCheck": "RE-archived vendor face_yunet.onnx = 232589 B, SHA256 8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4 → byte-identical to the official-channel 2023mar export"
+      "vendorCrossCheck": "RE-archived vendor face_yunet.onnx (2026-11-24-tuominmao 解包/runtime/resources/support/models/visual-sensitive-v1/face_yunet.onnx) = 232589 B, SHA256 8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4 → byte-identical to the official-channel 2023mar export (recomputed again 2026-11-30)"
     },
     "int8bq": {
       "file": "face_detection_yunet_2023mar_int8bq.onnx",
@@ -31,27 +35,52 @@
       "recomputedSha256": "49f000ec501fef24739071fc7e68267d32209045b6822c0c72dce1da25726f10",
       "upstreamLfsOid": "49f000ec501fef24739071fc7e68267d32209045b6822c0c72dce1da25726f10",
       "upstreamLfsSize": 122489,
-      "executable": false,
-      "reason": "block-quantized DequantizeLinear (block_size=64) not executable under onnxruntime CPU EP (verified 1.23.2/1.31.1); selection fails closed with face_model_variant_unsupported"
+      "executable": "via the pinned float derivation (ticket F9): native-first attempt fails at the CPU-EP canary run (blocked DequantizeLinear, 'block_size must be 0 for per-tensor quantization' — re-observed in this session's probe stderr), auto-swaps to face_detection_yunet_2023mar_int8bq_folded.onnx with face_model_variant_folded annotation",
+      "folded": {
+        "file": "face_detection_yunet_2023mar_int8bq_folded.onnx",
+        "bytes": 248774,
+        "manifestSha256": "9f4f73b653c1bc57ffaee36036f0b42b7633aed566026aee7e2d9b96111a4475",
+        "recomputedSha256": "9f4f73b653c1bc57ffaee36036f0b42b7633aed566026aee7e2d9b96111a4475",
+        "derivedFrom": "face_detection_yunet_2023mar_int8bq.onnx"
+      }
     }
   },
   "detectionProbe": {
-    "material": "procedural canvas-drawn face patterns only — zero real-person imagery",
-    "singleFace": { "faces": 1, "score": 0.8639, "box": [161, 157, 326, 358], "landmarks": 5, "inferMs": 14.1 },
-    "twoFaces": { "faces": 2, "scores": [0.8792, 0.865], "pairIoU": 0.0 },
-    "negativeBlank": { "faces": 0 }
+    "material": "independent probe (workspace staging-ticket17-face/face-probe.mjs, outside the repo), procedural canvas-drawn synthetic scenes only — zero real-person imagery; fixture geometry/palette/scene fresh vs the suite fixtures (960×720 document-card scene, 3 faces fw/fh 130×165 / 55×70 / 85×105)",
+    "fixtureSceneSha256": "768711ec14d03b50…(full in staging face-probe-results.json)",
+    "dynamic": { "faces": 3, "scores": [0.8993, 0.863, 0.8452], "landmarks": 5 },
+    "fixed640": { "faces": 3, "scores": [0.8953, 0.8727, 0.867], "scaleFactor": 0.6667 },
+    "int8bq": {
+      "faces": 3,
+      "resolvedVia": "folded",
+      "foldNote": "face_model_variant_folded",
+      "agreementVsDynamic": { "boxIoU": [0.881, 0.838, 0.953], "maxScoreDelta": 0.0274 }
+    },
+    "negativeDocTextPage": { "faces": 0 },
+    "compose": {
+      "shape": "ellipse",
+      "color": "#336699",
+      "counts": { "facesDetected": 3, "facesMasked": 3, "pixelsMasked": 96368 },
+      "maskedCenterPixel": [51, 102, 153],
+      "spansReversibleFalse": true,
+      "outputSha256Bound": true
+    },
+    "noFacePassthrough": { "byteIdentical": true },
+    "determinism": "two full rounds: detection payload (boxes/scores/landmarks/variants) byte-identical across rounds; only wall-clock inferMs varies (dynamic 27.2→31.3ms, fixed640 11.3→38ms, int8bq 14.1→25.9ms)"
   },
   "suites": {
-    "ticket17Tests": "8/8 pass, 0 fail",
-    "fullRegression": "251/251 pass, 0 fail",
+    "ticket17Tests": "19/19 pass, 0 fail (face-detect 9 incl. new non-square letterbox test + face-int8fold 10)",
+    "fullRegression": "398/398 pass, 0 fail (397 prior + 1 net new)",
     "tsc": "exit 0",
-    "canonGate": "exit 0 (v42 contact 12/15, id 2/3, fpr 0 — pinned values)",
-    "verifyDist": "exit 0 (ner-cn-v3, 6 files, 152952390 bytes)",
-    "brandScan": "347 files scanned, 7 hits, all on known legacy paths (eval/results gold corpora + legacy tests/*.py); zero new hits"
+    "canonGate": "exit 0, pass=true (v42 contact 15/15, id 3/3, fpr 0, defaultMatrix 87/87 — pinned values)",
+    "verifyDist": "exit 0, ok=true, 10 checks (ner 6 files, font 2 files, 16438472 fontBytes, 154518856 zipBytes)",
+    "brandScan": "400 files scanned, 0 hits, exit 0 (node 施工门禁/gate.mjs brands legal-cn-anonymizer, 2026-11-30)"
   },
   "notes": [
     "production slot = 2026may dynamic H/W export (native-resolution inference after bottom/right /32 padding); 2023mar fixed-640 letterbox slot is the byte-identical provenance twin of the vendor-packaged asset",
+    "2026-11-30 fix: fixed-slot letterbox now pads bottom/right to the full static 640×640 (non-square images previously hit a raw onnxruntime shape rejection at detect time; square images were unaffected, which is why the suite stayed green)",
     "face switch stays caller-side (ledger A4: face 默认关); no implicit gate pass",
-    "receipt face-redaction-receipt-v1: reversible:false per-face geometry, outputSha256, no-face input passes through byte-identical (no re-encode)"
+    "receipt face-redaction-receipt-v1: reversible:false per-face geometry, outputSha256, no-face input passes through byte-identical (no re-encode); modelResolvedVia/modelFoldNote carry the F9 auto-swap honestly",
+    "supersedes the pre-F9 int8bq note in the previous revision of this file (executable:false / face_model_variant_unsupported) — retired by c7e9e91"
   ]
 }

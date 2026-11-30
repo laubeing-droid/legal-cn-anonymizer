@@ -262,8 +262,13 @@ export class FaceSession {
       sW = Math.max(1, Math.round(width * scaleFactor));
       sH = Math.max(1, Math.round(height * scaleFactor));
     }
-    const padW = padTo(sW);
-    const padH = padTo(sH);
+    // Fixed-slot exports (2023mar / int8bq) declare a static 640×640 input:
+    // the letterboxed image is padded bottom/right all the way to the full
+    // fixed size. padTo only rounds up to /32 multiples, which leaves
+    // non-square images short of 640 in one dimension and rejected by the
+    // static input shape; padding stays 0 and does not shift coordinates.
+    const padW = this.variant === "dynamic" ? padTo(sW) : FIXED640;
+    const padH = this.variant === "dynamic" ? padTo(sH) : FIXED640;
 
     const pipeline = sharp(input).removeAlpha().toColourspace("srgb");
     const resized =
