@@ -3,14 +3,20 @@
   "ticket": "20",
   "ledgerRow": "A7 (功能聚合台账: 视觉:二维码/条码 — V2, 复用 zxing; 字段宇宙 §8 二维码/条码(可能编码身份)→遮, 视觉 zxing; 站2 路C 感知五路之一)",
   "implementationCommit": "a4a5c41",
-  "revalidatedAt": "2026-11-29",
-  "revalidation": "independent re-run in the ticket-20 acceptance session; zero code changes, zero new dependencies",
+  "revalidatedAt": "2026-11-30",
+  "revalidation": "independent re-run in the ticket-20 acceptance session (second re-verification, after afaf6e7 on 2026-11-29); zero code changes, zero new dependencies",
+  "lineage": {
+    "implementationCommit": "a4a5c41 (feat(engine): 二维码票 — zxing-wasm@3.1.8, src/barcode detect+redact, suite, THIRD_PARTY_NOTICES)",
+    "firstRevalidation": "afaf6e7 (2026-11-29)",
+    "ancestryCheck": "git merge-base --is-ancestor: a4a5c41 → HEAD(4181c44) YES; afaf6e7 → HEAD YES; working tree clean at session start (git status 0 entries)"
+  },
   "provenance": {
     "npmPackage": {
       "name": "zxing-wasm",
       "version": "3.1.8",
-      "installedVersionChecked": "node_modules/zxing-wasm/package.json → name=zxing-wasm version=3.1.8 license=MIT",
-      "note": "ticket-pinned npm name (the literal npm name `zxing-cpp` does not exist on npm — verified at install in a4a5c41); wrapper MIT, the bound zxing-cpp library Apache-2.0 — THIRD_PARTY_NOTICES.md lines 16-17",
+      "installedVersionChecked": "node_modules/zxing-wasm/package.json → name=zxing-wasm version=3.1.8 license=MIT (re-read in this session)",
+      "pinned": "packages/engine/package.json dependencies \"zxing-wasm\": \"3.1.8\" (exact pin)",
+      "note": "ticket-pinned npm name (the literal npm name `zxing-cpp` does not exist on npm — verified at install in a4a5c41); wrapper MIT, the bound zxing-cpp library Apache-2.0 — THIRD_PARTY_NOTICES.md",
       "pureLibrary": "no model asset, no session, no download — the wasm instantiates in-process on first call, so no hash-pin provenance applies (unlike tickets 16-19 model assets)"
     }
   },
@@ -19,7 +25,7 @@
     "tests": 19,
     "pass": 19,
     "fail": 0,
-    "durationMs": 3076.4381,
+    "durationMs": 21192.8905,
     "coverage": [
       "six-symbology synthetic encode/decode roundtrip identity (QR CJK / DataMatrix / Code128 / Aztec / PDF417 / EAN-13)",
       "page-level detection GT IoU >= 0.6; two symbols on one page; symbology filter formats:['QRCode']",
@@ -30,42 +36,42 @@
   },
   "fullRegression": {
     "command": "node --test test/ (packages/engine)",
-    "tests": 251,
-    "pass": 251,
+    "tests": 398,
+    "pass": 398,
     "fail": 0,
-    "durationMs": 38237.2214
+    "durationMs": 374559.8017,
+    "exitCode": 0
   },
   "gates": {
-    "tsc": "npm run build → exit 0",
-    "canonGate": "npm run gate → exit 0; v42 contact 12/15 (baseline 9/15), id 2/3 (baseline 0/3), fpr 0, defaultMatrix 48/87 (disabled 35) — matches pinned values",
-    "verifyDist": "npm run verify:dist → ok:true, checks 8, modelReleaseTag 26.11.28, bytes 152952390"
+    "tsc": "tsc -p tsconfig.json → exit 0",
+    "canonGate": "tools/canon-gate.ts → exit 0, pass:true; v42 contact 15/15 (baseline 9/15), id 3/3 (baseline 0/3), fpr 0, defaultMatrix 87/87 (disabled 0) — matches pinned values recorded at 4181c44",
+    "verifyDist": "src/dist/verify-dist.ts → exit 0, ok:true, checks 10, modelReleaseTag 26.11.28, zipBytes 154518856"
   },
   "probe": {
-    "command": "C:/Users/being/AppData/Local/Temp/t20-probe/probe.mjs (outside the repo; engine src imported by absolute file URL; deps resolved via createRequire anchored at packages/engine) → exit 0",
-    "fixtures": "freshly generated, payloads distinct from the suite fixtures; six standalone symbols + composite pages (two-symbol page 1300x1100, 30deg-rotated QR page, JPEG 0.85 re-encode); zero real-case pixels",
+    "command": "C:/Users/being/AppData/Local/Temp/t20-reval-20261130/probe.mjs (outside the repo; engine src imported by absolute file URL; deps resolved via createRequire anchored at packages/engine) → exit 0",
+    "fixtures": "freshly generated, payloads asserted disjoint from the suite fixtures and pairwise distinct (REVAL-T20-* series + valid-checkdigit EAN 5901234123457); six standalone symbols + composite pages (two-symbol page 1300x1100, 30deg-rotated QR page, JPEG 0.85 re-encode); zero real-case pixels",
     "roundtrip": {
-      "QR-CJK": { "detected": 1, "payloadIdentity": true, "detectMs": 575.067 },
-      "DataMatrix": { "detected": 1, "payloadIdentity": true, "detectMs": 6.153 },
-      "Code128": { "detected": 1, "payloadIdentity": true, "detectMs": 36.84 },
-      "Aztec": { "detected": 1, "payloadIdentity": true, "detectMs": 6.988 },
-      "PDF417": { "detected": 1, "payloadIdentity": true, "detectMs": 13.204 },
-      "EAN13": { "detected": 1, "payloadIdentity": true, "detectMs": 9.67 }
+      "QR-CJK": { "detected": 1, "payloadIdentity": true, "detectMs": 23710.448 },
+      "DataMatrix": { "detected": 1, "payloadIdentity": true, "detectMs": 5.487 },
+      "Code128": { "detected": 1, "payloadIdentity": true, "detectMs": 26.777 },
+      "Aztec": { "detected": 1, "payloadIdentity": true, "detectMs": 4.393 },
+      "PDF417": { "detected": 1, "payloadIdentity": true, "detectMs": 11.3 },
+      "EAN13": { "detected": 1, "payloadIdentity": true, "detectMs": 12.95 }
     },
     "kill": [
-      { "name": "kill.twoSymbols.png", "detected": 2, "masked": 2, "decodeDefault": 0, "decodeGenerous": 0, "receiptPayloadLeak": false, "receiptSchema": "barcode-redaction-receipt-v1", "detectMs": 58.859 },
-      { "name": "kill.rotated30.png", "detected": 1, "masked": 1, "decodeDefault": 0, "decodeGenerous": 0, "receiptPayloadLeak": false, "receiptSchema": "barcode-redaction-receipt-v1", "detectMs": 44.295 },
-      { "name": "kill.page.jpeg085", "detected": 2, "masked": 2, "decodeDefault": 0, "decodeGenerous": 0, "receiptPayloadLeak": false, "receiptSchema": "barcode-redaction-receipt-v1", "detectMs": 58.242 }
+      { "name": "kill.twoSymbols.png", "detected": 2, "masked": 2, "pixelsMasked": 146358, "decodeDefault": 0, "decodeGenerous": 0, "receiptPayloadLeak": false, "receiptSchema": "barcode-redaction-receipt-v1", "detectMs": 64.246 },
+      { "name": "kill.rotated30.png", "detected": 1, "masked": 1, "pixelsMasked": 19740, "decodeDefault": 0, "decodeGenerous": 0, "receiptPayloadLeak": false, "receiptSchema": "barcode-redaction-receipt-v1", "detectMs": 9.445 },
+      { "name": "kill.page.jpeg085", "detected": 2, "masked": 2, "pixelsMasked": 146358, "decodeDefault": 0, "decodeGenerous": 0, "receiptPayloadLeak": false, "receiptSchema": "barcode-redaction-receipt-v1", "detectMs": 60.838 }
     ],
     "cleanPassthroughByteIdentical": true,
     "ok": true,
-    "note": "the kill is measured, never assumed: after scrubImageBarcodes the masked output is fed back through zxing's own reader with default options AND the generous recall knobs (tryHarder/tryRotate/tryInvert all on) — 0 decodes in all three probes; receipt carries format+geometry only"
+    "note": "the kill is measured, never assumed: after scrubImageBarcodes the masked output is fed back through zxing's own reader with default options AND the generous recall knobs (tryHarder/tryRotate/tryInvert all on) — 0 decodes in all three probes; receipt carries format+geometry only. Honest timing note: QR-CJK detectMs includes the cold in-process wasm instantiation of this fresh probe process (other symbologies warm at 4-27ms); scan-time is not a ticket gate."
   },
   "brandScan": {
     "command": "\"C:/Users/being/AppData/Local/hermes/node/node.exe\" 施工门禁/gate.mjs brands legal-cn-anonymizer (workspace root)",
-    "scannedFiles": 350,
-    "hitCount": 9,
-    "knownLegacyHits": 9,
+    "scannedFiles": 400,
+    "hitCount": 0,
     "newCodeHits": 0,
-    "note": "all 9 hits sit in the known-legacy categories: eval/results fixture/parity/revalidation evidence files (8, of which 2 are self-quotes inside the ticket-19 evidence file seal-revalidation.json recorded there) and the old-repo tests/*.py (1); zero hits in shipped source"
+    "note": "0 hits across all 400 scanned files, exit 0 — strictly cleaner than the 2026-11-29 run (350 files, 9 known-legacy hits) because 64d3ec4 rebranded the legacy eval surface; matches the 4181c44 session's 400/0"
   }
 }
