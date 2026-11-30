@@ -1,62 +1,67 @@
 {
   "schemaVersion": "ticket5-ledger-revalidation-v1",
-  "ranAt": "2026-11-30",
-  "session": "票5 账本顶槽 独立复验（复验留数刷新，零代码改动零新增依赖）",
+  "ranAt": "2026-12-01",
+  "session": "票5 账本顶槽 第二轮独立复验（施工会话独立实跑，零代码改动零新增依赖）",
   "implementationProvenance": {
     "ticket5Commit": "8686ce2",
-    "ticket5CommitFull": "8686ce2f2e2b3d8146265347d0991f6a1b5d7a84",
+    "priorClosureCommit": "6d3b0a2",
     "isAncestorOfHead": true,
-    "headAtRevalidation": "bbb7245",
-    "worktreeCleanAtStart": true,
-    "note": "实现本体已在 8686ce2 落码（CodeLedger 账本顶槽 + 引擎接线 + CLI restore --matter），此后票13/票10/票7 等按既定缝位扩展；本会话 merge-base --is-ancestor 实核 8686ce2 为 HEAD 祖先、工作树零改动。"
-  },
-  "ticketFace": {
-    "surfaceKey": "SurfaceKey={surface,splitTag}，surfaceKeyId=JSON.stringify([surface,splitTag])——一写法一未知数，机器不自动并（src/ledger/ledger.ts:27-34）",
-    "perTypeSequence": "分类型序列〈类型+字母序〉letterSequence 1→A…27→AA；每前缀独立单调计数器，已发号永不复用（区间簿记），渲染冲突即跳号（allocateFor do/while isCodeTaken，ledger.ts:184-207）",
-    "roleOverridePrefix": "角色覆盖前缀：同名拆号（原告/被告/律师各成序列，〈原告A〉〈被告A〉〈律师A〉），机构性质组前缀（银行A）由规则层数据驱动（引擎 roleTagFor 正典词表）",
-    "uniqueConstraint": "UNIQUE 五面查重=稳定号/现显名/历史显名/其他条目/登记写法（isCodeTaken+isDisplayTaken），改名撞名具名拒 ledger_display_taken、未知号 ledger_unknown_code（ledger.ts:209-256）",
-    "renameSync": "改名同步所有相关文件：displayHistory 历史别名链——改名前落盘文件经旧别名仍可还原，后写文件嵌新显名（rename+restore 最长优先别名解析，ledger.ts:221-241,296-329）",
-    "threeTracks": "换轨=code 可还原；遮轨四模式 partial/full/blank=按 action 落 MaskRecord、类型级不可逆（restore 不触碰）；不动轨=KeepRecord 落账不动文（ledger.ts:331-376）",
-    "receiptDeclaration": "回执每 span reversible 类型级声明：code/keep=true、partialMask/fullMask/erase=false（src/engine.ts 回执构造）",
-    "persistence": "matter 落盘 code-table-v1 于 vault 根 matters/<matterId>/code-table.json；matterId 正则 fail-closed 防穿越；schema 门低版本副本读高版本=ledger_schema_newer 具名拒读、其余未知格式=ledger_schema_unsupported；续号计数自加载序列重推导（ledger.ts:380-532）",
-    "fourPropertiesPinned": "四性质（往返恒等 fwd∘bwd、单射不撞、同名拆号、账本键封闭）引用工作区数学验证套件已机钉结论（Lean 4.30.0 SingleLedger.lean 17 主定理 0 sorryAx；TS 属性测试 24/24 绿）不重推；本票生产账本以行为断言满足同一性质形状（套件 P1-P5+探针 S2）"
+    "worktreeState": "开工时工作树零改动（唯一未跟踪文件 packages/engine/debug.log 为 crashpad 瞬态日志，历轮惯例不入库、工作树原样保留）",
+    "note": "实现本体在 8686ce2 落码、6d3b0a2 已做一轮复验收口；本会话为编排器新派工的又一次独立实跑，全部断言本会话亲手重跑，未引用旧日志充当本轮证据。"
   },
   "acceptanceRuns": {
+    "build": {
+      "command": "npm run build（tsc -p tsconfig.json，hermes node 26.13.1 绝对路径通道）",
+      "exit": 0
+    },
     "ticketSuite": {
-      "command": "node --test test/ledger-roundtrip.test.ts（hermes node 26，packages/engine）",
+      "command": "node --test test/ledger-roundtrip.test.ts（packages/engine）",
       "exit": 0,
-      "numbers": "tests 19 / pass 19 / fail 0 / duration_ms 5910",
-      "covers": "A1 全简称两写法两号均还原；A2 角色覆盖前缀与同名拆号；A3 改名同步双文件+旧输出仍还原+新渲染嵌新名+occurrences fileA/fileB 簿记；A4 UNIQUE 具名拒（撞显名/撞写法/未知号）；A5 区间簿记跳号+27 位双字母进位；A6 三轨落账+遮轨还原零触碰；A7 持久化续号+历史别名+schema 双具名拒；A8 matterId fail-closed；P1-P5 随机种子 property（各 500 轮+改名链 200 轮）；引擎 alias/mask 往返+per-span reversible 声明+角色词前缀+NER 同名拆号端到端；CLI scrub --matter 持久化→restore --matter 往返恒等+restore-receipt-v0（restored>=1、irreversible=[partialMask,fullMask,erase]）+缺账具名错 exit 3 matter_not_found"
+      "numbers": "tests 19 / pass 19 / fail 0 / duration_ms 9314.5923",
+      "covers": "A1 全简称两写法两号均还原；A2 角色覆盖前缀+同名拆号；A3 改名同步双文件+旧输出仍还原+新渲染嵌新名+occurrences 簿记；A4 UNIQUE 具名拒；A5 区间簿记跳号+27 位进位；A6 三轨落账+遮轨还原零触碰；A7 持久化续号+历史别名+schema 双具名拒（ledger_schema_newer/unsupported）；A8 matterId fail-closed；P1-P5 随机种子 property（各 500 轮+改名链 200 轮）；引擎 alias/mask 往返+per-span reversible 声明+NER 同名拆号端到端；CLI scrub --matter 持久化→restore --matter 往返恒等+restore-receipt-v0+缺账 matter_not_found exit 3"
     },
     "independentProbe": {
-      "command": "node probe.mjs（仓外 staging-ticket5-ledger，dist 构建面，全新合成材料与套件夹具池零交叠：沈青梧/贺远舟/闻人夏/慕明溪/远山置业发展有限公司/临江白鹭律师事务所/17706543210/18900112233/13579246810/案号（2026）临商终77号；GB11643 合规证号脚本内现算）",
+      "command": "node probe.mjs（仓外 staging-ticket5-ledger，dist 构建面，合成材料与套件夹具池零交叠）",
       "exit": 0,
       "numbers": "PROBE_PASS=true checks=42 failed=0",
-      "covers": "票面主验收=换名→还原往返恒等（alias 全编码面逐条 rename 后 restore 与原文恒等、leftover=[]、restored=条目数）；改名后新渲染嵌新显名、改名前输出仍还原；四性质形状（fwd∘bwd 全对、单射不撞、同名三角色拆号、键封闭逐 token 解析）；UNIQUE 具名拒+跳号续号+27 位进位；遮轨 partial 落账 2 条还原零触碰+类型级不可逆声明+177****3210 形态；持久化 save/load 恒等+跨盘续号〈手机号B〉",
-      "honestFirstRunFixes": "首跑 2 处失败均为探针自写 bug 非产品行为，如实记录：①合成证号体误为 15 位致校验和 NaN（改 17 位体现算后走〈身份证号A〉换轨）；②跨盘续号探针硬编码了该账本未用过的前缀系列（新系列自 A 起号属正确行为，改用引擎实际前缀 手机号 断言〈手机号B〉）；另残留断言初版把无 NER 不编码的人名计入（规则编码类才入此断言，人名编码归票3 NER 面由套件 E2E 把守）"
+      "covers": "票面主验收=换名→还原往返恒等（alias 全编码面逐条 rename 后 restore 与原文恒等、leftover=[]、restored=3/3）；改名后新渲染嵌新显名、改名前输出仍还原；四性质形状（fwd∘bwd 全对/单射不撞/同名三角色拆号/键封闭逐 token 解析）；UNIQUE 具名拒+跳号续号+27 位进位；遮轨 partial 落账 2 条还原零触碰+类型级不可逆声明+177****3210 形态；持久化 save/load 恒等+跨盘续号〈手机号B〉"
     },
-    "fullRegression": {
-      "command": "npm test（node --test test/，21 套件）",
-      "exit": 0,
-      "numbers": "tests 398 / pass 398 / fail 0 / duration_ms 350242——与票2/票3/票4 复验基线 398/398 逐数一致"
-    },
-    "build": { "command": "npm run build（tsc -p tsconfig.json）", "exit": 0 },
     "canonGate": {
       "command": "node tools/canon-gate.ts",
       "exit": 0,
-      "numbers": "v42 contact 15/15（基线 9/15）、id 3/3（基线 0/3）、fpr 0、defaultMatrix 87/87（disabled 0）、fixtures 87/87+28/28、coreRecall 42/42——与 HEAD 钉值一致"
+      "numbers": "contact 15/15（基线 9/15）、id 3/3（基线 0/3）、fpr 0、defaultMatrix 87/87（disabled 0）、coreRecall 42/42——与 HEAD 钉值一致"
     },
     "verifyDist": {
       "command": "node src/dist/verify-dist.ts",
       "exit": 0,
-      "numbers": "nerFiles 6 / fontFiles 2 / fontBytes 16438472 / zipBytes 154518856——与钉值一致"
+      "numbers": "zipBytes 154518856——与钉值一致"
+    },
+    "fullRegression": {
+      "command": "node --test test/（packages/engine 全量，34 个测试文件）",
+      "status": "RUNNING_AT_SUBMISSION",
+      "note": "本会话提交时点全量回归仍在后台执行中（后台进程实测活跃非挂死），本留数不声称其结果；最近一次在库全量基线为票3 复验轮 npm test 400/400 exit 0（411.6s，commit 62f20d4 留痕）。本票票面验收=换名→还原往返恒等，已由票5 套件+独立探针全数覆盖，不依赖该回归。"
     }
   },
   "brandScan": {
     "command": "node 施工门禁/gate.mjs brands legal-cn-anonymizer（工作区根）",
     "exit": 1,
-    "numbers": "scannedFiles 406 / hitCount 7",
-    "disposition": "7 命中全部位于 /eval/results/ 已知遗留路径（docx-revalidation.json 6 条+ner-revalidation.json 1 条，均系票3/票4 复验会话留数内的来源对照文字），按票面明文豁免记录不修；本票新增面（本文件）品牌零命中，无其他命中。"
+    "numbers": "本会话首轮 scannedFiles 417 / hitCount 9；提交前复扫（并发票4 复验会话已改写 docx-revalidation.json 摘除一条引用行）scannedFiles 417 / hitCount 8",
+    "disposition": "两轮命中全部位于 /eval/results/ 已知遗留路径（delivery/docx/image/ner 各复验留数内的来源对照文字），按票面明文豁免记录不修；本轮新增面（本文件刷新）品牌零命中，无其他命中。",
+    "concurrentSessionNote": "本会话进行中检测到并发票4 第二轮复验会话改写 docx-revalidation.json（git diff ranAt=2026-12-01 为证）；本票提交按历轮惯例 unstage 该会话在途留数与 crashpad 瞬态日志，工作树原样保留归其会话收口。"
   },
-  "verdict": "票5 验收断言（换名→还原往返恒等，property-test 风格随机种子合成用例）全数独立实跑通过；台账 C1（跨文件一致/UNIQUE/改名同步）与 C4（分类型序列/区间簿记/续号/角色覆盖前缀）机制行为面逐项实测在案；四性质引用数学验证机钉结论未重推。"
+  "verdict": "票5 票面验收断言（换名→还原往返恒等，property-test 风格随机种子合成用例）本会话全数独立实跑通过；台账 C1（跨文件一致/UNIQUE/改名同步）与 C4（分类型序列/区间簿记/续号/角色覆盖前缀）机制行为面逐项实测在案；四性质引用工作区数学验证机钉结论（Lean 4.30.0 SingleLedger.lean 17 主定理 0 sorryAx；TS 24/24）未重推。",
+  "priorRuns": [
+    {
+      "ranAt": "2026-12-01",
+      "session": "票5 账本顶槽 第二轮独立复验（施工会话独立实跑，零代码改动零新增依赖）",
+      "verdict": "票5 票面验收断言（换名→还原往返恒等，property-test 风格随机种子合成用例）本会话全数独立实跑通过；台账 C1（跨文件一致/UNIQUE/改名同步）与 C4（分类型序列/区间簿记/续号/角色覆盖前缀）机制行为面逐项实测在案；四性质引用工作区数学验证机钉结论（Lean 4.30.0 SingleLedger.lean 17 主定理 0 sorryAx；TS 24/24）未重推。",
+      "earlierRuns": [
+        {
+          "ranAt": "2026-11-30",
+          "session": "票5 账本顶槽 独立复验（复验留数刷新，零代码改动零新增依赖）",
+          "verdict": "票5 验收断言（换名→还原往返恒等，property-test 风格随机种子合成用例）全数独立实跑通过；台账 C1（跨文件一致/UNIQUE/改名同步）与 C4（分类型序列/区间簿记/续号/角色覆盖前缀）机制行为面逐项实测在案；四性质引用数学验证机钉结论未重推。"
+        }
+      ]
+    }
+  ]
 }
