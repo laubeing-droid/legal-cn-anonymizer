@@ -1,0 +1,86 @@
+{
+  "schemaVersion": "ticket0-model-slot-revalidation-v1",
+  "ranAt": "2026-11-30",
+  "session": "票0 模型装槽 独立复验（复验留数刷新，零代码改动零新增依赖）",
+  "implementationProvenance": {
+    "ticket0Commit": "05bb5ab",
+    "ticket0CommitFull": "05bb5ab005cd5c63a0a015ebdf44dbd62ee03848",
+    "isAncestorOfHead": true,
+    "headAtRevalidation": "f15879754fa9260c0a9ee122d496c24c49f6fc6e",
+    "verificationCommand": "git merge-base --is-ancestor 05bb5ab HEAD && echo ancestor",
+    "note": "模型槽面在其后各票按既定缝位扩展（票3 真推理接线、票0c vault 分发、票0b EP 实测），manifest/tokenizer/smoke 缝位未改名"
+  },
+  "ticketFace": {
+    "manifest": "models/ner-cn-v3/manifest.json——五件套（model_int8pc.onnx/config.json/tokenizer_config.json/special_tokens_map.json/vocab.txt）逐一 SHA256+字节数钉指纹；labels 节=BIO 7 类 id2label（O/B-PER/I-PER/B-ORG/I-ORG/B-address/I-address，与随件 config.json 一致）并载 32 标签布局说明（32 标签布局属 UER CLUENER 兜底基座资产，非本模型——与工作区资产台账 §1 口径一致）；tokenizer 节=BertTokenizer WordPiece over bert-base-chinese 词表（vocab_entries 21128、特殊 token 位、do_lower_case、tokenize_chinese_chars）；runtime 节=onnxruntime-node CPU 冒烟+152MB 二进制不进 git/npm 包的分发声明",
+    "gitignore": "仓 .gitignore SECURITY 节 models/ner-cn-v3/*.onnx（152MB int8 二进制不进 git）；npm 包面由 package.json files 白名单保证（models/ 不在打包面）",
+    "tokenizer": "packages/engine/src/ner/tokenizer.ts——BERT WordPiece 确定性自实现（clean→CJK 单字切分→小写+去重音→空白/标点切分→贪心最长匹配，UNK 整词降级），票3 扩展 piece 级精确偏移",
+    "smoke": "packages/engine/src/ner/smoke.ts——合成句进出：verifyModelFiles 逐件 SHA256 fail-closed→tokenizer 编码→onnxruntime-node CPU 会话→classifyTokens→logits/argmax 标签张量+span 解码；npm script smoke:ner",
+    "inference": "packages/engine/src/ner/inference.ts——verifyModelFiles（manifest 全件指纹，不符即抛）、createNerSession（CPU EP）、classifyBatch/classifyTokens（int64 feeds、动态 padding、argmax+labelId 映射）"
+  },
+  "acceptanceRuns": {
+    "gateModel": {
+      "command": "\"C:/Users/being/AppData/Local/hermes/node/node.exe\" <工作区>/施工门禁/gate.mjs model <仓>/models/ner-cn-v3",
+      "exit": 0,
+      "ok": true,
+      "manifestOk": true,
+      "checks": "model_int8pc.onnx present bytes=152835832 sha256=22182b3d3b7230ddd0a52eb4762a091466ca0493caa6e4547b465d43fde0546f sha256Ok=true sizeOk=true；config.json/tokenizer_config.json/special_tokens_map.json/vocab.txt 全 present（1193/1417/732/109540 B）"
+    },
+    "smokeNpm": {
+      "command": "npm run smoke:ner（hermes node 26.13.1 npm-cli）",
+      "exit": 0
+    },
+    "smokeDirect": {
+      "command": "node src/ner/smoke.ts（hermes node 26.13.1，仓内 master 模型目录）",
+      "exit": 0,
+      "stderrLines": 0,
+      "inputNames": ["input_ids", "attention_mask", "token_type_ids"],
+      "outputNames": ["logits"],
+      "verifyMs": 364,
+      "sessionLoadMs": 1086,
+      "inferMs": 26,
+      "tokenCount": 40,
+      "logitsDims": [1, 40, 7],
+      "spans": [
+        { "label": "PER", "text": "张三" },
+        { "label": "PER", "text": "李四" }
+      ],
+      "note": "合成句（原告张三与被告李四在北京市海淀区签订房屋租赁合同…，全虚构材料）；亮灯=logits 标签张量 [1,40,7] 出数+span 解码；地址句本模型未出 address span 属模型质量面，票0 只验亮灯不设准度门"
+    },
+    "manifestFingerprints": {
+      "command": "node -e 逐文件 SHA256+字节数对 manifest 复算（含 152MB onnx）",
+      "result": "五件 bytesOk=true sha256Ok=true 全对钉"
+    },
+    "vocabStructure": {
+      "command": "node -e 词表结构核对（条目计数+特殊 token 索引位，不读词面内容）",
+      "entries": 21128,
+      "specialTokenIds": { "[PAD]": 0, "[UNK]": 100, "[CLS]": 101, "[SEP]": 102, "[MASK]": 103 },
+      "configVocabSize": 21128,
+      "note": "特殊 token 位=bert-base-chinese canonical 布局；词表与官方逐字节一致系工作区资产台账 §1 既有结论，本会话以指纹+结构位复证"
+    },
+    "npmPackExclusion": {
+      "command": "读 package.json files 白名单",
+      "files": ["dist", "!dist/release", "dsh", "rules"],
+      "note": "models/ 不在打包面，152MB 二进制不进 npm 包（gitignore 管不进 git，files 白名单管不进包）"
+    },
+    "brandsScan": {
+      "command": "gate.mjs brands <仓根>",
+      "scannedFiles": 416,
+      "hitCount": 9,
+      "knownLegacy": "9 命中全在 packages/engine/eval/results/{delivery,docx,image,ner}-revalidation.json 来源注记行（历轮留数路径，票面口径记录不修）；票0 面（manifest/.gitignore/src/ner/）零命中"
+    },
+    "ancestorCheck": {
+      "command": "git merge-base --is-ancestor 05bb5ab HEAD",
+      "exit": 0,
+      "output": "ancestor"
+    }
+  },
+  "ledgerRows": {
+    "A1": "NER 人名/机构——模型槽 ner-cn-v3 装槽亮灯为 A1 识别面的底座件",
+    "A2": "地址识别——NER address 类槽位在 manifest id2label 钉定",
+    "新增·模型发布": "manifest modelReleaseTag=26.11.28 模型-应用解耦发布清单（分发面归票0c）"
+  },
+  "designQuestions": [
+    "票面「32 标签布局说明」读法：实测 logits [1,40,7]=7 类，与随件 config.json、资产台账 §1（32 标签属 UER CLUENER 兜底基座）三方一致，manifest 以说明句落地；若票面原意=本模型须载 32 标签表则三方矛盾须回票——请业主确认现读法",
+    "仓根 packages/engine/debug.log（crashpad 瞬态日志，会话外进程落下）历轮不入库，本轮继续不入库；是否加 ignore 规则沿袭票0b designQuestion 待业主"
+  ]
+}
