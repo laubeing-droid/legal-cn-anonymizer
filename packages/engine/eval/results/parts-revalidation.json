@@ -1,0 +1,53 @@
+{
+  "schemaVersion": "ticket13-parts-revalidation-v1",
+  "ranAt": "2026-11-30",
+  "session": "票13 页眉页脚/批注/水印移除+文本水印忽略（台账 B7）复验收口——本会话独立复验零代码改动零新增依赖（复验留数落账载体）",
+  "implementationProvenance": {
+    "ticket13MainCommit": "13f3847",
+    "ticket13MainCommitFull": "13f3847c4cf145561bb07dc6c7636118a2ee938b",
+    "ticket13MainCommitDate": "2026-11-28",
+    "ticket13MainScope": "docx.ts 票13 三开关（ScrubDocxOptions removeHeaderFooter/removeWatermark/removeComments，默认关可开）+ 保留件原位消毒（同引擎同模式同账本跨部件一面一号）+ 批注作者元数据 fullMask 入账 + 水印 VML 形状剥离（w:pict 携 v:textpath 或 PowerPlusWaterMarkObject）+ 文本型水印输入侧按构造忽略（属性文本不入任何洗流不入账）+ 部件级双路合同（保留件原位失败→buildRebuiltPartXml 具名 rebuiltParts）+ 开关三组回执（headerFooter/comments/watermark）+ comments 移除改开关门控（票4 清理语义保留）+ test/docx-parts.test.ts 开关矩阵 8 态套件",
+    "followUpCommitsTouchingThisFace": {
+      "ticketF3_checksumCandidate": "ddf5530 (docx.ts 表头语义候选遮蔽面)"
+    },
+    "headAtRevalidationStart": "1749e13761c17c96d37bf63892c8b09819d1542f",
+    "ancestryCheck": "git merge-base --is-ancestor 13f3847 HEAD → exit 0（63 个后继提交）；开工工作树零改动（git status --porcelain 空）"
+  },
+  "equivalenceMapping": {
+    "ledgerRow": "B7（页眉页脚/批注/水印：移除开关默认关可开 + 文本型水印输入侧忽略策略）",
+    "switchTrio": "台账 B7『移除开关默认关可开』→ ScrubDocxOptions.removeHeaderFooter/removeWatermark/removeComments 三开关（?? false 钉默认关，逐次调用可开）",
+    "keepStateNoLeak": "OFF 态不漏：保留页眉/页脚/批注文本走同一引擎/同一模式/同一账本实例的原位消毒（一面一号跨正文-页眉-页脚-批注），批注 w:author/w:initials 属性值 fullMask 且入账（mask 轨永不还原）",
+    "watermarkRemoval": "水印移除开关 → stripWatermarkShapes：规范 Word VML（w:pict 内 v:textpath 或 PowerPlusWaterMarkObject 形状）整块剥除；非水印 w:pict（纯 v:imagedata 图片）不受影响；页眉页脚整体移除时水印按包含关系吸收（回执如实报 0/0）",
+    "textWatermarkIgnore": "台账 B7『文本型水印输入侧忽略』→ 按构造成立：水印串存于 v:textpath 属性，extractDocxText 只收 w:t 叶文本，属性文本永不进入任何洗流、永不成 span、永不入代号表；回执 textWatermarksIgnored 计数如实报告保留且忽略的个数",
+    "partDualPath": "部件级双路合同与正文同形：保留件原位失败 → buildRebuiltPartXml（w:hdr/w:ftr 根标签命名空间沿用原件）→ 回执 rebuiltParts 计数（诚实报结构降级：非文本形状随重建丢弃）；批注件无重建形（w:comments 结构壳）→ 原位失败具名 fail-closed",
+    "removalHygiene": "移除路径卫生：sectPr 引用元素摘除 + zip 部件删除 + [Content_Types].xml Override 摘除 + document.xml.rels Relationship 摘除 + 部件自身 .rels 删除；输出验证断言零残留（header_footer_part_residual / header_footer_reference_residual / comment_part_residual / comment_marker_residual）"
+  },
+  "acceptanceRuns": {
+    "ticket13Suite": {
+      "command": "node --test test/docx-parts.test.ts（hermes node 26 解释器）",
+      "result": "tests 13 / pass 13 / fail 0 / duration_ms 348.0",
+      "coverage": "开关矩阵 8 态（全关默认/逐一开/两两组合/全开）+ 单元机制（引用摘除/水印剥离纯图保留/textpath 计数/批注锚保留/作者面收集实体解码）+ 保留件结构存活"
+    },
+    "buildAndGates": {
+      "tsc": "npm run build（tsc -p tsconfig.json）→ exit 0",
+      "canonGate": "npm run gate → exit 0（v42 contact 15/15、id 3/3、fpr 0、defaultMatrix 87/87 钉值一致）",
+      "verifyDist": "npm run verify:dist → exit 0（ner 6 件 + 字体 2 件，zip 154518856 字节对上既有基线）"
+    },
+    "fullRegression": {
+      "command": "node --test test/（hermes node 26 解释器）",
+      "result": "tests 400 / pass 400 / fail 0 / duration_ms 347806.9 / exit 0（21 套件，与票12 复验基线 400/400 逐数一致）"
+    },
+    "brandScan": {
+      "command": "施工门禁/gate.mjs brands legal-cn-anonymizer（工作区根）",
+      "result": "413 文件 9 命中全部位于 /eval/results/ 已知遗留复验留数路径（票面明文豁免记录不修），本票新增工件（本留数文件 + 探针）品牌零命中"
+    },
+    "independentProbe": {
+      "location": "仓外 staging-ticket13-parts/probe.mjs（工作区根 staging 目录，dist 构建面 import）",
+      "fixtures": "全新合成夹具与套件夹具池零交叠：18627195340 / 13568917402 / 脚本内现算 GB11643 校验位证号（44052419880214615+位）/ qiushui.probe@example.net / 程雪+cx 批注作者 / 沈砚青·澜庭控股有限公司存查 水印串（姓名+机构形）/ 双页眉（default+first）+页脚+批注 + 页脚纯图片 pict",
+      "sections": "P1 开关矩阵 8 态回执+zip 面+残留；P2 alias 跨部件一面一号（codeEntries=4 精确=水印永不成账）+ 账本 restore 7 处全还原 leftover=0 + 作者 mask 永不还原；P3 强制 rebuilt×开关（全开=移除照落/全关=保留件仍消毒+水印原样+账本恒等）；P4 stub SpanSource 跨段落 gap 强制部件重建（rebuiltParts=1、根标签命名空间沿用、纯图 pict 存活、作者遮蔽与引擎无关性）；P5 输入侧忽略按构造实证（抽取文本永不含水印串/回执 spans 永不引用/保留件逐字保真/ignored=1）",
+      "result": "三轮实跑 exit 0 × 3，stdout 逐字节一致（2225B×3），PROBE_PASS=true checks 327 failed 0",
+      "probeFirstRunHonestRecord": "首跑 run1 6 断言失败均系探针自写预期错误（如实留痕，非产品行为，零产品改动）：①h 开+comments 保留态 authorMasked 断言未计算（探针分支摆错）；②partial 模式无代号 token 却按 alias 断言 h1HasCode（3 处同因）；③P4 stub 未把 gap span 并入净化文致重建件含 gap 面触发引擎侧 keptResidualHits=1（引擎残留计数如实工作，探针修法=gap erase 并入 stub 文本）。修复后 327/327 三轮全绿"
+    }
+  },
+  "ticketFaceVerdict": "票面『页眉页脚/批注/水印移除+文本水印忽略，移除默认关可开；文本型水印输入侧忽略；验收=合成 docx 夹具开关矩阵实测』——套件 13/13 + 独立探针 327 检查三轮逐字节一致全绿，构建/门禁/全量回归/品牌扫描全过，verdict=done。注：批注锚定标记保留态语义（开关关=锚随件保留，开关开=锚随件移除）与页眉页脚默认关均为台账 B7 口径（开关位默认关可开），参考方产品默认位差异（其页眉页脚移除默认开）不入本票面。"
+}
