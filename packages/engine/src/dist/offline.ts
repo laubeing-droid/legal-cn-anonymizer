@@ -114,7 +114,7 @@ export async function installOfflineBundle(
       rmSync(staging, { recursive: true, force: true });
       throw err;
     }
-    const targetDir = commitStagedRelease(staging, vaultRoot, assetId, tag);
+    const targetDir = await commitStagedRelease(staging, vaultRoot, assetId, tag);
     await verifyInstalledRelease(vaultRoot, assetId, tag);
     results.push({ pulled: true, assetId, modelReleaseTag: tag, targetDir, files: count, bytes });
   }

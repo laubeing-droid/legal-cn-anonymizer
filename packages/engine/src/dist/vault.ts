@@ -96,15 +96,38 @@ export async function verifyInstalledRelease(
 // for the same tag (a broken partial install has no install record, so it
 // never counts as installed) is replaced; the stage-then-rename order keeps
 // the vault free of half-written releases.
-export function commitStagedRelease(
+//
+// Windows: a freshly staged tree (files written milliseconds earlier) can be
+// held for a few hundred ms by the OS antivirus/indexer real-time scan or by
+// a stream fd that has not finished closing, which surfaces as EPERM on the
+// directory rename — observed once under full-suite load, unreproducible in
+// isolation. This rename is the vault boundary's atomic commit, so it retries
+// a bounded number of times before rethrowing; every other error code keeps
+// the raw throw (no behavior change).
+const COMMIT_RENAME_ATTEMPTS = 5;
+const COMMIT_RENAME_RETRY_MS = 150;
+
+const sleep = (ms: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, ms));
+
+export async function commitStagedRelease(
   stagingDir: string,
   vaultRoot: string,
   assetId: string,
   tag: string,
-): string {
+): Promise<string> {
   const finalDir = releaseDir(vaultRoot, assetId, tag);
   mkdirSync(dirname(finalDir), { recursive: true });
   if (existsSync(finalDir)) rmSync(finalDir, { recursive: true, force: true });
-  renameSync(stagingDir, finalDir);
-  return finalDir;
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      renameSync(stagingDir, finalDir);
+      return finalDir;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EPERM" || attempt >= COMMIT_RENAME_ATTEMPTS) {
+        throw error;
+      }
+      await sleep(COMMIT_RENAME_RETRY_MS);
+    }
+  }
 }
