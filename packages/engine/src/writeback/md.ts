@@ -47,6 +47,11 @@ export interface MdFenceSegment {
   start: number;
   end: number;
   char: "`" | "~";
+  /** false = unclosed fence running to EOF: the region past `end` has no
+   *  closing delimiter, so an insert AT `end` (text end) lands inside the
+   *  block. A closed fence's `end` sits past its delimiter line — an insert
+   *  there is between blocks and safe. */
+  closed: boolean;
 }
 
 const FENCE_OPEN_RE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
@@ -98,7 +103,12 @@ function walkFences(text: string): FenceWalk {
     } else {
       const m = FENCE_CLOSE_RE.exec(line.text);
       if (m !== null && m[1]![0] === open.char && m[1]!.length >= open.run) {
-        fences.push({ start: open.start, end: line.end, char: open.char });
+        fences.push({
+          start: open.start,
+          end: line.end,
+          char: open.char,
+          closed: true,
+        });
         delimiters.push(line.text);
         open = null;
       }
@@ -106,7 +116,12 @@ function walkFences(text: string): FenceWalk {
   }
   // Unclosed fence runs to EOF (still a fence — and still a delimiter line).
   if (open !== null) {
-    fences.push({ start: open.start, end: text.length, char: open.char });
+    fences.push({
+      start: open.start,
+      end: text.length,
+      char: open.char,
+      closed: false,
+    });
   }
   return { fences, delimiters };
 }
@@ -427,9 +442,13 @@ export async function scrubMd(
   marks.sort((a, b) => a.at - b.at);
   const anchors: MdAnchor[] = [];
   let anchorsSkippedInFence = 0;
+  // An offset is inside a fenced block when it lies in [start, end); an
+  // unclosed fence additionally owns its `end` (= text end) — an anchor
+  // appended there would be literal text inside the still-open code block.
+  const inFence = (p: number): boolean =>
+    fences.some((f) => p >= f.start && (p < f.end || (p === f.end && !f.closed)));
   for (const mark of marks) {
-    const inFence = fences.some((f) => mark.at >= f.start && mark.at < f.end);
-    if (inFence) {
+    if (inFence(mark.at)) {
       anchorsSkippedInFence += 1;
       continue;
     }
@@ -448,7 +467,9 @@ export async function scrubMd(
   // offsets) is unchanged, so restore-point equivalence survives the move.
   const fenceStarts = new Set(fences.map((f) => f.start));
   const insideFenceContent = (p: number): boolean =>
-    fences.some((f) => p > f.start && p < f.end);
+    fences.some(
+      (f) => p > f.start && (p < f.end || (p === f.end && !f.closed)),
+    );
   let anchorsDisplaced = 0;
   for (const mark of marks) {
     if (mark.anchor === "") continue;

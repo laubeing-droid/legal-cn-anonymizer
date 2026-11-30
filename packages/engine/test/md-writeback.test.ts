@@ -209,6 +209,33 @@ test("md delivery: a failing MD export falls back to the visual draft; no fallba
   );
 });
 
+// ── unclosed fence to EOF: a replaced site at text end gets NO anchor ────────
+// (复验探针发现的边界缺陷回归测试：未闭合围栏的 end=text.length,其末偏移处的
+// 替换点若按 [start,end) 半开区间判断会被当围栏外,锚成为未闭合代码块内的
+// 字面文本——违反围栏保护"代码块内不注锚"设计。closed=false 段含末偏移。)
+
+test("md unclosed fence to EOF: replaced site at text end is skipped, no anchor lands in the block", async () => {
+  const engine = createEngine({ mode: "alias", ner: false });
+  try {
+    const text = "```text\n存档尾号13912340987"; // unclosed fence to EOF
+    const result = await scrubMd(text, engine);
+    assert.equal(result.fences, 1);
+    assert.equal(result.anchorsInjected, 0, "no anchor at/inside the unclosed block");
+    assert.equal(result.anchorsSkippedInFence, 1, "the fence site is booked as skipped");
+    assert.ok(result.md.endsWith("<手机号A>"), "sanitized content ends the block, anchor-free");
+    assert.ok(!result.md.includes("<!--lca:"), "no anchor anywhere");
+    assert.deepEqual(mdFenceDelimiters(result.md), ["```text"]);
+    assert.equal(result.residual.status, "pass");
+    // 对照组:同样内容的闭合围栏,内容点照旧跳锚但闭块后偏移不误伤
+    const closed = await scrubMd("```text\n存档尾号13912340987\n```\n后记", engine);
+    assert.equal(closed.anchorsSkippedInFence, 1);
+    assert.equal(closed.anchorsInjected, 0);
+    assert.ok(closed.md.includes("后记"));
+  } finally {
+    await engine.dispose();
+  }
+});
+
 // ── fence protection fail-closed: an altered delimiter line stops delivery ──
 
 test("md fence protection: an altered delimiter line is fail-closed", async () => {
