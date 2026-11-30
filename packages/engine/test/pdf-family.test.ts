@@ -449,6 +449,54 @@ test("scrubPdfBuffer: non-positive raster scale fails closed", async () => {
   );
 });
 
+// ─── 加密输入（B3 猫列覆盖面：文本型+扫描+旋转+加密） ────────────────────────
+
+const FIXTURE_PASSWORD = "he-cheng-ce-shi-mi-ma";
+
+test("scrubPdfBuffer: encrypted input fails closed without password, full chain with it", async () => {
+  const plain = await buildFixture();
+  const locked = await PDFDocument.load(plain, { updateMetadata: false });
+  locked.encrypt({ userPassword: FIXTURE_PASSWORD });
+  const encrypted = await locked.save({ useObjectStreams: false });
+
+  // No password → named fail-closed (never a silent partial result).
+  const engineLocked = createEngine({ mode: "partial", ner: false });
+  await assert.rejects(
+    scrubPdfBuffer(encrypted, engineLocked),
+    /pdf_password_required/,
+  );
+
+  // With the password → decrypt + full rebuild; the dual chain behaves as on
+  // plain input, and the receipt names the encrypted input (audit zeroed).
+  const engine = createEngine({ mode: "partial", ner: false });
+  const result = await scrubPdfBuffer(encrypted, engine, {
+    output: "dual",
+    password: FIXTURE_PASSWORD,
+  });
+  const writeback = result.writeback;
+  assert.equal(writeback.inputEncrypted, true);
+  assert.deepEqual(writeback.hiddenSource, {
+    metadataFields: 0,
+    xmp: false,
+    attachments: 0,
+    javascript: 0,
+  });
+  assert.equal(writeback.textLayerPreserved, true);
+  assert.equal(writeback.residualsInOutput, 0);
+  assert.equal(writeback.outputClean, true);
+
+  const output = await openPdf(result.pdf);
+  try {
+    assert.ok(output.joinedText.includes("138****5678"));
+    assert.ok(output.joinedText.includes("110105********4210"));
+    assert.ok(!output.joinedText.includes(PHONE));
+    assert.ok(!output.joinedText.includes(ID));
+    assert.ok(output.joinedText.includes("第 1 页 / 共 2 页"));
+  } finally {
+    await output.destroy();
+  }
+});
+
 // ─── 隐藏信息清洗 standalone（不涂黑只清洗） ────────────────────────────────
 
 test("cleanPdfHiddenInfo: removes metadata/attachment/JS, keeps content", async () => {
