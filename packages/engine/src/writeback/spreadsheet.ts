@@ -419,14 +419,24 @@ async function editViaExcelModel(
   // scrub call reports the same mode, so the first one pins it.
   let mode: Mode = "alias";
 
+  // One scrub pass per distinct text, cached across the workbook: the ledger
+  // dedupes surfaces, so identical strings render identically in every cell
+  // (same mechanism as the zip-level path's scrubZipItem cache) — repeated
+  // roster values skip the per-cell engine round trip, the dominant xlsx
+  // cost. Consumers never mutate the cached arrays (the per-cell path copies
+  // before sorting; formula/cached paths only iterate).
+  const textCache = new Map<string, { changes: DocxChange[]; spans: WritebackSpan[] }>();
   const scrubCell = async (
     text: string,
   ): Promise<{ changes: DocxChange[]; spans: WritebackSpan[] }> => {
+    const cached = textCache.get(text);
+    if (cached !== undefined) return cached;
     const result = await engine.scrubText(text, { ledger });
     mode = result.receipt.mode as Mode;
     const spans = result.receipt.spans as WritebackSpan[];
-    const changes = spansToChanges(text, spans);
-    return { changes, spans };
+    const entry = { changes: spansToChanges(text, spans), spans };
+    textCache.set(text, entry);
+    return entry;
   };
 
   for (const item of items) {
