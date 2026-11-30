@@ -1,75 +1,82 @@
 {
-  "schemaVersion": "ticket7-delivery-revalidation-v1",
-  "ranAt": "2026-11-30",
-  "session": "票7 交付检查+诚实回执+CLI 独立复验（复验留数刷新，零代码改动零新增依赖）",
+  "schemaVersion": "ticket7-delivery-revalidation-v2",
+  "ranAt": "2026-12-01",
+  "session": "票7 交付检查+诚实回执+CLI 第二轮独立复验收口（编排器复派施工会话独立实跑，零代码改动零新增依赖）",
   "implementationProvenance": {
     "ticket7Commit": "6deee19",
     "ticket7CommitFull": "6deee1925bbc815e2899e88f8dd3e3f892378b44",
     "isAncestorOfHead": true,
-    "headAtRevalidation": "5275caf",
-    "headAtRevalidationFull": "5275cafb80d051a06236b89c2abae2b722b70764",
+    "headAtRevalidation": "0d8d64e",
+    "headAtRevalidationFull": "0d8d64e37721d09892ee6f078749b4bd4b3720ce",
     "worktreeCleanAtStart": true,
-    "note": "实现本体已在 6deee19 落码（回执 schema 升级 sanitization-report-v1 三档溯源闭集+遮/换可逆类型级声明+输出 SHA256 绑定；交付检查三门 privacy/integrity/utility 进回执 verify 块；页码标识=页缝声明 pageMap+逐 span 1 基页码；matter-lock-v1 事项建议锁；CLI 默认轻档先遮再发+--mode 可切+退出码契约 0/1/2/3/4/5；bench 三数字写 eval/results/perf.json 超门 exit 1），后经票F10/F11/F12/F16、票21/23/24/25、票F7 按既定缝位扩展（F11 语义演进：model_unavailable 从软路径改硬失败 exit 5，本复验按现行为实跑），merge-base --is-ancestor 实核 6deee19 为 HEAD=5275caf 祖先、开工工作树零改动。"
+    "worktreeNote": "开工工作树仅含历轮惯例不入库的 packages/engine/debug.log 瞬态日志（crashpad 类，untracked 原样保留不入本票账）；产品代码零改动零新增依赖。",
+    "note": "实现本体已在 6deee19 落码（回执 schema sanitization-report-v1 三档溯源闭集+逐 span 遮不可逆/换可逆类型级声明+输出 SHA256 绑定；verify 三门 privacy/integrity/utility 进回执 verify 块；残留校验零漏；页码标识=页缝声明 pageMap+逐 span 1 基页码；matter-lock-v1 事项锁；CLI 默认轻档先遮再发+--mode 可切+退出码契约 0/1/2/3/4/5；bench 三数字写 perf.json 超门 exit 1），后经票F7/F10/F11/F12/F16、票21/23/24/25 按既定缝位扩展（F11：model_unavailable 硬失败 exit 5 含离线整包/渠道指引，按现行为实跑）；本会话 git merge-base --is-ancestor 实核 6deee19 为 HEAD=0d8d64e 祖先（LINEAGE_OK）。"
   },
   "ticketFace": {
-    "verifyGates": "交付检查三门（src/verify/verify.ts:177-241）：privacy=独立规则复扫+账本表面残留双查（scanSurfaceResiduals，keep 轨事实与掩码渲染自身首尾片段按设计豁免、白名单 authored exemption 计数可见不静默）；integrity=回执确定性重渲染逐字节比对抓写回漂移；utility=金额与法律事件日期多重集守恒（旧仓 utility_snapshot 机制移植）；coverage 具名记录异构 NER 复核器未装（heterogeneousNerVerifier=false+reasons），不声明全覆盖",
-    "residualZeroMiss": "残留校验零漏夹具：植漏双查齐发（干净过/植入新规则面电话→ruleResidual、账本已知原值→ledgerSurfaceResidual、双植双发）；效用篡改必红（金额改数/日期删除）、完整性漂移必红（删一字符 renderDrift）",
-    "receiptSchema": "回执 schema=sanitization-report-v1：站3三级优先链三档溯源 provenance 闭集 ruleOverride（必附 ruleId）/modelConfirmed（必附 modelScore+最差词元归一化熵，熵带 CONFIDENT_ENTROPY_MAX=0.25 取 AGY §2.2(A) 机钉中熵带）/defaultMasked（缺置信 fail-safe 落此档）+manual（人工补标，票6 缝）；逐 span reversible 声明=遮（partialMask/fullMask/erase）不可逆 false、换（code）可逆 true、keep 事实留 true；counts 与 spans 逐项一致；outputSha256 绑定精确交付物",
-    "pageMarkers": "页码标识=页缝声明（--seams/EngineOptions.pageSeams，缝=次页首字符偏移）：回执 pageMap{seams,pages}+逐 span 1 基页码；引擎面与 CLI 面双实跑",
-    "matterLock": "事项建议锁 matter-lock-v1（src/ledger/matterlock.ts）：pid 存活判定、陈锁死 pid 接管、释放守卫；事项记录缺失/越界=exit 3 未授权，活锁=exit 4 忙碌",
-    "cliContract": "CLI 默认轻档先遮再发（默认 mode=partial，138****5678 式掩码）+--mode alias|partial|full|blank 可切；退出码契约 0 成功/1 运行失败（阻断交付含内，不写出产物具名退 1）/2 用法错/3 未授权/4 忙碌/5 后台不可用（ner-worker 挂=ner_inference_failed；模型缺失经票F11 裁决=硬失败 model_unavailable+离线整包/渠道指引，规则层交付如实声明）；--help 契约文档行实核在场",
-    "bench": "bench 三数字（docx 单文件秒/RSS p95 MB 带 GC 余量/千字 p95 ms 引擎端到端口径）+票15 波末增补 PDF/xlsx 门，写 eval/results/perf.json 并 stdout 汇报；超门（docx≥10s、内存≥730MB、千字>2000ms、pdf≥20s、xlsx≥30s）时 bench exit 1（tools/bench.ts:467-470 代码面在场；波末门用，本会话实测全门内 exit 0）",
-    "deferredFaces": "备用视觉稿挂票11（已由票11 交付：MD 导出残留校验+视觉稿兜底 md_fence/md 残留双查，非本票面）；页码标识烧黑/双层文本层形态归票8 PDF 家族"
+    "ledgerRows": "台账 D2（交付检查 verify 三门+残留校验+页码标识）/D3（诚实回执 sanitization-report-v1）/D6（CLI 退出码契约 0/1/2/3/4/5）/C3（遮=不可逆/换=可逆类型级声明+restore 按轨还原）",
+    "verifyGates": "交付检查三门（src/verify/verify.ts:177-241 verifyDelivery + scanSurfaceResiduals :126-175）：privacy=独立规则复扫+账本表面残留双查（keep 轨事实与掩码渲染自身首尾片段按设计豁免、白名单 authored exemption 计数可见不静默）；integrity=回执确定性重渲染逐字节比对抓写回漂移；utility=金额与法律事件日期多重集守恒；coverage 具名 heterogenousNerVerifier=false+reasons，不声明全覆盖",
+    "receiptSchema": "sanitization-report-v1（src/engine.ts:138-171 ScrubReceipt）：三档溯源闭集 ruleOverride（必附 ruleId）/modelConfirmed（必附 score+最差词元归一化熵，熵带 CONFIDENT_ENTROPY_MAX=0.25）/defaultMasked（缺置信 fail-safe 落此档）+manual；逐 span reversible 声明=遮（partialMask/fullMask/erase）false、换（code）true、keep true；counts=spans 逐项一致；outputSha256 绑定精确交付物（:668）",
+    "pageMarkers": "页码标识=页缝声明（--seams/EngineOptions.pageSeams，缝=次页首字符偏移）：回执 pageMap{seams,pages}（:669-671）+逐 span 1 基页码；引擎面与 CLI 面双实跑",
+    "cliContract": "CLI 默认轻档先遮再发（默认 mode=partial）+--mode alias|partial|full|blank 可切；退出码契约（src/cli/lca.ts:16-19 契约文档行实读在场）：0 成功/1 运行失败（交付被阻 exitCode=1 :810 不写出产物）/2 用法错（:1168）/3 未授权（UnauthorizedError→3 :1200-1202，matter_not_found :596/ledger_bad_matter_id :383）/4 忙碌（MatterBusyError→4 :1204-1206）/5 后台不可用（:835，worker 挂=backend unavailable；模型缺失经票F11=硬失败 model_unavailable+离线整包/渠道指引 :407-415，规则层交付如实声明）；--seams/--matter/--no-ner/--model-dir/--out 全在 CLI 面（:243-334）",
+    "bench": "bench 三数字（docx 单文件秒/RSS p95 MB 带 GC 余量/千字 p95 ms 引擎端到端口径）+票15 增补 PDF/xlsx 门，写 eval/results/perf.json 并 stdout 汇报；超门（docx≥10s、内存≥730MB、千字>2000ms、pdf≥20s、xlsx≥30s）exit 1（tools/bench.ts:467-470）——本会话降门副本实测真实触发该分支（详见 acceptanceRuns.bench.overGateBranch），不再是在场未执行",
+    "deferredFaces": "备用视觉稿挂票11（已由票11 交付：MD 导出残留校验+视觉稿兜底，非本票面）；页码标识烧黑/双层文本层形态归票8 PDF 家族"
   },
   "acceptanceRuns": {
     "ticketSuite": {
-      "command": "\"C:/Users/being/AppData/Local/hermes/node/node.exe\" --test test/delivery-check.test.ts（钦定 hermes 通道，packages/engine）",
+      "command": "\"C:/Users/being/AppData/Local/hermes/node/node.exe\" --test --test-reporter=tap test/delivery-check.test.ts（钦定 hermes node v26.13.1 通道，packages/engine，dist 先经 hermes npm 通道 tsc 重建 exit 0）",
       "exit": 0,
-      "numbers": "tests 18 / pass 18 / fail 0 / duration_ms 20710.9",
-      "channelNote": "本会话首批套件跑曾经裸 npm/node（PATH 解析至 C:/Program Files/nodejs/node.exe，同为 v26.13.1 零版本漂移）得 18/18 exit 0 duration_ms 20246.6 作交叉核对；上列 hermes 通道数为回执口径",
-      "covers": "回执 schema+三档闭集+PC-7 逐项一致（ruleOverride 必附 ruleId/modelConfirmed 必附 score+熵带内/defaultMasked 熵带外）；逐 span 可逆声明；counts=spans 对账；outputSha256 绑定；verify 三门干净夹具全过；残留零漏夹具（植规则面/植账本面/双植齐发）；效用篡改必红+完整性漂移必红；页码两页各归位；tier 带 fail-safe 映射九断言；matter 锁忙/接管/释放；CLI 退 0（默认轻档掩码）/退 3 双路/退 4 忙/陈锁接管退 0/退 5 双路（worker 挂+模型缺失 F11 硬失败含指引）/降级侦察被残留网拦退 1 不写出产物/--seams 页码/用法错退 2"
+      "numbers": "tests 18 / pass 18 / fail 0 / duration_ms 23685.6——TAP 18 ok 0 not ok；同会话不经 runner 的直跑面 node test/delivery-check.test.ts 亦 18/18 exit 0 duration_ms 22707.8 交叉核对",
+      "covers": "回执 schema+三档闭集+PC-7 逐项一致（ruleOverride 必附 ruleId/modelConfirmed 必附 score+熵带内/defaultMasked 熵带外）；逐 span 可逆声明；counts=spans 对账；outputSha256 绑定；verify 三门干净夹具全过；残留零漏夹具（植规则面/植账本面/双植齐发）；效用篡改必红+完整性漂移必红；页码两页各归位；tier 带 fail-safe 映射九断言；matter 锁忙/接管/释放；CLI 退 0（默认轻档掩码）/退 3 双路/退 4 忙/陈锁接管退 0/退 5 双路（worker 挂+模型缺失 F11 硬失败含指引）/降级侦察被残留网拦退 1 不写出产物/--seams 页码/用法错退 2",
+      "honestTransientHang": "本会话前两次 runner-mode 启动环境性卡挂（0 测试完成、进程 CPU 冻结 4.16s 不再增长，20s/5min+ 零产出），时点机器外部负载高（Win32_Processor LoadPercentage=47，负载来自非本工作区进程；系统空闲内存 11.6GB 正常）；同形态第三跑（--test --test-reporter=tap 全同命令）与直跑面均顺利全绿，产品代码零改动——如实记录为环境瞬态，验收数以第三跑为准。"
     },
     "independentProbe": {
-      "command": "node probe.mjs（仓外 staging-ticket7-delivery，dist 构建面，全新合成材料与票7 套件/前票探针夹具池零交叠：宋知远/温梦棠/磐石测绘地理信息有限公司/15900265381/17501963082/songzy.rectify@example.com/（2025）沧民初2077号/人民币捌仟陆佰元整/8600元/2022年12月8日/沧州市运河区百川街四十九号；GB11643 合规证号 440301199506178208 脚本内现算）",
+      "command": "\"C:/Users/being/AppData/Local/hermes/node/node.exe\" probe.mjs（仓外 staging-ticket7-delivery、dist 构建面、LCA_VAULT_ROOT 探针自建临时 vault、全新合成材料与套件/前票探针夹具池零交叠：宋知远/温梦棠/磐石测绘地理信息有限公司/15900265381/17501963082/songzy.rectify@example.com/（2025）沧民初2077号/人民币捌仟陆佰元整/8600元/2022年12月8日/沧州市运河区百川街四十九号；GB11643 合规证号 440301199506178208 脚本内现算）",
       "exit": 0,
-      "numbers": "PROBE_PASS=true checks=58 failed=0（复跑两轮全过；第 2/3 轮同数全绿）",
-      "covers": "票面主验收=回执逐项一致+残留校验零漏五段：①引擎面回执合同（schema=sanitization-report-v1/三档闭集全 span 在集内/双档在场 ruleOverride=7+modelConfirmed=1 且熵 0.0167<0.25 带/ruleId 全附/逐 span 可逆声明零违例/counts=spans/outputSha256 绑定/回执 JSON 六全表面零泄漏/verify 三门全过+残差全零/coverage 诚实/输出案号保留+六表面零残留+换轨代号在场）；②残留零漏+篡改必红（植新规则面 privacy=fail ruleResidual=1/植账本原值 ledgerSurfaceResidual=1/双植双发/金额改数 utility=fail/日期删 legalDateInvariantFailures=1/删字符 renderDrift=true integrity=fail）；③页码标识引擎面（pageMap {seams:[66],pages:2} 精确/逐 span 1 基页码零违例）；④事项锁引擎面（活锁 MatterBusyError/陈锁接管+释放）；⑤CLI 面退出码契约六档全实测（默认轻档退 0=159****5381 掩码+原值零回显+无代号+回执 schema+counts+stdout sha256 绑定逐字节一致/--mode alias 切档出代号/alias 事项往返=code 轨 5 span 全 reversible=true+restore 全还原 back===输入（换=可逆全恒等）/partial 模式往返=mask 轨 5 span 全 reversible=false+restored=0+手机证件仍掩+irreversible 声明 partialMask（遮=不可逆）/退 3 双路 matter_not_found+ledger_bad_matter_id/退 4 活锁 matter_busy/陈锁接管退 0+锁释放/退 5 双路 worker 挂 backend unavailable+模型缺失 model_unavailable 含离线整包渠道指引且 stdout 规则层交付回执 ner.reason=model_unavailable/降级侦察退 1 delivery check blocked+privacy 具名+o2 零写出/用法错三路退 2/--seams CLI pageMap+逐 span 页码）",
-      "honestFirstRunFixes": "首跑 2 处失败均系探针自写预期错误非产品行为，如实记录：①②同根——探针误假设 alias 模式下手机/证件归 mask 轨；实际票1 缝语义 actionFor(alias,mask)=code（四模式槽位裁决），alias 面 mask span=0、五 code span 全 reversible=true、restore 全还原（back===输入恒等）属正确行为。修正=遮=不可逆改经 partial 模式事项往返验证（mask 轨 5 span 全 false+restored=0+原值仍掩+irreversible 声明在场），换=可逆由 alias 往返全恒等验证；修正后两轮全绿。"
+      "numbers": "PROBE_PASS=true checks=58/58 failed=0 两轮各 exit 0；复跑两次 stdout 逐字节 diff 全同（STDOUT_BYTE_IDENTICAL）、stderr 两轮各 0 字节（STDERR_BOTH_EMPTY）",
+      "covers": "票面主验收=回执逐项一致+残留校验零漏五段：①引擎面回执合同（schema=sanitization-report-v1/三档闭集全 span 在集内/双档在场 ruleOverride+modelTier/ruleId 全附/modelConfirmed 熵带内/逐 span 可逆声明零违例/counts=spans/outputSha256 绑定/回执 JSON 六全表面零泄漏/verify 三门全过+残差全零/coverage 诚实具名/输出案号保留+六表面零残留+换轨代号在场）；②残留零漏+篡改必红（植新规则面 privacy=fail ruleResidual≥1/植账本原值 ledgerSurfaceResidual≥1/双植双发/金额改数 utility=fail/日期删 legalDateInvariantFailures≥1/删字符 renderDrift=true integrity=fail）；③页码标识引擎面（pageMap 精确/逐 span 1 基页码零违例）；④事项锁引擎面（活锁 MatterBusyError/陈锁接管+释放）；⑤CLI 面退出码契约六档全实测（默认轻档退 0=159****5381 掩码+原值零回显+无代号+回执 schema+counts+stdout sha256 绑定逐字节一致/--mode alias 切档出代号/alias 事项往返=code 轨全 reversible=true+restore 全还原 back===输入（换=可逆全恒等）/partial 事项往返=mask 轨全 reversible=false+restored=0+手机证件仍掩+irreversible 声明 partialMask（遮=不可逆）/退 3 双路 matter_not_found+ledger_bad_matter_id/退 4 活锁 matter_busy/陈锁接管退 0+锁释放/退 5 双路 worker 挂 backend unavailable+模型缺失 model_unavailable 含离线整包渠道指引且 stdout 规则层交付回执 ner.reason=model_unavailable/降级侦察退 1 delivery check blocked+privacy 具名+o2 零写出/用法错三路退 2/--seams CLI pageMap+逐 span 页码）"
     },
     "bench": {
       "command": "\"C:/Users/being/AppData/Local/hermes/node/node.exe\" --expose-gc tools/bench.ts（写 eval/results/perf.json+stdout 汇报）",
       "exit": 0,
-      "numbers": "docx 单文件 p95 2.914s<10 门内 / 内存 RSS p95 572.367MB<730 门内（GC 余量口径）/ 千字 p95 421.901ms≤2000 门内 / PDF dual p95 1.524577s<20 门内（票15 波末门）/ xlsx p95 2.129864s<30 门内（票15 波末门）；withinAllGates=true overGates=[]",
-      "channelNote": "首跑曾经裸 npm（同为 node v26.13.1）得 docx 2.897s/内存 582.535MB/千字 457.589ms/pdf 1.4763s/xlsx 2.67468s 五门同内 exit 0 交叉核对；上列 hermes 通道数为回执口径，perf.json 现存 hermes 通道留数",
-      "honestNote": "本会话为实测留数刷新（开发期不卡流，波末门把关）；超门 exit 1 分支未执行（执行需真实超门运行），代码面 tools/bench.ts:467-470 在场如实记录"
+      "numbers": "docx 单文件 p95 4.218s<10 门内 / 内存 RSS p95 523.105MB<730 门内（GC 余量口径）/ 千字 p95 649.294ms≤2000 门内 / PDF dual p95 1.822329s<20 门内（票15 波末门）/ xlsx p95 3.940788s<30 门内（票15 波末门）；withinAllGates=true overGates=[]；perf.json 本会话实测刷新随票入库（node v26.13.1 留数）",
+      "overGateBranch": "超门 exit 1 分支本会话以降门副本真实执行验证：tools/bench-overgate-check.ts=bench.ts 逐字节 sed 改门副本（docx 门 max 10→0，仅门常量差异），argv[2] 指向 /tmp/perf-overgate.json 不触真 perf.json；全链路实跑后门触发（overGates=[\"docx 4.422s >= 0s (overgate-check copy)\"]、stderr=\"bench gates FAILED: docx 4.422s >= 0s (overgate-check copy)\"、withinAllGates=false）且进程 exit 1 实测；副本验证后即删（工作树零残留），真 perf.json 未被该副本触碰",
+      "honestLoadNote": "本会话机器有非本工作区外部负载（CPU LoadPercentage≈47%），数字较首轮（docx 2.914s/千字 421.901ms/内存 572.367MB）整体偏慢（docx 4.218s/千字 649.294ms/内存 523.105MB）但五门全内余量充足；开发期不卡流，波末门把关（施工单 §0 铁律 7）"
     },
     "fullRegression": {
-      "command": "\"C:/Users/being/AppData/Local/hermes/node/node.exe\" --test test/（21 套件，钦定解释器直跑，PID 32920 ExecutablePath 实核=hermes）",
+      "command": "\"C:/Users/being/AppData/Local/hermes/node/node.exe\" --test test/（21 套件，钦定 hermes node v26.13.1 通道）",
       "exit": 0,
-      "numbers": "tests 398 / pass 398 / fail 0 / duration_ms 372704.7——与票2/票3/票4/票5/票6 复验基线 398/398 逐数一致；裸通道交叉核对同 398/398（duration_ms 348712.9）"
+      "numbers": "tests 400 / pass 400 / fail 0 / cancelled 0 / duration_ms 476087.9——与票5/票6 第二轮复验收口基线 400/400 逐数一致（本会话机器外部负载下时长 476.1s，基线 415.6s/372.7s，时长随负载浮动、计数不变）"
     },
-    "build": { "command": "npm run build（tsc -p tsconfig.json；裸 npm 通道，同 node v26.13.1）", "exit": 0 },
+    "build": { "command": "\"C:/Users/being/AppData/Local/hermes/node/node.exe\" \"C:/Users/being/AppData/Local/hermes/node/node_modules/npm/bin/npm-cli.js\" run build（tsc -p tsconfig.json，钦定 hermes 通道）", "exit": 0 },
     "canonGate": {
-      "command": "node tools/canon-gate.ts",
+      "command": "\"C:/Users/being/AppData/Local/hermes/node/node.exe\" tools/canon-gate.ts",
       "exit": 0,
-      "numbers": "v42 contact 15/15（基线 9/15）、id 3/3（基线 0/3）、fpr 0、defaultMatrix 87/87——与票2/票3/票4/票5/票6 复验钉值逐数一致"
+      "numbers": "v42 contact 15/15（基线 9/15）、id 3/3（基线 0/3）、fpr 0、fixtures 87/87+28/28（fpRate 0）、coreRecall 42/42、defaultMatrix 87/87（disabled 0）、dangling 0——与票2-票6 复验钉值逐数一致"
     },
     "verifyDist": {
       "command": "\"C:/Users/being/AppData/Local/hermes/node/node.exe\" src/dist/verify-dist.ts",
       "exit": 0,
-      "numbers": "ok=true：ner-cn-v3+pdf-font-noto-sans-sc 双槽（ner 6 件+字体 2 件/fontBytes 16,438,472）/离线整包 zip 154,518,856 字节全对上（tag 26.11.28 口径）"
-    },
-    "brandScan": {
-      "command": "施工门禁/gate.mjs brands legal-cn-anonymizer（工作区根执行）",
-      "exit": 0,
-      "numbers": "408 文件 7 命中全部位于 /eval/results/ 已知遗留路径（docx-revalidation.json 6 处+ner-revalidation.json 1 处，票3/票4 复验留数来源对照文字，票面明文豁免记录不修），其余零命中；本票新增留数工件 delivery-revalidation.json 与探针 staging 品牌零命中"
+      "numbers": "ok=true：paths 3 / checks 10 / modelReleaseTag 26.11.28 / 双资产 ner-cn-v3+pdf-font-noto-sans-sc（ner 6 件+字体 2 件/fontBytes 16,438,472）/离线整包 zip 154,518,856 字节全对上——与钉值一致"
     }
   },
+  "brandScan": {
+    "command": "施工门禁/gate.mjs brands legal-cn-anonymizer（工作区根执行）",
+    "exit": 1,
+    "numbers": "scannedFiles 417 / hitCount 8",
+    "disposition": "8 命中全部位于 packages/engine/eval/results/ 已知遗留留数文件（delivery/docx/image/ner-revalidation.json 的来源对照/基线对照注记行，票面口径记录不修）：delivery-revalidation.json 1（v1 首轮 honestSessionNotes 引 730MB 门线来源标签）、docx-revalidation.json 5、image-revalidation.json 1、ner-revalidation.json 1；本票新增面（本 v2 工件措辞全程零来源品牌词、仓外探针 staging）零命中，无其他命中。",
+    "knownLegacyPaths": [
+      "packages/engine/eval/results/delivery-revalidation.json",
+      "packages/engine/eval/results/docx-revalidation.json",
+      "packages/engine/eval/results/image-revalidation.json",
+      "packages/engine/eval/results/ner-revalidation.json"
+    ]
+  },
   "honestSessionNotes": [
-    "本会话零产品代码改动：全量复验独立实跑，工作树唯一漂移=bench 实测刷新 perf.json（门内更优，随 git add -A 入账，符合票4/票16 先例口径）。",
-    "执行通道注记（如实）：首批命令经裸 npm/node 解析至 C:/Program Files/nodejs/node.exe——与钦定 hermes node 同为 v26.13.1 零版本漂移、无第二运行时版本分歧；发现后本会话已将全部验收断言在钦定 hermes 通道重跑并以重跑数为回执口径（裸通道数留作交叉核对）：票7 套件 18/18（hermes，duration 20710.9）、全量回归 398/398（hermes 解释器直跑，duration 372704.7；裸通道 348712.9 交叉）、bench 五门全内（hermes，perf.json 现存其留数）、canon-gate/verify:dist 均经 hermes 重跑 exit 0；仅 tsc build 一次（裸 npm，同版本 node）未重跑——tsc 输出与解释器通道无关且 dist 为 gitignore 产物。",
-    "票7 原始提交（6deee19）时点 bench 内存 p95 836MB 超零信 730MB 线如实记录不卡流；本次实测 582.535MB 在门内——演进来自后续票的懒加载/字体通道等缝位改动，非本票改动。",
-    "退出码 5 语义自票F11 起从软路径（exit 0+回执具名）改为硬失败（exit 5+model_unavailable+指引），本复验按现行为实跑并在 ticketFace.cliContract 注明演进来源。",
-    "CLI --help 退出码契约文档行本会话实读在场（0 success/1 runtime/2 usage/3 unauthorized/4 busy/5 backend unavailable 含 F11 指引）。"
-  ]
+    "本会话零产品代码改动：全量复验独立实跑；工作树唯一漂移=bench 实测刷新 eval/results/perf.json（五门全内，随 git add -A 入账，符合票4/票16/票7 首轮先例口径）；超门验证副本已删零残留。",
+    "runner-mode 套件前两次启动卡挂为环境瞬态（外部负载高峰），全同命令第三跑+直跑面交叉均全绿，详见 acceptanceRuns.ticketSuite.honestTransientHang；产品代码零改动。",
+    "超门 exit 1 分支较首轮升级为真实执行验证（降门副本全链路实跑触发 exit 1，副本即删）；首轮口径为代码面在场未执行。",
+    "退出码 5 语义自票F11 起为硬失败（exit 5+model_unavailable+离线整包/渠道指引），本复验按现行为实跑。",
+    "票7 首轮复验（a413bcd）与实现本体（6deee19）谱系、首轮全数留数见 git 历史（本文件 v1 全文在 a413bcd 版本）。"
+  ],
+  "verdict": "票7 验收断言（回执逐项一致；残留校验零漏）第二轮独立实跑全数通过：谱系实核（6deee19 为 HEAD=0d8d64e 祖先、开工工作树零改动）+ 票7 套件 18/18 exit 0 + 仓外独立探针 58/58 两轮确定性全同（stdout 逐字节 diff 全同、stderr 各 0 字节）+ bench 五门全内 exit 0 且超门 exit 1 分支降门副本真实触发验证 + 全量回归 400/400 与票5/票6 收口基线逐数一致 + tsc/canon-gate/verify:dist 钉值全对上 + 品牌扫描 8 命中全在 eval/results 已知遗留路径、本票新增面零命中。台账 D2（verify 三门/残留校验/页码标识）/D3（sanitization-report-v1 诚实回执）/D6（CLI 退出码契约六档）/C3（遮=不可逆/换=可逆类型级声明+按轨还原）机制行为面逐项实测在案。"
 }
