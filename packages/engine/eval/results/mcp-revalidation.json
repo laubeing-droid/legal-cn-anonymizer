@@ -1,14 +1,14 @@
 {
   "schemaVersion": "ticket21-mcp-revalidation-v1",
-  "ranAt": "2026-11-30",
-  "session": "票21 独立复验第二收口轮（编排器复派；零代码改动零新增依赖）",
+  "ranAt": "2026-12-01",
+  "session": "票21 独立复验第三收口轮（编排器复派；零代码改动零新增依赖）",
   "implementationProvenance": {
     "ticket21Commit": "bd7aba6",
     "isAncestorOfHead": true,
-    "headAtRevalidation": "af0b7e9",
+    "headAtRevalidation": "69c4cea",
     "followUpCommits": { "F14_officialSdk": "f8b2d93", "F15_imageEntry": "6b4a472", "F16_cliEntry": "0b5a84b", "F17_gatewayPipe": "f853960" },
     "allAncestorsOfHead": true,
-    "ancestryCheck": "git merge-base --is-ancestor per commit → 5/5 yes"
+    "ancestryCheck": "git merge-base --is-ancestor per commit → 5/5 yes (this session)"
   },
   "toolFace": {
     "tools": 13,
@@ -17,42 +17,54 @@
     "privacyDiscipline": "absorbed wholesale at src/mcp/tools.ts header + per-tool schemas: AI context = categories/counts/ids/hashes/modes only; named errors never silent degrade; capability query returns no private parameters; restoration answers counts only with mask/erase irreversible at type level; rounds (jobId+roundId) + submission sha256 anti-tamper, one submission & one receive per round, slot replace needs new job id; batch jobs on one matter share one restorable mapping"
   },
   "suiteRuns": {
-    "ticket21Suite": { "command": "node --test test/mcp-face.test.ts", "tests": 16, "pass": 16, "fail": 0, "durationMs": 5243 },
-    "faceFamily": { "command": "node --test test/mcp-entries.test.ts test/mcp-scrub-image.test.ts test/gateway-mcp.test.ts", "tests": 11, "pass": 11, "fail": 0, "durationMs": 30539 },
-    "tscBuild": { "command": "node node_modules/typescript/bin/tsc -p tsconfig.json", "exit": 0 }
+    "ticket21Suite": { "command": "node --test test/mcp-face.test.ts (hermes node v26.13.1)", "tests": 16, "pass": 16, "fail": 0, "durationMs": 5209 },
+    "faceFamily": { "command": "node --test test/mcp-entries.test.ts test/mcp-scrub-image.test.ts test/gateway-mcp.test.ts", "tests": 11, "pass": 11, "fail": 0, "durationMs": 7816 },
+    "tscBuild": { "command": "node node_modules/typescript/bin/tsc -p tsconfig.json", "exit": 0 },
+    "fullRegression": { "command": "node --test test/", "tests": 401, "pass": 401, "fail": 0, "suites": 21, "durationMs": 348969, "baseline": "401 (票13-20 收口基线持平零回归)" },
+    "gates": {
+      "canonGate": { "exit": 0, "v42": "contact 15/15, id 3/3, fpr 0", "defaultMatrix": "87/87" },
+      "verifyDist": { "exit": 0, "nerFiles": 6, "fontFiles": 2, "fontBytes": 16438472, "zipBytes": 154518856 }
+    }
   },
   "independentProbe": {
-    "script": "workspace staging-ticket21-mcp/probe.mjs (outside repo, fresh synthetic case, disjoint from suite fixtures)",
-    "service": "spawn node src/mcp/stdio.ts --no-ner, LCA_VAULT_ROOT=temp vault",
-    "wire": "raw newline-delimited JSON-RPC 2.0 (initialize/notifications/initialized/tools/list/tools/call)",
-    "exit": 0,
-    "elapsedMs": 1622,
-    "stderrBytes": 0,
-    "ranAtUtc": "2026-11-30T13:10:09.279Z",
+    "script": "workspace staging-ticket21-mcp-r3/probe.mjs (outside repo, round-3 fresh synthetic case disjoint from suite fixtures and round-1/2 probes)",
+    "service": "spawn of the BUILT dist artifact packages/engine/dist/mcp/stdio.js --no-ner (post-tsc HEAD build), LCA_VAULT_ROOT=fresh staging vault per run",
+    "wire": "raw newline-delimited JSON-RPC 2.0 (initialize/notifications/initialized/tools/list/tools/call), no SDK import",
+    "freshFixture": "phones 15092764831/17680453912, id 440305199208274036 (GB11643 check digit computed in-script), email wan.qiu@synth-mail.com, org 青岚衡诚置业有限公司, case （2025）滨湖民初9317号, money 人民币二十六万四千元, date 2025年10月28日",
+    "runs": 2,
+    "checksTotal": 230,
+    "failures": 0,
+    "exitCodes": [0, 0],
+    "stderrBytes": [0, 0],
+    "elapsedMs": [1193, 1179],
+    "transcriptsByteIdentical": true,
+    "transcriptBytes": 27769,
+    "canonicalization": "job_[0-9a-f]{18} → job_CANON (jobId = randomBytes(9), src/mcp/jobs.ts newJobId); cmp run1 vs run2 → identical",
     "assertions": {
       "toolsListed": 13,
       "allPiiPrefix": true,
-      "capabilityMappingCoverage": "12/12",
-      "initialize": "serverInfo.name=legal-cn-anonymizer, protocolVersion negotiated, privacy instructions present",
-      "syntheticChain": "partial job sanitized (byCategory date/id_card/phone/email/org_suffix/case_no), delivery pass (privacy/integrity/utility), receive delivered with sha256 binding, deliverable carries mask renderings not raw surfaces",
-      "antiDoubleBackfill": "second receive → job_already_received (named)",
-      "restoreSemantics": "mask track restored=0 (irreversible by declaration, counts-only note); alias job same matter: restored=4 leftover=0, shared restorable mapping, completion restoredCount=4",
-      "namedErrors": ["unknown_tool (wire)", "category_unknown", "workspace_document_not_found"],
+      "capabilityMappingCoverage": "12/12 + F15 image entry (exact name-set equality asserted)",
+      "schemas": "every tool: description >10, inputSchema.type=object, properties object, each required key declared",
+      "initialize": "protocolVersion 2025-06-18 echo, serverInfo.name=legal-cn-anonymizer, instructions carry the categories privacy discipline",
+      "capabilitiesQuery": "aiContextForbidden exact 5-item list, restore.responseCarriesCountsOnly=true, maskedClassesNotRestorable=true, defaultMode=partial, no vault path in response",
+      "syntheticChain": "partial job sanitized: counts.partialMask=5 (phone x2 + id + email + org — mask AND replace tracks both render through the partial mode per modes.ts actionFor, keep wins), counts.keep=3 (case_no+date+money), counts.code=0 (explicit zero key), byCategory phone 2/id_card 1/email 1/org_suffix 1/case_no 1/date 1/money 1, verify pass, deliveryAvailable; delivery three gates pass residuals 0; receive delivered sha256-bound, deliverable mask-starred, keep facts (case/money/date) intact; second receive → job_already_received (named)",
+      "restoreSemantics": "mask job restored=0 (irreversible by declaration, counts-only note); derived alias job on same matter reuses the shared pseudonym code (alias→alias pair), alias restore=5 leftover=0, completion completed=true restoredCount=5",
+      "namedErrors": ["unknown_tool (-32602 wire)", "category_unknown", "workspace_document_not_found"],
       "transcriptLeaks": 0,
-      "exitCode": 0
+      "exitOnStdinClose": "exit 0 both runs"
     },
     "priorRoundFixNotes": [
-      "run1: probe-side assertion shape wrong (counts is per-action, no total field) — probe fixed, product behavior correct (state=sanitized, verify pass)",
-      "run2: probe-side restore expectation wrong for partial mode (mask track restored=0 is the declared semantics, matching the suite assertion) — probe extended with an alias-track leg, product behavior correct"
+      "run1 attempt1: probe-side crash — caps.content vs caps.result.content shape (probe bug, product untouched)",
+      "attempt2: probe-side expectation wrong twice — partial-mode action mapping per modes.ts actionFor: mask AND replace tracks both render partialMask (counts.partialMask=5 not 4; counts key is code with explicit 0, no replace key), and the shared-mapping leg must compare two alias jobs (partial job carries no code) — probe fixed, product behavior matches modes.ts and the suite"
     ]
   },
   "brandGate": {
     "command": "node 施工门禁/gate.mjs brands legal-cn-anonymizer",
-    "scannedFiles": 415,
-    "hitCount": 9,
-    "hitsAllInKnownLegacyPath": "packages/engine/eval/results/{delivery,docx,image,ner}-revalidation.json (source-annotation ledger lines; per ticket face: eval/results hits are recorded, not fixed)",
+    "scannedFiles": 417,
+    "hitCount": 7,
+    "hitsAllInKnownLegacyPath": "packages/engine/eval/results/{docx,image,ner}-revalidation.json (source-annotation ledger lines: docx 5 + image 1 + ner 1; per ticket face: eval/results hits are recorded, not fixed)",
     "productFaceNewHits": 0,
     "exit": 0
   },
-  "notes": "本会话零产品代码改动；工作树含一处会话前遗留 bench 留数漂移（perf.json，他会话实测刷新，性能门仅波末把关、开发期留数随入账）随 git add -A 入账"
+  "notes": "本会话零产品代码改动；工作树含一处会话前遗留 bench 留数漂移（perf.json，他会话实测刷新，性能门仅波末把关、开发期留数随入账）；瞬时 crashpad debug.log 历轮惯例不入库（add 后 reset 原样留树）"
 }
