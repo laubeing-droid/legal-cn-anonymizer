@@ -60,7 +60,7 @@ export async function rebuildVisualPdf(pages:readonly{image:Uint8Array;pdfWidth:
  const hidden=await inspectPdfHidden(bytes);if(Object.values(hidden).some(value=>Array.isArray(value)?value.length>0:typeof value==='number'?value>0:value===true))throw new Error('visual_pdf_hidden_payload_remaining');return bytes;
 }
 
-const contains=(outer:ImageMaskBox,inner:ImageMaskBox)=>inner.x>=outer.x-2&&inner.y>=outer.y-2&&inner.x+inner.width<=outer.x+outer.width+2&&inner.y+inner.height<=outer.y+outer.height+2;
+const contains=(outer:ImageMaskBox,inner:ImageMaskBox,margin=2)=>inner.x>=outer.x-margin&&inner.y>=outer.y-margin&&inner.x+inner.width<=outer.x+outer.width+margin&&inner.y+inner.height<=outer.y+outer.height+margin;
 function rectangle(box:{x0:number;y0:number;x1:number;y1:number},width:number,height:number,margin=2):ImageMaskBox{const x=Math.max(0,Math.floor(box.x0-margin)),y=Math.max(0,Math.floor(box.y0-margin));return{x,y,width:Math.min(width,Math.ceil(box.x1+margin))-x,height:Math.min(height,Math.ceil(box.y1+margin))-y,shape:'rect'};}
 
 /** A black redaction or adjacent blank white area can be OCR hallucinated.
@@ -137,18 +137,30 @@ export class VisualReviewSession {
  async renderApproved(){
   this.#editable();if(!this.#perception)throw new Error('visual_perception_models_required');if(this.#pages.some(page=>page.confirmed!==page.revision))throw new Error('visual_all_pages_must_be_confirmed');this.#phase='applying';
   try{const rendered:Awaited<ReturnType<typeof renderVisualPage>>[]=[],reports:Record<string,unknown>[]=[];
-   const check=(i:number,analysis:Analysis)=>{const kept=this.#pages[i]!.boxes.filter(box=>box.decision==='keep');let residuals=0;
-    for(const item of analysis.observations)if(!kept.some(box=>box.kind===item.kind&&contains(box,item.box)&&this.#analyses[i]!.observations.some(before=>before.kind===item.kind&&contains(box,before.box)&&before.surface===item.surface)))residuals++;
+   const check=async(i:number,analysis:Analysis,image:Uint8Array)=>{const page=this.#pages[i]!,kept=page.boxes.filter(box=>box.decision==='keep');let residuals=0,unchangedPixelKeeps=0;
+    const dimensions=await sharp(image).metadata();if(dimensions.width!==page.width||dimensions.height!==page.height)throw new Error('visual_pixel_dimensions_changed');
+    for(const item of analysis.observations){
+     let approved=kept.some(box=>box.kind===item.kind&&contains(box,item.box)&&this.#analyses[i]!.observations.some(before=>before.kind===item.kind&&contains(box,before.box)&&before.surface===item.surface));
+     if(!approved&&item.kind==='ocr'&&[item.box.x,item.box.y,item.box.width,item.box.height].every(Number.isFinite)&&item.box.width>0&&item.box.height>0)for(const before of this.#analyses[i]!.observations){
+      const box=before.box;
+      if(before.kind!=='ocr'||before.category!==item.category||!contains(box,item.box,0)||!kept.some(keep=>keep.kind==='ocr'&&contains(keep,box,0))||![box.x,box.y,box.width,box.height].every(Number.isFinite)||box.x<0||box.y<0||box.width<=0||box.height<=0||box.x+box.width>page.width||box.y+box.height>page.height)continue;
+      // OCR strings may vary over identical content. The whole explicitly kept
+      // original observation must match the actual rescan image, without fringe tolerance.
+      const crop={left:Math.floor(box.x),top:Math.floor(box.y),width:Math.ceil(box.x+box.width)-Math.floor(box.x),height:Math.ceil(box.y+box.height)-Math.floor(box.y)},pixels=await Promise.all([page.image,image].map(bytes=>sharp(bytes).extract(crop).removeAlpha().toColourspace('srgb').raw().toBuffer()));
+      if(pixels[0]!.equals(pixels[1]!)){approved=true;unchangedPixelKeeps++;break;}
+     }
+     if(!approved)residuals++;
+    }
     if(residuals)throw new Error('visual_perception_residual_requires_review');
     // Only reuse the existing utility result. Pixel/OCR text are not a text
     // re-render receipt, so its other gates must not be represented as passing.
     const utility=verifyDelivery({inputText:this.#analyses[i]!.ocr.text,outputText:analysis.ocr.text,spans:[],ledger:new CodeLedger()});
     if(utility.gates.utility!=='pass')throw new Error('visual_ocr_legal_facts_changed');
-    return{modelEvidence:analysis.modelEvidence,residuals,utility:{status:utility.gates.utility,moneyInvariantFailures:utility.residuals.moneyInvariantFailures,legalDateInvariantFailures:utility.residuals.legalDateInvariantFailures},explicitlyKept:kept.length};
+    return{modelEvidence:analysis.modelEvidence,residuals,utility:{status:utility.gates.utility,moneyInvariantFailures:utility.residuals.moneyInvariantFailures,legalDateInvariantFailures:utility.residuals.legalDateInvariantFailures},explicitlyKept:kept.length,unchangedPixelKeeps};
    };
-   for(let i=0;i<this.#pages.length;i++){const page=this.#pages[i]!,masks=page.boxes.filter(box=>box.decision==='mask'),result=await renderVisualPage(page.image,masks),checked=check(i,await observe(result.image,this.#perception,masks));rendered.push(result);reports.push({page:i,pixels:result.report,initial:this.#analyses[i]!.modelEvidence,rescan:checked,productionQualification:false});}
+   for(let i=0;i<this.#pages.length;i++){const page=this.#pages[i]!,masks=page.boxes.filter(box=>box.decision==='mask'),result=await renderVisualPage(page.image,masks),checked=await check(i,await observe(result.image,this.#perception,masks),result.image);rendered.push(result);reports.push({page:i,pixels:result.report,initial:this.#analyses[i]!.modelEvidence,rescan:checked,productionQualification:false});}
    if(this.#phase!=='applying')throw new Error('visual_session_closed');const output=this.format==='pdf'?await rebuildVisualPdf(rendered.map((result,i)=>({...this.#pages[i]!,image:result.image}))):rendered[0]!.image;
-    if(this.format==='pdf'){const final=await openPdf(output);try{for(let i=0;i<this.#pages.length;i++)reports[i]!.finalBinaryPageRescan=check(i,await observe(await final.rasterizePage(i,[],{scale:2,jpegQuality:100,format:'png'}),this.#perception,this.#pages[i]!.boxes.filter(box=>box.decision==='mask')));}finally{await final.destroy();}}
+    if(this.format==='pdf'){const final=await openPdf(output);try{for(let i=0;i<this.#pages.length;i++){const image=await final.rasterizePage(i,[],{scale:2,jpegQuality:100,format:'png'});reports[i]!.finalBinaryPageRescan=await check(i,await observe(image,this.#perception,this.#pages[i]!.boxes.filter(box=>box.decision==='mask')),image);}}finally{await final.destroy();}}
    if(this.#phase!=='applying')throw new Error('visual_session_closed');const plan={schemaVersion:'visual-review-plan-v1',inputSha256:this.inputSha256,outputSha256:hash(output),format:this.format,pages:this.#pages.map((page,i)=>({page:i,sourcePageSha256:hash(page.image),outputPageSha256:hash(rendered[i]!.image),width:page.width,height:page.height,pdfWidth:page.pdfWidth,pdfHeight:page.pdfHeight,revision:page.revision,confirmedRevision:page.confirmed,boxes:page.boxes})),verification:{status:'pass',reports,productionQualification:false,unproven:['recognition quality is not established by successful loading or rescan','independent semantic quality qualification is not established by this visual report','source PDF rasterization uses JPEG quality 100 at scale 2 before normalized PNG review']}};
    return{input:Uint8Array.from(this.#input),output,plan};
   }catch(error){if(this.#phase==='applying')this.#phase='reviewing';throw error;}
