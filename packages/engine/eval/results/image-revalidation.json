@@ -1,7 +1,7 @@
 {
   "schemaVersion": "image-revalidation-v2",
   "ticket": "9",
-  "ledgerRow": "B4 (功能聚合台账: 图片遮罩 — JPG/PNG 矩形/椭圆遮罩 | 涂盖色块不可逆声明 | 形状遮罩照脱敏猫, 决策 V2; 色可调口径=--redaction-color \"#RRGGBB\" 全局或本次〔参考方 CLI help 实测〕)",
+  "ledgerRow": "B4 (功能聚合台账: 图片遮罩 — JPG/PNG 矩形/椭圆遮罩 | 涂盖色块不可逆声明 | 形状遮罩照台账 B4 行机制捐赠方口径, 决策 V2; 色可调口径=--redaction-color \"#RRGGBB\" 全局或本次〔参考方 CLI help 实测〕)",
   "implementationCommit": "29fc469",
   "priorRevalidations": [
     {

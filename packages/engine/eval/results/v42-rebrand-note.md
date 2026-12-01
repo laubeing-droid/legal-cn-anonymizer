@@ -76,3 +76,16 @@ py -3.12 eval/evaluate_release.py --config eval/fixtures/v42-gliner.json \
 npm run eval:parity    # TS cnrules 面 + parity 记录重钉（allMatch=true, exit 0）
 npm run eval:v42       # TS 引擎基线（exit 0）
 ```
+
+## 附录 · F6 收口轮（2026-12-01）：来源注记行残留 8 处清零
+
+首轮 rebrand（64d3ec4）清掉票面 9 处后，品牌门禁仍余 8 处命中——全为
+`*-revalidation.json` 留数工件里的台账行/来源注记文本（docx-revalidation.json×5、
+image-revalidation.json×1、ner-revalidation.json×1、dualform-revalidation.json×1），
+与上节 seal-revalidation.json 同一性质（铁律 2 字面张力）。本收口轮按同款中性口径
+改写：品牌字样一律替换为「台账 <行号> 行机制捐赠方」指针（B1/B4/A12 各行，行内
+捐赠方列即原机制出处，语义零丢失）；dualform-revalidation.json brandGate 注记里
+对旧撞名公司名的引用改为「旧品牌撞名合成公司名」措辞。各文件历史扫描快照数字
+（hitCount 7 等）为该轮会话实测原值，按留数惯例不回改。改动仅 4 个 JSON 的注记
+文本 + 本附录，零代码、零依赖、零评测输入变化——v42 冻结集与上节钉值不受影响。
+品牌门禁复跑：421 文件 / hitCount 0 / exit 0（票面要点⑥达成）。

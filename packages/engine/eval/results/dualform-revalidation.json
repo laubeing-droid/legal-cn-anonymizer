@@ -52,7 +52,7 @@
     "fullRegression": { "command": "npm test (node --test test/)", "tests": 401, "pass": 401, "fail": 0, "suites": 21, "durationMs": 351213, "exit": 0, "baselineParity": "与票23 收口后基线 401/401 持平零回归（dualform 单测 10 件在内）" },
     "tscBuild": { "command": "npm run build", "exit": 0 },
     "verifyDist": { "command": "npm run verify:dist", "exit": 0, "nerFiles": 6, "fontFiles": 2, "fontBytes": 16438472, "zipBytes": 154518856, "elapsedMs": 27592 },
-    "brandGate": { "command": "node 施工门禁/gate.mjs brands legal-cn-anonymizer (workspace root)", "scannedFiles": 418, "hitCount": 7, "hitsAllInKnownLegacyPaths": "packages/engine/eval/results/{docx-revalidation.json 5, image-revalidation.json 1, ner-revalidation.json 1} 来源注记行（票面口径记录不修）; 华宇两处旧遗留（eval/results/v42/gliner.json + tests/recognizers/test_production_heterogeneous_v42.py）已被票F6 64d3ec4 rebrand 清零, HEAD 实测 grep 零命中" }
+    "brandGate": { "command": "node 施工门禁/gate.mjs brands legal-cn-anonymizer (workspace root)", "scannedFiles": 418, "hitCount": 7, "hitsAllInKnownLegacyPaths": "packages/engine/eval/results/{docx-revalidation.json 5, image-revalidation.json 1, ner-revalidation.json 1} 来源注记行（票面口径记录不修）; 旧品牌撞名合成公司名两处遗留（eval/results/v42/gliner.json + tests/recognizers/test_production_heterogeneous_v42.py）已被票F6 64d3ec4 rebrand 清零, HEAD 实测 grep 零命中" }
   },
   "notes": "本会话改动仅 tools/verify-dualform.ts（A2 对齐 F11 业主裁决㉙ + 新增无模硬 exit5 断言）+ 本留数文件；零产品代码改动零新增依赖。发布面维持业主令口径：.tgz 落 dist/release/ 不发布，渠道（npm public vs 内网）业主定时问。瞬态 crashpad debug.log 历轮惯例不入库。性能双门按施工单 §0-7 只在波末验收把关本票未设卡。"
 }

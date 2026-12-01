@@ -19,11 +19,11 @@
   },
   "equivalenceMapping": {
     "ledgerRow": "B1（docx 原位替换；随验涉及 B7 清批注开关态、C3 expandMaskVariants 面）",
-    "crossWtAbsoluteOffset": "元典 DocxInPlaceRestoreService 机制（机制规格 §11.4）→ src/writeback/docx.ts applyInPlace（raw-offset XML 扫描器充当 DOM，替换面外逐字节保真）",
-    "maskVariantRefit": "元典 expandMaskVariants → docx.ts expandMaskVariants + locateByText(maskVariants)（半/全角星号×星串宽度笛卡尔展开）",
-    "dualPath": "元典 IN_PLACE 优先/GENERATED 兜底（FileWordDocumentService）→ docx.ts scrubDocxBuffer strategy=in_place|rebuilt（跨段 gap 具名 docx_apply_change_crosses_gap 即回退）",
-    "delTextCommentCleanup": "脱敏猫 delText+清批注历史 → docx.ts cleanDocumentXml（w:del 块整除/commentRange 标记摘除/comments* 部件+Content_Types Override+rels Relationship+trackChanges 旗标；票13 起移除为开关 removeComments，默认保留态就地净化）",
-    "libreOffice": "零信 LibreOffice 渲染预览按台账 B1 裁决不背（无此依赖）"
+    "crossWtAbsoluteOffset": "台账 B1 行机制捐赠方 DocxInPlaceRestoreService 机制（机制规格 §11.4）→ src/writeback/docx.ts applyInPlace（raw-offset XML 扫描器充当 DOM，替换面外逐字节保真）",
+    "maskVariantRefit": "台账 B1 行机制捐赠方 expandMaskVariants → docx.ts expandMaskVariants + locateByText(maskVariants)（半/全角星号×星串宽度笛卡尔展开）",
+    "dualPath": "台账 B1 行机制捐赠方 IN_PLACE 优先/GENERATED 兜底（FileWordDocumentService）→ docx.ts scrubDocxBuffer strategy=in_place|rebuilt（跨段 gap 具名 docx_apply_change_crosses_gap 即回退）",
+    "delTextCommentCleanup": "台账 B1 行机制捐赠方 delText+清批注历史 → docx.ts cleanDocumentXml（w:del 块整除/commentRange 标记摘除/comments* 部件+Content_Types Override+rels Relationship+trackChanges 旗标；票13 起移除为开关 removeComments，默认保留态就地净化）",
+    "libreOffice": "台账 B1 行机制捐赠方 LibreOffice 渲染预览按台账 B1 裁决不背（无此依赖）"
   },
   "acceptanceRuns": {
     "build": {
@@ -75,7 +75,7 @@
     "brandScan": {
       "command": "施工门禁/gate.mjs brands legal-cn-anonymizer（工作区根执行）",
       "exit": 0,
-      "result": "417 文件 9 命中全在 /eval/results/ 已知遗留留数路径（delivery/docx/image/ner 四份 revalidation.json 来源注记行，票面口径记录不修）本票新增面零命中；刷新后本文件 5 处来源标签命中仍属同一豁免路径"
+      "result": "417 文件 9 命中全在 /eval/results/ 已知遗留留数路径（delivery/docx/image/ner 四份 revalidation.json 来源注记行，票面口径记录不修）本票新增面零命中；刷新后本文件 5 处来源标签命中仍属同一豁免路径（票F6 2026-12-01 收口轮已把本文件 5 处来源标签改中性描述，见 v42-rebrand-note.md 附录）"
     }
   },
   "ticketFaceVerdict": {

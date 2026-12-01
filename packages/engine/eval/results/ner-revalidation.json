@@ -12,7 +12,7 @@
   },
   "ticketFace": {
     "modelSlot": "ner-cn-v3 经票0c vault 机制解析（vault 安装优先+仓内 master 兜底，逐文件 SHA256 钉指纹 fail-closed，缺失=model_unavailable 具名失败非静默）— src/ner/model-source.ts",
-    "sentenceSplit": "句切分 。！？；+换行（元典口径，精确偏移）— src/ner/segment.ts splitSentences",
+    "sentenceSplit": "句切分 。！？；+换行（台账 A12 行机制捐赠方口径，精确偏移）— src/ner/segment.ts splitSentences",
     "overlongFallback": "512 超长前向切点回退（次级标点前向装箱+无切点硬切，token≤char 性质保证精确）— src/ner/segment.ts splitOverlong",
     "batching": "批16 动态 padding（批内最长对齐，PAD 行 attention_mask=0）— src/ner/inference.ts",
     "purityGate": "实体纯度闸（内点标点/PER 数字/长度上下限，中点豁免）— src/ner/purity.ts",
