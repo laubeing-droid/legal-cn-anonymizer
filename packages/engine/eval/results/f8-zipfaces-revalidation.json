@@ -31,6 +31,24 @@
     "施工门禁 brands（工作区根）→ scannedFiles 422 / hitCount 0 / exit 0",
     "grep -rn xlsx_fallback_unavailable src/ test/ → 零命中（伴随行为退役名零残留）"
   ],
+  "gateRounds": {
+    "round1": {
+      "command": "门禁复跑 npm test（2026-12-01 门禁第1轮）",
+      "result": "tests 401 / pass 400 / fail 1 / exit 1",
+      "failingTest": "test/cli-full.test.ts:513 cli clip: a blocked delivery never touches the clipboard (exit 1)",
+      "failureDetail": "断言 readClipboard()==firstClipboard 实际 '会\\r\\n议\\r\\n料' ≠ 播种 '联系电话138****5678。'；同用例内 second.status=1 与 stderr 含 delivery check blocked 两断言均通过——挂的只是最终剪贴板相等断言",
+      "interferenceEvidence": "grep -rn 会议料 packages/engine/ → 0 命中（exit 1）——actual 串仓内零出现，来自仓外活源=业主实时剪贴板在测试 seed 与 read 之间被并发改写",
+      "verdict": "真实 OS 剪贴板活干扰，非代码回归——与票F5（9de5143）/票F6（7ae770c）收口记录同签名（F6 首轮同挂 cli clip 用例、隔离复跑 18/18 后二轮全绿）；该用例属票23 CLI 面，与票F8 zip 三面路零涉"
+    },
+    "isolation": {
+      "command": "node --test test/cli-full.test.ts",
+      "result": "tests 18 / pass 18 / fail 0（48372ms）——含第1轮失败用例本体重跑过"
+    },
+    "round2": {
+      "command": "npm test（全量复跑）",
+      "result": "tests 401 / suites 21 / pass 401 / fail 0 / exit 0（348261ms）——门禁项修复"
+    }
+  },
   "honestNotes": [
     "复验会话零代码改动零新增依赖：实现本体 b3e9fa8 已在库（2026-11-29 落库），本会话只独立实跑验收断言+落留数",
     "t=\"str\" 缓存 <v> 串值随公式面一并净化系票面①（只点名 <f>）之外的扩展（漏网第三面：静态查看器直读 <v>），沿用实现提交 designQuestion 待业主追认",
