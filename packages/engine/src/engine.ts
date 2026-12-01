@@ -472,7 +472,8 @@ export function createEngine(options: EngineOptions = {}): Engine {
   const detect = async (text: string): Promise<DetectResult> => {
     // Ticket F3: the engine scan emits GB11643 checksum mismatches as named
     // keep-track candidates — never silently rejected, the review loop decides.
-    let ruleSpans = runRules(text, undefined, { checksumCandidates: true });
+    const ner = await runNer(text);
+    let ruleSpans = runRules(text, undefined, { checksumCandidates: true, personSpans: ner.spans.filter(span => span.type === "PER") });
     if (customRules !== undefined) {
       // Ticket 23: custom regex rules and blacklist literals join the
       // deterministic scan (same disjoint-span discipline as the canon);
@@ -488,7 +489,6 @@ export function createEngine(options: EngineOptions = {}): Engine {
     }
     reviewSink.onSpans(ruleSpans);
 
-    const ner = await runNer(text);
     const canon = loadCanon();
     const merged = mergeRuleAndNerSpans(ruleSpans, ner.spans, canon);
     const roleWords = roleTagWords(canon);
