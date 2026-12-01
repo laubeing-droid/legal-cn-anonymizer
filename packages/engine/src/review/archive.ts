@@ -9,6 +9,7 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { atomicWriteFileSync } from "../storage.ts";
 import { dirname, join } from "node:path";
+import {assertVaultPath} from '../ledger/security.ts';
 import {
   REVIEW_EVENTS_SCHEMA,
   type ReviewDecisionEvent,
@@ -38,6 +39,7 @@ export class ReviewArchive {
 
   /** path=null keeps an ephemeral in-memory archive (no vault write). */
   static loadOrCreate(path: string | null, matterId: string): ReviewArchive {
+    if(path!==null)assertVaultPath(dirname(path),path);
     const archive = new ReviewArchive(matterId, path);
     if (path !== null && existsSync(path)) archive.loadFrom(path);
     return archive;
@@ -127,6 +129,7 @@ export class ReviewArchive {
   /** Write-through persistence; a no-op for the ephemeral archive. */
   save(): void {
     if (this.path === null) return;
+    assertVaultPath(dirname(this.path),this.path);
     const payload = {
       schemaVersion: REVIEW_EVENTS_SCHEMA,
       matterId: this.matterId,

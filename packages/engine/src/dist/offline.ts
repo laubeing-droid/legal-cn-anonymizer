@@ -11,6 +11,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { publishNewFileSync } from '../storage.ts';
+import {assertVaultPath} from '../ledger/security.ts';
 import {
   assertReleaseManifest,
   assetIds,
@@ -89,6 +90,7 @@ export async function installOfflineBundle(
     const files = manifest.assets[assetId]!.files;
     const tag = manifest.modelReleaseTag;
     const parent = join(vaultRoot, "models", assetId);
+    assertVaultPath(vaultRoot,parent);
     mkdirSync(parent, {recursive:true});
     const staging = mkdtempSync(join(parent, `${tag}.staging-`));
     stages.push({stagingDir:staging,assetId,tag});

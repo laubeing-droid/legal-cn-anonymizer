@@ -71,7 +71,7 @@ for(const kind of ['ocr','face','signature','seal']) {
 }
 writeFileSync(join(models,'manifest.json'),JSON.stringify(perception,null,2));
 writeFileSync(join(portable,'lca.cmd'),`@echo off\r\nsetlocal\r\nif not defined LCA_VAULT_ROOT set "LCA_VAULT_ROOT=%~dp0data\\vault"\r\nif not defined LCA_RELEASE_CHANNEL set "LCA_RELEASE_CHANNEL=%~dp0models"\r\n"%~dp0node.exe" "%~dp0app\\dist\\cli\\lca.js" %*\r\nexit /b %errorlevel%\r\n`);
-writeFileSync(join(portable,'使用说明.txt'),'本目录是未通过生产验收的离线施工候选包。识别质量、独立验证和整体验收仍未达门。\r\n无需系统Node或npm；在本目录终端运行 lca.cmd --help / lca.cmd doctor。\r\n本地复核：lca.cmd review --matter 合成事项 --in 文件.docx（支持文本/DOC/DOCX/XLSX）。\r\n未通过的自动交付会被拦截，不能绕过。字体从本目录models离线安装，不联网。\r\ndata目录保存私有码表、复核档案和签名密钥，使用后不得作为分发包分享。\r\n浏览器测试使用内置浏览器；剪贴板测试必须在独立非交互站，禁止操作正在使用的桌面剪贴板。\r\n');
+writeFileSync(join(portable,'使用说明.txt'),'本目录是仅供 Windows x64 使用的离线施工候选包，尚未通过生产验收。识别质量、独立验证和整体验收仍未达门。\r\n无需系统Node或npm；在本目录 PowerShell 中运行 .\\lca.cmd --help 或 .\\lca.cmd doctor。\r\n本地复核：.\\lca.cmd review --matter 合成事项 --in 文件.docx（支持 TXT/MD/DOC/DOCX/XLS/XLSX/PDF/PNG/JPG；另支持 TEXT/JSON/MARKDOWN/JPEG 及无扩展名文本；图片输出 PNG）。\r\n复核命令会输出本机网址，请用浏览器打开。缺少模型或未通过的自动交付会被拦截，不能绕过。字体从本目录models离线安装，不联网。\r\ndata目录保存私有码表、复核档案和签名密钥，使用后不得作为分发包分享。\r\n测试纪律：浏览器测试使用测试环境的浏览器；剪贴板测试必须在独立非交互站，禁止操作正在使用的桌面剪贴板。此处仅说明测试纪律。\r\n');
 writeFileSync(join(portable,'DEPENDENCIES.json'),JSON.stringify(dependencies,null,2));
 
 let files=0,bytes=0;

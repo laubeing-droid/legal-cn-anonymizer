@@ -4,28 +4,34 @@ import { homedir } from "node:os";
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { atomicWriteFileSync } from "../storage.ts";
-import { compareReleaseTags, verifyDirAgainstSpecs, type FileSpec } from "./release.ts";
+import { compareReleaseTags, verifyDirAgainstSpecs, assertFileSpecs, type FileSpec } from "./release.ts";
+import {assertVaultPath} from '../ledger/security.ts';
 export const INSTALL_RECORD_NAME = "install.json";
 export interface InstallRecord { assetId: string; modelReleaseTag: string; files: Record<string, FileSpec>; installedAt: string; transactionId?: string }
 export function defaultVaultRoot(): string {
   const override = process.env.LCA_VAULT_ROOT;
   return override !== undefined && override.trim().length > 0 ? override : join(homedir(), ".legal-cn-anonymizer", "vault");
 }
-export function releaseDir(vaultRoot: string, assetId: string, tag: string): string { return join(vaultRoot, "models", assetId, tag); }
+export function releaseDir(vaultRoot: string, assetId: string, tag: string): string { const path=join(vaultRoot,'models',assetId,tag);assertVaultPath(vaultRoot,path);return path; }
 export function readInstallRecord(dir: string): InstallRecord {
+  assertVaultPath(dir,join(dir,INSTALL_RECORD_NAME));
   const raw = JSON.parse(readFileSync(join(dir, INSTALL_RECORD_NAME), "utf8")) as InstallRecord;
   if (typeof raw.assetId !== "string" || !raw.assetId || typeof raw.modelReleaseTag !== "string" || !raw.modelReleaseTag || typeof raw.files !== "object" || raw.files === null) throw new Error("install_record_invalid");
+  assertFileSpecs(raw.files,'install record');
   if (raw.transactionId !== undefined && !/^[0-9a-f-]{36}$/.test(raw.transactionId)) throw new Error("install_transaction_invalid");
   return raw;
 }
-export function writeInstallRecord(dir: string, record: InstallRecord): void { atomicWriteFileSync(join(dir, INSTALL_RECORD_NAME), JSON.stringify(record, null, 2)); }
+export function writeInstallRecord(dir: string, record: InstallRecord): void { assertVaultPath(dir,join(dir,INSTALL_RECORD_NAME));atomicWriteFileSync(join(dir, INSTALL_RECORD_NAME), JSON.stringify(record, null, 2)); }
 function activated(vaultRoot: string, record: InstallRecord): boolean {
+  if(record.transactionId!==undefined)assertVaultPath(vaultRoot,join(vaultRoot,'models','.transactions',`${record.transactionId}.json`));
   return record.transactionId === undefined || existsSync(join(vaultRoot, "models", ".transactions", `${record.transactionId}.json`));
 }
 export function installedTags(vaultRoot: string, assetId: string): string[] {
   const root = join(vaultRoot, "models", assetId);
+  assertVaultPath(vaultRoot,root);
   if (!existsSync(root)) return [];
   return readdirSync(root, { withFileTypes: true }).filter(entry => {
+    assertVaultPath(vaultRoot,join(root,entry.name));
     if (!entry.isDirectory() || !existsSync(join(root, entry.name, INSTALL_RECORD_NAME))) return false;
     const record = readInstallRecord(join(root, entry.name));
     return record.assetId === assetId && record.modelReleaseTag === entry.name && activated(vaultRoot, record);
@@ -38,6 +44,7 @@ export async function verifyInstalledRelease(vaultRoot: string, assetId: string,
   const dir = releaseDir(vaultRoot, assetId, tag), record = readInstallRecord(dir);
   if (record.assetId !== assetId || record.modelReleaseTag !== tag) throw new Error("install_record_identity_mismatch");
   if (!activated(vaultRoot, record)) throw new Error("install_transaction_incomplete");
+  for(const name of Object.keys(record.files))assertVaultPath(vaultRoot,join(dir,name));
   await verifyDirAgainstSpecs(dir, record.files);
 }
 async function move(source: string, target: string): Promise<void> {
@@ -49,7 +56,8 @@ async function move(source: string, target: string): Promise<void> {
 /** Verify the entire set first. A single activation record publishes all assets.
  * Old releases are immutable and remain readable throughout failure or process death. */
 export async function commitStagedReleases(stages: { stagingDir: string; assetId: string; tag: string }[], vaultRoot: string): Promise<string[]> {
-  const models = join(vaultRoot, "models"); mkdirSync(models, { recursive: true });
+  const models = join(vaultRoot, "models");assertVaultPath(vaultRoot,models);mkdirSync(models, { recursive: true });
+  for(const suffix of ['','-journal','-wal','-shm'])assertVaultPath(vaultRoot,join(models,`.install-lock.sqlite${suffix}`));
   const database = new DatabaseSync(join(models, ".install-lock.sqlite"));
   const transactionId = randomUUID();
   const published: string[] = [];
@@ -60,6 +68,7 @@ export async function commitStagedReleases(stages: { stagingDir: string; assetId
     const records: InstallRecord[] = [];
     for (const stage of stages) {
       const record = readInstallRecord(stage.stagingDir);
+      for(const name of Object.keys(record.files))assertVaultPath(stage.stagingDir,join(stage.stagingDir,name));
       if (record.assetId !== stage.assetId || record.modelReleaseTag !== stage.tag) throw new Error("install_staging_identity_mismatch");
       await verifyDirAgainstSpecs(stage.stagingDir, record.files);
       const target = releaseDir(vaultRoot, stage.assetId, stage.tag);
@@ -78,7 +87,7 @@ export async function commitStagedReleases(stages: { stagingDir: string; assetId
       writeInstallRecord(stage.stagingDir, { ...records[index]!, transactionId });
       mkdirSync(dirname(target), { recursive: true }); await move(stage.stagingDir, target); published.push(target);
     }
-    atomicWriteFileSync(join(models, ".transactions", `${transactionId}.json`), JSON.stringify({ transactionId, releases: stages.map(({assetId,tag}) => ({assetId,tag})) }));
+    const activation=join(models,'.transactions',`${transactionId}.json`);assertVaultPath(vaultRoot,activation);atomicWriteFileSync(activation, JSON.stringify({ transactionId, releases: stages.map(({assetId,tag}) => ({assetId,tag})) }));
   } catch (error) {
     for (const target of published.reverse()) rmSync(target, { recursive: true, force: true });
     for (const item of backups.reverse()) renameSync(item.backup, item.original);

@@ -1,0 +1,71 @@
+{
+  "date":"2026-12-02",
+  "status":"partial",
+  "productionRelease":false,
+  "syntheticOnly":true,
+  "mcpVisualDelivery":{
+    "change":"pii_scrub_image opens mandatory local visual review; signed PNG is checked and received once using existing job tools. Actual drafts survive restart while observations and confirmations reset.",
+    "originalFreeze":"workspace/施工门禁/prod-mcp-visual-freeze-final.json",
+    "reworkFreeze":"workspace/施工门禁/prod-mcp-visual-rework-round2.json",
+    "actualSdkBrowser":{"pass":21,"log":"workspace/施工门禁/mcp-visual-browser-GoIwkn/evidence.json","firstRuntimeHashNotCaptured":true},
+    "isolatedInstalledSdkBrowser":{"pass":24,"evidence":"workspace/施工门禁/mcp-visual-browser-712yQS/evidence.json","installedPrimaryAndFourPerceptionModelsActuallyInfer":true,"missingAssetsActuallyRefused":true,"eightProcessReceiveSuccesses":1,"normalExitZero":10,"intentionalKillExitOne":1,"dependencies":"Existing native dependency junction; not a clean Windows installation."},
+    "oldImageContract":{"pass":2,"fail":2,"log":"workspace/施工门禁/prod-mcp-image-old-contract-first.log"},
+    "firstSignedContract":{"pass":2,"fail":2,"log":"workspace/施工门禁/prod-mcp-image-signed-contract-second.log"},
+    "repairedSignedContract":{"pass":4,"fail":0,"log":"workspace/施工门禁/prod-mcp-image-signed-contract-third.log","actualHttpOperator":true,"actualBrowser":false},
+    "currentTextAdmission":"MCP text consumers now authenticate the complete old signature and recount current money/legal-date conservation; old cached direct passes also require current receipt identity and delivery qualification.",
+    "pathTraversal":"Actual job-id traversal read outside the job directory before the central job-id guard; retained before/after tests bind the repair."
+  },
+  "fourPageSignedCliBrowser":{
+    "root":"workspace/施工门禁/visual-cli-browser-0qDDV2",
+    "actualProcessPid":33924,"actualProcessExit":0,
+    "pagePositiveOrder":["face","signature","seal","barcode"],
+    "perPagePositiveAssertion":true,
+    "manualAssistance":"Blank-area manual frame plus explicit signature-stroke and seal-outer-ring frames. Automatic boxes missed those edges; no recognition qualification inferred.",
+    "wholeBinaryPlanSignatureVerified":true,"tamperRefused":true,"sourceUnchanged":true,
+    "independentUniquePixelAudit":{"maskedBlack":244902,"outsideUnchanged":2505498,"total":2750400,"changed":0,"evidence":"independent-pdf-pixel-audit.json"},
+    "independentFinalPngRaster":{"pixels":2750400,"changed":0,"evidence":"independent-final-png.json"},
+    "diagnosticCountCorrection":"Original harness masked=356505 counted overlapping frame visits. Original artifact retained; evidence-count-correction.json records the 244902 unique-pixel result. Updated harness names the visits explicitly.",
+    "compiledBytesCapture":"runtime-after-run.json and 98 copied dist files were captured AFTER the successful run; not advertised as a pre-run runtime hash.",
+    "laterSourceOnlyChanges":"Saved-status navigation fix and existing primary NER batch metadata in visual reports need final packaged acceptance."
+  },
+  "visualRework":{
+    "lowConfidence":"Initial uncertain OCR becomes mandatory default-mask regions. No confidence threshold lowered. Postmask OCR exclusion requires every unmasked pixel in its rectangle to have one identical RGB value, and every covered pixel to be black.",
+    "finalPdfRootCause":"JPEG rerasterization changed 71/3464/335/0 pixels across the four pages despite exact embedded PNG streams.",
+    "change":"Only final reconstructed PDF verification requests lossless PNG. Existing source raster and other callers retain JPEG by default.",
+    "mechanismRound":{"pass":15,"log":"workspace/施工门禁/prod-mcp-visual-lossless-sixth.log"},
+    "failuresRetained":"Initial low-confidence refusal, actual IAB failed rescan, JPEG failure and unsigned decision replay are kept separately; unsigned replay is not signed browser evidence."
+  },
+  "vaultActualPathAdmission":{
+    "before":"An initialized vault's later junction allowed actual job reads outside the vault, including a fresh process accepting its matter lock.",
+    "freeze":"workspace/施工门禁/prod-vault-path-freeze-round3.json",
+    "change":"One accessed-path guard checks lexical containment and every existing component; symlink/junction leaves refuse, directory realpaths agree, cached ACL initialization never substitutes for access checks. No recursive full-vault scan per access.",
+    "rounds":[
+      {"name":"junction targets","pass":7,"fail":0},
+      {"name":"initial affected storage","pass":3,"fail":1,"reason":"Actual Windows EPERM on competing ordinary lock-file realpath; retained failure."},
+      {"name":"same storage after fix","pass":4,"fail":0,"realProcesses":8,"serializedWrites":120},
+      {"name":"affected contracts","pass":27,"fail":0,"actualNerPositives":2,"schedulingCorrection":"A name filter unexpectedly included these two actual NER positives. Not relabelled as non-neural; no competing root NN job was running."},
+      {"name":"real offline perception install","weightPins":10,"weightBytes":63522902,"inferenceNotRun":true,"corruptionRefused":true}
+    ],
+    "rootFollowup":"Approval/signing/public-trust files, decision archives and ledger reads/writes now use the same guard at their actual access sites.",
+    "rootActualRegression":{"pass":3,"fail":0,"log":"workspace/施工门禁/prod-review-private-path-and-error-final.log","composition":"Actual junction/file-link private-path test, actual HTTP error-boundary test and existing old-signed-report admission test."},
+    "limits":"Access checks are not a claim of atomic protection against arbitrary same-account path replacement races or a global interception of every filesystem operation."
+  },
+  "reviewHttpErrorBoundary":{
+    "before":"Three actual requests reflected the submitted synthetic private marker in unknown operation/action/type errors.",
+    "after":"Both HTTP exception handlers expose fixed error codes; malformed JSON and unknown internal errors return a generic fixed code.",
+    "beforeLog":"workspace/施工门禁/prod-review-errors-before.log",
+    "afterLog":"workspace/施工门禁/prod-review-errors-after.log",
+    "boundaryCases":4,"reflectionsAfter":0,"noOutputProduced":true
+  },
+  "signingTemporaryWrite":{
+    "beforeLog":"workspace/施工门禁/prod-signing-temporary-before.log",
+    "actualBefore":"A pre-existing temporary file link caused a synthetic outside file to be overwritten and the published private-file path to remain a link.",
+    "change":"Deleted the custom fixed-name temporary writer; reuse existing random exclusive fsync-and-rename atomicWriteFileSync.",
+    "afterLog":"workspace/施工门禁/prod-signing-temporary-after.log",
+    "actualAfter":"Outside synthetic bytes unchanged, published private file regular, actual synthetic signature verifies. No production credentials used."
+  },
+  "build":{"exit":0,"log":"workspace/施工门禁/prod-round11-final-build.log"},
+  "finalRootRegression":{"pass":4,"fail":0,"exit":0,"log":"workspace/施工门禁/prod-round11-final-regression.log","composition":"Signing temporary-link test, private review paths, HTTP error boundary and old text-approval admission. This overlaps earlier root three-test rounds and is not added to them."},
+  "composition":"Named rounds overlap and bind different source versions. Counts are never summed into a global pass. Generated synthetic signatures and automated HTTP/IAB operators do not prove natural-person identity or model quality.",
+  "unclosed":["final immutable package entry and full regression", "recognition and independent final-verifier qualification", "complete format obligations", "clean offline Windows and isolated clipboard", "1000 realistic multiformat inputs and eight-hour continuous workload"]
+}

@@ -22,6 +22,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { creatorTag } from "../identity.ts";
 import { atomicWriteFileSync } from "../storage.ts";
+import {assertVaultPath} from './security.ts';
 
 export const CODE_TABLE_SCHEMA = "code-table-v1";
 
@@ -412,11 +413,13 @@ export class CodeLedger {
             },
       ),
     };
+    assertVaultPath(dirname(path),path);
     mkdirSync(dirname(path), { recursive: true });
     atomicWriteFileSync(path, `${JSON.stringify(payload, null, 2)}\n`);
   }
 
   static load(path: string): CodeLedger {
+    assertVaultPath(dirname(path),path);
     const raw = JSON.parse(readFileSync(path, "utf8")) as {
       schemaVersion?: string;
       matterId?: string;

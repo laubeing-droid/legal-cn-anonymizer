@@ -7,6 +7,7 @@ import { atomicWriteFileSync } from '../storage.ts';
 import { acquireMatterLock, releaseMatterLock } from '../ledger/matterlock.ts';
 import { canonicalJsonBytes } from '../compat/canonical.ts';
 import { verifyUtilityConservation, type VerifyReport } from '../verify/verify.ts';
+import {assertVaultPath} from '../ledger/security.ts';
 type ApprovalContent=string|Uint8Array;
 const digest=(value:ApprovalContent)=>createHash('sha256').update(value).digest('hex');
 interface ReviewApproval {
@@ -14,7 +15,7 @@ interface ReviewApproval {
  signature:SignatureBlock;
 }
 function approvalPath(vaultRoot:string,matterId:string,input:ApprovalContent,output:ApprovalContent):string {
- return join(vaultRoot,'review','approvals',`${digest(JSON.stringify([matterId,digest(input),digest(output)]))}.json`);
+ const path=join(vaultRoot,'review','approvals',`${digest(JSON.stringify([matterId,digest(input),digest(output)]))}.json`);assertVaultPath(vaultRoot,path);return path;
 }
 /** Only the local review server calls this after all decisions and output checks. */
 export function saveReviewApproval(vaultRoot:string,input:ApprovalContent,output:ApprovalContent,plan:unknown,matterId='',verification?:VerifyReport):void {
@@ -34,7 +35,7 @@ export function saveReviewApproval(vaultRoot:string,input:ApprovalContent,output
 export function verifyReviewApproval(vaultRoot:string,input:ApprovalContent,output:ApprovalContent,plan:unknown,matterId=''):ReviewApproval {
  try {
  const approval=JSON.parse(readFileSync(approvalPath(vaultRoot,matterId,input,output),'utf8')) as ReviewApproval;
- const trust=JSON.parse(readFileSync(join(vaultRoot,'review','signing','receipt-signing-public.json'),'utf8'));
+ const trustPath=join(vaultRoot,'review','signing','receipt-signing-public.json');assertVaultPath(vaultRoot,trustPath);const trust=JSON.parse(readFileSync(trustPath,'utf8'));
  const raw=Buffer.from(trust.public_key_b64,'base64');
  if(raw.length!==32||trust.key_id!==createHash('sha256').update(raw).digest('hex').slice(0,16)||approval.signature.algorithm!=='Ed25519'||approval.body.schemaVersion!=='review-approval-v1'||approval.body.matterId!==matterId||!approval.body.reviewer||approval.body.inputSha256!==digest(input)||approval.body.outputSha256!==digest(output)||(plan!==undefined && approval.body.planSha256!==digest(JSON.stringify(plan)))||approval.signature.key_id!==trust.key_id) throw new Error('review_approval_mismatch');
  const key=createPublicKey({key:{kty:'OKP',crv:'Ed25519',x:raw.toString('base64url')},format:'jwk'});

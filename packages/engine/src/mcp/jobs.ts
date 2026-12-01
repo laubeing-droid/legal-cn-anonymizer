@@ -17,6 +17,7 @@ import type { Action, Mode } from "../modes.ts";
 import { CodeLedger } from "../ledger/ledger.ts";
 import type { VerifyReport } from "../verify/verify.ts";
 import { atomicWriteFileSync } from "../storage.ts";
+import {assertVaultPath} from '../ledger/security.ts';
 
 export const MCP_JOB_SCHEMA = "mcp-job-v1";
 
@@ -34,6 +35,8 @@ export interface McpJobEvent {
 
 export interface McpJobRecord {
   schemaVersion: typeof MCP_JOB_SCHEMA;
+  /** Absent on historical/text jobs. Images have their own signed binary path. */
+  mediaKind?: 'image';
   jobId: string;
   matterId: string;
   mode: Mode;
@@ -90,15 +93,16 @@ export class McpToolError extends Error {
 /** Registered original documents wait here for a job; the local (human) side
  *  drops UTF-8 .txt files — the AI side only ever sees content-hash handles. */
 export function mcpWorkspaceDir(vaultRoot: string): string {
-  return join(vaultRoot, "mcp", "workspace");
+  const path=join(vaultRoot,"mcp","workspace");assertVaultPath(vaultRoot,path);return path;
 }
 
 export function mcpJobDir(vaultRoot: string, matterId: string): string {
-  return join(vaultRoot, "matters", matterId, "jobs");
+  const path=join(vaultRoot,"matters",matterId,"jobs");assertVaultPath(vaultRoot,path);return path;
 }
 
 export function jobRecordPath(vaultRoot: string, matterId: string, jobId: string): string {
-  return join(mcpJobDir(vaultRoot, matterId), `${jobId}.json`);
+  if(!/^job_[A-Za-z0-9_-]{1,80}$/.test(jobId))throw new McpToolError('job_not_found');
+  const path=join(mcpJobDir(vaultRoot,matterId),`${jobId}.json`);assertVaultPath(vaultRoot,path);return path;
 }
 
 function vaultRelative(vaultRoot: string, absolute: string): string {
@@ -133,6 +137,7 @@ export function scanWorkspace(vaultRoot: string): WorkspaceDoc[] {
   for (const entry of readdirSync(dir)) {
     if (!entry.toLowerCase().endsWith(".txt")) continue;
     const path = join(dir, entry);
+    assertVaultPath(vaultRoot,path);
     let content: string;
     try {
       content = new TextDecoder('utf-8',{fatal:true}).decode(readFileSync(path)).replace(/^\uFEFF/, "");
@@ -180,6 +185,7 @@ export function scanWorkspaceImages(vaultRoot: string): WorkspaceImage[] {
   for (const entry of readdirSync(dir)) {
     if (!IMAGE_EXTENSIONS.some((ext) => entry.toLowerCase().endsWith(ext))) continue;
     const path = join(dir, entry);
+    assertVaultPath(vaultRoot,path);
     let bytes: Buffer;
     try {
       bytes = readFileSync(path);
@@ -259,7 +265,7 @@ export function loadJobRecord(vaultRoot: string, matterId: string, jobId: string
   if (!existsSync(path)) throw new McpToolError("job_not_found", jobId);
   let raw: unknown;
   try {
-    raw = JSON.parse(readFileSync(path, "utf8"));
+    raw = JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(readFileSync(path)));
   } catch {
     throw new McpToolError("job_record_corrupt", jobId);
   }
@@ -269,12 +275,13 @@ export function loadJobRecord(vaultRoot: string, matterId: string, jobId: string
 /** Locate a job across every matter record (job ids are globally unique). */
 export function findJobRecord(vaultRoot: string, jobId: string): { record: McpJobRecord; matterId: string } {
   const mattersDir = join(vaultRoot, "matters");
+  assertVaultPath(vaultRoot,mattersDir);
   if (!existsSync(mattersDir)) throw new McpToolError("job_not_found", jobId);
   for (const matterId of readdirSync(mattersDir)) {
     const path = jobRecordPath(vaultRoot, matterId, jobId);
     if (!existsSync(path)) continue;
     try {
-      const record = reviveJobRecord(JSON.parse(readFileSync(path, "utf8")), matterId, jobId);
+      const record = reviveJobRecord(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(readFileSync(path))), matterId, jobId);
       return { record, matterId };
     } catch (error) {
       if (error instanceof McpToolError) throw error;
@@ -290,8 +297,11 @@ function reviveJobRecord(raw: unknown, matterId: string, jobId: string): McpJobR
     throw new McpToolError("job_record_schema_unsupported", String(record.schemaVersion));
   }
   if (!Array.isArray(record.events)) throw new McpToolError("job_record_corrupt", jobId);
+  if(record.mediaKind!==undefined&&record.mediaKind!=='image')throw new McpToolError('job_media_kind_unsupported');
+  if(record.mediaKind==='image'&&(record.jobId!==jobId||record.matterId!==matterId||!/^job_[A-Za-z0-9_-]{1,80}$/.test(jobId)||!/^img_[0-9a-f]{16}$/.test(record.docRef??'')||!/^[0-9a-f]{64}$/.test(record.docSha256??'')||record.sanitizedFile!==`matters/${matterId}/jobs/${jobId}.sanitized.png`||record.reviewPath!==true||!['reviewing','sanitized','blocked','delivered'].includes(record.state??'')||record.verify!==null))throw new McpToolError('job_media_metadata_invalid');
   return {
     schemaVersion: MCP_JOB_SCHEMA,
+    ...(record.mediaKind==='image'?{mediaKind:'image' as const}:{}),
     jobId: typeof record.jobId === "string" ? record.jobId : jobId,
     matterId: typeof record.matterId === "string" ? record.matterId : matterId,
     mode: (record.mode ?? "partial") as Mode,
@@ -329,11 +339,14 @@ export function listMatterRecords(vaultRoot: string): Array<{
   error?: string;
 }> {
   const mattersDir = join(vaultRoot, "matters");
+  assertVaultPath(vaultRoot,mattersDir);
   if (!existsSync(mattersDir)) return [];
   const out: ReturnType<typeof listMatterRecords> = [];
   for (const matterId of readdirSync(mattersDir).sort()) {
     const tablePath = join(mattersDir, matterId, "code-table.json");
+    assertVaultPath(vaultRoot,tablePath);
     const jobsDir = join(mattersDir, matterId, "jobs");
+    assertVaultPath(vaultRoot,jobsDir);
     const jobs = existsSync(jobsDir)
       ? readdirSync(jobsDir).filter((name) => name.endsWith(".json") && !name.endsWith(".receipt.json")).length
       : 0;

@@ -23,6 +23,13 @@ import { REVIEW_APPLY_SCHEMA } from "./types.ts";
 const WRITE_GUARD_HEADER = "x-lca-review";
 const MAX_BODY_BYTES = 1_000_000;
 
+// HTTP errors may contain submitted values or parser excerpts. Expose only
+// these stable codes; the local panel receives the original through state.
+function publicReviewError(error:unknown):string {
+ const code=error instanceof Error?error.message.split(':',1)[0]!:'';
+ return new Set(['review_unknown_op','review_bad_action','review_unknown_type','review_bad_span_index','review_bad_patch_range','review_confirmation_required','review_applied','review_already_exempt','review_not_exempt','review_already_dropped','review_undo_empty','review_redo_empty','review_apply_busy','review_already_applied','review_session_closed','review_body_too_large','review_semantic_findings_require_resolution','delivery_blocked']).has(code)?code:'review_request_failed';
+}
+
 export interface ReviewServerOptions {
   inputBytes?: Uint8Array;
   renderDocument?: (plan:RenderPlan)=>Promise<{bytes:Uint8Array;writeback:unknown}>;
@@ -85,7 +92,7 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
   const server: Server = createServer((req, res) => {
     void handle(req, res).catch((error: unknown) => {
       sendJson(res, 500, {
-        error: error instanceof Error ? error.message : String(error),
+        error: publicReviewError(error),
       });
     });
   });
@@ -210,7 +217,7 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
       } catch (error) {
         // Decision/apply failures are named, not silent (fail-closed seam).
         sendJson(res, 422, {
-          error: error instanceof Error ? error.message : String(error),
+          error: publicReviewError(error),
         });
       }
       return;

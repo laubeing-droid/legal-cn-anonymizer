@@ -22,6 +22,8 @@ import { readBarcodes } from "zxing-wasm/reader";
 import { writeBarcode } from "zxing-wasm/writer";
 import { OcrSession } from "../src/ocr/pipeline.ts";
 import { createMcpCore, imageHandleFor, resolveWorkspaceImage, type McpCore } from "../src/index.ts";
+import {findJobRecord} from '../src/mcp/jobs.ts';
+import {verifyReviewApproval} from '../src/review/approval.ts';
 
 // Ticket F7: the font master lives under models/ (model-release channel
 // asset) — registered from the master copy directly (canvas glyph rendering).
@@ -66,8 +68,8 @@ function tempVault(): string {
   return mkdtempSync(join(tmpdir(), "lca-mcp-img-"));
 }
 
-function makeCore(vault: string): McpCore {
-  return createMcpCore({ vaultRoot: vault, ner: false });
+function makeCore(vault: string, ner = false): McpCore {
+  return createMcpCore({ vaultRoot: vault, ner });
 }
 
 interface CallResult {
@@ -107,109 +109,35 @@ async function decodeAttempt(image: Uint8Array): Promise<number> {
   return result.length;
 }
 
-const GENEROUS_KNOBS = { tryHarder: true, tryRotate: true, tryInvert: true, tryDownscale: true };
+/** Actual HTTP operator mechanism; this test does not claim browser UI use.
+ * The separate SDK/IAB process probe records the real browser interaction. */
+async function reviewAndReceive(core:McpCore,payload:any,page:Uint8Array,vault:string){
+ assert.equal(payload.schemaVersion,'pii-scrub-image-v2');assert.equal(payload.state,'reviewing');assert.equal(payload.deliveryAvailable,false);assert.equal('document'in payload,false);assert.ok(payload.reviewUrl);
+ const early=await call(core,'pii_receive_sanitized_document',{jobId:payload.jobId});assert.equal(early.isError,true);assert.equal(early.payload.error.code,'job_not_ready');
+ const url=payload.reviewUrl,origin=new URL(url).origin,state=await(await fetch(url+'api/state')).json(),post=(route:string,body:unknown)=>fetch(url+'api/'+route,{method:'POST',headers:{origin,'x-lca-review':'1','content-type':'application/json'},body:JSON.stringify(body)});
+ assert.ok(state.pages[0].boxes.filter((box:any)=>box.kind==='ocr').length>=2);assert.ok(state.pages[0].boxes.some((box:any)=>box.kind==='barcode'));
+ await fetch(url+'api/page?page=0&view=original');await fetch(url+`api/page?page=0&revision=${state.pages[0].revision}`);assert.equal((await post('decision',{op:'confirm',page:0,revision:state.pages[0].revision})).status,200);
+ const applied=await post('apply',{});assert.equal(applied.status,200,JSON.stringify(await applied.json()));
+ const resumed=await call(core,'pii_resume_task',{jobId:payload.jobId});assert.equal(resumed.isError,false);assert.equal(resumed.payload.state,'sanitized');
+ const received=await call(core,'pii_receive_sanitized_document',{jobId:payload.jobId});assert.equal(received.isError,false);const bytes=Buffer.from(received.payload.document.imageBase64,'base64');assert.equal(createHash('sha256').update(bytes).digest('hex'),received.payload.outputSha256);assert.equal(received.payload.document.mediaType,'image/png');
+ const {record}=findJobRecord(vault,payload.jobId);const approval=verifyReviewApproval(vault,page,bytes,undefined,record.matterId),plan=JSON.parse(approval.body.plan!);assert.equal(plan.verification.status,'pass');assert.equal(plan.verification.productionQualification,false);assert.equal(plan.pages[0].confirmedRevision,plan.pages[0].revision);assert.equal(plan.verification.reports[0].initial.primaryNer.available,true);
+ const duplicate=await call(core,'pii_receive_sanitized_document',{jobId:payload.jobId});assert.equal(duplicate.payload.error.code,'job_already_received');return bytes;
+}
 
-test("pii_scrub_image base64 path: perception chain kills text + QR; measured, counts-only response", async () => {
-  const vault = tempVault();
-  const core = makeCore(vault);
-  try {
-    const page = await syntheticPage();
-    const { isError, payload, text } = await call(core, "pii_scrub_image", {
-      matterId: "img1",
-      imageBase64: Buffer.from(page).toString("base64"),
-    });
-    assert.equal(isError, false, `scrub failed: ${text}`);
-
-    // Input/output bindings.
-    assert.equal(payload.schemaVersion, "pii-scrub-image-v1");
-    assert.equal(payload.input.via, "base64");
-    assert.match(payload.input.sha256, /^[0-9a-f]{64}$/);
-    assert.notEqual(payload.output.sha256, payload.input.sha256, "pixel masks must change the bytes");
-    assert.equal(payload.output.format, "png");
-    assert.ok(payload.output.bytes > 0);
-    assert.ok(payload.output.imageBase64.length > 0);
-    const outputBytes = Buffer.from(payload.output.imageBase64, "base64");
-    assert.equal(
-      createHash("sha256").update(outputBytes).digest("hex"),
-      payload.output.sha256,
-      "output base64 must bind to outputSha256",
-    );
-
-    // Pass reports: OCR text plane + barcode kill; canon-gated passes report
-    // availability honestly (this machine has face+seal+zxing present).
-    assert.equal(payload.passes.ocr.available, true);
-    assert.ok(payload.passes.ocr.counts.spansMasked >= 2, `ocr spansMasked=${JSON.stringify(payload.passes.ocr)}`);
-    assert.ok(
-      (payload.passes.ocr.countsByCategory.phone ?? 0) >= 1,
-      `phone category missing: ${JSON.stringify(payload.passes.ocr.countsByCategory)}`,
-    );
-    assert.equal(payload.passes.barcode.available, true);
-    assert.equal(payload.passes.barcode.counts.symbolsMasked, 1, "the pasted QR must be found and burned");
-    assert.equal(payload.pixelPlane.reversible, false);
-    assert.match(payload.binaryFormats, /CLI\/DSH/);
-
-    // No original surface anywhere in the response (privacy discipline).
-    assert.equal(text.includes(PHONE), false, "phone leaked into the response");
-    assert.equal(text.includes(ID), false, "id leaked into the response");
-    assert.equal(text.includes(QR_PAYLOAD), false, "QR payload leaked into the response");
-    assert.equal(text.includes("matters"), false, "vault paths never enter responses");
-
-    // The kills are measured: an actual OCR pass over the output finds no
-    // original text; an actual decode attempt finds no symbol.
-    const ocrText = await ocrTextOf(outputBytes);
-    assert.equal(ocrText.includes(PHONE), false, "phone recoverable by OCR after scrub");
-    assert.equal(ocrText.includes(ID), false, "id recoverable by OCR after scrub");
-    assert.equal(await decodeAttempt(outputBytes), 0, "QR decodable after scrub");
-    assert.deepEqual(await readBarcodes(outputBytes, GENEROUS_KNOBS), []);
-  } finally {
-    await core.close();
-    rmSync(vault, { recursive: true, force: true });
-  }
+test('pii_scrub_image base64: real NER, local signed review before one PNG receive; measured OCR and QR removal',async()=>{
+ const vault=tempVault(),core=makeCore(vault,true);
+ try{const page=await syntheticPage(),result=await call(core,'pii_scrub_image',{matterId:'img1',mode:'full',imageBase64:page.toString('base64')});assert.equal(result.isError,false,result.text);for(const value of[PHONE,ID,QR_PAYLOAD,vault,'"boxes"','"imageBase64"'])assert.equal(result.text.includes(value),false);
+ const output=await reviewAndReceive(core,result.payload,page,vault),ocr=await ocrTextOf(output);assert.equal(ocr.includes(PHONE),false);assert.equal(ocr.includes(ID),false);assert.equal(await decodeAttempt(output),0);
+ }finally{await core.close();rmSync(vault,{recursive:true,force:true});}
 });
 
-test("pii_scrub_image workspace handle path: img_* content-hash handle, same measured kills", async () => {
-  const vault = tempVault();
-  const core = makeCore(vault);
-  try {
-    const page = await syntheticPage();
-    mkdirSync(join(vault, "mcp", "workspace"), { recursive: true });
-    writeFileSync(join(vault, "mcp", "workspace", "扫描件.png"), page);
-
-    const registered = resolveWorkspaceImage(vault);
-    assert.match(registered.handle, /^img_[0-9a-f]{16}$/);
-    assert.equal(imageHandleFor(registered.sha256), registered.handle);
-
-    const { isError, payload, text } = await call(core, "pii_scrub_image", {
-      matterId: "img2",
-      imageRef: registered.handle,
-    });
-    assert.equal(isError, false, `scrub failed: ${text}`);
-    assert.equal(payload.input.via, "workspace");
-    assert.equal(payload.input.imageRef, registered.handle);
-    assert.equal(payload.passes.barcode.counts.symbolsMasked, 1);
-    assert.ok(payload.passes.ocr.counts.spansMasked >= 2);
-    assert.equal(text.includes(PHONE), false);
-    assert.equal(text.includes(QR_PAYLOAD), false);
-    const outputBytes = Buffer.from(payload.output.imageBase64, "base64");
-    assert.equal(await decodeAttempt(outputBytes), 0, "QR decodable after scrub");
-    const ocrText = await ocrTextOf(outputBytes);
-    assert.equal(ocrText.includes(PHONE), false);
-
-    // Vault-side artifacts parked under the matter record (inside the
-    // boundary): sanitized image + full receipt with geometry.
-    const sanitizedRel = `matters/img2/images/${registered.handle}.sanitized.png`;
-    const receiptRel = `matters/img2/images/${registered.handle}.scrub-image.receipt.json`;
-    assert.ok(existsSync(join(vault, ...sanitizedRel.split("/"))), "sanitized image artifact missing");
-    assert.ok(existsSync(join(vault, ...receiptRel.split("/"))), "full receipt artifact missing");
-    const fullReceipt = JSON.parse(readFileSync(join(vault, ...receiptRel.split("/")), "utf8"));
-    assert.equal(fullReceipt.chain.outputSha256, payload.output.sha256);
-    assert.equal(fullReceipt.barcode.spans.length, 1, "geometry lives in the vault-side receipt");
-  } finally {
-    await core.close();
-    rmSync(vault, { recursive: true, force: true });
-  }
+test('pii_scrub_image workspace: real primary NER, immutable original, persisted signed plan and no early binary',async()=>{
+ const vault=tempVault(),core=makeCore(vault,true);
+ try{const page=await syntheticPage(),workspace=join(vault,'mcp','workspace');mkdirSync(workspace,{recursive:true});const source=join(workspace,'synthetic.png');writeFileSync(source,page);const registered=resolveWorkspaceImage(vault);assert.equal(imageHandleFor(registered.sha256),registered.handle);
+ const result=await call(core,'pii_scrub_image',{matterId:'img2',mode:'full',imageRef:registered.handle});assert.equal(result.isError,false,result.text);assert.equal(result.text.includes(PHONE),false);assert.equal(result.text.includes(QR_PAYLOAD),false);
+ const output=await reviewAndReceive(core,result.payload,page,vault);assert.equal(await decodeAttempt(output),0);assert.equal((await ocrTextOf(output)).includes(PHONE),false);assert.equal(readFileSync(source).equals(page),true);const {record}=findJobRecord(vault,result.payload.jobId);assert.equal(record.mediaKind,'image');assert.equal(record.state,'delivered');assert.ok(existsSync(join(vault,'matters','img2','jobs',`${record.jobId}.review-plan.json`)));
+ }finally{await core.close();rmSync(vault,{recursive:true,force:true});}
 });
-
 test("pii_scrub_image named errors: mutual exclusion, unknown/ambiguous/empty workspace, unreadable, off-format", async () => {
   const vault = tempVault();
   const core = makeCore(vault);

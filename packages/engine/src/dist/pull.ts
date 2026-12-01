@@ -19,6 +19,7 @@ import {
 } from "node:fs";
 import { once } from "node:events";
 import { join } from "node:path";
+import {assertVaultPath} from '../ledger/security.ts';
 import {
   assertReleaseManifest,
   assetOf,
@@ -90,6 +91,7 @@ export async function pullRelease(
 
   const tag = manifest.modelReleaseTag;
   const parent=join(vaultRoot,"models",assetId);
+  assertVaultPath(vaultRoot,parent);
   mkdirSync(parent,{recursive:true});
   const staging = mkdtempSync(join(parent, `${tag}.staging-`));
   let copied = 0;

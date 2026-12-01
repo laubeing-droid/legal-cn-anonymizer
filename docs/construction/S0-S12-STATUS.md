@@ -27,6 +27,8 @@ Status values: `PENDING`, `IN_PROGRESS`, `COMPLETED_LOCAL`, `CLOSED_BLOCK_EXTERN
 
 2026-12-02 格式追加：非默认路径、关系声明、内容类型及错标PNG已在文本复核前具名拒绝，编译CLI12/12无输出且原件不变；图像专测与既有DOCX45/45。XLSX最后一条链接清除导致关系part丢失的旧源反例已实证，修后真实Engine计划渲染5/5、关联44/44、build0，未放宽结构校验。45与44两轮重叠22项，禁止相加。新病例尚无安装入口签署/Office证据；另新发现vault目录联接越界正在修，整体验收仍未通过。见round10。
 
+2026-12-02 视觉/MCP与路径追加：真实四页编译CLI/IAB签署退出0，按页分别命中face/signature/seal/barcode；签名和章需人工补框，自动边缘缺口未冒称合格。签署稿独立244902唯一黑像素/2505498框外不变，最终PNG2750400像素0差。旧harness356505为重叠访问数已追加更正，不覆盖原账。MCP真实SDK/IAB21项、隔离安装24项与后续修复分轮记录；final PDF仅复扫改无损PNG。vault初始化后新增junction越界已有修前实证，访问路径guard后7项、存储3/4失败再4/4、关联27/27及10权重安装分别留账；27含误筛选实际2个NER，不能称非神经。根包补签署/审批/归档/码表入口和HTTP错误回显，实际3项回归、build0。尚待最终冻结包链/全量/千份及8小时等，整体验收仍未通过。见round11。
+
 | Wave | Status | Notes |
 |---|---|---|
 | S0 | COMPLETED_LOCAL | traceable workspace, upstream lock, license ledger, local-only boundary |

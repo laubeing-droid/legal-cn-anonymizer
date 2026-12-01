@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { matterLedgerPath } from "./ledger.ts";
 import { atomicWriteFileSync } from "../storage.ts";
-import { ensurePrivateVault } from './security.ts';
+import { ensurePrivateVault,assertVaultPath } from './security.ts';
 
 export const MATTER_LOCK_SCHEMA = "matter-lock-v1";
 export class MatterBusyError extends Error {
@@ -33,6 +33,7 @@ export function acquireMatterLock(vaultRoot: string, matterId: string): string {
   const path = matterLockPath(vaultRoot, matterId);
   if (heldLocks.has(path)) throw new MatterBusyError(matterId, process.pid);
   ensurePrivateVault(vaultRoot);
+  for(const target of [path,`${path}.sqlite`,`${path}.sqlite-journal`,`${path}.sqlite-wal`,`${path}.sqlite-shm`,matterLedgerPath(vaultRoot,matterId)])assertVaultPath(vaultRoot,target);
   mkdirSync(dirname(path), { recursive: true });
   const database = new DatabaseSync(`${path}.sqlite`);
   try {
@@ -60,6 +61,6 @@ export function acquireMatterLock(vaultRoot: string, matterId: string): string {
 export function releaseMatterLock(path: string): void {
   const database = heldLocks.get(path);
   if (database === undefined) return;
-  try { if (readOwner(path).pid === process.pid) rmSync(path, { force: true }); }
+  try { assertVaultPath(dirname(dirname(path)),path);if (readOwner(path).pid === process.pid) rmSync(path, { force: true }); }
   finally { database.close(); heldLocks.delete(path); }
 }

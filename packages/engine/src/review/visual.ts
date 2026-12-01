@@ -1,6 +1,9 @@
 import {createHash,randomBytes} from 'node:crypto';
 import {createServer,type IncomingMessage,type ServerResponse} from 'node:http';
 import {extname} from 'node:path';
+import {join} from 'node:path';
+import {existsSync} from 'node:fs';
+import {defaultVaultRoot,latestInstalledTag,releaseDir,verifyInstalledRelease} from '../dist/vault.ts';
 import {PDFDocument,PDFName,PDFNumber,PDFDict,PDFRawStream,decodePDFRawStream} from '@cantoo/pdf-lib';
 import sharp from 'sharp';
 import {actionForDetection,type Engine} from '../engine.ts';
@@ -22,10 +25,11 @@ import {VISUAL_PANEL_HTML} from './visual-panel.ts';
 const hash=(bytes:Uint8Array)=>createHash('sha256').update(bytes).digest('hex');
 type Kind='ocr'|'face'|'seal'|'signature'|'barcode'|'manual';
 export interface VisualBox extends ImageMaskBox {id:number;kind:Kind;category?:string;decision:'mask'|'keep';}
+export interface VisualReviewDraft {schemaVersion:'visual-review-draft-v1';inputSha256:string;format:'image'|'pdf';pages:{page:number;sourcePageSha256:string;width:number;height:number;revision:number;boxes:VisualBox[]}[];}
 interface Page {image:Uint8Array;width:number;height:number;pdfWidth:number;pdfHeight:number;revision:number;confirmed:number|null;previewed:number|null;originalViewed:boolean;boxes:VisualBox[];}
 interface Observation {kind:Exclude<Kind,'manual'>;box:ImageMaskBox;category?:string;surface?:string;}
 interface Analysis {ocr:OcrImageResult;observations:Observation[];modelEvidence:Record<string,unknown>;}
-interface Perception {engine:Engine;ocr:OcrSession;face:FaceSession;seal:SealSession;signature:SignatureSession;}
+interface Perception {engine:Engine;ocr:OcrSession;face:FaceSession;seal:SealSession;signature:SignatureSession;assetOrigin?:'vault';}
 export interface VisualPixelReport {status:'pass';width:number;height:number;maskedPixels:number;outsidePixels:number;outsideChanged:0;uncoveredMaskPixels:0;metadataStripped:true;}
 
 /** The first decode applies EXIF orientation and removes transparent hidden RGB.
@@ -59,18 +63,33 @@ export async function rebuildVisualPdf(pages:readonly{image:Uint8Array;pdfWidth:
 const contains=(outer:ImageMaskBox,inner:ImageMaskBox)=>inner.x>=outer.x-2&&inner.y>=outer.y-2&&inner.x+inner.width<=outer.x+outer.width+2&&inner.y+inner.height<=outer.y+outer.height+2;
 function rectangle(box:{x0:number;y0:number;x1:number;y1:number},width:number,height:number,margin=2):ImageMaskBox{const x=Math.max(0,Math.floor(box.x0-margin)),y=Math.max(0,Math.floor(box.y0-margin));return{x,y,width:Math.min(width,Math.ceil(box.x1+margin))-x,height:Math.min(height,Math.ceil(box.y1+margin))-y,shape:'rect'};}
 
-async function observe(image:Uint8Array,perception:Perception):Promise<Analysis>{
- const {ocr,face,seal,signature,engine}=perception,result=await ocr.ocrImage(image),detection=await engine.detectText(result.text);
+/** A black redaction can itself be OCR hallucinated. This proof permits no
+ * original stroke, varying background, fringe or merely overlapping box. */
+export function isVisualMaskOnlyRegion(raw:{data:Uint8Array;width:number;height:number},region:{x0:number;y0:number;x1:number;y1:number},masks:readonly ImageMaskBox[]):boolean{
+ let covered=0,background:Uint8Array|undefined;if(!masks.length)return false;
+ for(let y=Math.max(0,Math.floor(region.y0));y<Math.min(raw.height,Math.ceil(region.y1));y++)for(let x=Math.max(0,Math.floor(region.x0));x<Math.min(raw.width,Math.ceil(region.x1));x++){
+  const masked=masks.some(box=>x>=Math.floor(box.x)&&y>=Math.floor(box.y)&&x<Math.ceil(box.x+box.width)&&y<Math.ceil(box.y+box.height)),at=(y*raw.width+x)*3;
+  if(masked){if(raw.data[at]||raw.data[at+1]||raw.data[at+2])return false;covered++;}
+  else if(background===undefined)background=raw.data.slice(at,at+3);
+  else if(raw.data[at]!==background[0]||raw.data[at+1]!==background[1]||raw.data[at+2]!==background[2])return false;
+ }return covered>0;
+}
+
+async function observe(image:Uint8Array,perception:Perception,verifiedMasks:readonly ImageMaskBox[]=[]):Promise<Analysis>{
+ const {ocr,face,seal,signature,engine}=perception;let result=await ocr.ocrImage(image),suppressedMaskOnlyOcrLines=0;
+ if(verifiedMasks.length){const raw=await sharp(image).removeAlpha().toColourspace('srgb').raw().toBuffer({resolveWithObject:true}),lines=result.lines.filter(line=>{const artifact=isVisualMaskOnlyRegion({data:raw.data,width:raw.info.width,height:raw.info.height},line.box,verifiedMasks);if(artifact)suppressedMaskOnlyOcrLines++;return!artifact;}),lineStarts:number[]=[];let cursor=0;for(const line of lines){lineStarts.push(cursor);cursor+=line.text.length+1;}result={...result,lines,lineStarts,text:lines.map(line=>line.text).join('\n')};}
+ const detection=await engine.detectText(result.text);
  if(!detection.ner.available)throw new Error('visual_primary_ner_unavailable');
- if(result.lines.some(line=>line.text.trim()&&line.score<.8))throw new Error('visual_ocr_low_confidence_requires_review');
  const observations:Observation[]=[];
+ const lowConfidenceLines=result.lines.filter(line=>line.score<.8);
+ for(const line of lowConfidenceLines)observations.push({kind:'ocr',category:'ocr_low_confidence',box:rectangle(line.box,result.width,result.height),surface:line.text});
  for(const span of detection.spans){if(actionForDetection(engine.mode,span)==='keep')continue;const covered=result.lines.flatMap((line,i)=>span.end>result.lineStarts[i]!&&span.start<result.lineStarts[i]!+line.text.length?ocrSpanBoxes(result,result.lineStarts[i]!,result.lineStarts[i]!+line.text.length):[]);if(!covered.length)throw new Error('visual_ocr_span_geometry_missing');for(const box of covered)observations.push({kind:'ocr',category:span.type,box:rectangle(box,result.width,result.height),surface:result.text.slice(span.start,span.end)});}
  const faces=await face.detect(image);for(const item of faces.faces)observations.push({kind:'face',box:rectangle(item,result.width,result.height)});
  const seals=await seal.detect(image);for(const item of seals.regions)observations.push({kind:'seal',box:rectangle(item.bbox,result.width,result.height)});
  const signatures=await signature.detect(image);for(const item of signatures.signatures)observations.push({kind:'signature',box:rectangle(item,result.width,result.height)});
  const barcodes=await detectBarcodes(image);for(const item of barcodes.symbols)observations.push({kind:'barcode',box:rectangle(item.bbox,result.width,result.height),surface:item.text});
  const boxesByCategory:Record<string,number>={};for(const item of observations)if(item.kind==='ocr')boxesByCategory[item.category!]=(boxesByCategory[item.category!]??0)+1;
- return{ocr:result,observations,modelEvidence:{ocr:{origin:ocr.modelOrigin,lines:result.lines.length,meanScore:result.lines.length?result.lines.reduce((sum,line)=>sum+line.score,0)/result.lines.length:0,minimumLineScoreGate:.8,boxesByCategory},primaryNer:detection.ner,face:{origin:face.modelOrigin,variant:face.modelVariant,count:faces.faces.length},seal:{origin:seal.modelOrigin,count:seals.regions.length},signature:{origin:signature.modelOrigin,count:signatures.signatures.length},barcode:{reader:'zxing-wasm',count:barcodes.symbols.length},recognitionQualityQualified:false}};
+ return{ocr:result,observations,modelEvidence:{ocr:{origin:perception.assetOrigin??ocr.modelOrigin,lines:result.lines.length,meanScore:result.lines.length?result.lines.reduce((sum,line)=>sum+line.score,0)/result.lines.length:0,minimumLineScoreGate:.8,lowConfidenceLines:lowConfidenceLines.length,lowConfidenceHandling:'Mandatory local region review; defaults to mask; only the same unchanged observed region can be explicitly kept.',boxesByCategory,suppressedMaskOnlyOcrLines,maskArtifactProof:'Every uncovered pixel in the OCR region has one identical RGB background color; all covered pixels are exactly black. Initial recognition never uses this exclusion.'},primaryNer:detection.ner,primaryNerInference:detection.nerMeta??null,face:{origin:perception.assetOrigin??face.modelOrigin,variant:face.modelVariant,count:faces.faces.length},seal:{origin:perception.assetOrigin??seal.modelOrigin,count:seals.regions.length},signature:{origin:perception.assetOrigin??signature.modelOrigin,count:signatures.signatures.length},barcode:{reader:'zxing-wasm',count:barcodes.symbols.length},recognitionQualityQualified:false}};
 }
 
 export class VisualReviewSession {
@@ -85,11 +104,25 @@ export class VisualReviewSession {
   return new VisualReviewSession(input,format,pages);
  }
  snapshot(){return{schemaVersion:'visual-review-state-v1',format:this.format,inputSha256:this.inputSha256,phase:this.#phase,perceptionReady:this.#perception!==null,productionQualification:false,pages:this.#pages.map((page,index)=>({index,width:page.width,height:page.height,pdfWidth:page.pdfWidth,pdfHeight:page.pdfHeight,revision:page.revision,confirmed:page.confirmed===page.revision,previewed:page.previewed===page.revision,boxes:page.boxes.map(box=>({...box}))}))};}
+ draft():VisualReviewDraft{return{schemaVersion:'visual-review-draft-v1',inputSha256:this.inputSha256,format:this.format,pages:this.#pages.map((page,index)=>({page:index,sourcePageSha256:hash(page.image),width:page.width,height:page.height,revision:page.revision,boxes:page.boxes.map(box=>({...box}))}))};}
+ /** A restored decision is not a restored observation or human confirmation. */
+ restoreDraft(value:unknown):void{
+  this.#editable();const invalid=()=>{throw new Error('visual_draft_invalid');},keys=(object:unknown,allowed:string[])=>{if(!object||typeof object!=='object'||Array.isArray(object)||Object.keys(object).some(key=>!allowed.includes(key)))invalid();};
+  keys(value,['schemaVersion','inputSha256','format','pages']);const draft=value as VisualReviewDraft;if(draft.schemaVersion!=='visual-review-draft-v1'||draft.inputSha256!==this.inputSha256||draft.format!==this.format||!Array.isArray(draft.pages)||draft.pages.length!==this.#pages.length)invalid();
+  const ids=new Set<number>(),restored:VisualBox[][]=[];
+  for(let i=0;i<this.#pages.length;i++){const saved=draft.pages[i]!,page=this.#pages[i]!;keys(saved,['page','sourcePageSha256','width','height','revision','boxes']);if(saved.page!==i||saved.sourcePageSha256!==hash(page.image)||saved.width!==page.width||saved.height!==page.height||!Number.isSafeInteger(saved.revision)||saved.revision<0||!Array.isArray(saved.boxes))invalid();
+   restored.push(saved.boxes.map(box=>{keys(box,['id','kind','category','decision','x','y','width','height','shape']);if(!Number.isSafeInteger(box.id)||box.id<1||ids.has(box.id)||!['ocr','face','seal','signature','barcode','manual'].includes(box.kind)||!['mask','keep'].includes(box.decision)||box.shape!=='rect'||![box.x,box.y,box.width,box.height].every(Number.isFinite)||box.x<0||box.y<0||box.width<=0||box.height<=0||box.x+box.width>page.width||box.y+box.height>page.height||box.category!==undefined&&(typeof box.category!=='string'||!/^[a-z0-9_]{1,80}$/i.test(box.category)))invalid();ids.add(box.id);return{...box};}));
+  }
+  this.#nextId=1;
+  for(let i=0;i<this.#pages.length;i++){const page=this.#pages[i]!,boxes=restored[i]!;for(const fresh of page.boxes)if(!boxes.some(old=>old.kind===fresh.kind&&old.category===fresh.category&&old.x===fresh.x&&old.y===fresh.y&&old.width===fresh.width&&old.height===fresh.height))boxes.push({...fresh});page.boxes=boxes.map(box=>({...box,id:this.#nextId++}));page.revision=draft.pages[i]!.revision+1;page.confirmed=null;page.previewed=null;page.originalViewed=false;}
+ }
  #page(index:number):Page{if(!Number.isInteger(index)||!this.#pages[index])throw new Error('visual_page_invalid');return this.#pages[index]!;}
  #editable(){if(this.#phase!=='reviewing')throw new Error('visual_session_busy_or_closed');}
- async detect(engine:Engine,options:{modelsDir?:string}={}):Promise<void>{
+ async detect(engine:Engine,options:{modelsDir?:string;vaultRoot?:string}={}):Promise<void>{
   this.#editable();if(this.#perception)throw new Error('visual_perception_already_ready');this.#phase='detecting';let ocr:OcrSession|undefined,face:FaceSession|undefined,seal:SealSession|undefined,signature:SignatureSession|undefined;
-  try{ocr=await OcrSession.create(options);face=await FaceSession.create(options);seal=await SealSession.create(options);signature=await SignatureSession.create(options);const perception={engine,ocr,face,seal,signature},analyses:Analysis[]=[];for(const page of this.#pages)analyses.push(await observe(page.image,perception));if(this.#phase!=='detecting')throw new Error('visual_session_closed');this.#perception=perception;this.#analyses=analyses;for(let i=0;i<this.#pages.length;i++){const page=this.#pages[i]!;page.boxes=analyses[i]!.observations.map(item=>({...item.box,id:this.#nextId++,kind:item.kind,...(item.category?{category:item.category}:{}),decision:'mask'}));page.revision++;page.confirmed=null;page.previewed=null;}}
+  try{let assetOrigin:'vault'|undefined;let modelsDir=options.modelsDir;
+   if(modelsDir===undefined){const vault=options.vaultRoot??defaultVaultRoot();try{const tag=latestInstalledTag(vault,'visual-perception');if(tag!==null){await verifyInstalledRelease(vault,'visual-perception',tag);modelsDir=releaseDir(vault,'visual-perception',tag);assetOrigin='vault';}else if(existsSync(join(vault,'models','visual-perception')))throw new Error('incomplete');}catch(error){throw new Error('visual_perception_install_invalid',{cause:error});}}
+   const modelOptions=modelsDir===undefined?{}:{modelsDir};ocr=await OcrSession.create(modelOptions);face=await FaceSession.create(modelOptions);seal=await SealSession.create(modelOptions);signature=await SignatureSession.create(modelOptions);const perception={engine,ocr,face,seal,signature,...(assetOrigin?{assetOrigin}:{})},analyses:Analysis[]=[];for(const page of this.#pages)analyses.push(await observe(page.image,perception));if(this.#phase!=='detecting')throw new Error('visual_session_closed');this.#perception=perception;this.#analyses=analyses;for(let i=0;i<this.#pages.length;i++){const page=this.#pages[i]!;page.boxes=analyses[i]!.observations.map(item=>({...item.box,id:this.#nextId++,kind:item.kind,...(item.category?{category:item.category}:{}),decision:'mask'}));page.revision++;page.confirmed=null;page.previewed=null;}}
   catch(error){const cleanup=await Promise.allSettled([ocr?.dispose(),face?.dispose(),seal?.dispose(),signature?.dispose()]);if(cleanup.some(result=>result.status==='rejected'))throw new Error('visual_perception_initialization_cleanup_failed',{cause:error});throw error;}finally{if(this.#phase==='detecting')this.#phase='reviewing';}
  }
  async original(index:number):Promise<Uint8Array>{const page=this.#page(index);if(this.#phase==='closed')throw new Error('visual_session_closed');page.originalViewed=true;return Uint8Array.from(page.image);}
@@ -113,9 +146,9 @@ export class VisualReviewSession {
     if(utility.gates.utility!=='pass')throw new Error('visual_ocr_legal_facts_changed');
     return{modelEvidence:analysis.modelEvidence,residuals,utility:{status:utility.gates.utility,moneyInvariantFailures:utility.residuals.moneyInvariantFailures,legalDateInvariantFailures:utility.residuals.legalDateInvariantFailures},explicitlyKept:kept.length};
    };
-   for(let i=0;i<this.#pages.length;i++){const page=this.#pages[i]!,result=await renderVisualPage(page.image,page.boxes.filter(box=>box.decision==='mask')),checked=check(i,await observe(result.image,this.#perception));rendered.push(result);reports.push({page:i,pixels:result.report,initial:this.#analyses[i]!.modelEvidence,rescan:checked,productionQualification:false});}
+   for(let i=0;i<this.#pages.length;i++){const page=this.#pages[i]!,masks=page.boxes.filter(box=>box.decision==='mask'),result=await renderVisualPage(page.image,masks),checked=check(i,await observe(result.image,this.#perception,masks));rendered.push(result);reports.push({page:i,pixels:result.report,initial:this.#analyses[i]!.modelEvidence,rescan:checked,productionQualification:false});}
    if(this.#phase!=='applying')throw new Error('visual_session_closed');const output=this.format==='pdf'?await rebuildVisualPdf(rendered.map((result,i)=>({...this.#pages[i]!,image:result.image}))):rendered[0]!.image;
-   if(this.format==='pdf'){const final=await openPdf(output);try{for(let i=0;i<this.#pages.length;i++)reports[i]!.finalBinaryPageRescan=check(i,await observe(await final.rasterizePage(i,[],{scale:2,jpegQuality:100}),this.#perception));}finally{await final.destroy();}}
+    if(this.format==='pdf'){const final=await openPdf(output);try{for(let i=0;i<this.#pages.length;i++)reports[i]!.finalBinaryPageRescan=check(i,await observe(await final.rasterizePage(i,[],{scale:2,jpegQuality:100,format:'png'}),this.#perception,this.#pages[i]!.boxes.filter(box=>box.decision==='mask')));}finally{await final.destroy();}}
    if(this.#phase!=='applying')throw new Error('visual_session_closed');const plan={schemaVersion:'visual-review-plan-v1',inputSha256:this.inputSha256,outputSha256:hash(output),format:this.format,pages:this.#pages.map((page,i)=>({page:i,sourcePageSha256:hash(page.image),outputPageSha256:hash(rendered[i]!.image),width:page.width,height:page.height,pdfWidth:page.pdfWidth,pdfHeight:page.pdfHeight,revision:page.revision,confirmedRevision:page.confirmed,boxes:page.boxes})),verification:{status:'pass',reports,productionQualification:false,unproven:['recognition quality is not established by successful loading or rescan','independent semantic quality qualification is not established by this visual report','source PDF rasterization uses JPEG quality 100 at scale 2 before normalized PNG review']}};
    return{input:Uint8Array.from(this.#input),output,plan};
   }catch(error){if(this.#phase==='applying')this.#phase='reviewing';throw error;}
@@ -127,7 +160,7 @@ export class VisualReviewSession {
 }
 
 export const prepareVisualReview=(input:Uint8Array,options:{format:'image'|'pdf'})=>VisualReviewSession.open(input,options.format);
-export async function startVisualReviewServer(options:{session:VisualReviewSession;vaultRoot:string;matterId:string;outPath:string;port?:number}){
+export async function startVisualReviewServer(options:{session:VisualReviewSession;vaultRoot:string;matterId:string;outPath:string;port?:number;onDraft?:(draft:VisualReviewDraft)=>void;onPlan?:(plan:unknown)=>void}){
  if(extname(options.outPath).toLowerCase()!==(options.session.format==='pdf'?'.pdf':'.png'))throw new Error('visual_output_extension_required');
  const lock=acquireMatterLock(options.vaultRoot,options.matterId),token=randomBytes(32).toString('hex'),base=`/${token}`,session=options.session;
  let origin='',cancelled=false;const pending=new Set<Promise<void>>();let finish!:()=>void,fail!:(error:unknown)=>void;const closed=new Promise<void>((resolve,reject)=>{finish=resolve;fail=reject;});
@@ -142,8 +175,8 @@ export async function startVisualReviewServer(options:{session:VisualReviewSessi
   if(req.method!=='POST'||req.headers.origin!==origin||req.headers['x-lca-review']!=='1'){json(res,403,{error:'visual_write_origin_guard'});return;}
   if(path==='/api/shutdown'){if(session.snapshot().phase!=='applied')throw new Error('visual_save_before_close_required');json(res,200,{closed:true,saved:true});close();return;}
   if(path==='/api/cancel'){if(!['reviewing','detecting'].includes(session.snapshot().phase))throw new Error('visual_session_busy_or_closed');session.cancel();json(res,200,{cancelled:true});close();return;}
-  if(path==='/api/apply'){try{const result=await session.renderApproved();if(cancelled)throw new Error('visual_session_closed');saveReviewApproval(options.vaultRoot,result.input,result.output,result.plan,options.matterId);verifyReviewApproval(options.vaultRoot,result.input,result.output,result.plan,options.matterId);if(cancelled)throw new Error('visual_session_closed');publishNewFileSync(options.outPath,result.output);session.markApplied();json(res,200,{schemaVersion:'visual-review-apply-v1',outputSha256:hash(result.output),pages:result.plan.pages.length,productionQualification:false,verification:result.plan.verification});}catch(error){session.publicationFailed();throw error;}return;}
-  if(path==='/api/decision'){let size=0,body='';for await(const chunk of req){size+=chunk.length;if(size>16384)throw new Error('visual_request_too_large');body+=chunk.toString('utf8');}let value;try{value=JSON.parse(body);}catch{throw new Error('visual_json_invalid');}session.decision(value);json(res,200,session.snapshot());return;}
+  if(path==='/api/apply'){try{const result=await session.renderApproved();if(cancelled)throw new Error('visual_session_closed');options.onPlan?.(result.plan);saveReviewApproval(options.vaultRoot,result.input,result.output,result.plan,options.matterId);verifyReviewApproval(options.vaultRoot,result.input,result.output,result.plan,options.matterId);if(cancelled)throw new Error('visual_session_closed');publishNewFileSync(options.outPath,result.output);session.markApplied();json(res,200,{schemaVersion:'visual-review-apply-v1',outputSha256:hash(result.output),pages:result.plan.pages.length,productionQualification:false,verification:result.plan.verification});}catch(error){session.publicationFailed();throw error;}return;}
+  if(path==='/api/decision'){let size=0,body='';for await(const chunk of req){size+=chunk.length;if(size>16384)throw new Error('visual_request_too_large');body+=chunk.toString('utf8');}let value;try{value=JSON.parse(body);}catch{throw new Error('visual_json_invalid');}session.decision(value);options.onDraft?.(session.draft());json(res,200,session.snapshot());return;}
   json(res,404,{error:'visual_not_found'});
  }
  const server=createServer((req,res)=>{const work=handle(req,res).catch(error=>{const message=error instanceof Error&&/^visual_[a-z0-9_]+$/.test(error.message)?error.message:'visual_request_failed';json(res,409,{error:message});}).finally(()=>pending.delete(work));pending.add(work);});

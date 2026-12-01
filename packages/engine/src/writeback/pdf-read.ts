@@ -95,6 +95,8 @@ export interface RasterOptions {
   scale: number;
   /** JPEG quality percent (参考口径 0.85 → 85). */
   jpegQuality: number;
+  /** Lossless verification raster; existing callers retain JPEG by default. */
+  format?: 'jpeg' | 'png';
 }
 
 const BOX_DESCENT = 0.25; // fraction of fontSize padded below the baseline
@@ -332,7 +334,7 @@ async function rasterizeSourcePage(
       ctx.closePath();
       ctx.fill();
     }
-    return await canvas.encode("jpeg", options.jpegQuality);
+    return options.format==='png' ? await canvas.encode('png') : await canvas.encode("jpeg", options.jpegQuality);
   } finally {
     page.cleanup();
   }

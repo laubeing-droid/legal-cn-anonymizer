@@ -62,7 +62,7 @@ export function findMasterSealDir(fromDir: string): string | null {
   return null;
 }
 
-function verifySealFiles(modelsDir: string, pins: readonly SealManifestPin[]): { model: string } {
+function verifySealFiles(modelsDir: string, pins: readonly SealManifestPin[], flat = false): { model: string } {
   // Pin "path" is repo-root relative (models/seal/…, mirroring the
   // ner-cn-v3/signature family layout); modelsDir points at the models/
   // directory.
@@ -70,7 +70,7 @@ function verifySealFiles(modelsDir: string, pins: readonly SealManifestPin[]): {
   let model: string | null = null;
   for (const pin of pins) {
     if (pin.repo_path !== REPO_PATH_SLOT) continue; // not a seal-pipeline asset
-    const path = join(root, pin.path);
+    const path = flat ? join(modelsDir,pin.repo_path) : join(root, pin.path);
     if (!existsSync(path)) {
       throw new SealModelUnavailableError(`seal_model_unavailable:${pin.repo_path}`);
     }
@@ -99,6 +99,6 @@ export async function resolveSealModel(
     readFileSync(join(dir, "manifest.json"), "utf8"),
   ) as SealManifest;
   const pins = manifest.seal?.files ?? [];
-  const files = verifySealFiles(dir, pins);
+  const files = verifySealFiles(dir, pins, (manifest as SealManifest & {asset_id?:string}).asset_id==='visual-perception');
   return { dir, origin: "master", files };
 }

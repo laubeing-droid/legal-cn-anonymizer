@@ -1,10 +1,23 @@
-import {chmodSync,existsSync,lstatSync,mkdirSync,readFileSync,readdirSync} from 'node:fs';
-import {dirname,join,resolve} from 'node:path';
+import {chmodSync,existsSync,lstatSync,mkdirSync,readFileSync,readdirSync,realpathSync} from 'node:fs';
+import {dirname,join,resolve,relative,isAbsolute,parse,sep} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {atomicWriteFileSync} from '../storage.ts';
 
 const initialized=new Set<string>();
 const ownedEntries=new Set(['.locks','matters','mcp','review','models','gateway','.vault-security-v1']);
+/** Guard only the accessed path, including existing ancestors. No recursive
+ * vault scan and no cached permission result stands in for this check. */
+export function assertVaultPath(vaultRoot:string,target:string):void {
+ const root=resolve(vaultRoot),absolute=resolve(target),inside=relative(root,absolute);
+ if(inside==='..'||inside.startsWith('..'+sep)||isAbsolute(inside))throw new Error('vault_path_outside_root');
+ const normalized=(value:string)=>process.platform==='win32'?resolve(value).toLowerCase():resolve(value);
+ let current=parse(absolute).root;
+ for(const part of relative(current,absolute).split(sep).filter(Boolean)){
+  current=join(current,part);let stat;
+  try{stat=lstatSync(current);}catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')return;throw error;}
+  if(stat.isSymbolicLink()||stat.isDirectory()&&normalized(realpathSync.native(current))!==normalized(current))throw new Error('vault_reparsepoint_not_supported');
+ }
+}
 const script=String.raw`
 $ErrorActionPreference='Stop'
 [Console]::InputEncoding=New-Object Text.UTF8Encoding($false)
@@ -54,7 +67,7 @@ try {
 
 /** Harden only an application-owned vault, before a transaction writes secrets. */
 export function ensurePrivateVault(vaultRoot:string):void {
- const root=resolve(vaultRoot);if(initialized.has(root)) return;
+ const root=resolve(vaultRoot);assertVaultPath(root,root);if(initialized.has(root)) return;
  if(dirname(root)===root) throw new Error('vault_root_not_exclusive');
  if(existsSync(root)) {
   if(lstatSync(root).isSymbolicLink()||readdirSync(root).some(name=>!ownedEntries.has(name.toLowerCase())&&!/^\.vault-security-v1\.\d+\.[a-f0-9-]{36}\.tmp$/i.test(name)&&!/^dsh-[a-z0-9]+-[a-z0-9]+\.(?:map\.json|report\.md)$/i.test(name))) throw new Error('vault_root_not_exclusive');

@@ -22,7 +22,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import sharp from "sharp";
-import { createEngine, assessDelivery, type Engine, type DetectResult } from "../engine.ts";
+import { createEngine, assessDelivery, type Engine, type DetectResult, type ScrubReceipt } from "../engine.ts";
 import { VERSION } from '../identity.ts';
 import { VaultMap, CATEGORY_OF_TYPE, isTokenLike, type Policy } from '../compat/vaultmap.ts';
 import { MODES, isMode, type Mode } from "../modes.ts";
@@ -32,12 +32,12 @@ import {
   releaseMatterLock,
   MatterBusyError,
 } from "../ledger/matterlock.ts";
-import { verifyDelivery, scanSurfaceResiduals } from "../verify/verify.ts";
+import { verifyDelivery, scanSurfaceResiduals, verifyUtilityConservation } from "../verify/verify.ts";
 import { renderMask } from "../writeback/text.ts";
 import { loadCanon } from "../rules/canon.ts";
 import { ReviewSession } from "../review/session.ts";
 import { ReviewArchive, reviewEventsPath } from "../review/archive.ts";
-import { verifyReviewApproval } from "../review/approval.ts";
+import { verifyTextReviewApproval } from "../review/approval.ts";
 import { startReviewServer, type ReviewServerHandle } from "../review/server.ts";
 import { defaultVaultRoot } from "../dist/vault.ts";
 import { atomicWriteFileSync } from "../storage.ts";
@@ -46,7 +46,6 @@ import {
   MCP_JOB_SCHEMA,
   appendJobEvent,
   findJobRecord,
-  imageHandleFor,
   listMatterRecords,
   mcpJobDir,
   newJobId,
@@ -58,12 +57,8 @@ import {
   vaultRelative,
   type McpJobRecord,
 } from "./jobs.ts";
-import {
-  PerceptionPool,
-  imageToolError,
-  scrubImageChain,
-  writeImageArtifacts,
-} from "./image.ts";
+import {createMcpVisual} from './visual.ts';
+import {assertVaultPath} from '../ledger/security.ts';
 
 // ── tool surface ────────────────────────────────────────────────────────────
 
@@ -194,6 +189,7 @@ function guardMatterId(vaultRoot: string, matterId: string): string {
 
 function readVaultFile(vaultRoot: string, relative: string): string {
   const path = join(vaultRoot, ...relative.split("/"));
+  assertVaultPath(vaultRoot,path);
   try {
     return new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(readFileSync(path));
   } catch {
@@ -212,7 +208,7 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
   const heldLocks = new Map<string, string>(); // matterId -> lock path
   const reviewClosures = new Set<Promise<void>>();
   const closeFailures: unknown[] = [];
-  const perception = new PerceptionPool(); // image-entry sessions, disposed at close
+  const visual = createMcpVisual({vaultRoot,nerEnabled,engine:newEngine});
   const legacyReviewAliases=(text:string,detection:DetectResult,ledger:CodeLedger)=>{
     if(options.legacyTokenPolicy===undefined)return;
     const vault=new VaultMap(options.legacyTokenPolicy,(text.match(/[A-Za-z0-9_-]+/g)??[]).filter(isTokenLike));
@@ -231,7 +227,7 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
   /** Mutating ops run under the matter record lock (advisory, vault-bound).
    *  A live review of the same matter refuses concurrent ops (named busy). */
   const withMatterLock = async <T>(matterId: string, fn: () => Promise<T>): Promise<T> => {
-    if (reviewsByMatter.has(matterId)) {
+    if (reviewsByMatter.has(matterId) || visual.busy(matterId)) {
       throw new McpToolError("matter_busy", `${matterId} has a review job in progress in this process`);
     }
     if (heldLocks.has(matterId)) throw new McpToolError("matter_busy", matterId);
@@ -253,11 +249,11 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
   };
 
   function reviewPlanPath(matterId:string,jobId:string):string {
-    return join(mcpJobDir(vaultRoot,matterId),`${jobId}.review-plan.json`);
+    const path=join(mcpJobDir(vaultRoot,matterId),`${jobId}.review-plan.json`);assertVaultPath(vaultRoot,path);return path;
   }
 
   function newEngine(mode: Mode, ledger: CodeLedger, file: string, reviewJobId?:string): Engine {
-    const engine=createEngine({ mode, ledger, ner:nerEnabled?{vaultRoot}:false, file });
+    const engine=createEngine({ mode, ledger, ner: nerEnabled ? {vaultRoot} : false, file });
     if(reviewJobId!==undefined){
       const scrub=engine.scrubText;
       engine.scrubText=(text,options)=>{
@@ -292,7 +288,7 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
     const { record, session } = context;
     if (record.state !== "reviewing" || !session.applied) return false;
     const output = readVaultFile(vaultRoot, vaultRelative(vaultRoot, context.outPath));
-    const approval = verifyReviewApproval(vaultRoot, session.text, output, session.buildPlan(), record.matterId);
+    const approval = verifyTextReviewApproval(vaultRoot, session.text, output, session.buildPlan(), record.matterId);
     if (approval.body.verification === undefined || approval.body.verification.status !== "pass") throw new McpToolError("review_verification_required", "signed review has no passing verification");
     record.verify = approval.body.verification;
     // The review server already atomically published this exact job file.
@@ -314,8 +310,8 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
     if(!existsSync(reviewPlanPath(record.matterId,record.jobId)))throw new McpToolError("review_recovery_plan_missing");
     const output=readVaultFile(vaultRoot,relative);let plan:unknown;
     try{plan=JSON.parse(readFileSync(reviewPlanPath(record.matterId,record.jobId),"utf8"));}catch{throw new McpToolError("review_recovery_plan_corrupt");}
-    let approval:ReturnType<typeof verifyReviewApproval>;
-    try{approval=verifyReviewApproval(vaultRoot,input.content,output,plan,record.matterId);}catch{throw new McpToolError("review_recovery_approval_invalid");}
+    let approval:ReturnType<typeof verifyTextReviewApproval>;
+    try{approval=verifyTextReviewApproval(vaultRoot,input.content,output,plan,record.matterId);}catch{throw new McpToolError("review_recovery_approval_invalid");}
     if(approval.body.verification?.status!=="pass")throw new McpToolError("review_verification_required");
     record.verify=approval.body.verification;record.sanitizedFile=relative;record.outputSha256=sha256Hex(output);record.state="sanitized";record.reviewUrl=null;
     appendJobEvent(record,"signed_review_recovered",{outputSha256:record.outputSha256});saveJobRecord(vaultRoot,record);
@@ -376,14 +372,10 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
     {
       name: "pii_scrub_image",
       description:
-        "One-shot image sanitization (ticket F15): the perception chain — OCR text plane " +
-        "(codes book into the matter ledger) plus the seal/face/barcode pixel passes per " +
-        "the canon switch matrix — burns pixel masks and returns the sanitized image with " +
-        "a counts-only receipt. Input: imageBase64, or imageRef = the content-hash handle " +
-        "of an image registered in the vault workspace (large files ride the same drop " +
-        "channel; the AI side sees handles/counts/hashes only). Pixel masks are " +
-        "irreversible at type level. Image-only entry (jpg/png): the docx/pdf binary face " +
-        "stays on the CLI/DSH path.",
+        "Start local visual review of a jpg/png using actual OCR, primary NER, face, seal, signature and barcode detection. " +
+        "Returns only a job id, local review link and summary. A person must view the original and candidate, adjust frames and confirm the page. " +
+        "After local signing, resume/check the job and receive the PNG once with pii_receive_sanitized_document. " +
+        "Pixel masks are irreversible. Recognition quality is not qualified by successful loading or rescan.",
       inputSchema: {
         type: "object",
         properties: {
@@ -394,7 +386,7 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
             description: "opaque content-hash handle (img_*) of an image in the vault workspace; omit for the single registered image",
           },
           mode: { type: "string", enum: [...MODES], description: "text-plane mode; default partial" },
-          color: { type: "string", description: "mask color #RRGGBB (default #000000)" },
+          color: { type: "string", enum: ['black','#000000'], description: "solid black mask (default #000000)" },
         },
         required: ["matterId"],
         additionalProperties: false,
@@ -466,7 +458,7 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
       description:
         "Receive the sanitized deliverable for a completed job (one receive per round; " +
         "replacing the result slot requires a new job identifier). Returns the sanitized " +
-        "text plus its sha256 binding.",
+        "text or the locally signed PNG (imageBase64, mediaType), plus its sha256 binding.",
       inputSchema: {
         type: "object",
         properties: { jobId: { type: "string" } },
@@ -588,7 +580,7 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
     content: string,
   ): void {
     mkdirSync(mcpJobDir(vaultRoot, matterId), { recursive: true });
-    writeFileSync(join(vaultRoot, "matters", matterId, "jobs", `${jobId}.${kind}.txt`), content, "utf8");
+    const path=join(vaultRoot,"matters",matterId,"jobs",`${jobId}.${kind}.txt`);assertVaultPath(vaultRoot,path);writeFileSync(path,content,'utf8');
   }
 
   function jobFileRelative(matterId: string, jobId: string, kind: "sanitized" | "restored"): string {
@@ -647,6 +639,7 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
           // Full machine receipt for the local side (spans carry offsets and
           // codes, never surfaces); the AI-side answer stays category/count level.
           mkdirSync(join(vaultRoot, "matters", matterId, "jobs"), { recursive: true });
+          assertVaultPath(vaultRoot,join(vaultRoot,'matters',matterId,'jobs',`${jobId}.receipt.json`));
           writeFileSync(
             join(vaultRoot, "matters", matterId, "jobs", `${jobId}.receipt.json`),
             `${JSON.stringify(receipt, null, 2)}\n`,
@@ -779,6 +772,7 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
 
   async function continueReview(args: Record<string, unknown> | undefined): Promise<Record<string, unknown>> {
     const jobId = requireString(args, "jobId");
+    if(findJobRecord(vaultRoot,jobId).record.mediaKind==='image')return visual.resume(jobId);
     const context = reviewContext(jobId);
     settleReview(context);
     const { record, session } = context;
@@ -809,6 +803,7 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
 
   async function submitReviewedDocument(args: Record<string, unknown> | undefined): Promise<Record<string, unknown>> {
     const jobId = requireString(args, "jobId");
+    if(findJobRecord(vaultRoot,jobId).record.mediaKind==='image')throw new McpToolError('visual_local_review_required');
     const roundId = optionalRound(args);
     if (typeof args?.sanitizedText !== "string") throw new McpToolError("bad_argument", "sanitizedText must be a string");
     const sanitizedText = args.sanitizedText;
@@ -828,7 +823,7 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
       throw new McpToolError("submission_approval_mismatch", "submitted bytes differ from the signed local review output");
     }
     const input = resolveWorkspaceDoc(vaultRoot, record.docRef).content;
-    verifyReviewApproval(vaultRoot, input, approved, undefined, record.matterId);
+    verifyTextReviewApproval(vaultRoot, input, approved, undefined, record.matterId);
     record.submittedRound = roundId;
     appendJobEvent(record, "approved_submission_acknowledged", { round: roundId, outputSha256: contentSha256 });
     saveJobRecord(vaultRoot, record);
@@ -839,9 +834,20 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
    *  over the stored sanitized output; integrity is honestly reported as
    *  skipped (the reviewed submission has no render plan to re-derive). */
   function deliveryCheck(record: McpJobRecord): { status: string; gates: Record<string, string>; residuals: Record<string, unknown>; note?: string } {
+    if(record.mediaKind==='image')return visual.check(record);
+    if(!record.reviewPath&&record.verify?.status==='pass'){
+      if(record.sanitizedFile===null)throw new McpToolError('job_not_ready');
+      const doc=resolveWorkspaceDoc(vaultRoot,record.docRef),output=readVaultFile(vaultRoot,record.sanitizedFile);
+      if(doc.sha256!==record.docSha256)throw new McpToolError('original_input_mismatch');
+      if(sha256Hex(output)!==record.outputSha256)throw new McpToolError('sanitized_output_mismatch');
+      const utility=verifyUtilityConservation(doc.content,output);
+      if(utility.utility!=='pass')return{status:'blocked',gates:{...record.verify.gates,utility:'fail'},residuals:{...record.verify.residuals,moneyInvariantFailures:utility.moneyInvariantFailures,legalDateInvariantFailures:utility.legalDateInvariantFailures}};
+      let ready:boolean;try{const receipt=JSON.parse(readVaultFile(vaultRoot,`matters/${record.matterId}/jobs/${record.jobId}.receipt.json`)) as ScrubReceipt;if(receipt.outputSha256!==record.outputSha256)throw new Error('mismatch');ready=assessDelivery(receipt).status==='ready';}catch{throw new McpToolError('job_machine_receipt_invalid');}
+      if(!ready)return{status:'blocked',gates:{...record.verify.gates,automaticQualification:'fail'},residuals:{...record.verify.residuals},note:'Current automatic delivery conditions require local signed review.'};
+    }
     if (record.reviewPath && record.state !== "reviewing" && record.sanitizedFile !== null) {
       const input = resolveWorkspaceDoc(vaultRoot, record.docRef).content;
-      verifyReviewApproval(vaultRoot, input, readVaultFile(vaultRoot, record.sanitizedFile), undefined, record.matterId);
+      verifyTextReviewApproval(vaultRoot, input, readVaultFile(vaultRoot, record.sanitizedFile), undefined, record.matterId);
     }
     if (record.verify !== null) {
       return {
@@ -880,6 +886,7 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
 
   async function checkDelivery(args: Record<string, unknown> | undefined): Promise<Record<string, unknown>> {
     const jobId = requireString(args, "jobId");
+    if(findJobRecord(vaultRoot,jobId).record.mediaKind==='image')await visual.settle(jobId);
     const { record } = findJobRecord(vaultRoot, jobId);
     const check = deliveryCheck(record);
     return {
@@ -893,6 +900,7 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
 
   async function receiveSanitizedDocument(args: Record<string, unknown> | undefined): Promise<Record<string, unknown>> {
     const jobId = requireString(args, "jobId");
+    if(findJobRecord(vaultRoot,jobId).record.mediaKind==='image'&&(await visual.settle(jobId)).state==='reviewing')throw new McpToolError('job_not_ready');
     const { matterId } = findJobRecord(vaultRoot, jobId);
     return withMatterLock(matterId, async () => {
     // Re-read after acquiring the OS-backed writer lock: another process may
@@ -914,8 +922,9 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
         .join(",");
       throw new McpToolError("delivery_blocked", failed.length > 0 ? failed : check.status);
     }
-    const text = readVaultFile(vaultRoot, record.sanitizedFile);
-    const actual = sha256Hex(text);
+    const binary=record.mediaKind==='image'?visual.binary(record):undefined;
+    const text=binary===undefined?readVaultFile(vaultRoot,record.sanitizedFile):undefined;
+    const actual = binary===undefined?sha256Hex(text!):createHash('sha256').update(binary).digest('hex');
     if (actual !== record.outputSha256) {
       // The deliverable on disk drifted from its recorded hash — fail closed.
       throw new McpToolError("sanitized_output_mismatch", jobId);
@@ -929,10 +938,10 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
       roundId: record.round,
       state: "delivered",
       outputSha256: record.outputSha256,
-      document: { text, sha256: record.outputSha256 },
+      document: binary===undefined?{text,sha256:record.outputSha256}:{imageBase64:Buffer.from(binary).toString('base64'),mediaType:'image/png',sha256:record.outputSha256},
       ...(record.counts !== null ? { counts: record.counts } : {}),
       ...(record.byCategory !== null ? { byCategory: record.byCategory } : {}),
-      nextActions: nextActionsFor("delivered"),
+      nextActions: record.mediaKind==='image'?[]:nextActionsFor("delivered"),
     };
     });
   }
@@ -940,6 +949,7 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
   async function startRestoration(args: Record<string, unknown> | undefined): Promise<Record<string, unknown>> {
     const jobId = requireString(args, "jobId");
     const { record } = findJobRecord(vaultRoot, jobId);
+    if(record.mediaKind==='image')throw new McpToolError('image_pixels_irreversible');
     if (record.restoredFile !== null || record.state === "restored") {
       throw new McpToolError("restore_already_done", jobId);
     }
@@ -1009,6 +1019,7 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
 
   async function resumeTask(args: Record<string, unknown> | undefined): Promise<Record<string, unknown>> {
     const jobId = requireString(args, "jobId");
+    if(findJobRecord(vaultRoot,jobId).record.mediaKind==='image')return visual.resume(jobId);
     const live = reviews.get(jobId);
     if (live !== undefined) {
       settleReview(live);
@@ -1077,21 +1088,16 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
       throw new McpToolError("bad_argument", "imageBase64 and imageRef are mutually exclusive — pass exactly one");
     }
     let bytes: Uint8Array;
-    let via: "base64" | "workspace";
     if (rawBase64 !== undefined) {
       if (typeof rawBase64 !== "string" || rawBase64.length === 0) {
         throw new McpToolError("bad_argument", "imageBase64 must be a non-empty base64 string");
       }
       bytes = new Uint8Array(Buffer.from(rawBase64, "base64"));
       if (bytes.length === 0) throw new McpToolError("image_unreadable", "imageBase64 decodes to zero bytes");
-      via = "base64";
     } else {
       const image = resolveWorkspaceImage(vaultRoot, ref);
       bytes = image.bytes;
-      via = "workspace";
     }
-    const inputSha256 = createHash("sha256").update(bytes).digest("hex");
-    const handle = imageHandleFor(inputSha256);
     // Outer-boundary probe: one clean named error for undecodable/off-format
     // input, before any perception stage runs (jpg/png = ticket-9 scope).
     const meta = await sharp(bytes).metadata().catch(() => null);
@@ -1101,58 +1107,11 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
     if (meta.format !== "jpeg" && meta.format !== "png") {
       throw new McpToolError("image_unsupported_format", String(meta.format ?? "unknown"));
     }
-    return withMatterLock(matterId, async () => {
-      const ledgerPath = matterLedgerPath(vaultRoot, matterId);
-      const ledger = CodeLedger.loadOrCreate(ledgerPath, matterId);
-      const engine = newEngine(mode, ledger, handle);
-      try {
-        const outcome = await scrubImageChain(bytes, {
-          mode,
-          ledger,
-          engine,
-          matterDir: join(vaultRoot, "matters", matterId),
-          perception: perception.acquire(),
-          barcodeEnabled: Promise.resolve(PerceptionPool.barcodeEnabled()),
-          ...(color !== undefined ? { color } : {}),
-        }).catch((error: unknown) => {
-          throw imageToolError(error);
-        });
-        // Vault-side artifacts (geometry/codes live here, never in responses).
-        writeImageArtifacts(vaultRoot, matterId, handle, outcome);
-        ledger.save(ledgerPath);
-        return {
-          schemaVersion: "pii-scrub-image-v1",
-          state: "review_required",
-          deliveryAvailable: false,
-          reviewReasons: ["image_human_review_required", "independent_pixel_verification_unavailable"],
-          matterId,
-          mode,
-          input: {
-            via,
-            ...(via === "workspace" ? { imageRef: handle } : {}),
-            sha256: outcome.inputSha256,
-          },
-          output: {
-            sha256: outcome.outputSha256,
-            format: outcome.format,
-            bytes: outcome.image.byteLength,
-          },
-          passes: outcome.passes,
-          maskedPixelsTotal: outcome.maskedPixelsTotal,
-          pixelPlane: {
-            reversible: false,
-            declared: "masks burn into the pixels — no restore channel (ticket-9 declaration)",
-          },
-          binaryFormats:
-            "image-only entry (jpg/png): the docx/pdf binary face stays on the CLI/DSH path",
-          note: "the sanitized image and the full receipt (geometry + codes) stay in the vault matter record; responses carry counts/hashes/handles only",
-        };
-      } finally {
-        await engine.dispose();
-      }
-    });
+    if((meta.pages??1)!==1)throw new McpToolError('image_animated_unsupported');
+    if(color!==undefined&&color!=='black'&&color!=='#000000')throw new McpToolError('visual_mask_color_unsupported');
+    if(reviewsByMatter.has(matterId)||heldLocks.has(matterId))throw new McpToolError('matter_busy');
+    return visual.start(matterId,mode,bytes);
   }
-
   const handlers: Record<string, (args: Record<string, unknown> | undefined) => Promise<Record<string, unknown>>> = {
     pii_get_capabilities: async () => capabilitiesPayload(),
     pii_list_saved_settings: async () => {
@@ -1188,7 +1147,7 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
         payload = await handler(args);
       } catch (error) {
         // Public errors expose stable codes; raw exceptions/arguments can contain originals.
-        const code = error instanceof McpToolError ? error.code : "internal_error";
+        const code = error instanceof McpToolError ? error.code : error instanceof Error && ['review_approval_utility_failed','review_approval_complete_plan_required','vault_path_outside_root','vault_reparsepoint_not_supported'].includes(error.message) ? error.message : "internal_error";
         const named = { code, message: code };
         return {
           content: [{ type: "text", text: JSON.stringify({ error: named }, null, 2) }],
@@ -1200,7 +1159,7 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
       };
     },
     openReviewJobs(): string[] {
-      return [...reviews.keys()];
+      return [...reviews.keys(),...visual.jobs()];
     },
     async close(): Promise<void> {
       for (const context of reviews.values()) {
@@ -1222,7 +1181,7 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
       await Promise.all(reviewClosures);
       for (const lockPath of heldLocks.values()) releaseMatterLock(lockPath);
       heldLocks.clear();
-      await perception.release();
+      try{await visual.close();}catch(error){closeFailures.push(error);}
       if(closeFailures.length)throw closeFailures.shift();
     },
   };

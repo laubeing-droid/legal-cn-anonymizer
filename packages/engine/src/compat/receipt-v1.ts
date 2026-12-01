@@ -21,12 +21,14 @@ import {
   verify as edVerify,
   type KeyObject,
 } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { canonicalHash, canonicalJsonBytes, hmacSha256Hex } from "./canonical.ts";
 import { lapxNow } from "./lapx.ts";
 import type { ScrubReceipt } from "../engine.ts";
 import { VERSION } from "../index.ts";
+import {assertVaultPath} from '../ledger/security.ts';
+import {atomicWriteFileSync as atomicWrite} from '../storage.ts';
 
 // ── Ed25519 receipt identity (old ReceiptIdentity scheme) ───────────────────
 
@@ -73,6 +75,7 @@ export class CompatReceiptIdentity {
   static ensure(dir: string): CompatReceiptIdentity {
     const privPath = join(dir, PRIVATE_FILE);
     const pubPath = join(dir, PUBLIC_FILE);
+    assertVaultPath(dir,privPath);assertVaultPath(dir,pubPath);
     if (existsSync(privPath) && existsSync(pubPath)) {
       return CompatReceiptIdentity.load(privPath, pubPath);
     }
@@ -208,13 +211,6 @@ export class CompatReceiptIdentity {
     );
     if (!ok) throw new ReceiptIdentityError("signature verification failed");
   }
-}
-
-function atomicWrite(path: string, data: Buffer): void {
-  mkdirSync(dirname(path), { recursive: true });
-  const tmp = `${path}.tmp`;
-  writeFileSync(tmp, data, { mode: 0o600 });
-  renameSync(tmp, path);
 }
 
 // ── provider build digest ───────────────────────────────────────────────────

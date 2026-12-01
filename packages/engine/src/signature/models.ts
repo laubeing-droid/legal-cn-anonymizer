@@ -67,14 +67,14 @@ export function findMasterSignatureDir(fromDir: string): string | null {
   return null;
 }
 
-function verifySignatureFiles(modelsDir: string, pins: readonly SignatureManifestPin[]): { model: string } {
+function verifySignatureFiles(modelsDir: string, pins: readonly SignatureManifestPin[], flat = false): { model: string } {
   // Pin "path" is repo-root relative (models/signature/…, mirroring the
   // ner-cn-v3 family layout); modelsDir points at the models/ directory.
   const root = dirname(modelsDir);
   let model: string | null = null;
   for (const pin of pins) {
     if (pin.repo_path !== REPO_PATH_SLOT) continue; // not a signature-pipeline asset
-    const path = join(root, pin.path);
+    const path = flat ? join(modelsDir,pin.repo_path) : join(root, pin.path);
     if (!existsSync(path)) {
       throw new SignatureModelUnavailableError(`signature_model_unavailable:${pin.repo_path}`);
     }
@@ -103,6 +103,6 @@ export async function resolveSignatureModel(
     readFileSync(join(dir, "manifest.json"), "utf8"),
   ) as SignatureManifest;
   const pins = manifest.signature?.files ?? [];
-  const files = verifySignatureFiles(dir, pins);
+  const files = verifySignatureFiles(dir, pins, (manifest as SignatureManifest & {asset_id?:string}).asset_id==='visual-perception');
   return { dir, origin: "master", files };
 }

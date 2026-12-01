@@ -586,7 +586,7 @@ async function review(args: CliArgs): Promise<void> {
     let server:Awaited<ReturnType<typeof startVisualReviewServer>>|undefined;
     const interrupted=()=>server?.close();
     try{
-      await session.detect(engine);server=await startVisualReviewServer({session,vaultRoot,matterId:matter,outPath,...(args.port!==undefined?{port:args.port}:{})});
+      await session.detect(engine,{vaultRoot});server=await startVisualReviewServer({session,vaultRoot,matterId:matter,outPath,...(args.port!==undefined?{port:args.port}:{})});
       process.on('SIGINT',interrupted);process.on('SIGTERM',interrupted);
       process.stdout.write(`review panel: ${server.url}\nmatter: ${matter}\nin: ${args.in}\nout: ${outPath}\n`);
       await server.closed;
@@ -1211,6 +1211,7 @@ function publicFailureCode(error: unknown): string {
     'docx_main_namespace_unsupported', 'docx_package_namespace_unsupported', 'docx_package_nonempty_element',
     'review_cross_part_span', 'review_document_parser_drift', 'review_document_writeback_failed',
     'vault_root_not_exclusive', 'vault_security_marker_invalid', 'vault_security_initialization_failed',
+    'vault_path_outside_root', 'vault_reparsepoint_not_supported',
     'ocr_model_unavailable','ocr_model_mismatch','face_model_unavailable','face_model_mismatch',
     'seal_model_unavailable','seal_model_mismatch','signature_model_unavailable','signature_model_mismatch',
   ]);
