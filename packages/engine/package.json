@@ -22,7 +22,8 @@
     "dist",
     "!dist/release",
     "dsh",
-    "rules"
+    "rules",
+    "THIRD_PARTY_NOTICES.md"
   ],
   "dsh": {
     "channel": "public",

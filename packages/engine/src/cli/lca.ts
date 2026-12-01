@@ -1194,6 +1194,7 @@ function publicFailureCode(error: unknown): string {
     'docx_payload_visual_review_required', 'docx_external_resource_review_required', 'docx_external_relationship_invalid',
     'docx_main_namespace_unsupported', 'docx_package_namespace_unsupported', 'docx_package_nonempty_element',
     'review_cross_part_span', 'review_document_parser_drift', 'review_document_writeback_failed',
+    'vault_root_not_exclusive', 'vault_security_marker_invalid', 'vault_security_initialization_failed',
   ]);
   if (allowed.has(code)) return code;
   const systemCode = (error as NodeJS.ErrnoException | null)?.code;

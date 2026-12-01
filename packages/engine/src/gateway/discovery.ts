@@ -7,6 +7,7 @@
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { ensurePrivateVault } from '../ledger/security.ts';
 
 /** The three adapter identities the gateway serves. Each adapter gets its
  *  own discovery record; presenting one adapter's config under another
@@ -62,6 +63,7 @@ export function isPipeNameShape(value: unknown): value is string {
 /** Write the discovery record atomically (tmp file + rename) so a connector
  *  never observes a half-written record. Creates the vault gateway dir. */
 export function writeDiscovery(vaultRoot: string, record: GatewayDiscovery): string {
+  ensurePrivateVault(vaultRoot);
   const path = discoveryPath(vaultRoot, record.adapter);
   mkdirSync(dirname(path), { recursive: true });
   const tmp = `${path}.tmp-${process.pid}`;

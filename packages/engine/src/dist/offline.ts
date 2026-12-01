@@ -8,8 +8,9 @@
 
 import AdmZip from "adm-zip";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { publishNewFileSync } from '../storage.ts';
 import {
   assertReleaseManifest,
   assetIds,
@@ -33,6 +34,7 @@ export interface OfflineBundleInfo {
 }
 
 export function packOfflineBundle(channelDir: string, outZipPath: string): OfflineBundleInfo {
+  if(existsSync(outZipPath)) throw new Error('output_already_exists');
   const manifest = assertReleaseManifest(
     JSON.parse(readFileSync(join(channelDir, RELEASE_MANIFEST_NAME), "utf8")),
   );
@@ -58,7 +60,7 @@ export function packOfflineBundle(channelDir: string, outZipPath: string): Offli
     bytes += assetBytes;
   }
   mkdirSync(dirname(outZipPath), { recursive: true });
-  zip.writeZip(outZipPath);
+  publishNewFileSync(outZipPath,zip.toBuffer());
   return {
     zipPath: outZipPath,
     modelReleaseTag: manifest.modelReleaseTag,

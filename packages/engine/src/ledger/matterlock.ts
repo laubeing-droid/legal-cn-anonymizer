@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { matterLedgerPath } from "./ledger.ts";
 import { atomicWriteFileSync } from "../storage.ts";
+import { ensurePrivateVault } from './security.ts';
 
 export const MATTER_LOCK_SCHEMA = "matter-lock-v1";
 export class MatterBusyError extends Error {
@@ -31,6 +32,7 @@ function readOwner(path: string): Partial<LockPayload> {
 export function acquireMatterLock(vaultRoot: string, matterId: string): string {
   const path = matterLockPath(vaultRoot, matterId);
   if (heldLocks.has(path)) throw new MatterBusyError(matterId, process.pid);
+  ensurePrivateVault(vaultRoot);
   mkdirSync(dirname(path), { recursive: true });
   const database = new DatabaseSync(`${path}.sqlite`);
   try {

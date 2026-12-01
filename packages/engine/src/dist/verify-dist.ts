@@ -182,6 +182,10 @@ async function run(): Promise<void> {
     // ---- path 3: offline full-package zip (carries both asset slots) ----
     const zipPath = join(runRoot, "bundle", "model-release-offline.zip");
     const packed = packOfflineBundle(join(runRoot, "channel"), zipPath);
+    const preservedArchive=readFileSync(zipPath);
+    assert.throws(()=>packOfflineBundle(join(runRoot,'channel'),zipPath),/output_already_exists/);
+    assert.deepEqual(readFileSync(zipPath),preservedArchive);
+    record('offline.output-exclusive','existing real model/font archive is rejected without changing any bytes');
     assert.equal(packed.modelReleaseTag, manifest.modelReleaseTag);
     assert.equal(packed.files, nerCount + fontCount);
     assert.equal(packed.bytes, nerBytes + fontBytes);

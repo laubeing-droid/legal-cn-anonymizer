@@ -7,6 +7,8 @@
 Status values: `PENDING`, `IN_PROGRESS`, `COMPLETED_LOCAL`, `CLOSED_BLOCK_EXTERNAL`,
 `FAILED`, `SUPERSEDED`. Machine-readable state lives in `S0-S12-STATUS.json`.
 
+2026-12-02 再追加：Windows合成vault宽泛继承读取已由实际受限令牌CreateFile复现并修复，私钥/网关凭据实际拒读5，合法签署仍通过，6进程首次初始化成功；受影响存储16/16、另轮非NER网关13/13。完整Windows目录候选已在本机无系统Node的PATH下实跑CLI/原生ORT加载/双页中文PDF/官方SDK，但不是干净Windows，也未取得识别质量资格。原始失败与逐轮证据见工作区生产总账；整体验收仍NOT_RELEASABLE。
+
 | Wave | Status | Notes |
 |---|---|---|
 | S0 | COMPLETED_LOCAL | traceable workspace, upstream lock, license ledger, local-only boundary |

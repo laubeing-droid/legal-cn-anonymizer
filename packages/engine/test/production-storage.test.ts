@@ -28,10 +28,10 @@ test('production lock: actual process exclusion survives empty diagnostic JSON a
 });
 
 test('production lock: eight real processes serialize writes under shared contention',async()=>{
- const dir=mkdtempSync(join(tmpdir(),'lca-prod-race-')); const children:ReturnType<typeof spawn>[]=[];
+ const dir=mkdtempSync(join(tmpdir(),'lca-prod-race-')),vault=join(dir,'vault'); const children:ReturnType<typeof spawn>[]=[];
  try{
-  const script=`import{acquireMatterLock,releaseMatterLock,MatterBusyError}from ${JSON.stringify(lockUrl)};import{openSync,closeSync,unlinkSync,appendFileSync}from'node:fs';import{join}from'node:path';const dir=process.argv[1];for(let i=0;i<15;){let p;try{p=acquireMatterLock(dir,'m')}catch(e){if(!(e instanceof MatterBusyError))throw e;await new Promise(r=>setTimeout(r,2));continue}try{const f=openSync(join(dir,'active'),'wx');appendFileSync(join(dir,'entries'),'1\\n');await new Promise(r=>setTimeout(r,2));closeSync(f);unlinkSync(join(dir,'active'));i++}finally{releaseMatterLock(p)}}`;
-  for(let i=0;i<8;i++)children.push(spawn(process.execPath,['--input-type=module','-e',script,dir],{stdio:['ignore','pipe','pipe']}));
+  const script=`import{acquireMatterLock,releaseMatterLock,MatterBusyError}from ${JSON.stringify(lockUrl)};import{openSync,closeSync,unlinkSync,appendFileSync}from'node:fs';import{join}from'node:path';const dir=process.argv[1],vault=process.argv[2];for(let i=0;i<15;){let p;try{p=acquireMatterLock(vault,'m')}catch(e){if(!(e instanceof MatterBusyError))throw e;await new Promise(r=>setTimeout(r,2));continue}try{const f=openSync(join(dir,'active'),'wx');appendFileSync(join(dir,'entries'),'1\\n');await new Promise(r=>setTimeout(r,2));closeSync(f);unlinkSync(join(dir,'active'));i++}finally{releaseMatterLock(p)}}`;
+  for(let i=0;i<8;i++)children.push(spawn(process.execPath,['--input-type=module','-e',script,dir,vault],{windowsHide:true,stdio:['ignore','pipe','pipe']}));
   const codes=await Promise.all(children.map(async c=>{let error='';c.stderr!.on('data',v=>error+=v);const [code]=await once(c,'exit');assert.equal(code,0,error);return code}));
   assert.equal(codes.length,8);assert.equal(readFileSync(join(dir,'entries'),'utf8').trim().split('\n').length,120); console.log(JSON.stringify({processes:children.length,serializedWrites:120}));
  }finally{for(const child of children)await stop(child);rmSync(dir,{recursive:true,force:true});}

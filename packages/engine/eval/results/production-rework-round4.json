@@ -1,0 +1,17 @@
+{
+  "status": "partial",
+  "productionRelease": false,
+  "date": "2026-12-02",
+  "syntheticOnly": true,
+  "rounds": [
+    {"evidence": "workspace/施工门禁/prod-private-vault-boundaries.log", "kind": "actual Windows restricted token CreateFile and DACL", "beforeReadError": 0, "afterReadError": 5, "actualSigningKeyReadError": 5, "gatewayCredentialReadError": 5, "signedApprovalVerifies": true, "existingDenyRetained": true, "outsideAclUnchanged": true, "concurrentInitializers": 6, "concurrentFailures": 0, "separateAccountLogin": "not_run"},
+    {"evidence": "workspace/施工门禁/prod-private-vault-storage-regression.log", "pass": 16, "fail": 0, "actualWriterProcesses": 8, "serializedWrites": 120, "actualInstallerKills": 6, "mixedSelections": 0},
+    {"evidence": "workspace/施工门禁/prod-private-vault-gateway-regression.log", "pass": 13, "fail": 0, "nerPositivePath": "not_run"},
+    {"evidence": "workspace/施工门禁/prod-distribution-exclusive-actual.log", "checks": 12, "sourceBytes": 169390862, "archiveBytes": 154518856, "files": 8},
+    {"evidence": "workspace/施工门禁/prod-windows-portable-runtime-first.log", "sourceRevision": "5fa8354d58a92ad703500ea09c87af3a2f4333ab", "sameHostMinimalPath": "pass", "packagedNode": "v26.13.1", "sdkMcpTools": 13, "cleanWindows": "not_run", "recognitionQualification": false, "perceptionAssets": "absent in this first candidate; next immutable build pending"},
+    {"evidence": "workspace/施工门禁/prod-private-vault-final-build.log", "buildExit": 0},
+    {"evidence": "workspace/施工门禁/prod-private-vault-brands.log", "scannedFiles": 562, "hitCount": 0}
+  ],
+  "aggregation": "Separate rounds and previous rounds overlap. No sum is a whole-system acceptance denominator.",
+  "unclosed": ["recognition and independent verifier quality", "all native formats and visual review", "priority calibration", "clean offline Windows", "isolated clipboard", "1000 representative multiformat documents and 8h endurance", "final frozen full regression"]
+}
