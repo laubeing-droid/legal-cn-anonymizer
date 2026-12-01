@@ -35,7 +35,8 @@
       "orphan_bio_actual_candidates_require_review": "packages/engine/eval/results/production-orphan-review-rework.json",
       "visual_signed_png_actual_browser_and_pixel_audit": "packages/engine/eval/results/production-rework-round6.json",
       "dsh_real_host_signed_crash_recovery_private_restore_and_receipt_race": "packages/engine/eval/results/production-rework-round7.json",
-      "installed_cli_and_npm_plugin_actual_browser_dualform_35": "packages/engine/eval/results/production-rework-round8.json"
+      "installed_cli_and_npm_plugin_actual_browser_dualform_35": "packages/engine/eval/results/production-rework-round8.json",
+      "bidirectional_legal_fact_conservation_and_current_text_admission": "packages/engine/eval/results/production-rework-round9.json"
     },
     "unclosed": ["recognition_and_verifier_quality", "all_format_payloads_and_review_delivery", "priority_calibration_and_integration", "clean_offline_Windows", "1000_multiformat_and_8h_endurance", "final_frozen_full_regression"]
   },

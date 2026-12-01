@@ -75,7 +75,7 @@ import { readClipboard, writeClipboard } from "./clipboard.ts";
 import { assessDelivery, type ScrubReceipt } from "../engine.ts";
 import { prepareDocumentReview } from "../review/document.ts";
 import { prepareVisualReview,startVisualReviewServer } from '../review/visual.ts';
-import { verifyReviewApproval } from "../review/approval.ts";
+import { verifyTextReviewApproval } from "../review/approval.ts";
 
 const HELP = `legal-cn-anonymizer engine CLI
 
@@ -709,8 +709,7 @@ async function clip(args: CliArgs): Promise<void> {
     const lock=acquireMatterLock(vaultRoot,args.matter);
     try {
       const decoder=new TextDecoder("utf-8",{fatal:true}),input=decoder.decode(readFileSync(args.in)),output=decoder.decode(readFileSync(args.reviewed));
-      const approval=verifyReviewApproval(vaultRoot,input,output,undefined,args.matter);
-      if(approval.body.plan===undefined||approval.body.verification?.status!=="pass") throw new Error("review_approval_complete_plan_required");
+      const approval=verifyTextReviewApproval(vaultRoot,input,output,undefined,args.matter);
       writeClipboard(output);
       const receipt={schemaVersion:"clip-reviewed-v1",creator:creatorTag(),source:"signed_review",matterId:args.matter,chars:output.length,clipboard:"written",outputSha256:approval.body.outputSha256};
       if(args.print){writeOutput(args,output);process.stderr.write(JSON.stringify(receipt)+"\n");}
@@ -1199,7 +1198,7 @@ function publicFailureCode(error: unknown): string {
     'input_not_found', 'input_binary_as_text', 'input_format_unsupported', 'input_output_same_file',
     'output_already_exists', 'boxes_file_not_found', 'review_format_unsupported',
     'review_approval_mismatch', 'review_approval_signature_invalid', 'review_approval_plan_mismatch',
-    'review_approval_unavailable_or_invalid', 'review_approval_complete_plan_required',
+    'review_approval_unavailable_or_invalid', 'review_approval_complete_plan_required', 'review_approval_utility_failed',
     'docx_delivery_blocked', 'document_delivery_blocked', 'markdown_delivery_blocked',
     'document_text_layer_empty_review_required', 'clipboard_tool_failed', 'clipboard_unsupported',
     'portable_project_bad_envelope', 'portable_project_matter_mismatch', 'portable_project_already_exists',

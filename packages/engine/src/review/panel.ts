@@ -186,7 +186,7 @@ function renderHits() {
       const span = state.spans[index];
       const actionSel = el("select", { onchange: (e) => op({ op: "annotate", index, action: e.target.value }) },
         ...ACTIONS.map(([v, label]) => el("option", { value: v, ...(v === span.action ? { selected: "" } : {}) }, label)));
-      const codeInput = el("input", { value: span.code || "", placeholder: "代号", onkeydown: (e) => {
+      const codeInput = el("input", { value: span.code || "", placeholder: "代号", "aria-label": "代号", title: "输入后按 Enter 保存代号", onkeydown: (e) => {
         if (e.key === "Enter" && e.target.value && e.target.value !== span.code) op({ op: "rename_code", code: span.code, display: e.target.value });
       } });
       const row = el("div", { class: "hitrow" + (span.status === "exempt" ? " exempt" : ""), "data-i": index },
@@ -223,7 +223,7 @@ function renderCodes() {
   body.textContent = "";
   document.getElementById("codes-count").textContent = state.codeTable.length + " 条";
   for (const row of state.codeTable) {
-    const input = el("input", { value: row.code, onkeydown: (e) => {
+    const input = el("input", { value: row.code, "aria-label": "代号", title: "输入后按 Enter 保存代号", onkeydown: (e) => {
       if (e.key === "Enter" && e.target.value && e.target.value !== row.code) op({ op: "rename_code", code: row.code, display: e.target.value });
     } });
     body.append(el("tr", {},

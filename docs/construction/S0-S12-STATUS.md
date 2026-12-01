@@ -23,6 +23,8 @@ Status values: `PENDING`, `IN_PROGRESS`, `COMPLETED_LOCAL`, `CLOSED_BLOCK_EXTERN
 
 2026-12-02 双形态追加：实际npm打包/全局安装CLI/真实宿主安装插件，经内置浏览器分别签署、领取、本机还原，本轮35/35退出0。首轮实际定稿失败暴露configured vault未传NER，现一行透传修复并重打包重装；固定4f47031+该补丁，测试producer与runtime staged blob逐字节绑定。缺runtime旧式交付通过口径已取消，负控与真实正向交付同轮存在，详见round8；最终冻结全量与生产义务仍待完成。
 
+2026-12-02 守恒追加：旧校验忽略新增金额/日期，16案例误放7；双向计数修后11违规拒绝/5正常或DOB通过，后续扩展169种已声明格式旧93失配、新0。实际编译CLI+主NER+IAB两次新增金额/日期均拒签且无产物，恢复合法代号才成功签署/退出0；这条实际IAB绑定较早中文修复，不冒充扩展格式安装验收。新文本准入保留旧签名真实性、重算当前事实守恒，明确测试签名旧错报告3份均拒；根复验4测试、tsc0。原UI未提交重命名与见证器apply时序错误均保留，详见round9；整体验收仍未通过。
+
 | Wave | Status | Notes |
 |---|---|---|
 | S0 | COMPLETED_LOCAL | traceable workspace, upstream lock, license ledger, local-only boundary |

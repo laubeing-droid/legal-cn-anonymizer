@@ -35,9 +35,9 @@ export interface VerifyResiduals {
   whitelistResidual: number;
   /** The output is not the receipt's deterministic re-render. */
   renderDrift: boolean;
-  /** Money amounts present in the input but missing/altered in the output. */
+  /** Money-amount occurrences added, missing or altered in the output. */
   moneyInvariantFailures: number;
-  /** Legal event dates present in the input but missing/altered in the output. */
+  /** Legal-date occurrences added, missing or altered in the output. */
   legalDateInvariantFailures: number;
 }
 
@@ -73,9 +73,10 @@ export interface VerifySpan {
 // Utility multisets (our own old-repo mechanism, ported): mechanical extraction
 // of money amounts and legal event dates, canonicalized by stripping commas.
 const MONEY_RE =
-  /(?:人民币|￥|¥)\s*[0-9][0-9,，]*(?:\.[0-9]+)?\s*(?:万元|亿元|元)|[0-9][0-9,，]*(?:\.[0-9]+)?\s*(?:万元|亿元|元整|元)|[零一二三四五六七八九十百千万亿]+(?:元整|元)/g;
-const DATE_RE = /[0-9]{4}\s*年\s*[0-9]{1,2}\s*月\s*[0-9]{1,2}\s*日/g;
-const BIRTH_DATE_RE = /(?:出生日期|出生年月日|出生时间|出生于|生于|生日)\s*[:：为]?\s*([0-9]{4}\s*年\s*[0-9]{1,2}\s*月\s*[0-9]{1,2}\s*日)|([0-9]{4}\s*年\s*[0-9]{1,2}\s*月\s*[0-9]{1,2}\s*日)\s*出生/g;
+  /(?:(?:人民币|￥|¥|RMB)\s*)?[0-9][0-9,，]*(?:\.[0-9]+)?\s*(?:万|亿)?元(?:整)?|[零〇一二三四五六七八九十百千万亿点壹贰叁肆伍陆柒捌玖拾佰仟]+(?:万元整|亿元整|元整|万元|亿元|元)|(?:USD|EUR|GBP|JPY|CNY)\s?[0-9][0-9,]*(?:\.[0-9]{1,2})?|[$€£]\s?[0-9][0-9,]*(?:\.[0-9]{1,2})?/g;
+const DATE_VALUE = String.raw`[0-9]{4}\s*年\s*[0-9]{1,2}\s*月\s*[0-9]{1,2}\s*日?|(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t|tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+[0-9]{1,2}(?:st|nd|rd|th)?,?\s+[0-9]{4}`;
+const DATE_RE = new RegExp(DATE_VALUE, "g");
+const BIRTH_DATE_RE = new RegExp(String.raw`(?:出生日期|出生年月日|出生年月|出生时间|出生于|出生|生于|生日)\s*[:：为是]?\s*(?:${DATE_VALUE})|(?:${DATE_VALUE})\s*出生`, "g");
 
 function canonNumber(surface: string): string {
   return surface.replace(/[,， ]/g, "");
@@ -94,9 +95,19 @@ function multisetDifference(input: string[], output: string[]): number {
   const counts = new Map<string, number>();
   for (const item of input) counts.set(item, (counts.get(item) ?? 0) + 1);
   for (const item of output) counts.set(item, (counts.get(item) ?? 0) - 1);
-  let surplus = 0;
-  for (const value of counts.values()) surplus += Math.max(0, value);
-  return surplus;
+  let missing = 0, added = 0;
+  for (const value of counts.values()) { missing += Math.max(0, value); added += Math.max(0, -value); }
+  // Both directions must be empty for conservation; a substitution counts once.
+  return Math.max(missing, added);
+}
+
+/** Final-text fact conservation only; no privacy scan, model call or cached verdict. */
+export function verifyUtilityConservation(inputText: string, outputText: string): {
+  utility: GateResult; moneyInvariantFailures: number; legalDateInvariantFailures: number;
+} {
+  const moneyInvariantFailures = multisetDifference(multiset(inputText, MONEY_RE), multiset(outputText, MONEY_RE));
+  const legalDateInvariantFailures = multisetDifference(legalDates(inputText), legalDates(outputText));
+  return { utility: moneyInvariantFailures === 0 && legalDateInvariantFailures === 0 ? "pass" : "fail", moneyInvariantFailures, legalDateInvariantFailures };
 }
 
 // The receipt's deterministic re-render: derive every replacement from the
@@ -226,20 +237,11 @@ export function verifyDelivery(input: {
   }
 
   // utility gate — money and legal-date multisets conserved.
-  const moneyInvariantFailures = multisetDifference(
-    multiset(inputText, MONEY_RE),
-    multiset(outputText, MONEY_RE),
-  );
-  const legalDateInvariantFailures = multisetDifference(
-    legalDates(inputText),
-    legalDates(outputText),
-  );
+  const { utility, moneyInvariantFailures, legalDateInvariantFailures } = verifyUtilityConservation(inputText, outputText);
 
   const privacy: GateResult =
     ruleResidual === 0 && ledgerSurfaceResidual === 0 ? "pass" : "fail";
   const integrity: GateResult = renderDrift ? "fail" : "pass";
-  const utility: GateResult =
-    moneyInvariantFailures === 0 && legalDateInvariantFailures === 0 ? "pass" : "fail";
 
   return {
     status: privacy === "fail" || integrity === "fail" || utility === "fail" ? "blocked" : "pass",

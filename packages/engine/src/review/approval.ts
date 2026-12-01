@@ -6,7 +6,7 @@ import { CompatReceiptIdentity, type SignatureBlock } from '../compat/receipt-v1
 import { atomicWriteFileSync } from '../storage.ts';
 import { acquireMatterLock, releaseMatterLock } from '../ledger/matterlock.ts';
 import { canonicalJsonBytes } from '../compat/canonical.ts';
-import type { VerifyReport } from '../verify/verify.ts';
+import { verifyUtilityConservation, type VerifyReport } from '../verify/verify.ts';
 type ApprovalContent=string|Uint8Array;
 const digest=(value:ApprovalContent)=>createHash('sha256').update(value).digest('hex');
 interface ReviewApproval {
@@ -45,4 +45,12 @@ export function verifyReviewApproval(vaultRoot:string,input:ApprovalContent,outp
   if(error instanceof Error&&/^review_approval_(?:mismatch|signature_invalid|plan_mismatch)$/.test(error.message)) throw error;
   throw new Error('review_approval_unavailable_or_invalid');
  }
+}
+
+/** Text admission rechecks today's utility rules; a valid old signature is historical evidence. */
+export function verifyTextReviewApproval(vaultRoot:string,input:string,output:string,plan:unknown,matterId=''):ReviewApproval {
+ const approval=verifyReviewApproval(vaultRoot,input,output,plan,matterId);
+ if(approval.body.plan===undefined||approval.body.verification?.status!=='pass') throw new Error('review_approval_complete_plan_required');
+ if(verifyUtilityConservation(input,output).utility!=='pass') throw new Error('review_approval_utility_failed');
+ return approval;
 }

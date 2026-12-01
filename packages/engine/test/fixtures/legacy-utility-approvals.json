@@ -1,0 +1,154 @@
+{
+  "schema": "synthetic-old-verifier-reports-not-human-signatures",
+  "sourcePath": "D:\\Codex\\1.法律工作区\\legal-cn-anonymizer工作区\\施工门禁\\utility-cli-native-20261201T185022782Z\\frozen-source\\packages\\engine\\dist\\verify\\verify.js",
+  "sourceSha256": "a9317b2a66d477455430e38589a8b4fb2091aaa775b148d7aa250d307e9b88d5",
+  "fixtures": [
+    {
+      "id": "financial_hanzi_add",
+      "syntheticTestOnly": true,
+      "noHumanReviewClaim": true,
+      "input": "申请人合成人甲。原金额100元，原签署日2026年11月20日。",
+      "output": "申请人壹拾元。原金额100元，原签署日2026年11月20日。",
+      "plan": {
+        "spans": [
+          {
+            "start": 3,
+            "end": 7,
+            "type": "name",
+            "action": "code",
+            "provenance": "manual",
+            "codeLabel": "测试代号",
+            "role": null
+          }
+        ],
+        "ner": {
+          "available": false,
+          "reason": "disabled"
+        },
+        "syntheticTestOnly": true,
+        "reviewerKind": "automated-regression-fixture"
+      },
+      "verification": {
+        "status": "pass",
+        "gates": {
+          "privacy": "pass",
+          "integrity": "pass",
+          "utility": "pass"
+        },
+        "residuals": {
+          "ruleResidual": 0,
+          "ledgerSurfaceResidual": 0,
+          "whitelistResidual": 0,
+          "renderDrift": false,
+          "moneyInvariantFailures": 0,
+          "legalDateInvariantFailures": 0
+        },
+        "coverage": {
+          "independentRuleRescan": true,
+          "heterogeneousNerVerifier": false,
+          "reasons": [
+            "heterogeneous_ner_verifier_not_installed: the cross-encoder verifier is a later-ticket asset; the privacy gate rests on the independent rule rescan + ledger surface scan"
+          ]
+        }
+      }
+    },
+    {
+      "id": "currency_USD_add",
+      "syntheticTestOnly": true,
+      "noHumanReviewClaim": true,
+      "input": "申请人合成人甲。原金额100元，原签署日2026年11月20日。",
+      "output": "申请人USD 999。原金额100元，原签署日2026年11月20日。",
+      "plan": {
+        "spans": [
+          {
+            "start": 3,
+            "end": 7,
+            "type": "name",
+            "action": "code",
+            "provenance": "manual",
+            "codeLabel": "测试代号",
+            "role": null
+          }
+        ],
+        "ner": {
+          "available": false,
+          "reason": "disabled"
+        },
+        "syntheticTestOnly": true,
+        "reviewerKind": "automated-regression-fixture"
+      },
+      "verification": {
+        "status": "pass",
+        "gates": {
+          "privacy": "pass",
+          "integrity": "pass",
+          "utility": "pass"
+        },
+        "residuals": {
+          "ruleResidual": 0,
+          "ledgerSurfaceResidual": 0,
+          "whitelistResidual": 0,
+          "renderDrift": false,
+          "moneyInvariantFailures": 0,
+          "legalDateInvariantFailures": 0
+        },
+        "coverage": {
+          "independentRuleRescan": true,
+          "heterogeneousNerVerifier": false,
+          "reasons": [
+            "heterogeneous_ner_verifier_not_installed: the cross-encoder verifier is a later-ticket asset; the privacy gate rests on the independent rule rescan + ledger surface scan"
+          ]
+        }
+      }
+    },
+    {
+      "id": "english_January_add",
+      "syntheticTestOnly": true,
+      "noHumanReviewClaim": true,
+      "input": "申请人合成人甲。原金额100元，原签署日2026年11月20日。",
+      "output": "申请人January 2, 2027。原金额100元，原签署日2026年11月20日。",
+      "plan": {
+        "spans": [
+          {
+            "start": 3,
+            "end": 7,
+            "type": "name",
+            "action": "code",
+            "provenance": "manual",
+            "codeLabel": "测试代号",
+            "role": null
+          }
+        ],
+        "ner": {
+          "available": false,
+          "reason": "disabled"
+        },
+        "syntheticTestOnly": true,
+        "reviewerKind": "automated-regression-fixture"
+      },
+      "verification": {
+        "status": "pass",
+        "gates": {
+          "privacy": "pass",
+          "integrity": "pass",
+          "utility": "pass"
+        },
+        "residuals": {
+          "ruleResidual": 0,
+          "ledgerSurfaceResidual": 0,
+          "whitelistResidual": 0,
+          "renderDrift": false,
+          "moneyInvariantFailures": 0,
+          "legalDateInvariantFailures": 0
+        },
+        "coverage": {
+          "independentRuleRescan": true,
+          "heterogeneousNerVerifier": false,
+          "reasons": [
+            "heterogeneous_ner_verifier_not_installed: the cross-encoder verifier is a later-ticket asset; the privacy gate rests on the independent rule rescan + ledger surface scan"
+          ]
+        }
+      }
+    }
+  ]
+}
