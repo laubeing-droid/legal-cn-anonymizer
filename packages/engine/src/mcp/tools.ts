@@ -22,7 +22,9 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import sharp from "sharp";
-import { VERSION, createEngine, assessDelivery, type Engine, type DetectResult } from "../index.ts";
+import { createEngine, assessDelivery, type Engine, type DetectResult } from "../engine.ts";
+import { VERSION } from '../identity.ts';
+import { VaultMap, CATEGORY_OF_TYPE, isTokenLike, type Policy } from '../compat/vaultmap.ts';
 import { MODES, isMode, type Mode } from "../modes.ts";
 import { CodeLedger, matterLedgerPath } from "../ledger/ledger.ts";
 import {
@@ -83,6 +85,8 @@ export interface McpCoreOptions {
   ner?: boolean;
   /** Review panel host (default 127.0.0.1 — the local human step). */
   reviewHost?: string;
+  /** DSH retains its legacy aliases while using this same signed review path. */
+  legacyTokenPolicy?: Policy;
 }
 
 export interface McpCore {
@@ -191,7 +195,7 @@ function guardMatterId(vaultRoot: string, matterId: string): string {
 function readVaultFile(vaultRoot: string, relative: string): string {
   const path = join(vaultRoot, ...relative.split("/"));
   try {
-    return readFileSync(path, "utf8");
+    return new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(readFileSync(path));
   } catch {
     throw new McpToolError("job_file_unreadable", relative);
   }
@@ -209,6 +213,12 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
   const reviewClosures = new Set<Promise<void>>();
   const closeFailures: unknown[] = [];
   const perception = new PerceptionPool(); // image-entry sessions, disposed at close
+  const legacyReviewAliases=(text:string,detection:DetectResult,ledger:CodeLedger)=>{
+    if(options.legacyTokenPolicy===undefined)return;
+    const vault=new VaultMap(options.legacyTokenPolicy,(text.match(/[A-Za-z0-9_-]+/g)??[]).filter(isTokenLike));
+    const pairs=vault.assign(detection.spans.filter(span=>span.track!=='keep').map(span=>({surface:text.slice(span.start,span.end),...(CATEGORY_OF_TYPE[span.type]??{category:'other' as const,kind:''})})));
+    for(const entry of ledger.entriesView()){const token=pairs[entry.surface];if(token&&entry.display===entry.code)ledger.rename(entry.display,token);}
+  };
 
   const releaseLock = (matterId: string): void => {
     const lockPath = heldLocks.get(matterId);
@@ -698,6 +708,7 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
           file: doc.handle,
         });
         const outPath = join(vaultRoot, "matters", matterId, "jobs", `${jobId}.sanitized.txt`);
+        legacyReviewAliases(doc.content,detection,ledger);
         const server = await startReviewServer({
           vaultRoot,
           session,
@@ -882,6 +893,10 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
 
   async function receiveSanitizedDocument(args: Record<string, unknown> | undefined): Promise<Record<string, unknown>> {
     const jobId = requireString(args, "jobId");
+    const { matterId } = findJobRecord(vaultRoot, jobId);
+    return withMatterLock(matterId, async () => {
+    // Re-read after acquiring the OS-backed writer lock: another process may
+    // have delivered this round between lookup and lock acquisition.
     const { record } = findJobRecord(vaultRoot, jobId);
     if (record.state === "reviewing") throw new McpToolError("job_not_ready", "review in progress");
     if (record.state === "blocked") throw new McpToolError("delivery_blocked", "delivery conditions not met");
@@ -919,6 +934,7 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
       ...(record.byCategory !== null ? { byCategory: record.byCategory } : {}),
       nextActions: nextActionsFor("delivered"),
     };
+    });
   }
 
   async function startRestoration(args: Record<string, unknown> | undefined): Promise<Record<string, unknown>> {
@@ -1024,6 +1040,7 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
           file: doc.handle,
         });
         const outPath = join(vaultRoot, "matters", matterId, "jobs", `${jobId}.sanitized.txt`);
+        legacyReviewAliases(doc.content,detection,ledger);
         const server = await startReviewServer({ session, engine, outPath, ledgerPath, vaultRoot });
         const lockPath = heldLocks.get(matterId);
         if (lockPath === undefined) throw new McpToolError("matter_busy", matterId);

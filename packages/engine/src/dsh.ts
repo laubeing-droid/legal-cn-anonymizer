@@ -10,7 +10,7 @@
 // mount; a plain npm consumer never imports it). Tool names stay the old
 // contract names (pii_scrub_text / pii_rehydrate_text) so downstream faces
 // keep working unchanged. The mapping never leaves the vault directory
-// (安全边界 #2) and the honest rules-only notice travels with every result.
+// (安全边界 #2). Completion requires the shared persistent signed review.
 
 import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
@@ -59,33 +59,29 @@ export function createService(config: Record<string, unknown> | undefined): DshS
  *  A tool registration failure surfaces as a named mount failure (fail-closed)
  *  — never a half-mounted plugin. */
 export async function apply(
-  ctx: { tools: { register: (definition: unknown) => unknown } },
+  ctx: { tools: { register: (definition: unknown) => unknown }; effect: (setup:()=>()=>Promise<void>)=>unknown },
   config: Record<string, unknown> | undefined,
 ): Promise<void> {
   // Host-side piece, lazy: present when mounted (the host stages the shim);
   // a direct non-host import that reaches apply() gets a named refusal.
-  const dshTools = await import("@deepseek-ai/dsh-tools").catch((error: unknown) => {
-    throw new Error(
-      `dsh_tools_absent: @deepseek-ai/dsh-tools is host-provided (mount through the DSH host); ${
-        error instanceof Error ? error.message : String(error)
-      }`,
-    );
+  const dshTools = await import("@deepseek-ai/dsh-tools").catch(() => {
+    throw new Error("dsh_tools_absent");
   });
   const service = createService(config);
+  ctx.effect(()=>()=>service.close());
 
   ctx.tools.register(
     dshTools.defineTool({
       name: "pii_scrub_text",
       description:
-        "对一段文本做本地脱敏（legal-cn-anonymizer 正则层离线兜底）：身份证号/手机号/银行卡/邮箱等" +
-        "结构化实体替换为假名，反向映射只写本机 vault（永不出 anonymizer 侧）。注意：姓名等 NER 实体" +
-        "不保证命中（未拉取模型或未装可选推理运行时，姓名覆盖=人工复核兜底）；脱敏结果使用前须人工确认。" +
-        "回填用 pii_rehydrate_text + 返回的 mapHandle。",
+        "提交文本，取得本地复核链接；完成逐项复核并签署后，用同一工具传 jobId 领取脱敏稿。" +
+        "未复核或验证失败时不交付文本。映射只保存在本机。",
       parameters: {
-        text: { type: "string", required: true, description: "要脱敏的文本（上限 200000 字符）" },
+        text: { type: "string", required: false, description: "首次提交的文本（上限 200000 字符）" },
+        jobId: { type: "string", required: false, description: "复核任务标识，用于继续复核或领取签署稿" },
       },
       execute(args: Record<string, unknown>) {
-        return service.scrub({ text: args?.text });
+        return service.scrub({ text: args?.text, jobId: args?.jobId });
       },
     }),
   );
@@ -94,8 +90,7 @@ export async function apply(
     dshTools.defineTool({
       name: "pii_rehydrate_text",
       description:
-        "用之前 pii_scrub_text 产出的映射（mapHandle）把假名文本回填为真实文本。mapHandle 来自" +
-        " pii_scrub_text 的返回值。映射只在本机 vault 中查找（闭集句柄 + 目录 containment）。",
+        "用本机映射还原代号，返回只在本机打开的还原稿链接与计数；原值不进入工具返回。",
       parameters: {
         text: { type: "string", required: true, description: "含假名的文本" },
         mapHandle: {

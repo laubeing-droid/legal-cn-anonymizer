@@ -4,4 +4,4 @@
     - id: legal-cn-anonymizer
       name: '@legal-cn-anonymizer/dsh-bundle'
       config:
-        timeoutMs: 120000
+        policy: balanced

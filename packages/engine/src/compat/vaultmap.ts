@@ -97,10 +97,12 @@ export class VaultMap {
 
   private newToken(category: Category, kind: string): string {
     const prefix = this.prefixFor(category, kind);
-    const next = (this.counters.get(prefix) ?? 0) + 1;
-    this.counters.set(prefix, next);
+    let next = this.counters.get(prefix) ?? 0;
     const sep = prefix === PERSON_NEW_PREFIX ? "" : "_";
-    return `${prefix}${sep}${next}`;
+    let token: string;
+    do { next++; token = `${prefix}${sep}${next}`; } while (this.reserved.has(token));
+    this.counters.set(prefix, next);
+    return token;
   }
 
   /** Stable token for one surface (aliases register to the same token). */
@@ -278,6 +280,53 @@ export class VaultMap {
   }
 
   static load(path: string): VaultMap {
-    return VaultMap.fromMap(JSON.parse(readFileSync(path, "utf8")) as MapDoc);
+    const data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(readFileSync(path))) as MapDoc;
+    if(data?.vaultengine_map_version!==MAP_VERSION||!['light','balanced','max'].includes(data.policy)||!data.tokens||typeof data.tokens!=='object'||Array.isArray(data.tokens))throw new Error('vault_map_invalid');
+    return VaultMap.fromMap(data);
   }
 }
+
+// Engine rule-class key → old vault category/kind (token prefix face).
+export const CATEGORY_OF_TYPE: Record<string, { category: Category; kind: string }> = {
+  name: { category: "person", kind: "" },
+  org: { category: "org", kind: "" },
+  address: { category: "location", kind: "" },
+  id_card: { category: "id", kind: "idcard" },
+  passport: { category: "id", kind: "passport" },
+  hk_macau_permit: { category: "id", kind: "permit" },
+  other_cert: { category: "id", kind: "cert" },
+  uscc: { category: "id", kind: "uscc" },
+  bank_account: { category: "id", kind: "bank" },
+  bank_card: { category: "id", kind: "bankcard" },
+  payment_account: { category: "id", kind: "payment" },
+  invoice_no: { category: "id", kind: "invoice" },
+  policy_no: { category: "id", kind: "policy" },
+  stock_code: { category: "id", kind: "stock" },
+  contract_no: { category: "id", kind: "contract" },
+  registration_no: { category: "id", kind: "registration" },
+  standard_no: { category: "id", kind: "standard" },
+  plate: { category: "id", kind: "plate" },
+  vin: { category: "id", kind: "vin" },
+  engine_no: { category: "id", kind: "engine" },
+  real_estate_cert: { category: "id", kind: "realestate" },
+  phone: { category: "contact", kind: "cn-mobile" },
+  landline: { category: "contact", kind: "cn-mobile" },
+  hotline: { category: "contact", kind: "cn-mobile" },
+  phone_intl: { category: "contact", kind: "phone-e164" },
+  fax: { category: "contact", kind: "phone-e164" },
+  email: { category: "contact", kind: "email" },
+  url: { category: "contact", kind: "url" },
+  weixin: { category: "contact", kind: "handle" },
+  qq: { category: "contact", kind: "handle" },
+  social_handle: { category: "contact", kind: "handle" },
+  address_label: { category: "location", kind: "" },
+  org_suffix: { category: "org", kind: "" },
+  org_law_firm: { category: "org", kind: "" },
+  org_accounting: { category: "org", kind: "" },
+  org_insurance: { category: "org", kind: "" },
+  org_securities: { category: "org", kind: "" },
+  org_bank: { category: "org", kind: "" },
+  org_medical: { category: "org", kind: "" },
+  org_school: { category: "org", kind: "" },
+  org_rep: { category: "person", kind: "" },
+};

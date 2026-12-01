@@ -57,7 +57,7 @@ export function ensurePrivateVault(vaultRoot:string):void {
  const root=resolve(vaultRoot);if(initialized.has(root)) return;
  if(dirname(root)===root) throw new Error('vault_root_not_exclusive');
  if(existsSync(root)) {
-  if(lstatSync(root).isSymbolicLink()||readdirSync(root).some(name=>!ownedEntries.has(name.toLowerCase())&&!/^\.vault-security-v1\.\d+\.[a-f0-9-]{36}\.tmp$/i.test(name))) throw new Error('vault_root_not_exclusive');
+  if(lstatSync(root).isSymbolicLink()||readdirSync(root).some(name=>!ownedEntries.has(name.toLowerCase())&&!/^\.vault-security-v1\.\d+\.[a-f0-9-]{36}\.tmp$/i.test(name)&&!/^dsh-[a-z0-9]+-[a-z0-9]+\.(?:map\.json|report\.md)$/i.test(name))) throw new Error('vault_root_not_exclusive');
  } else mkdirSync(root,{recursive:true,mode:0o700});
  const marker=join(root,'.vault-security-v1');
  if(existsSync(marker)&&readFileSync(marker,'utf8')!=='private-vault-v1') throw new Error('vault_security_marker_invalid');

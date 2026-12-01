@@ -135,9 +135,9 @@ export function scanWorkspace(vaultRoot: string): WorkspaceDoc[] {
     const path = join(dir, entry);
     let content: string;
     try {
-      content = readFileSync(path, "utf8").replace(/^\uFEFF/, "");
-    } catch {
-      continue; // unreadable at scan time — resolving it names the error later
+      content = new TextDecoder('utf-8',{fatal:true}).decode(readFileSync(path)).replace(/^\uFEFF/, "");
+    } catch (error) {
+      throw new McpToolError(error instanceof TypeError?'document_encoding_invalid':'document_unreadable');
     }
     if (content.length === 0) continue;
     const sha256 = sha256Hex(content);

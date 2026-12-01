@@ -1,317 +1,91 @@
-// In-process DSH service (ticket 24, 旧仓融合): the same service shape the
-// dsh-bundle exposes (createAnonymizerService: status/scrub/rehydrate with
-// mapHandle containment), backed DIRECTLY by this engine — no Python
-// subprocess, no CLI spawn. The old-repo face contract is preserved so the
-// bundle, probe-b10 and every downstream consumer keep working unchanged:
-//   - old vault-engine tokens (EMAIL_1/PHONE_1/P-n1/...) via the VaultMap port
-//   - map files in the old *.map.json schema, written ONLY inside the vault
-//     directory (安全边界 #2: the mapping never leaves the anonymizer side)
-//   - markdown risk report per the old report.py layout at <jobId>.report.md
-//   - exit-code contract: scrub 0 (the old --no-llm path: every requested
-//     layer ran) / rehydrate 0 or 6 (6 = tokens left unrestored)
-//
-// Production delivery requires the full detector and independent verification.
-// An incomplete run never returns a successful result containing the draft.
+// DSH uses the same persistent signed review path as MCP. Raw restoration is local-only.
+import {randomUUID,randomBytes} from 'node:crypto';
+import {createServer,type Server} from 'node:http';
+import {existsSync,readFileSync} from 'node:fs';
+import {join,resolve} from 'node:path';
+import {createMcpCore} from '../mcp/tools.ts';
+import {findJobRecord,mcpJobDir,mcpWorkspaceDir,handleFor,sha256Hex,resolveWorkspaceDoc,McpToolError} from '../mcp/jobs.ts';
+import {CodeLedger,matterLedgerPath} from '../ledger/ledger.ts';
+import {ensurePrivateVault} from '../ledger/security.ts';
+import {acquireMatterLock,releaseMatterLock} from '../ledger/matterlock.ts';
+import {atomicWriteFileSync} from '../storage.ts';
+import {verifyReviewApproval} from '../review/approval.ts';
+import {VaultMap,CATEGORY_OF_TYPE,type Policy,type MapDoc} from './vaultmap.ts';
 
-import { resolve, sep } from "node:path";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { createEngine, assessDelivery, type Engine } from "../engine.ts";
-import { verifyDelivery } from "../verify/verify.ts";
-import { applyReplacements } from "../writeback/text.ts";
-import { CATEGORY_LABELS, VaultMap, type Category, type Policy } from "./vaultmap.ts";
-import { ReviewArchive, reviewEventsPath } from "../review/archive.ts";
-
-export const DSH_SERVICE_NOTICE =
-  "本地规则与NER识别；必须通过完整交付检查，需要复核的材料完成复核前不交付。";
-
-/** map handle closure: <jobId>.map.json (the old bundle contract). */
-const MAP_HANDLE_RE = /^[A-Za-z0-9_-]+\.map\.json$/;
-
-export class DshServiceError extends Error {
-  readonly anonymizerStatus: number;
-  constructor(message: string, status = 400) {
-    super(message);
-    this.name = "DshServiceError";
-    this.anonymizerStatus = status;
-  }
+export const DSH_SERVICE_NOTICE='本地识别结果须完成本地复核并签署后领取；还原稿只在本机打开，原值不进入工具返回。';
+const MAP_HANDLE_RE=/^[A-Za-z0-9_-]+\.map\.json$/;
+export class DshServiceError extends Error{readonly anonymizerStatus:number;constructor(code:string,status=400){super(code);this.name='DshServiceError';this.anonymizerStatus=status;}}
+export interface DshServiceConfig{vaultDir:string;policy?:Policy;allowDegraded?:boolean;maxChars?:number;}
+export interface DshScrubResult{status:'done';jobId:string;mapHandle:string;reportHandle:string;exitCode:0;sanitizedText:string;notice:string;}
+export interface DshReviewResult{status:'review_required';jobId:string;reviewUrl:string;deliveryAvailable:false;notice:string;}
+export interface DshRehydrateResult{status:'done'|'partial';exitCode:0|6;restoreUrl:string;restoredChars:number;leftoverCount:number;error?:string;}
+export interface DshService{
+ status():{configured:true;engine:'local';policy:Policy;notice:string};
+ scrub(input:{text?:unknown;jobId?:unknown}):Promise<DshScrubResult|DshReviewResult>;
+ rehydrate(input:{text?:unknown;mapHandle?:unknown}):Promise<DshRehydrateResult>;
+ close():Promise<void>;
 }
+const requireText=(input:{text?:unknown})=>{if(typeof input?.text!=='string'||!input.text.length)throw new DshServiceError('text_required');return input.text;};
+async function publicOperation<T>(operation:()=>Promise<T>):Promise<T>{try{return await operation();}catch(error){if(error instanceof DshServiceError)throw error;if(error instanceof McpToolError)throw new DshServiceError(error.code,error.code==='job_not_found'?404:503);throw new DshServiceError('operation_failed',503);}}
 
-// Engine rule-class key → old vault category/kind (token prefix face).
-const CATEGORY_OF_TYPE: Record<string, { category: Category; kind: string }> = {
-  name: { category: "person", kind: "" },
-  org: { category: "org", kind: "" },
-  address: { category: "location", kind: "" },
-  id_card: { category: "id", kind: "idcard" },
-  passport: { category: "id", kind: "passport" },
-  hk_macau_permit: { category: "id", kind: "permit" },
-  other_cert: { category: "id", kind: "cert" },
-  uscc: { category: "id", kind: "uscc" },
-  bank_account: { category: "id", kind: "bank" },
-  bank_card: { category: "id", kind: "bankcard" },
-  payment_account: { category: "id", kind: "payment" },
-  invoice_no: { category: "id", kind: "invoice" },
-  policy_no: { category: "id", kind: "policy" },
-  stock_code: { category: "id", kind: "stock" },
-  contract_no: { category: "id", kind: "contract" },
-  registration_no: { category: "id", kind: "registration" },
-  standard_no: { category: "id", kind: "standard" },
-  plate: { category: "id", kind: "plate" },
-  vin: { category: "id", kind: "vin" },
-  engine_no: { category: "id", kind: "engine" },
-  real_estate_cert: { category: "id", kind: "realestate" },
-  phone: { category: "contact", kind: "cn-mobile" },
-  landline: { category: "contact", kind: "cn-mobile" },
-  hotline: { category: "contact", kind: "cn-mobile" },
-  phone_intl: { category: "contact", kind: "phone-e164" },
-  fax: { category: "contact", kind: "phone-e164" },
-  email: { category: "contact", kind: "email" },
-  url: { category: "contact", kind: "url" },
-  weixin: { category: "contact", kind: "handle" },
-  qq: { category: "contact", kind: "handle" },
-  social_handle: { category: "contact", kind: "handle" },
-  address_label: { category: "location", kind: "" },
-  org_suffix: { category: "org", kind: "" },
-  org_law_firm: { category: "org", kind: "" },
-  org_accounting: { category: "org", kind: "" },
-  org_insurance: { category: "org", kind: "" },
-  org_securities: { category: "org", kind: "" },
-  org_bank: { category: "org", kind: "" },
-  org_medical: { category: "org", kind: "" },
-  org_school: { category: "org", kind: "" },
-  org_rep: { category: "person", kind: "" },
-};
-
-export interface DshServiceConfig {
-  /** Vault directory: the ONLY place map/report files may land. */
-  vaultDir: string;
-  /** Old scrub policy (default balanced — the old CLI default). */
-  policy?: Policy;
-  /** Old --allow-degraded switch (kept for contract parity; this face never
-   *  degrades: the rules layer always runs). */
-  allowDegraded?: boolean;
-  /** Text length cap (the old bundle guard). */
-  maxChars?: number;
-}
-
-export interface DshScrubResult {
-  status: "done";
-  jobId: string;
-  mapHandle: string;
-  reportHandle: string;
-  exitCode: 0;
-  sanitizedText: string;
-  notice: string;
-}
-
-export interface DshRehydrateResult {
-  status: "done" | "partial";
-  exitCode: 0 | 6;
-  restoredText: string;
-  /** Present when tokens survived the restore (mapping incomplete). */
-  error?: string;
-}
-
-export interface DshService {
-  status(): {
-    configured: true;
-    engine: "local";
-    policy: Policy;
-    notice: string;
-  };
-  scrub(input: { text?: unknown }): Promise<DshScrubResult>;
-  rehydrate(input: { text?: unknown; mapHandle?: unknown }): Promise<DshRehydrateResult>;
-}
-
-function nowJobId(): string {
-  return `dsh-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-}
-
-/** map handle → vault-contained path (containment: resolved path must stay
- *  inside the vault dir; the mapping never leaves the anonymizer side). */
-function mapPathInVault(vaultDir: string, handle: unknown): string {
-  if (typeof handle !== "string" || !MAP_HANDLE_RE.test(handle)) {
-    throw new DshServiceError(
-      `mapHandle 形如 <jobId>.map.json（闭集），收到: ${JSON.stringify(handle ?? null)}`,
-    );
-  }
-  const full = resolve(vaultDir, handle);
-  const root = resolve(vaultDir);
-  const rootWithSep = root.endsWith(sep) ? root : root + sep;
-  if (!full.startsWith(rootWithSep)) {
-    throw new DshServiceError("mapHandle 越界（vault 目录 containment）");
-  }
-  return full;
-}
-
-function requireText(input: { text?: unknown }): string {
-  if (typeof input?.text !== "string" || input.text.length === 0) {
-    throw new DshServiceError("text 必须是非空字符串");
-  }
-  return input.text;
-}
-
-/** The old report.py markdown, recomputed from the token map. */
-function renderReportMarkdown(
-  vault: VaultMap,
-  spanTotal: number,
-  policy: Policy,
-): string {
-  const lines: string[] = ["# vault-engine 脱敏报告", ""];
-  lines.push(
-    "## ⚠️ 告警",
-    "- regex-only 模式：未启用模型语义检测，仅覆盖结构化 PII，"
-      + "人名/机构/地点等需模型才能识别的项可能残留。",
-    "",
-  );
-  lines.push(
-    "## 概况",
-    `- 力度 policy：\`${policy}\``,
-    "- 检测模型：`legal-cn-anonymizer` / `rules-canon-v1`",
-    `- 假名化实体：**${vault.tokenCount}** 个（其中人物 ${vault.personTotal} 个），`
-      + `全文替换 ${vault.occurrenceTotal} 处`,
-    `- 检测来源：正则命中 ${spanTotal} 项，模型命中 0 项`,
-    "",
-    "## 分类统计",
-  );
-  const counts = vault.categoryCounts();
-  const keys = Object.keys(counts).sort((a, b) => counts[b] - counts[a] || a.localeCompare(b));
-  if (keys.length === 0) {
-    lines.push("-（无）");
-  } else {
-    for (const key of keys) {
-      lines.push(`- ${CATEGORY_LABELS[key as Category] ?? key}：${counts[key]}`);
+export function createLocalAnonymizerService(config:DshServiceConfig):DshService{
+ const configured=String(config?.vaultDir??'').trim();if(!configured)throw new DshServiceError('vault_not_configured',503);
+ const vaultDir=resolve(configured),policy=config.policy??'balanced',maxChars=config.maxChars??200000;
+ if(!['light','balanced','max'].includes(policy))throw new DshServiceError('policy_invalid');
+ ensurePrivateVault(vaultDir);
+ const core=createMcpCore({vaultRoot:vaultDir,legacyTokenPolicy:policy}),views=new Map<Server,Promise<void>>();let closed=false;
+ const call=async(name:string,args:Record<string,unknown>)=>{if(closed)throw new DshServiceError('service_closed',503);const result=await core.callTool(name,args),value=JSON.parse(result.content[0]!.text);if(result.isError)throw new DshServiceError(value.error?.code??'operation_failed',503);return value;};
+ const mapPath=(handle:unknown)=>{
+  if(typeof handle!=='string'||!MAP_HANDLE_RE.test(handle))throw new DshServiceError('map_handle_invalid');
+  const jobId=handle.slice(0,-'.map.json'.length);
+  if(/^job_[A-Za-z0-9_-]+$/.test(jobId)){const {record}=findJobRecord(vaultDir,jobId);if(!record.matterId.startsWith('dsh-'))throw new DshServiceError('job_scope_invalid');return join(mcpJobDir(vaultDir,record.matterId),handle);}
+  return join(vaultDir,handle);
+ };
+ const localView=async(text:string)=>{
+  const token=randomBytes(32).toString('hex');let origin='';
+  const server=createServer((req,res)=>{if(req.method!=='GET'||req.url!==`/${token}/`||req.headers.host!==origin.slice(7)||req.headers.origin!==undefined&&req.headers.origin!==origin||req.headers['sec-fetch-site']==='cross-site'){res.writeHead(403);res.end();return;}res.writeHead(200,{'content-type':'text/plain; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','content-security-policy':"default-src 'none'; frame-ancestors 'none'"});res.end(text);});
+  const finished=new Promise<void>(resolve=>server.once('close',()=>{views.delete(server);resolve();}));views.set(server,finished);
+  try{await new Promise<void>((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});}catch{views.delete(server);throw new DshServiceError('local_view_unavailable',503);}
+  const address=server.address();if(!address||typeof address==='string')throw new DshServiceError('local_view_unavailable',503);origin=`http://127.0.0.1:${address.port}`;return`${origin}/${token}/`;
+ };
+ const service:DshService={
+  status(){return{configured:true,engine:'local',policy,notice:DSH_SERVICE_NOTICE};},
+  async scrub(input){
+   if(closed)throw new DshServiceError('service_closed',503);
+   if((input?.text!==undefined)===(input?.jobId!==undefined))throw new DshServiceError('scrub_text_or_job_required');
+   if(input?.jobId===undefined){const text=requireText(input);if(text.length>maxChars)throw new DshServiceError('text_too_long');const matterId=`dsh-${randomUUID()}`,digest=sha256Hex(text);atomicWriteFileSync(join(mcpWorkspaceDir(vaultDir),`${digest}.txt`),text);const started=await call('pii_start_redaction_for_review',{matterId,mode:'alias',documentRef:handleFor(digest)});return{status:'review_required',jobId:started.jobId,reviewUrl:started.reviewUrl,deliveryAvailable:false,notice:DSH_SERVICE_NOTICE};}
+   const jobId=input.jobId;if(typeof jobId!=='string'||!/^job_[A-Za-z0-9_-]{1,80}$/.test(jobId))throw new DshServiceError('job_id_invalid');
+   const before=findJobRecord(vaultDir,jobId).record;if(!before.matterId.startsWith('dsh-'))throw new DshServiceError('job_scope_invalid');
+   const resumed=await call('pii_resume_task',{jobId});if(resumed.state==='reviewing')return{status:'review_required',jobId,reviewUrl:resumed.reviewUrl,deliveryAvailable:false,notice:DSH_SERVICE_NOTICE};
+   const checked=await call('pii_check_delivery',{jobId});if(checked.status!=='pass')throw new DshServiceError('delivery_blocked',503);
+   const {record}=findJobRecord(vaultDir,jobId),lock=acquireMatterLock(vaultDir,record.matterId);let prepared:{text:string;mapHandle:string;reportHandle:string};
+   try{
+    if(!record.sanitizedFile)throw new DshServiceError('job_not_ready',503);
+    const text=readFileSync(join(vaultDir,...record.sanitizedFile.split('/')),'utf8'),ledger=CodeLedger.load(matterLedgerPath(vaultDir,record.matterId));
+    const original=resolveWorkspaceDoc(vaultDir,record.docRef).content,approval=verifyReviewApproval(vaultDir,original,text,undefined,record.matterId);
+    if(!approval.body.plan)throw new DshServiceError('signed_plan_required',503);
+    const plan=JSON.parse(approval.body.plan),data:MapDoc={vaultengine_map_version:1,policy,tokens:{}};
+    for(const span of plan.spans)if(span.action==='code'){
+     const surface=original.slice(span.start,span.end),token=ledger.fwd({surface,splitTag:span.role??null});
+     if(!token||!text.includes(token))throw new DshServiceError('signed_mapping_mismatch',503);
+     data.tokens[token]={surface,...(CATEGORY_OF_TYPE[span.type]??{category:'other' as const,kind:''}),count:0,aliases:[]};
     }
-  }
-  lines.push(
-    "",
-    "## 残留风险复审（critic）",
-    "- 未运行（regex-only 模式）。",
-    "",
-    "## 说明（务必阅读）",
-    "- 模型检测属**尽力而为**，非身份不可识别的数学保证；越罕见的语境组合越可能反推。",
-    "- 反向映射表（`*.map.json`）就是身份本身，**只存本地、严禁出云、勿入库提交**。",
-    "",
-  );
-  return lines.join("\n");
-}
-
-export function createLocalAnonymizerService(config: DshServiceConfig): DshService {
-  const vaultDir = resolve(String(config?.vaultDir ?? "").trim());
-  if (vaultDir.length === 0) {
-    throw new DshServiceError("vaultDir 未配置", 503);
-  }
-  mkdirSync(vaultDir, { recursive: true });
-  const policy = config.policy ?? "balanced";
-  const maxChars = config.maxChars ?? 200_000;
-  return {
-    status() {
-      return { configured: true, engine: "local", policy, notice: DSH_SERVICE_NOTICE };
-    },
-
-    async scrub(input): Promise<DshScrubResult> {
-      const text = requireText(input);
-      if (text.length > maxChars) {
-        throw new DshServiceError(`文本超过 ${maxChars} 字符上限，请分段`);
-      }
-      const engine = createEngine({ mode: "alias" });
-      let result: Awaited<ReturnType<Engine["scrubText"]>>;
-      try { result = await engine.scrubText(text); }
-      finally { await engine.dispose(); }
-      const detection = { spans: result.receipt.spans.map(span => ({ ...span, track: span.action === "keep" ? "keep" : "code" })) };
-      const vault = new VaultMap(policy);
-      const redactable = detection.spans
-        .filter((span) => span.track !== "keep")
-        .map((span) => ({
-          surface: text.slice(span.start, span.end),
-          ...(CATEGORY_OF_TYPE[span.type] ?? { category: "other" as Category, kind: "" }),
-        }));
-      const pairs = vault.assign(redactable);
-      const spans = result.receipt.spans.map(span => ({ ...span,
-        action: span.action === "keep" ? "keep" as const : "code" as const,
-        code: span.action === "keep" ? undefined : pairs[text.slice(span.start, span.end)],
-      }));
-      const sanitized = applyReplacements(text, spans.map(span => ({ ...span,
-        replacement: span.action === "keep" ? text.slice(span.start, span.end) : span.code!,
-      })));
-      const verify = verifyDelivery({ inputText: text, outputText: sanitized, spans, ledger: result.ledger });
-      const decision = assessDelivery({ ...result.receipt, spans, verify });
-      if (decision.status !== "ready") {
-        throw new DshServiceError(`delivery_${decision.status}: ${decision.reasons.join(",")}`, 503);
-      }
-      vault.countHits(sanitized);
-
-      const jobId = nowJobId();
-      const mapHandle = `${jobId}.map.json`;
-      const reportHandle = `${jobId}.report.md`;
-      const archive = ReviewArchive.loadOrCreate(reviewEventsPath(vaultDir, jobId), jobId);
-      for (const span of detection.spans) {
-        archive.append("confirm", { start: span.start, end: span.end, type: span.type },
-          { disposition: span.track === "keep" ? "keep" : "replace", source: "dsh_rules", humanReviewed: false }, "engine");
-      }
-      archive.append("apply", undefined, { spans: detection.spans.length, source: "pii_scrub_text" }, "engine");
-      archive.save();
-      vault.save(resolve(vaultDir, mapHandle)); // mapping: vault dir only
-      writeFileSync(
-        resolve(vaultDir, reportHandle),
-        renderReportMarkdown(vault, redactable.length, policy),
-        "utf8",
-      );
-      return {
-        status: "done",
-        jobId,
-        mapHandle,
-        reportHandle,
-        exitCode: 0,
-        sanitizedText: sanitized,
-        notice: DSH_SERVICE_NOTICE,
-      };
-    },
-
-    async rehydrate(input): Promise<DshRehydrateResult> {
-      const text = requireText(input);
-      const mapPath = mapPathInVault(vaultDir, input?.mapHandle);
-      let vault: VaultMap;
-      try {
-        vault = VaultMap.load(mapPath);
-      } catch {
-        throw new DshServiceError("映射文件不可读（mapHandle 不存在或损坏）", 404);
-      }
-      let restored: string;
-      // Old rehydrate contract: structured replies are rehydrated in place.
-      let structured: unknown;
-      let isStructured = false;
-      try {
-        structured = JSON.parse(text) as unknown;
-        isStructured = typeof structured === "object" || Array.isArray(structured);
-      } catch {
-        isStructured = false;
-      }
-      const rehydrateValue = (value: unknown): unknown => {
-        if (typeof value === "string") return vault.rehydrateText(value);
-        if (Array.isArray(value)) return value.map(rehydrateValue);
-        if (typeof value === "object" && value !== null) {
-          return Object.fromEntries(
-            Object.entries(value as Record<string, unknown>).map(([key, item]) => [
-              key,
-              rehydrateValue(item),
-            ]),
-          );
-        }
-        return value;
-      };
-      if (isStructured) {
-        restored = JSON.stringify(rehydrateValue(structured), null, 2);
-      } else {
-        restored = vault.rehydrateText(text);
-      }
-      const leftover = vault.leftoverTokens(restored);
-      const partial = leftover.length > 0;
-      return {
-        status: partial ? "partial" : "done",
-        exitCode: partial ? 6 : 0,
-        restoredText: restored,
-        ...(partial ? { error: "存在未回填假名（映射不完整）" } : {}),
-      };
-    },
-  };
+    const map=VaultMap.fromMap(data);map.countHits(text);const mapHandle=`${jobId}.map.json`,reportHandle=`${jobId}.report.md`,dir=mcpJobDir(vaultDir,record.matterId);
+    atomicWriteFileSync(join(dir,mapHandle),JSON.stringify(map.toMap(),null,2));atomicWriteFileSync(join(dir,reportHandle),`# 本地脱敏复核报告\n\n- 状态：完整本地复核与签署后领取\n- 代号：${map.tokenCount}\n- 交付检查：${checked.status}\n- 自动识别生产资格：未认定\n`);
+    prepared={text,mapHandle,reportHandle};
+   }finally{releaseMatterLock(lock);}
+   const received=await call('pii_receive_sanitized_document',{jobId});if(received.document.text!==prepared.text)throw new DshServiceError('signed_output_mismatch',503);
+   return{status:'done',jobId,mapHandle:prepared.mapHandle,reportHandle:prepared.reportHandle,exitCode:0,sanitizedText:prepared.text,notice:DSH_SERVICE_NOTICE};
+  },
+  async rehydrate(input){
+   if(closed)throw new DshServiceError('service_closed',503);const text=requireText(input);if(text.length>maxChars)throw new DshServiceError('text_too_long');
+   const path=mapPath(input.mapHandle);let map:VaultMap;try{if(!existsSync(path))throw new Error('missing');map=VaultMap.load(path);}catch{throw new DshServiceError('map_unavailable',404);}
+   const walk=(value:unknown):unknown=>typeof value==='string'?map.rehydrateText(value):Array.isArray(value)?value.map(walk):typeof value==='object'&&value!==null?Object.fromEntries(Object.entries(value).map(([key,item])=>[key,walk(item)])):value;
+   let parsed:unknown;try{parsed=JSON.parse(text);}catch{parsed=text;}const restored=typeof parsed==='object'?JSON.stringify(walk(parsed),null,2):map.rehydrateText(text),leftovers=map.leftoverTokens(restored);
+   const id=`dsh-${randomUUID()}`,lock=acquireMatterLock(vaultDir,id);try{atomicWriteFileSync(join(mcpJobDir(vaultDir,id),'restored.txt'),restored);}finally{releaseMatterLock(lock);}
+   const restoreUrl=await localView(restored);return{status:leftovers.length?'partial':'done',exitCode:leftovers.length?6:0,restoreUrl,restoredChars:restored.length,leftoverCount:leftovers.length,...(leftovers.length?{error:'unrestored_tokens'}:{})};
+  },
+  async close(){if(closed)return;closed=true;await Promise.all([...views].map(([server,finished])=>{server.close();server.closeAllConnections();return finished;}));await core.close();},
+ };
+ return{...service,scrub:input=>publicOperation(()=>service.scrub(input)),rehydrate:input=>publicOperation(()=>service.rehydrate(input))};
 }

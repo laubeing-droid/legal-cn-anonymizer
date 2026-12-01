@@ -1,46 +1,29 @@
 # @legal-cn-anonymizer/dsh-bundle
 
-legal-cn-anonymizer 的 **DSH bundle 四件套**（服务 + defineTool + fetch.register +
-client panel），样板 = juscite-engine `packages/juscite/{cases,redaction}`（issue #10
-Part A「anonymizer = DSH bundle 形态」落点；模块化铁律 2「独立能力域替换件」正例）。
+这是一个本地文本复核插件：提交文本，在本机核对并签署，再领取脱敏稿；还原稿通过本地链接查看。
 
-## 能力面（同进程直调 TS 引擎为首选，公开 CLI 子进程为回退；票24 旧仓融合）
+逐字替换容易漏改，也容易把原值放进工具结果。插件将识别、人工复核和签署交付连在一起，映射与还原原值保留在引擎的私有目录中。
 
-| 面 | 内容 |
-|---|---|
-| 服务 | `createAnonymizerService(config)`：scrub/rehydrate 各一次一发。首选 = 宿主进程内直调 TS 引擎（`<anonymizerRoot>/packages/engine/dist/index.js` 的 `createLocalAnonymizerService`，零子进程）；回退 = spawn `pythonLauncher -m legal_anonymizer` stdin→stdout 管道。两路面同契约：旧仓 token 面（EMAIL_1/PHONE_1/P-n1/…）+ `*.map.json` 旧 schema + 退出码 0/3/6，下游零改动。映射 map/report 由 anonymizer 侧直写本侧 vault 目录——**身份映射永不出 anonymizer 侧**（安全边界 #2 不重开） |
-| defineTool | `pii_scrub_text`（文本脱敏）/ `pii_rehydrate_text`（假名文本回填；mapHandle 闭集 + vault 目录 containment，拒任意路径读） |
-| fetch.register | `/api/legal-cn-anonymizer/{state,scrub,rehydrate}`——**双宿主探测**：Juscite runtime 宿主服务键闭集无 connection → try/catch 具名跳过（不静默近似）；DSH 生态 Loader 上同路径真挂 |
-| client panel | `exports["./client"]`（`window.__ModuleLoader__.load` wire，dsh-context@0.86.0 形状）：侧栏「隐私脱敏」说明页 + `pii_scrub_text` 工具卡视图，只消费 `ds-*` 语义令牌 |
+## 开始使用
 
-## 渠道声明
+需要 Node.js 26、已安装的引擎依赖、本地模型和提供 tools/connection/slots 的 DSH 宿主。从仓库根构建：
 
-`dsh.channel: "public"`（2026-11-28 宿主侧 TICKET-DSH-WIRE-GAPS-20261128 起必填：
-无声明/非注册渠道 = 具名拒装 fail-closed；注册闭集 public/controlled）。
+```sh
+node packages/engine/node_modules/typescript/bin/tsc -p packages/engine/tsconfig.json
+node packages/engine/tools/build-dsh-bundle.ts
+```
 
-## 诚实边界
+将本目录作为 bundle 装载，配置 `anonymizerRoot` 为这个仓库的绝对路径。`vaultDir` 应为应用专用目录，勿与原件或其他材料混放。可通过 `JUSCITE_ANONYMIZER_ROOT`、`JUSCITE_ANONYMIZER_VAULT` 提供相同配置；`policy` 默认为 `balanced`，另有 `light` 和 `max`。
 
-- 正则层离线兜底口径：身份证号/手机号/银行卡/邮箱等结构化实体可命中；
-  **姓名等 NER 实体不保证命中**（NER 权重不随包，姓名覆盖 = REVIEW_REQUIRED
-  人工复核兜底）。
-- 永不输出 SAFE / 100% ANONYMIZED（NOTICE 状态枚举声明同源）。
-- 退出码契约（公开文档）：0 ok / 3 degraded / 6 存在未回填假名 / 其余 error。
-- 引擎 dist 在场但 import 失败 = 具名 503（fail-closed），不静默退回 CLI
-  掩盖构建问题。
+插件提供 2 个工具：
 
-## Config（patch 行 config → env 兜底）
+1. `pii_scrub_text({text})` 提交材料，返回 `review_required`、`jobId` 和本地 `reviewUrl`，此时没有可领取文本。打开链接完成逐项复核与签署后，再调用 `pii_scrub_text({jobId})` 领取脱敏稿和映射句柄。`text` 与 `jobId` 必须二选一。
+2. `pii_rehydrate_text({text,mapHandle})` 返回 `restoreUrl` 和计数；原值仅在引擎所在电脑打开该链接时显示，工具卡与模型均不接收还原原文。
 
-| 键 | 缺省链 |
-|---|---|
-| `anonymizerRoot` | config → `JUSCITE_ANONYMIZER_ROOT`（同进程预检：`packages/engine/dist/index.js`；CLI 回退预检：`src/legal_anonymizer/__init__.py`） |
-| `pythonLauncher` | config → `JUSCITE_PYTHON_LAUNCHER` → win `py -3` / POSIX `python3`（仅 CLI 回退路径） |
-| `vaultDir` | config → `JUSCITE_ANONYMIZER_VAULT` → `~/.legal-cn-anonymizer/dsh-vault` |
-| `timeoutMs` | config（缺省 120000；仅 CLI 回退路径） |
-| `policy` | config（旧仓 scrub 力度，缺省 balanced） |
+## 实现与边界
 
-## 验收（juscite 侧探针）
+引擎仅从配置仓库的 `packages/engine/dist/index.js` 加载。缺少构建产物、导入失败、缺模型或验证失败时拒绝交付。自动识别质量和发布状态以[项目状态](../docs/construction/S0-S12-STATUS.md)为准，工具可调用不代表生产验收已经完成。
 
-`probes/probe-b10-anonymizer-dsh-bundle.mjs`（juscite 仓）：S1 合成夹具段（默认跑，
-bundle 形状在批2-01 宿主真实装载 + stub CLI 全链）+ S2 真仓段（`JUSCITE_PROBE_
-ANONYMIZER_ROOT` 显式开启：真 bundle 装载（渠道声明齐备过新闸）+ 同进程直调
-真 TS 引擎 scrub→rehydrate 文本面往返）。
+Host 使用 `tools` 与 `connection` 注入，注册工具及 `/api/legal-cn-anonymizer/{state,scrub,rehydrate}`；Client 保留侧栏与工具卡的 `slots` 注入。服务提供异步 `close()`，宿主卸载时须完成相应资源回收。
+
+[Host 源码](index.ts)和[Client 源码](client/client.ts)是维护入口；构建脚本确定性生成既有 `index.js`、`client/client.js`，不要手改生成文件。核心复核与还原合同见[引擎服务](../packages/engine/src/compat/dsh-service.ts)。
