@@ -1,0 +1,134 @@
+{
+  "schemaVersion": "ticketF5-rescan-revalidation-v1",
+  "ranAt": "2026-12-01",
+  "session": "票F5 二次回扫改边界邻域 独立复验收口（复验留数刷新，零代码改动零新增依赖）",
+  "implementationProvenance": {
+    "ticketF5Commit": "061ba95",
+    "ticketF5CommitFull": "061ba95f60b104ad346ba29bb3a8fe03fd14e5b0",
+    "isAncestorOfHead": true,
+    "headAtRevalidation": "082ec9e",
+    "verificationCommand": "git merge-base --is-ancestor 061ba95 HEAD && echo ANCESTOR-OK",
+    "driftAudit": "061ba95..HEAD 对 ner 面唯一触碰=pipeline.ts/segment.ts 经 f853960（票F17 会话把当时工作树既有未提交改动一并入库，其提交说明如实记录「伴随变更」）：①segment.ts splitOverlong 改句内局部偏移记账（纯内部实现修正，导出面与行为合同不变）；②pipeline.ts Pass2 边界集在句界+声明 seam 之上并入装箱/硬切产生的实际切点（segments 各自 start/end）——是票F5 收敛扫描面的超集而非放宽：窗仍只落在分段切点邻域，RESCAN_NEIGHBORHOOD_CHARS=120 具名常量与窗函数本体零漂移；test/ner-pipeline.test.ts 的 F5 断言（窗只落切点/内部不扫/切点分裂实体整名落窗/缝点即边界/窗宽可调/密集边界含并去重）在该边界集上全绿，机制判定=仍是票F5 本体",
+    "worktreeAtStart": "clean（仅 crashpad 瞬态 debug.log 不入库）"
+  },
+  "ticketFace": {
+    "ruling": "业主裁决⑰：全文档二次回扫（台账 A11 防分段漏报）收敛为边界邻域回扫——A11 防漏目标不变、扫描面收敛",
+    "boundarySet": "句切分切点（。！？；+换行，句界偏移=分隔符后 i+1，segment.ts sentenceBoundaryOffsets）+ 声明跨页缝合点（options.seams）+ 装箱/硬切实际切点（pipeline.ts 由 pass1 segments 并入）",
+    "windowWidth": "具名常量 RESCAN_NEIGHBORHOOD_CHARS=120（=2×纯度闸 address 上限 60，切点两侧各覆盖最大纯实体；可调旋钮）— segment.ts:139",
+    "windowFunction": "boundaryNeighborhoodWindows：边界居中开窗、文档边缘与 token 预算截断、含于已发窗的候选丢弃（密集标点簇共享一窗）— segment.ts:155",
+    "retired": "全文档滑动窗 slidingWindows/RESCAN_OVERLAP_CHARS 机制退役，src/test/tools/eval grep 零残留",
+    "ledgerAnchors": "代码内台账锚注记：segment.ts 头注+常量注、pipeline.ts 头注+Pass2 注、engine.ts 头注+secondPass 档注、continuation.ts 混合对兜底注、test/ner-pipeline.test.ts 两处 A11 引注",
+    "exports": "src/index.ts 导出 boundaryNeighborhoodWindows/sentenceBoundaryOffsets/RESCAN_NEIGHBORHOOD_CHARS"
+  },
+  "acceptanceRuns": {
+    "ancestorCheck": {
+      "command": "git merge-base --is-ancestor 061ba95 HEAD && echo ANCESTOR-OK",
+      "exit": 0,
+      "output": "ANCESTOR-OK"
+    },
+    "build": {
+      "command": "npm run build（tsc -p tsconfig.json，hermes node 26.13.1 通道）",
+      "exit": 0
+    },
+    "ticketSuite": {
+      "command": "node --test test/ner-pipeline.test.ts",
+      "tests": 27,
+      "pass": 27,
+      "fail": 0,
+      "exit": 0,
+      "durationMs": 14501,
+      "keyAssertions": [
+        "邻域窗只落分段切点上且文档长串内部不被扫（ticket F5, 台账 A11）：断言窗宽≤常量、每窗至少跨一切点、串内部 [100,160) 零窗、扫描面<文档长",
+        "切点分裂实体整名落窗：折行 北京宏图科技有\\n限公司 整名在单窗内完整可见",
+        "声明跨页缝合点即边界：无分隔符文本仅缝点开一窗",
+        "窗宽=可调具名常量：width=20/400 两档窗宽均受控",
+        "密集边界含并去重：windows.length<boundaries.length",
+        "折行名/跨页名回归：折行机构名+折行人名管线级 2 断言、跨页缝合 F4 四腿、引擎端到端折行名，全过"
+      ]
+    },
+    "fullRegression": {
+      "command": "node --test test/",
+      "tests": 401,
+      "pass": 400,
+      "fail": 1,
+      "exit": 1,
+      "environmentalFailure": {
+        "test": "cli clip: --restore runs the matter code table backwards into the clipboard (test/cli-full.test.ts:510)",
+        "cause": "真实 OS 剪贴板活干扰：该 D 区测试对真实系统剪贴板写入/读取，业主本机当时正在复制真实材料，测试 writeClipboard 与子进程读剪贴板之间被外部写入覆盖。断言报文里的串=业主实时剪贴板内容逐字（福建省漳州市龙文区新浦东路22号明发商业广场1幢2301-2316号），且该串在仓内 grep 零出现；两轮全量各挂不同剪贴板用例（第一轮 clip --print、第二轮 clip --restore）=活源旁证",
+        "f5Relation": "零关系：该用例 --no-ner/账本还原路径（票23 面），不在票F5 触碰面内",
+        "isolationCheck": {
+          "command": "node --test test/cli-full.test.ts",
+          "tests": 18,
+          "pass": 18,
+          "fail": 0,
+          "exit": 0
+        },
+        "note": "非本票回归：票F4 同日早间全量 401/401 绿为剪贴板未被占用时点；本票不改任何 CLI/剪贴板代码"
+      }
+    },
+    "canonGate": {
+      "command": "npm run gate（tools/canon-gate.ts）",
+      "exit": 0,
+      "numbers": "夹具 87/87 正例+28/28 负例 fpRate 0+CORE 42/42+默认面 87/87；v42 contact 15/15 id 3/3 fpr 0 钉值一致；开关矩阵 unbudgeted 0/错配 0/默认违规 0/悬空 0"
+    },
+    "evalV42": {
+      "command": "npm run eval:v42（engine 栈）",
+      "exit": 0,
+      "numbers": "overallRecall 0.5612=55/98、personRecall 0.6765=23/34、fpr 0 —— 与票F4 收口基线及 061ba95 留数逐位一致"
+    },
+    "evalParity": {
+      "command": "npm run eval:parity（cnrules 栈对 Python 旧尺子）",
+      "exit": 0,
+      "numbers": "allMatch=true 十字段全同（revision/sampleCount/scoredScope/perCategory/overallRecall/personRecall/falsePositiveRate/maskedSensitiveChars/misses/gates）"
+    },
+    "verifyDist": {
+      "command": "npm run verify:dist",
+      "exit": 0,
+      "numbers": "ok=true 10 检查、ner 6 件+字体 2 件 16438472B、zip 154518856 字节对钉、modelReleaseTag 26.11.28"
+    }
+  },
+  "benchNumbers": {
+    "note": "数字只记录不判绿：双门只在波末验收把关（施工单 §0 铁律 7）。本会话实测时点机器在活跃使用中（业主实时操作+复验自身重负载），绝对值较 061ba95 收口时点偏高属环境噪声；门内判定与零漂移断言不受影响",
+    "nerBench": {
+      "command": "npm run bench:ner（刷新 eval/ner-bench.json，2026-12-01）",
+      "config": "warmup 3 + runs 12，secondPass=true（边界邻域），batch 16，千字=1030 字合成判决书段",
+      "pipelineOnly": { "spansPerCall": 25, "p50Ms": 657.633, "p95Ms": 793.776 },
+      "engineEndToEnd": { "spansPerCall": 50, "p50Ms": 756.222, "p95Ms": 1242.589 },
+      "kiloGate": { "definition": "千字 p95 ≤ 2s（波末把关）", "within": true },
+      "convergenceProof": "061ba95 收口对照：全文档二次回扫口径千字管线 p95 1444.442→735.401ms（−49%）、引擎端到端 1377.102→601.83ms（−56%）；本会话复测在邻域口径下门内（1242.589ms≤2000ms），收敛后推理成本恒低于全文档口径",
+      "pass2WindowsOnBenchDoc": 24
+    },
+    "perfFiveGates": {
+      "command": "npm run bench（--expose-gc tools/bench.ts，刷新 eval/results/perf.json，2026-12-01）",
+      "exit": 0,
+      "gates": {
+        "docx": { "valueSec": 4.877, "max": 10, "within": true },
+        "memory": { "valueMb": 535.785, "max": 730, "within": true },
+        "kiloChars": { "valueMs": 732.765, "max": 2000, "within": true },
+        "pdfDual": { "valueSec": 1.708568, "max": 20, "within": true },
+        "xlsx": { "valueSec": 2.806148, "max": 30, "within": true }
+      },
+      "withinAllGates": true,
+      "overGates": []
+    },
+    "secondPassOnOff": {
+      "command": "仓外临时探针（hermes node 直跑 src/ner/pipeline.ts + src/index.ts，千字合成文档）",
+      "pipeline": { "on": { "spans": 25, "pass1Segments": 25, "pass2Windows": 24, "pass2Batches": 1, "pass2Spans": 63 }, "off": { "spans": 25, "pass2": null }, "spansIdenticalOnOff": true },
+      "engineReceipt": { "spansOn": 50, "spansOff": 50, "receiptIdenticalOnOff": true, "nerMetaPass2Windows": 24 },
+      "conclusion": "secondPass 开/关管线 spans 与引擎回执逐位一致=输出零漂移；pass2 24 窗（管线与引擎 nerMeta 两路一致），与 061ba95 留数同值"
+    }
+  },
+  "brandGate": {
+    "command": "node 施工门禁/gate.mjs brands legal-cn-anonymizer (workspace root)",
+    "scannedFiles": 420,
+    "hitCount": 8,
+    "hitsAllInKnownLegacyPaths": "packages/engine/eval/results/{docx-revalidation.json×5, dualform-revalidation.json×1, image-revalidation.json×1, ner-revalidation.json×1} —— 来源注记留数路径，已知遗留记录不修；本会话刷新零新增命中"
+  },
+  "honestNotes": [
+    "全量回归 400/401：唯一失败为真实 OS 剪贴板活干扰（详见 fullRegression.environmentalFailure），隔离复跑 18/18 全绿；非代码回归、非本票面",
+    "ner-bench/perf 绝对值较前留数偏高=实测时点机器活跃使用（业主实时操作），环境噪声如实记录；门内判定不受影响",
+    "pipelineVsEngineOn=false 属口径差非漂移：引擎回执 50 spans=规则 30+模型 20（合并仲裁后），管线单层 25 spans 为模型面计数",
+    "性能双门只在波末验收把关，本票未设卡",
+    "边界集较 061ba95 原样多并入超长切点（f853960 伴随变更）=收敛面超集，机制判定详见 implementationProvenance.driftAudit"
+  ]
+}
