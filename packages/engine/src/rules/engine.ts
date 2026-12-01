@@ -124,6 +124,12 @@ export function scanCanon(
           end = start + value.length;
         }
       }
+      if (rule.id === "org.suffix.cn") {
+        // Role/clause prefixes belong to the person/context, not the company.
+        const value = text.slice(start, end);
+        const boundary = /^(?:(?:被申请人|申请人|被上诉人|上诉人|原告|被告|第三人)[\u4e00-\u9fa5]{2,4}(?:被|与|及)|(?:被申请人|申请人|被上诉人|上诉人|原告|被告|第三人))/.exec(value);
+        if (boundary && value.length - boundary[0].length >= 6) start += boundary[0].length;
+      }
       if (end > start) {
         let checksumFailed = false;
         if (rule.checksum && !CHECKSUMS[rule.checksum]!(text.slice(start, end))) {
