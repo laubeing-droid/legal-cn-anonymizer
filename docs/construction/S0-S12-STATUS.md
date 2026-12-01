@@ -29,6 +29,8 @@ Status values: `PENDING`, `IN_PROGRESS`, `COMPLETED_LOCAL`, `CLOSED_BLOCK_EXTERN
 
 2026-12-02 视觉/MCP与路径追加：真实四页编译CLI/IAB签署退出0，按页分别命中face/signature/seal/barcode；签名和章需人工补框，自动边缘缺口未冒称合格。签署稿独立244902唯一黑像素/2505498框外不变，最终PNG2750400像素0差。旧harness356505为重叠访问数已追加更正，不覆盖原账。MCP真实SDK/IAB21项、隔离安装24项与后续修复分轮记录；final PDF仅复扫改无损PNG。vault初始化后新增junction越界已有修前实证，访问路径guard后7项、存储3/4失败再4/4、关联27/27及10权重安装分别留账；27含误筛选实际2个NER，不能称非神经。根包补签署/审批/归档/码表入口和HTTP错误回显，实际3项回归、build0。尚待最终冻结包链/全量/千份及8小时等，整体验收仍未通过。见round11。
 
+2026-12-02 新包/千份语料追加：不可变86ccde4候选13839文件/841626509字节，同机最小PATH的包内Node、资产、CLI、原生ORT、缺模型阻断、字体/PDF和SDK已实跑；新增真实lca.cmd三项0/0/5通过，仍非干净Windows。1000实际格式文件507354883字节已冻结，根包逐文件/gold/坐标独立核对通过，只算语料生成。实际18文包入口首轮仅DOC/DOCX两文签署通过，XLS因跨片段drop保留范围被错误拒绝而停2/18；修后只裁切exemptions，主动span继续拒跨片段，6/6及同一真实NER计划非推理重放成功。验收驱动独审发现属性/像素/逐位置及收尾检查缺口在修，八小时尚未执行。整体验收仍未通过。见round12。
+
 | Wave | Status | Notes |
 |---|---|---|
 | S0 | COMPLETED_LOCAL | traceable workspace, upstream lock, license ledger, local-only boundary |

@@ -7,6 +7,22 @@ import {buildXls97Sample} from '../tools/legacy-samples.ts';
 import {parseCfb,rootStream,writeCfb} from '../src/writeback/cfb.ts';
 import {parseBiffGlobals,extractCellText} from '../src/writeback/xls97.ts';
 
+test('native XLS mechanism: cross-occurrence exemptions are clipped locally while active spans still refuse',async()=>{
+ const phone='13812345678',ledger=new CodeLedger('xls-exemption-fragments'),engine=createEngine({ner:false,mode:'full',ledger});
+ try{
+  const input=buildXls97Sample([{name:'Synthetic',cells:[0,1,2].map(col=>({row:0,col,kind:'labelsst' as const,value:phone}))}]),prepared=await prepareXlsReview(input,engine,ledger),detection=await engine.detectText(prepared.text);
+  assert.equal(detection.ner.available,false,'mechanism only; no production NER qualification');
+  const first=prepared.text.indexOf(phone),second=prepared.text.indexOf(phone,first+phone.length),third=prepared.text.indexOf(phone,second+phone.length),span=detection.spans.find(span=>span.start===third)!;assert.ok(span);
+  const plan:RenderPlan={ner:detection.ner,spans:[{...span,action:'fullMask'}],exemptions:[{start:first,end:second+phone.length}]};
+  const result=await prepared.render(plan),values=extractCellText(rootStream(parseCfb(result.bytes).root,'Workbook')!).split('\t');
+  assert.equal(values[0],phone);assert.equal(values[1],phone);assert.equal(values[2]!.includes(phone),false);assert.equal(result.writeback.residualHits,0);
+  await assert.rejects(prepared.render({...plan,exemptions:[{start:first+2,end:second+2}]}),/xls97_review_occurrence_verification_failed/);
+  const headingOnly=await prepared.render({...plan,spans:detection.spans.map(span=>({...span,action:'fullMask'})),exemptions:[{start:first-2,end:first}]});assert.equal(extractCellText(rootStream(parseCfb(headingOnly.bytes).root,'Workbook')!).includes(phone),false);
+  await assert.rejects(prepared.render({...plan,spans:[{...span,start:first,end:third+phone.length,action:'fullMask'}]}),/xls97_review_cross_occurrence_span/);
+  await assert.rejects(prepared.render({...plan,spans:[{...span,start:first,end:third+phone.length,action:'keep'}]}),/xls97_review_cross_occurrence_span/);
+ }finally{await engine.dispose();}
+});
+
 test('native XLS mechanism: independent shared-string occurrences, inline and numeric identifiers; explicit keep is local',async()=>{
  const phone='13812345678',ledger=new CodeLedger('xls-occurrences'),engine=createEngine({ner:false,mode:'full',ledger});
  try{

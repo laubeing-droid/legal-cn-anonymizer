@@ -12,12 +12,14 @@ export async function prepareXlsReview(input:Uint8Array,engine:Engine,ledger:Cod
  }},{ledger,occurrenceReview:true});
  if(!collect.writeback.structurePreserved||!fragments.some(fragment=>fragment.value.trim()))throw new Error('xls97_review_text_layer_unavailable');
  return{text,async render(plan:RenderPlan){
-  for(const span of [...plan.spans,...(plan.exemptions??[])])if(!fragments.some(fragment=>span.start>=fragment.start&&span.end<=fragment.end))throw new Error('xls97_review_cross_occurrence_span');
+  for(const span of plan.spans)if(!fragments.some(fragment=>span.start>=fragment.start&&span.end<=fragment.end))throw new Error('xls97_review_cross_occurrence_span');
   let index=0;
   const result=await scrubXls97Buffer(input,{scrubText:async(value,context)=>{
    const fragment=fragments[index++],locator=context?.locator??`工作簿内容 ${index}`;
    if(!fragment||fragment.value!==value||fragment.locator!==locator)throw new Error('xls97_review_occurrence_drift');
-   const local:RenderPlan={...plan,spans:plan.spans.filter(span=>span.start>=fragment.start&&span.end<=fragment.end).map(span=>({...span,start:span.start-fragment.start,end:span.end-fragment.start})),exemptions:(plan.exemptions??[]).filter(span=>span.start>=fragment.start&&span.end<=fragment.end).map(span=>({start:span.start-fragment.start,end:span.end-fragment.start}))};
+   // Dropped cross-cell proposals keep only their intersection with actual
+   // data. Locator headings are not workbook content; active spans stay whole.
+   const local:RenderPlan={...plan,spans:plan.spans.filter(span=>span.start>=fragment.start&&span.end<=fragment.end).map(span=>({...span,start:span.start-fragment.start,end:span.end-fragment.start})),exemptions:(plan.exemptions??[]).filter(span=>span.start<fragment.end&&span.end>fragment.start).map(span=>({start:Math.max(span.start,fragment.start)-fragment.start,end:Math.min(span.end,fragment.end)-fragment.start}))};
    const rendered=await engine.scrubText(value,{plan:local,ledger});
    if(rendered.receipt.verify.status!=='pass')throw new Error('xls97_review_occurrence_verification_failed');
    return rendered;
