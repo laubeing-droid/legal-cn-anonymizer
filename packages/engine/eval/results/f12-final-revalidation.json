@@ -1,0 +1,9 @@
+﻿{
+    "implementation":  "d36b046",
+    "passed":  4,
+    "ticket":  "F12",
+    "ancestorExit":  0,
+    "command":  "node --test test/cli-mask-image.test.ts",
+    "failed":  0,
+    "log":  "workspace 施工门禁/codex-f12-tests.log"
+}
