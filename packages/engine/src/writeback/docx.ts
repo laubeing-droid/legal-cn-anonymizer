@@ -138,6 +138,7 @@ export interface DocxWatermarkReceipt {
 }
 
 export interface DocxWritebackReceipt {
+  fieldInstructions?: { scanned: number; structurePreserved: boolean; hyperlinkClickability: "not_verified" };
   strategy: "in_place" | "rebuilt";
   fallbackReason?: string;
   structure: { before: DocxStructureCounts; after: DocxStructureCounts };
@@ -331,7 +332,7 @@ export function extractDocxText(raw: string): DocxExtract {
     const tag = raw.slice(i, tagEnd + 1);
     const selfClosing = tag.endsWith("/>");
     if (inWt) {
-      if (tag === "</w:t>") {
+      if (tag === "</w:t>" || tag === "</w:instrText>") {
         cur!.rawEnd = i;
         cur!.docEnd = text.length;
         nodes.push(cur!);
@@ -342,7 +343,7 @@ export function extractDocxText(raw: string): DocxExtract {
       }
       throw new Error("docx_scan_nested_tag_in_wt");
     }
-    if (tag === "<w:t>" || /^<w:t[\s][^>]*>$/.test(tag)) {
+    if (/^<w:(?:t|instrText)(?:\s[^>]*)?>$/.test(tag)) {
       cur = {
         rawStart: tagEnd + 1,
         rawEnd: -1,
@@ -855,13 +856,14 @@ const COMMENT_PARTS = [
   "word/commentsExtended.xml",
   "word/commentsIds.xml",
   "word/commentsExtensible.xml",
+  "word/people.xml",
 ];
 
 function stripOverrides(contentTypes: string, removeComments: boolean): string {
   let out = contentTypes;
   if (removeComments) {
     out = out.replace(
-      /<Override\b[^>]*PartName="\/word\/comments[^"]*"[^>]*\/>/g,
+      /<Override\b[^>]*PartName="\/word\/(?:comments|people)[^"]*"[^>]*\/>/g,
       "",
     );
   }
@@ -877,7 +879,7 @@ function stripCommentRelationships(rels: string, removeComments: boolean): strin
   let out = rels;
   if (removeComments) {
     out = out.replace(
-      /<Relationship\b[^>]*Target="[^"]*comments[^"]*"[^>]*\/>/g,
+      /<Relationship\b[^>]*Target="[^"]*(?:comments|people)[^"]*"[^>]*\/>/g,
       "",
     );
   }
@@ -1354,6 +1356,7 @@ export async function scrubDocxBuffer(
       strategy,
       ...(fallbackReason !== undefined ? { fallbackReason } : {}),
       structure: { before: countsBefore, after: verify.counts },
+      fieldInstructions: { scanned: (rawDoc.match(/<w:instrText(?=[\s>])/g) ?? []).length, structurePreserved: strategy === "in_place", hyperlinkClickability: "not_verified" },
       replacementsApplied: changes.length,
       removedDelTextBlocks: cleaned.removedDelTextBlocks,
       removedCommentParts: packed.removedCommentParts,
