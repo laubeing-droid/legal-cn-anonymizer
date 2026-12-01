@@ -87,7 +87,7 @@ Commands:
                   style); the delivery check blocks a contaminated deliverable
   restore         restore sanitized text via the matter code table
                   (mask/erase classes are irreversible at type level)
-  review          review text/DOCX/DOC/XLSX in the local panel for a matter
+  review          review text/DOCX/DOC/XLSX/XLS in the local panel for a matter
                   (panel on 127.0.0.1; decisions archived in the matter)
   clip            clipboard / paste-text entry: reads the clipboard (or
                   --text), sanitizes through the same engine, writes the
@@ -565,7 +565,7 @@ async function review(args: CliArgs): Promise<void> {
     usageError("review requires --in <file> (the document to review)");
   }
   const reviewFormat = extname(args.in).toLowerCase();
-  if (!["", ".txt", ".text", ".json", ".md", ".markdown", ".docx", ".doc", ".xlsx"].includes(reviewFormat)) {
+  if (!["", ".txt", ".text", ".json", ".md", ".markdown", ".docx", ".doc", ".xlsx", ".xls"].includes(reviewFormat)) {
     throw new Error("review_format_unsupported: binary documents require a format-aware review session");
   }
   if (!isMode(args.mode)) {
@@ -581,7 +581,7 @@ async function review(args: CliArgs): Promise<void> {
   const ledger = CodeLedger.loadOrCreate(ledgerPath, matter);
   const archive = ReviewArchive.loadOrCreate(reviewEventsPath(vaultRoot, matter), matter);
   const fileLabel = basename(args.in);
-  const inputBytes = [".docx", ".doc", ".xlsx"].includes(reviewFormat) ? readFileSync(args.in) : undefined;
+  const inputBytes = [".docx", ".doc", ".xlsx", ".xls"].includes(reviewFormat) ? readFileSync(args.in) : undefined;
   let input = inputBytes === undefined ? readInput(args) : "";
 
   const engine = createEngine({
@@ -593,7 +593,7 @@ async function review(args: CliArgs): Promise<void> {
     ...customRulesOption(args),
   });
   try {
-    const document = inputBytes === undefined ? undefined : await prepareDocumentReview(inputBytes, engine, ledger, reviewFormat === ".doc" ? "doc" : reviewFormat === ".xlsx" ? "xlsx" : "docx");
+    const document = inputBytes === undefined ? undefined : await prepareDocumentReview(inputBytes, engine, ledger, reviewFormat === ".doc" ? "doc" : reviewFormat === ".xlsx" ? "xlsx" : reviewFormat === ".xls" ? "xls" : "docx");
     if (document !== undefined) input = document.text;
     // Detection runs once; the panel edits the detected span set and apply
     // renders exactly the reviewed plan (no second detection pass).
@@ -1197,6 +1197,7 @@ function publicFailureCode(error: unknown): string {
     'vault_root_not_exclusive', 'vault_security_marker_invalid', 'vault_security_initialization_failed',
   ]);
   if (allowed.has(code)) return code;
+  if (/^xls97_[a-z0-9_]{1,100}$/.test(code)) return code;
   const systemCode = (error as NodeJS.ErrnoException | null)?.code;
   if (typeof systemCode === 'string' && ['ENOENT', 'EACCES', 'EPERM', 'EEXIST', 'ENOSPC', 'EBUSY'].includes(systemCode)) return systemCode;
   return 'operation_failed';

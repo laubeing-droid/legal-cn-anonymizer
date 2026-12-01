@@ -34,7 +34,7 @@ import type { WritebackSpan } from "./docx.ts";
 export interface Xls97SpanSource {
   scrubText(
     text: string,
-    options?: { ledger?: CodeLedger },
+    options?: { ledger?: CodeLedger; locator?: string },
   ): Promise<{
     text: string;
     receipt: { spans: WritebackSpan[]; mode: string };
@@ -59,10 +59,12 @@ const LABELSST = 0x00fd;
 const LABEL = 0x0204;
 const FORMULA = 0x0006;
 const FORMULA_STRING = 0x0207;
+const NUMBER=0x0203,RK=0x027e,MULRK=0x00bd;
 const EXTSST = 0x00ff;
 const BIFF8_VERSION = 0x0600;
 const DT_GLOBALS = 0x0005;
 const RECORD_BODY_MAX = 8224;
+const CELL_RECORDS=new Set([LABELSST,LABEL,FORMULA,NUMBER,RK,MULRK,0x0201,0x0205,0x00be,0x00d6]);
 
 interface RawRecord {
   id: number;
@@ -245,9 +247,11 @@ function decodeShortString(body: Uint8Array, o: number): { text: string; byteLen
 
 function decodeXlUnicodeString(body: Uint8Array, o: number): { text: string; byteLen: number } {
   // XLUnicodeString (LABEL/STRING records): 2-byte cch + 1-byte flags.
+  if(o+3>body.length)throw new Error('xls97_unicode_string_truncated');
   const cch = r16(body, o);
   const flags = body[o + 2]!;
   const charBytes = cch * ((flags & 0x01) !== 0 ? 2 : 1);
+  if(o+3+charBytes>body.length)throw new Error('xls97_unicode_string_truncated');
   const text = (flags & 0x01) !== 0
     ? Buffer.from(body.subarray(o + 3, o + 3 + charBytes)).toString("utf16le")
     : latin1(body.subarray(o + 3, o + 3 + charBytes));
@@ -389,6 +393,8 @@ export interface ScrubXls97Options {
   ledger?: CodeLedger;
   /** File label for ledger occurrence bookkeeping. */
   file?: string;
+  /** Human decisions bind a native occurrence, never a deduplicated SST value. */
+  occurrenceReview?: boolean;
 }
 
 // ─── scrub + record rebuild ──────────────────────────────────────────────────
@@ -425,9 +431,24 @@ export async function scrubXls97Buffer(
   const surfaces: string[] = [];
   const edits = new Map<number, CellEdit>(); // records index -> edit
   const extraDropped=new Set<number>();
+  const sheetAt:number[]=[];let currentSheet=-1;
+  const sheetOffsets=new Map(globals.sheets.map((sheet,index)=>[sheet.plyPos,index]));
+  for(const [index,record] of records.entries()){if(sheetOffsets.has(record.offset))currentSheet=sheetOffsets.get(record.offset)!;sheetAt[index]=currentSheet;}
+  const part=(index:number,kind:string)=>`${sheetAt[index]===-1?'工作簿':`工作表 ${sheetAt[index]!+1}`} ${kind}`;
+  const cellPart=(index:number,kind:string)=>{const body=records[index]!.body;if(body.length<6||sheetAt[index]===-1)throw new Error('xls97_cell_record_invalid');let column=r16(body,2)+1,label='';if(column>256)throw new Error('xls97_cell_column_invalid');while(column){label=String.fromCharCode(65+(column-1)%26)+label;column=Math.floor((column-1)/26)}return `工作表 ${sheetAt[index]!+1}!${label}${r16(body,0)+1} ${kind}`;};
+  const expectedCells=new Map<number,string[]>();
+  const reviewedSheetNames=globals.sheets.map(sheet=>sheet.name);
+  type SimpleFormula={kind:'constant';before:string|number;value:string|number}|{kind:'reference';key:string};
+  const formulaExpressions=new Map<number,SimpleFormula>(),cellValues=new Map<string,string|number>(),formulaCells=new Map<string,number>();
+  const formulaReviews=new Map<number,{wanted:string|number;changed:boolean}>();
+  const keyOf=(index:number,header=records[index]!.body)=>`${sheetAt[index]}:${r16(header,0)}:${r16(header,2)}`;
+  if(options.occurrenceReview){
+    const unsupported=new Map([[0x1b8,'hyperlink'],[0x800,'hyperlink_tooltip'],[0x4bc,'shared_formula'],[0x221,'array_formula'],[0x236,'data_table_formula'],[0xd6,'rich_inline_label'],[0x23,'external_name'],[0x59,'external_cache_index'],[0x5a,'external_cached_value'],[0x866,'header_picture'],[0xe9,'sheet_background_image'],[0x1be,'data_validation'],[0x9e,'autofilter'],[0x87e,'autofilter12'],[0x1ba,'vba_sheet_codename'],[0x9a,'function_group_name'],[0x5b,'file_sharing_identity']]);
+    for(const record of records){const feature=unsupported.get(record.id);if(feature)throw new Error(`xls97_${feature}_review_required`);if(record.id===BOUNDSHEET&&record.body[5]!==0)throw new Error('xls97_nonworksheet_review_required');}
+  }
 
-  const scrubOne = async (text: string): Promise<TextChange[]> => {
-    const result = await engine.scrubText(text, { ledger });
+  const scrubOne = async (text: string,locator?:string): Promise<TextChange[]> => {
+    const result = await engine.scrubText(text, { ledger,locator });
     const spans = result.receipt.spans;
     const changes: TextChange[] = [];
     for (const span of spans) {
@@ -445,20 +466,74 @@ export async function scrubXls97Buffer(
     return changes;
   };
   const patch=(index:number,body:Uint8Array):void=>{const rec=records[index]!;edits.set(index,{recordOffset:rec.offset,newRecord:withHeader(rec.id,body),surfaces:[],changes:0});};
-  const scrubValue=async(text:string):Promise<string>=>spliceChanges(text,await scrubOne(text));
-  const formula=async(bytes:Uint8Array):Promise<Uint8Array>=>{
-    const out=bytes.slice();let p=0;
+  const scrubValue=async(text:string,locator?:string):Promise<string>=>spliceChanges(text,await scrubOne(text,locator));
+  // MS-ODRAW containers span nonadjacent MsoDrawing records around Obj/TxO.
+  // Keep every BIFF/OfficeArt length while neutralizing nonessential shape metadata.
+  const drawings=new Map<string,number[]>();
+  for(let i=0;i<records.length;i++)if(records[i]!.id===0xeb||records[i]!.id===0xec){const key=`${records[i]!.id}:${sheetAt[i]}`,parts=drawings.get(key)??[];parts.push(i);while(records[i+1]?.id===CONTINUE)parts.push(++i);drawings.set(key,parts);}
+  for(const indexes of drawings.values()){
+    const bytes=concatBytes(indexes.map(index=>records[index]!.body)),clean=bytes.slice();
+    const walk=(start:number,end:number,depth:number):void=>{
+      if(depth>32)throw new Error('xls97_drawing_nesting_invalid');
+      for(let at=start;at<end;){if(at+8>end)throw new Error('xls97_drawing_header_truncated');const flags=r16(bytes,at),id=r16(bytes,at+2),size=r32(bytes,at+4),next=at+8+size;if(next>end)throw new Error('xls97_drawing_record_truncated');
+        if((flags&15)===15){if(id<0xf000||id>0xf005)throw new Error('xls97_drawing_container_review_required');walk(at+8,next,depth+1);}
+        else if(id===0xf00b||id===0xf121||id===0xf122){
+          const count=flags>>>4;if((flags&15)!==3||count*6>size)throw new Error('xls97_drawing_properties_invalid');let complex=at+8+count*6;
+          for(let i=0;i<count;i++){const field=at+8+i*6,opid=r16(bytes,field),property=opid&0x3fff,length=r32(bytes,field+2);
+            if(opid&0x8000){if(complex+length>next)throw new Error('xls97_drawing_property_truncated');
+              if(property!==0x380&&property!==0x381)throw new Error('xls97_drawing_complex_payload_review_required');
+              if(length<2||length%2||r16(bytes,complex+length-2)!==0)throw new Error('xls97_drawing_metadata_invalid');
+              for(let p=complex;p<complex+length-2;p+=2)w16(clean,p,0x5f);complex+=length;
+            }else if(opid&0x4000)throw new Error('xls97_drawing_image_review_required');
+          }
+          if(complex!==next)throw new Error('xls97_drawing_property_trailing_payload');
+        }else if(id===0xf007||(id>=0xf018&&id<=0xf117))throw new Error('xls97_drawing_image_review_required');
+        else if(id===0xf006){if(size<16||(size-16)%8)throw new Error('xls97_drawing_group_invalid');}
+        else{const length=new Map([[0xf008,8],[0xf009,16],[0xf00a,8],[0xf00d,0],[0xf010,18],[0xf011,0]]).get(id);if(length===undefined||size!==length)throw new Error('xls97_drawing_atom_review_required');}
+        at=next;
+      }
+    };walk(0,bytes.length,0);
+    if(!bytesEqual(bytes,clean)){let at=0;for(const index of indexes){const size=records[index]!.body.length;patch(index,clean.subarray(at,at+size));at+=size;}}
+  }
+  const formula=async(bytes:Uint8Array,locator:string,cellIndex?:number):Promise<Uint8Array>=>{
+    const pieces:Uint8Array[]=[];let p=0,literal=0,relativeOffsets=false,changedSize=false;
     const widths=new Map([[1,5],[2,5],[0x1c,2],[0x1d,2],[0x1e,3],[0x1f,9],[0x20,8],[0x21,3],[0x22,4],[0x23,5],[0x24,5],[0x25,9],[0x26,7],[0x27,7],[0x28,7],[0x29,3],[0x2a,5],[0x2b,9],[0x2c,5],[0x2d,9],[0x39,7],[0x3a,7],[0x3b,11],[0x3c,7],[0x3d,11]]);
     while(p<bytes.length){const raw=bytes[p]!,token=raw>=0x20?(raw&31)|0x20:raw;let size:number;
-      if(token===0x17){if(p+3>bytes.length)throw new Error("xls97_formula_string_truncated");const count=bytes[p+1]!,wide=bytes[p+2]!;if(wide>1)throw new Error("xls97_formula_string_flags");size=3+count*(wide?2:1);if(p+size>bytes.length)throw new Error("xls97_formula_string_truncated");const value=wide?Buffer.from(bytes.subarray(p+3,p+size)).toString("utf16le"):Array.from(bytes.subarray(p+3,p+size),c=>String.fromCharCode(c)).join("");const changes=await scrubOne(value);if(changes.length){const masked=spliceChanges(value,changes.map(c=>({...c,replacement:"*".repeat(c.end-c.start)})));out.set(Buffer.from(masked,wide?"utf16le":"latin1"),p+3);hiddenText.formulaLiterals++;}}
-      else if(token===0x19){if(p+4>bytes.length)throw new Error("xls97_formula_token_truncated");size=4+((bytes[p+1]!&4)?(r16(bytes,p+2)+1)*2:0);}
+      let replacement:Uint8Array|undefined;
+      if(token===0x17){
+        if(p+3>bytes.length)throw new Error('xls97_formula_string_truncated');const count=bytes[p+1]!,wide=bytes[p+2]!;if(wide>1)throw new Error('xls97_formula_string_flags');size=3+count*(wide?2:1);if(p+size>bytes.length)throw new Error('xls97_formula_string_truncated');
+        const value=wide?Buffer.from(bytes.subarray(p+3,p+size)).toString('utf16le'):latin1(bytes.subarray(p+3,p+size)),changes=await scrubOne(value,`${locator} 字符串常量 ${++literal}`),clean=spliceChanges(value,options.occurrenceReview?changes:changes.map(change=>({...change,replacement:'*'.repeat(change.end-change.start)})));
+        if(changes.length){hiddenText.formulaLiterals++;const high=wide!==0||hasHighByte(clean);if(clean.length>255)throw new Error('xls97_formula_literal_too_long');replacement=concatBytes([Uint8Array.of(0x17,clean.length,high?1:0),Buffer.from(clean,high?'utf16le':'latin1')]);}
+        if(cellIndex!==undefined&&p===0&&size===bytes.length)formulaExpressions.set(cellIndex,{kind:'constant',before:value,value:clean});
+      }
+      else if(token===0x19){if(p+4>bytes.length)throw new Error("xls97_formula_token_truncated");size=4+((bytes[p+1]!&4)?(r16(bytes,p+2)+1)*2:0);if(bytes[p+1]!&14)relativeOffsets=true;}
       else size=token>=3&&token<=0x16?1:widths.get(token)??0;
-      if(!size)throw new Error("xls97_formula_token_unsupported:"+token);if(p+size>bytes.length)throw new Error("xls97_formula_token_truncated");p+=size;
-    }return out;
+      if(!size)throw new Error("xls97_formula_token_unsupported:"+token);if(p+size>bytes.length)throw new Error("xls97_formula_token_truncated");
+      if(options.occurrenceReview&&(token===0x1e||token===0x1f)){
+        const value=token===0x1e?r16(bytes,p+1):Buffer.from(bytes).readDoubleLE(p+1),changes=await scrubOne(String(value),`${locator} 数值常量 ${++literal}`);let clean:string|number=value;
+        if(changes.length){clean=spliceChanges(String(value),changes);if(clean.length>255)throw new Error('xls97_formula_literal_too_long');const high=hasHighByte(clean);replacement=concatBytes([Uint8Array.of(0x17,clean.length,high?1:0),Buffer.from(clean,high?'utf16le':'latin1')]);hiddenText.formulaLiterals++;}
+        if(cellIndex!==undefined&&p===0&&size===bytes.length)formulaExpressions.set(cellIndex,{kind:'constant',before:value,value:clean});
+      }
+      if(cellIndex!==undefined&&token===0x24&&p===0&&size===bytes.length)formulaExpressions.set(cellIndex,{kind:'reference',key:`${sheetAt[cellIndex]}:${r16(bytes,p+1)}:${r16(bytes,p+3)&255}`});
+      if(token>=0x26&&token<=0x29)relativeOffsets=true;
+      const piece=replacement??bytes.slice(p,p+size);if(piece.length!==size)changedSize=true;pieces.push(piece);p+=size;
+    }
+    if(changedSize&&relativeOffsets)throw new Error('xls97_formula_offset_relocation_review_required');
+    return concatBytes(pieces);
   };
   for(let i=0;i<records.length;i++){
     const rec=records[i]!,body=rec.body;
-    if((rec.id===0x14||rec.id===0x15)&&body.length){const value=decodeXlUnicodeString(body,0);const clean=(await scrubValue(value.text)).replace(/&[ZF]/g,"");if(clean.length>255)throw new Error("xls97_header_footer_too_long");if(clean!==value.text){patch(i,encodeXlUnicodeString(clean));hiddenText.headersFooters++;}}
+    if(rec.id===0x31){const font=decodeShortString(body,14);if(14+font.byteLen!==body.length)throw new Error('xls97_font_name_layout_invalid');const clean=await scrubValue(font.text,part(i,`字体 ${i+1} 名称`));if(clean!==font.text){if(!clean.length||clean.length>31||clean.includes('\0'))throw new Error('xls97_reviewed_font_name_invalid');patch(i,concatBytes([body.subarray(0,14),Uint8Array.of(clean.length,1),Buffer.from(clean,'utf16le')]));}}
+    if(rec.id===0x41e){const value=decodeXlUnicodeString(body,2);if(2+value.byteLen!==body.length)throw new Error('xls97_number_format_layout_invalid');let clean='',at=0,literal=0;while(at<value.text.length){if(value.text[at]==='"'){const end=value.text.indexOf('"',at+1);if(end<0)throw new Error('xls97_number_format_literal_invalid');const text=await scrubValue(value.text.slice(at+1,end),part(i,`数字格式 ${r16(body,0)} 文字 ${++literal}`));if(/["\r\n]/.test(text))throw new Error('xls97_reviewed_number_format_literal_invalid');clean+='"'+text+'"';at=end+1;}else{clean+=value.text[at];if(value.text[at]==='\\'&&at+1<value.text.length)clean+=value.text[++at];at++;}}if(clean!==value.text){if(!clean.length||clean.length>255)throw new Error('xls97_reviewed_number_format_invalid');patch(i,concatBytes([body.subarray(0,2),encodeXlUnicodeString(clean)]));}}
+    if(options.occurrenceReview&&rec.id===BOUNDSHEET){const ordinal=globals.boundsheetIndexes.indexOf(i),name=decodeShortString(body,6).text,clean=await scrubValue(name,`工作表 ${ordinal+1} 名称`);if(clean!==name){if(!clean.length||clean.length>31||/[\x00-\x1f\\/?*:[\]]/.test(clean)||clean.startsWith("'")||clean.endsWith("'"))throw new Error('xls97_reviewed_sheet_name_invalid');const high=hasHighByte(clean);patch(i,concatBytes([body.subarray(0,6),Uint8Array.of(clean.length,high?1:0),Buffer.from(clean,high?'utf16le':'latin1')]));reviewedSheetNames[ordinal]=clean;}}
+    if(options.occurrenceReview&&rec.id===0x5c){const author=encodeXlUnicodeString('Reviewer');if(author.length>body.length)throw new Error('xls97_write_access_invalid');const clean=new Uint8Array(body.length).fill(0x20);clean.set(author);if(!bytesEqual(body,clean))patch(i,clean);}
+    if(rec.id===0x89c){
+      if(body.length<38)throw new Error('xls97_header_footer_layout_review_required');
+      const prefix=body.slice(0,38),parts:Uint8Array[]=[prefix],fields=['偶数页页眉','偶数页页脚','首页页眉','首页页脚'];let at=38,changed=false;
+      for(let field=0;field<4;field++){const count=r16(body,30+field*2);if(count>255)throw new Error('xls97_header_footer_length_invalid');if(!count)continue;const value=decodeXlUnicodeString(body,at);if(value.text.length!==count)throw new Error('xls97_header_footer_length_mismatch');at+=value.byteLen;const clean=(await scrubValue(value.text,part(i,fields[field]!))).replace(/&[ZF]/g,'');if(clean.length>255)throw new Error('xls97_header_footer_too_long');w16(prefix,30+field*2,clean.length);if(clean.length)parts.push(encodeXlUnicodeString(clean));if(clean!==value.text){changed=true;hiddenText.headersFooters++}}
+      if(at!==body.length)throw new Error('xls97_header_footer_trailing_payload');if(changed)patch(i,concatBytes(parts));
+    }
+    if((rec.id===0x14||rec.id===0x15)&&body.length){const value=decodeXlUnicodeString(body,0);const clean=(await scrubValue(value.text,part(i,rec.id===0x14?'页眉':'页脚'))).replace(/&[ZF]/g,"");if(clean.length>255)throw new Error("xls97_header_footer_too_long");if(clean!==value.text){patch(i,encodeXlUnicodeString(clean));hiddenText.headersFooters++;}}
     if(rec.id===0x1c){const author=decodeXlUnicodeString(body,8);if(author.text.length<1||author.text.length>54)throw new Error("xls97_comment_author_invalid");const end=8+3+author.text.length*(body[10]!&1?2:1);patch(i,concatBytes([body.subarray(0,8),encodeXlUnicodeString("Reviewer"),body.subarray(end)]));hiddenText.commentAuthors++;}
     if(rec.id===0x5d){if(body.length<6||r16(body,0)!==0x15)throw new Error("xls97_object_invalid");const type=r16(body,4);if(type!==25&&type!==6)throw new Error("xls97_embedded_object_manual_review");}
     if(rec.id===0x1b6){
@@ -467,7 +542,7 @@ export async function scrubXls97Buffer(
       while(left){const chunk=records[at];if(chunk?.id!==CONTINUE||chunk.body.length<1||chunk.body[0]!>1)throw new Error("xls97_text_object_continue_invalid");const width=chunk.body[0]!?2:1,count=(chunk.body.length-1)/width;if(!Number.isInteger(count)||count>left||count===0)throw new Error("xls97_text_object_continue_invalid");texts.push(width===2?Buffer.from(chunk.body.subarray(1)).toString("utf16le"):Array.from(chunk.body.subarray(1),c=>String.fromCharCode(c)).join(""));left-=count;extraDropped.add(at++);}
       const runParts:Uint8Array[]=[];let available=0;while(available<runsSize){const chunk=records[at];if(chunk?.id!==CONTINUE||available+chunk.body.length>runsSize)throw new Error("xls97_text_object_runs_invalid");runParts.push(chunk.body);available+=chunk.body.length;extraDropped.add(at++);}
       if(runsSize<16||runsSize%8)throw new Error("xls97_text_object_runs_invalid");
-      const original=texts.join(""),changes=await scrubOne(original),clean=spliceChanges(original,changes);if(clean.length>65535)throw new Error("xls97_text_object_too_long");
+      const original=texts.join(""),changes=await scrubOne(original,part(i,`文本对象 ${i+1}`)),clean=spliceChanges(original,changes);if(clean.length>65535)throw new Error("xls97_text_object_too_long");
       const cp=(position:number)=>{let delta=0;for(const change of changes){if(position>=change.end)delta+=change.replacement.length-(change.end-change.start);else if(position>change.start)return change.start+delta;else break;}return position+delta;};
       const runs=concatBytes(runParts).slice();for(let p=0;p<runs.length;p+=8){const old=r16(runs,p);if(old>chars)throw new Error("xls97_text_object_run_out_of_range");w16(runs,p,cp(old));}
       const txo=body.slice();w16(txo,10,clean.length);w16(txo,12,clean.length?runs.length:0);const parts=[withHeader(rec.id,txo)],encoded=Buffer.from(clean,"utf16le");
@@ -478,14 +553,17 @@ export async function scrubXls97Buffer(
     if(rec.id===0x18){
       if(body.length<15)throw new Error("xls97_defined_name_invalid");const count=body[3]!,width=(body[14]!&1)?2:1,end=15+count*width,cce=r16(body,4);if(end+cce>body.length)throw new Error("xls97_defined_name_invalid");
       const name=width===2?Buffer.from(body.subarray(15,end)).toString("utf16le"):Array.from(body.subarray(15,end),c=>String.fromCharCode(c)).join("");
-      const clean=(r16(body,0)&0x20)?name:(await scrubValue(name)).replace(/[<>*?\\/: \[\]]/g,"_");if(clean.length>255)throw new Error("xls97_defined_name_too_long");const header=body.slice(0,14);header[3]=clean.length;const encoded=encodeXlUnicodeString(clean).subarray(2),tokens=await formula(body.subarray(end,end+cce));
+      if(options.occurrenceReview&&end+cce!==body.length)throw new Error('xls97_defined_name_extra_payload_review_required');
+      const clean=(r16(body,0)&0x20)?name:(await scrubValue(name,part(i,`定义名 ${i+1}`))).replace(/[<>*?\\/: \[\]]/g,"_");if(clean.length>255)throw new Error("xls97_defined_name_too_long");const header=body.slice(0,14);header[3]=clean.length;const encoded=encodeXlUnicodeString(clean).subarray(2),tokens=await formula(body.subarray(end,end+cce),part(i,`定义名 ${i+1} 公式`));
+      if(tokens.length>65535)throw new Error('xls97_defined_name_formula_too_long');w16(header,4,tokens.length);
       if(clean!==name||!bytesEqual(tokens,body.subarray(end,end+cce))){patch(i,concatBytes([header,encoded,tokens,body.subarray(end+cce)]));hiddenText.definedNames++;}
     }
     if(rec.id===0x1ae){
-      if(body.length<4)throw new Error("xls97_external_link_invalid");const count=r16(body,2);if(count===0x401||count===0x3a01)continue;if(count<1||count>255||body.length<5)throw new Error("xls97_external_link_invalid");const width=(body[4]!&1)?2:1,end=5+count*width;if(end>body.length)throw new Error("xls97_external_link_invalid");const value=width===2?Buffer.from(body.subarray(5,end)).toString("utf16le"):Array.from(body.subarray(5,end),c=>String.fromCharCode(c)).join("");const clean=(await scrubValue(value)).replace(/[<>]/g,"_");if(clean.length>255)throw new Error("xls97_external_link_too_long");
-      const parts:Uint8Array[]=[body.subarray(0,2),encodeXlUnicodeString(clean.replace(/[<>*?]/g,"_"))];let at=end;for(let j=0;j<r16(body,0)&&at<body.length;j++){const old=decodeXlUnicodeString(body,at),next=at+3+old.text.length*(body[at+2]!&1?2:1),text=(await scrubValue(old.text)).replace(/[<>*?\\/: \[\]]/g,"_");parts.push(encodeXlUnicodeString(text));at=next;}if(at!==body.length)throw new Error("xls97_external_link_trailing");const rebuilt=concatBytes(parts);if(!bytesEqual(body,rebuilt)){patch(i,rebuilt);hiddenText.externalLinks++;}
+      if(body.length<4)throw new Error("xls97_external_link_invalid");const count=r16(body,2);if(count===0x401||count===0x3a01)continue;if(count<1||count>255||body.length<5)throw new Error("xls97_external_link_invalid");const width=(body[4]!&1)?2:1,end=5+count*width;if(end>body.length)throw new Error("xls97_external_link_invalid");const value=width===2?Buffer.from(body.subarray(5,end)).toString("utf16le"):Array.from(body.subarray(5,end),c=>String.fromCharCode(c)).join("");const clean=(await scrubValue(value,part(i,`外链 ${i+1} 路径`))).replace(/[<>]/g,"_");if(clean.length>255)throw new Error("xls97_external_link_too_long");
+      const parts:Uint8Array[]=[body.subarray(0,2),encodeXlUnicodeString(clean.replace(/[<>*?]/g,"_"))];let at=end;for(let j=0;j<r16(body,0)&&at<body.length;j++){const old=decodeXlUnicodeString(body,at),next=at+3+old.text.length*(body[at+2]!&1?2:1),text=(await scrubValue(old.text,part(i,`外链 ${i+1} 工作表 ${j+1}`))).replace(/[<>*?\\/: \[\]]/g,"_");parts.push(encodeXlUnicodeString(text));at=next;}if(at!==body.length)throw new Error("xls97_external_link_trailing");const rebuilt=concatBytes(parts);if(!bytesEqual(body,rebuilt)){patch(i,rebuilt);hiddenText.externalLinks++;}
     }
   }
+  if(new Set(reviewedSheetNames.map(name=>name.toLowerCase())).size!==reviewedSheetNames.length)throw new Error('xls97_reviewed_sheet_name_duplicate');
 
   // Shared strings: one engine pass per distinct string under the workbook
   // ledger (unified mapping — same surface, same code, every sheet). Untouched
@@ -501,7 +579,7 @@ export async function scrubXls97Buffer(
   }
   let sstPieces: SstPiece[] | null = null;
   const sstRemap:number[]=[];
-  if (globals.sst !== undefined) {
+  if (globals.sst !== undefined && !options.occurrenceReview) {
     const sstRecord = records[globals.sst.recordIndex]!;
     sstPieces = [];
     for (const s of globals.sst.strings) {
@@ -530,22 +608,53 @@ export async function scrubXls97Buffer(
       });
     }
   }
-  const sanitizedSst: string[] | null =
-    sstPieces !== null ? sstPieces.map((p) => p.text) : null;
+  if(options.occurrenceReview&&globals.sst)sstPieces=[];
+  const occurrenceSst=new Map<string,number>();let sharedReferenceCount=0;
 
   // Inline LABEL strings + cached FORMULA strings (the STRING record that
   // follows a string-result FORMULA).
   let inlineLabelsEdited = 0;
   let cachedStringsSanitized = 0;
   let stringAfterFormula = false;
+  let formulaCellIndex=-1;
   for (let i = 0; i < records.length; i += 1) {
     const rec = records[i]!;
+    if(options.occurrenceReview&&stringAfterFormula&&rec.id!==FORMULA_STRING)throw new Error('xls97_formula_cached_string_missing');
+    if(options.occurrenceReview&&(rec.id===NUMBER||rec.id===RK||rec.id===MULRK)){
+      const rkValue=(bytes:Uint8Array)=>{const raw=Buffer.from(bytes).readInt32LE(0);let value:number;if(raw&2)value=raw>>2;else{const encoded=Buffer.alloc(8);encoded.writeInt32LE(raw&~3,4);value=encoded.readDoubleLE(0)}return (raw&1)?value/100:value;};
+      const cells:{header:Uint8Array;value:number;original:Uint8Array}[]=[];
+      if(rec.id===MULRK){
+        const count=(rec.body.length-6)/6,first=r16(rec.body,2);if(!Number.isInteger(count)||count<1||r16(rec.body,rec.body.length-2)!==first+count-1)throw new Error('xls97_mulrk_record_invalid');
+        for(let column=0;column<count;column++){const at=4+column*6,header=new Uint8Array(6);w16(header,0,r16(rec.body,0));w16(header,2,first+column);header.set(rec.body.subarray(at,at+2),4);cells.push({header,value:rkValue(rec.body.subarray(at+2,at+6)),original:withHeader(RK,concatBytes([header,rec.body.subarray(at+2,at+6)]))});}
+      }else{if(rec.body.length!==(rec.id===NUMBER?14:10))throw new Error('xls97_numeric_cell_record_invalid');cells.push({header:rec.body.slice(0,6),value:rec.id===NUMBER?Buffer.from(rec.body).readDoubleLE(6):rkValue(rec.body.subarray(6)),original:withHeader(rec.id,rec.body)});}
+      const pieces:Uint8Array[]=[],expected:string[]=[];let changed=0;
+      for(const cell of cells){if(!Number.isFinite(cell.value))throw new Error('xls97_numeric_cell_value_invalid');let column=r16(cell.header,2)+1,label='';while(column){label=String.fromCharCode(65+(column-1)%26)+label;column=Math.floor((column-1)/26)}const value=String(cell.value),changes=await scrubOne(value,`工作表 ${sheetAt[i]!+1}!${label}${r16(cell.header,0)+1} 数值`);if(changes.length){const clean=spliceChanges(value,changes);pieces.push(withHeader(LABEL,concatBytes([cell.header,encodeXlUnicodeString(clean)])));expected.push(clean);changed+=changes.length;cellValues.set(keyOf(i,cell.header),clean)}else{pieces.push(cell.original);cellValues.set(keyOf(i,cell.header),cell.value)}}
+      if(changed){edits.set(i,{recordOffset:rec.offset,newRecord:concatBytes(pieces),surfaces:[],changes:changed});expectedCells.set(i,expected);changesApplied+=changed;}
+      stringAfterFormula=false;continue;
+    }
     if(rec.id===LABELSST && globals.sst){
-      const oldIndex=r32(rec.body,6),mapped=sstRemap[oldIndex];if(mapped===undefined)throw new Error("xls97_sst_reference_out_of_range");
+      const oldIndex=r32(rec.body,6);let mapped:number|undefined;
+      if(options.occurrenceReview){
+        const source=globals.sst.strings[oldIndex];if(!source)throw new Error('xls97_sst_reference_out_of_range');
+        const changes=await scrubOne(source.text,cellPart(i,'单元格文本')),clean=spliceChanges(source.text,changes),bytes=changes.length||source.ext?rewriteSstString(source,clean,changes):source.bytes,key=Buffer.from(bytes).toString('base64');
+        mapped=occurrenceSst.get(key);if(mapped===undefined){mapped=sstPieces!.length;occurrenceSst.set(key,mapped);sstPieces!.push({bytes,text:clean})}
+        expectedCells.set(i,[clean]);cellValues.set(keyOf(i),clean);sharedReferenceCount++;changesApplied+=changes.length;if(changes.length)sharedStringsReplaced++;if(source.rich&&changes.length)richStringsRewritten++;if(source.ext)phoneticDataRemoved++;
+      }else mapped=sstRemap[oldIndex];
+      if(mapped===undefined)throw new Error("xls97_sst_reference_out_of_range");
       if(mapped!==oldIndex){const body=rec.body.slice();w32(body,6,mapped);edits.set(i,{recordOffset:rec.offset,newRecord:withHeader(rec.id,body),surfaces:[],changes:0})}
     }
     if (rec.id === FORMULA) {
-      if(rec.body.length<22)throw new Error("xls97_formula_record_invalid");const cce=r16(rec.body,20);if(22+cce>rec.body.length)throw new Error("xls97_formula_record_invalid");const tokens=await formula(rec.body.subarray(22,22+cce));if(!bytesEqual(tokens,rec.body.subarray(22,22+cce)))patch(i,concatBytes([rec.body.subarray(0,22),tokens,rec.body.subarray(22+cce)]));
+      if(rec.body.length<22)throw new Error("xls97_formula_record_invalid");const cce=r16(rec.body,20);if(22+cce>rec.body.length)throw new Error("xls97_formula_record_invalid");if(options.occurrenceReview&&22+cce!==rec.body.length)throw new Error('xls97_formula_extra_payload_review_required');const tokens=await formula(rec.body.subarray(22,22+cce),cellPart(i,'公式'),options.occurrenceReview?i:undefined),header=rec.body.slice(0,22);if(tokens.length>65535)throw new Error('xls97_formula_too_long');w16(header,20,tokens.length);const formulaBody=concatBytes([header,tokens,rec.body.subarray(22+cce)]),tokensChanged=!bytesEqual(tokens,rec.body.subarray(22,22+cce));if(formulaBody.length>RECORD_BODY_MAX)throw new Error('xls97_formula_record_too_long');if(tokensChanged)patch(i,formulaBody);
+      if(options.occurrenceReview){
+        formulaCells.set(keyOf(i),i);
+        if(!(rec.body[12]===255&&rec.body[13]===255)){
+          const before=Buffer.from(rec.body).readDoubleLE(6);if(!Number.isFinite(before))throw new Error('xls97_formula_cached_value_invalid');const expression=formulaExpressions.get(i);let wanted:string|number;
+          if(expression?.kind==='constant'){if(expression.before!==before)throw new Error('xls97_formula_constant_cache_mismatch');wanted=expression.value}else{const clean=await scrubValue(String(before),cellPart(i,'公式结果'));wanted=clean===String(before)?before:clean;}
+          cellValues.set(keyOf(i),wanted);formulaReviews.set(i,{wanted,changed:tokensChanged||wanted!==before});
+          if(typeof wanted==='string'){formulaBody.fill(0,6,14);formulaBody[12]=formulaBody[13]=255;w16(formulaBody,14,r16(formulaBody,14)|1);edits.set(i,{recordOffset:rec.offset,newRecord:concatBytes([withHeader(FORMULA,formulaBody),withHeader(FORMULA_STRING,encodeXlUnicodeString(wanted))]),surfaces:[],changes:1});expectedCells.set(i,[wanted]);cachedStringsSanitized++;}
+        }
+      }
+      formulaCellIndex=i;
       // FormulaValue: byte1=string and fExprO=FFFF in the final two bytes.
       stringAfterFormula =
         rec.body.length >= 14 &&
@@ -554,7 +663,8 @@ export async function scrubXls97Buffer(
     }
     if (rec.id === LABEL) {
       const shortStr = decodeXlUnicodeString(rec.body, 6);
-      const changes = await scrubOne(shortStr.text);
+      const changes = await scrubOne(shortStr.text,cellPart(i,'内联文本'));
+      if(options.occurrenceReview){const clean=spliceChanges(shortStr.text,changes);expectedCells.set(i,[clean]);cellValues.set(keyOf(i),clean);}
       if (changes.length > 0) {
         const sanitized = spliceChanges(shortStr.text, changes);
         const strBytes = encodeXlUnicodeString(sanitized);
@@ -573,11 +683,15 @@ export async function scrubXls97Buffer(
       stringAfterFormula = false;
       continue;
     }
+    if(options.occurrenceReview&&rec.id===FORMULA_STRING&&!stringAfterFormula)throw new Error('xls97_orphan_formula_string_review_required');
     if (rec.id === FORMULA_STRING && stringAfterFormula) {
       const shortStr = decodeXlUnicodeString(rec.body, 0);
-      const changes = await scrubOne(shortStr.text);
-      if (changes.length > 0) {
-        const sanitized = spliceChanges(shortStr.text, changes);
+      const expression=options.occurrenceReview?formulaExpressions.get(formulaCellIndex):undefined;
+      if(expression?.kind==='constant'&&expression.before!==shortStr.text)throw new Error('xls97_formula_constant_cache_mismatch');
+      const changes = expression?.kind==='constant'?[]:await scrubOne(shortStr.text,cellPart(formulaCellIndex,'公式缓存'));
+      const sanitized=expression?.kind==='constant'?String(expression.value):spliceChanges(shortStr.text,changes);
+      if(options.occurrenceReview){expectedCells.set(i,[sanitized]);cellValues.set(keyOf(formulaCellIndex),sanitized);formulaReviews.set(formulaCellIndex,{wanted:sanitized,changed:sanitized!==shortStr.text||edits.has(formulaCellIndex)});}
+      if (sanitized!==shortStr.text) {
         const strBytes = encodeXlUnicodeString(sanitized);
         edits.set(i, {
           recordOffset: rec.offset,
@@ -591,8 +705,20 @@ export async function scrubXls97Buffer(
     }
     stringAfterFormula = false;
   }
+  if(options.occurrenceReview){
+    const evaluate=(index:number,visiting=new Set<number>()):string|number=>{
+      if(visiting.has(index))throw new Error('xls97_formula_cycle_review_required');visiting.add(index);const expression=formulaExpressions.get(index);if(!expression)throw new Error('xls97_formula_result_dependency_review_required');
+      if(expression.kind==='constant')return expression.value;const referenced=formulaCells.get(expression.key);return referenced===undefined?(cellValues.get(expression.key)??0):evaluate(referenced,visiting);
+    };
+    for(const [index,review] of formulaReviews)if(review.changed&&evaluate(index)!==review.wanted)throw new Error('xls97_formula_review_conflict');
+  }
+  if(options.occurrenceReview&&globals.sst){
+    const record=records[globals.sst.recordIndex]!,rebuilt=buildSstRecord(sharedReferenceCount,sstPieces!.map(piece=>piece.bytes));
+    if(!bytesEqual(rebuilt.full,concatBytes([withHeader(SST,record.body),...globals.sst.continueIndexes.map(index=>withHeader(CONTINUE,records[index]!.body))])))edits.set(globals.sst.recordIndex,{recordOffset:record.offset,newRecord:rebuilt.full,surfaces:[],changes:0});
+  }
+  const sanitizedSst=sstPieces!==null?sstPieces.map(piece=>piece.text):null;
 
-  if (edits.size === 0 && surfaces.length === 0) {
+  if (edits.size === 0 && surfaces.length === 0 && extraDropped.size===0 && !options.occurrenceReview) {
     return {
       xls: hiddenText.propertyStreamsRemoved ? writeCfb(outputRoot) : input,
       text: extractCellText(stream, globals),
@@ -669,8 +795,10 @@ export async function scrubXls97Buffer(
   const emittedIndexOf = new Map<number, number>(); // original record index -> emitted index
   for (const [ei, e] of emitted.entries()) emittedIndexOf.set(e.sourceIndex, ei);
   const newBofOffsets: number[] = [];
+  const newOffsets=new Map<number,number>();
   let offsetCursor = 0;
   for (const e of emitted) {
+    newOffsets.set(e.sourceIndex,offsetCursor);
     if (sheetBofRecordIndexes.includes(e.sourceIndex)) newBofOffsets.push(offsetCursor);
     // e.bytes carries the 4-byte record header already.
     offsetCursor += e.bytes.length;
@@ -686,6 +814,36 @@ export async function scrubXls97Buffer(
     // the original record bytes — the lbPlyPos patch lands in place.
     w32(emitted[emittedIdx]!.bytes, 4, newBofOffsets[s]!);
   }
+  // INDEX addresses are absolute Workbook-stream headers; DBCell row/cell
+  // deltas have their own bases. Neither can retain pre-edit positions.
+  const originalOffsets=new Map(records.map((record,index)=>[record.offset,index]));
+  const mapPosition=(position:number,expected?:Set<number>,sheet?:number):number=>{
+    const index=originalOffsets.get(position);if(index===undefined||expected&&!expected.has(records[index]!.id))throw new Error('xls97_index_source_target_invalid');
+    if(sheet!==undefined&&sheetAt[index]!==sheet)throw new Error('xls97_index_cross_sheet_target');
+    const mapped=newOffsets.get(index);if(mapped===undefined)throw new Error('xls97_index_target_removed');return mapped;
+  };
+  for(const entry of emitted){
+    const source=records[entry.sourceIndex]!,body=source.body;let patched=false;
+    if(source.id===0x020b){
+      if(body.length<16||(body.length-16)%4)throw new Error('xls97_index_record_invalid');
+      const defaults=records.findIndex((record,index)=>record.id===0x55&&sheetAt[index]===sheetAt[entry.sourceIndex]);
+      if(defaults<0)throw new Error('xls97_index_default_column_missing');
+      w32(entry.bytes,16,newOffsets.get(defaults)!);
+      for(let at=16;at<body.length;at+=4)w32(entry.bytes,at+4,mapPosition(r32(body,at),new Set([0xd7]),sheetAt[entry.sourceIndex]));
+      patched=!bytesEqual(body,entry.bytes.subarray(4));
+    }
+    if(source.id===0x00d7){
+      if(body.length<4||(body.length-4)%2||(body.length-4)/2>32)throw new Error('xls97_dbcell_record_invalid');const delta=r32(body,0);
+      if(delta){
+        const rowPosition=source.offset-delta,rowIndex=originalOffsets.get(rowPosition);if(rowIndex===undefined||records[rowIndex]!.id!==0x208)throw new Error('xls97_dbcell_row_target_invalid');
+        const newRow=mapPosition(rowPosition,new Set([0x208]),sheetAt[entry.sourceIndex]),newDb=newOffsets.get(entry.sourceIndex)!;
+        w32(entry.bytes,4,newDb-newRow);let oldBase=rowPosition+4+records[rowIndex]!.body.length,newBase=newRow+4+records[rowIndex]!.body.length;
+        for(let at=4;at<body.length;at+=2){const target=oldBase+r16(body,at),mapped=mapPosition(target,CELL_RECORDS,sheetAt[entry.sourceIndex]),distance=mapped-newBase;if(distance<0||distance>65535)throw new Error('xls97_dbcell_offset_overflow');w16(entry.bytes,at+4,distance);oldBase=target;newBase=mapped;}
+      }else if(body.length!==4)throw new Error('xls97_dbcell_empty_block_invalid');
+      patched=!bytesEqual(body,entry.bytes.subarray(4));
+    }
+    if(patched)edits.set(entry.sourceIndex,{recordOffset:source.offset,newRecord:entry.bytes,surfaces:[],changes:0});
+  }
 
   const parts: Uint8Array[] = [];
   for (const e of emitted) parts.push(e.bytes);
@@ -694,13 +852,14 @@ export async function scrubXls97Buffer(
   // Verify before handing the output on: re-parse the rebuilt stream —
   // record count minus drops, sheet names identical, SST strings exactly the
   // sanitized set, non-patched records byte-identical.
-  verifyRebuiltStream(stream, outStream, globals, edits, dropped, sanitizedSst);
+  verifyRebuiltStream(stream, outStream, {...globals,sheets:globals.sheets.map((sheet,index)=>({...sheet,name:reviewedSheetNames[index]!}))}, edits, dropped, sanitizedSst);
 
   const outText = extractCellText(outStream); // fresh parse: sanitized strings
   let residualHits = 0;
-  for (const surface of surfaces) {
-    if (surface.length > 0 && outText.includes(surface)) residualHits += 1;
-  }
+  if(options.occurrenceReview){
+    const sheets=globals.sheets.map(()=>[] as string[]);for(const [index,values] of expectedCells){const sheet=sheetAt[index]!;if(sheet<0)throw new Error('xls97_cell_outside_sheet');sheets[sheet]!.push(...values)}
+    if(outText!==sheets.filter(values=>values.length).map(values=>values.join('\t')).join('\n'))throw new Error('xls97_review_cell_roundtrip_failed');
+  }else for (const surface of surfaces) {if (surface.length > 0 && outText.includes(surface)) residualHits += 1;}
 
   const outCfb = replaceStream(outputRoot, stream, outStream);
   const xls = writeCfb(outCfb.root);
@@ -732,7 +891,8 @@ export async function scrubXls97Buffer(
       structurePreserved: true,
       residualHits,
       hiddenText,
-      coverage:
+      coverage:options.occurrenceReview?
+        "Native per-occurrence SST/CONTINUE, inline/numeric cells, compatible constant/reference formula caches, sheet names, font names, quoted number-format literals, all header/footer text and TxO text; nonessential identity properties/shape metadata removed or neutralized; unsupported payloads require separate review":
         "SST/CONTINUE, LABEL, formula cached strings, headers/footers, text objects, comment authors, defined names and external workbook paths; numeric formulas retained; formula string literals use irreversible equal-length masks to preserve token offsets; identity property streams and phonetic payloads removed",
     },
     ledger,
@@ -797,8 +957,8 @@ function verifyRebuiltStream(
     const before = inWalk.records[i]!;
     const after = outWalk.records[oi]!;
     oi += 1;
-    if (before.id !== after.id) throw new Error("xls97_verify_record_id");
     const edit = edits.get(i);
+    if (before.id !== after.id && edit===undefined) throw new Error("xls97_verify_record_id");
     if (edit !== undefined) {
       const count=walkRecords(edit.newRecord).records.length;
       const actual=concatBytes(outWalk.records.slice(oi-1,oi-1+count).map(rec=>withHeader(rec.id,rec.body)));
@@ -825,6 +985,14 @@ function verifyRebuiltStream(
   }
   // SST round trip: the output SST decodes to exactly the sanitized strings.
   const outGlobals = parseBiffGlobals(outStream);
+  const outputPositions=new Map(outWalk.records.map(record=>[record.offset,record]));
+  for(const record of outWalk.records){
+    if(record.id===0x020b){for(let at=12;at<record.body.length;at+=4)if(outputPositions.get(r32(record.body,at))?.id!==(at===12?0x55:0xd7))throw new Error('xls97_verify_index_target');}
+    if(record.id===0x00d7&&r32(record.body,0)){
+      const rowOffset=record.offset-r32(record.body,0),row=outputPositions.get(rowOffset);if(row?.id!==0x208)throw new Error('xls97_verify_dbcell_row');let base=rowOffset+4+row.body.length;
+      for(let at=4;at<record.body.length;at+=2){base+=r16(record.body,at);if(!CELL_RECORDS.has(outputPositions.get(base)?.id??-1))throw new Error('xls97_verify_dbcell_cell');}
+    }
+  }
   if (outGlobals.sheets.length !== globals.sheets.length) throw new Error("xls97_verify_sheet_count");
   for (const [i, sheet] of globals.sheets.entries()) {
     if (outGlobals.sheets[i]!.name !== sheet.name) throw new Error("xls97_verify_sheet_name");

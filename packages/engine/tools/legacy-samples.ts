@@ -313,6 +313,8 @@ export function buildXls97Sample(sheets: Xls97SheetSpec[], options: Xls97SampleO
     const high = [...s].some((c) => c.charCodeAt(0) > 0xff);
     return 3 + s.length * (high ? 2 : 1);
   });
+  const richSet = new Set(options.richStringIndexes ?? []);
+  for (const i of richSet) sstEncoded[i]! += 2 + 4; // cRun + one rgRun before offset layout
   const sstLen = 4 + 8 + sstEncoded.reduce((a, b) => a + b, 0);
   const extsstLen = 4 + 2 + 8;
   const globalsLen =
@@ -353,8 +355,6 @@ export function buildXls97Sample(sheets: Xls97SheetSpec[], options: Xls97SampleO
     parts.push(rec(0x0085, body));
   }
   {
-    const richSet = new Set(options.richStringIndexes ?? []);
-    for (const i of richSet) sstEncoded[i]! += 2 + 4; // cRun + one rgRun
     const body = new Uint8Array(8 + sstEncoded.reduce((a, b) => a + b, 0));
     w32(body, 0, sst.length);
     w32(body, 4, sst.length);

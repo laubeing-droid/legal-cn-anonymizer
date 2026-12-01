@@ -4,10 +4,12 @@ import { CodeLedger } from '../ledger/ledger.ts';
 import { scrubDocxBuffer } from '../writeback/docx.ts';
 import { scrubDoc97Buffer } from '../writeback/word97.ts';
 import { scrubXlsxBuffer } from '../writeback/spreadsheet.ts';
+import { prepareXlsReview } from './xls.ts';
 
 /** Collect the same parser inputs that the native writer consumes. No output is
  * published here; apply replays the reviewed ranges through the native writer. */
-export async function prepareDocumentReview(input: Uint8Array, engine: Engine, ledger: CodeLedger, format:'docx'|'doc'|'xlsx'='docx') {
+export async function prepareDocumentReview(input: Uint8Array, engine: Engine, ledger: CodeLedger, format:'docx'|'doc'|'xlsx'|'xls'='docx') {
+ if(format==='xls') return prepareXlsReview(input,engine,ledger);
  if(format==='docx') {
   const zip=await JSZip.loadAsync(input);
   if(Object.keys(zip.files).some(name=>/^word\/(?:media|embeddings|activeX)\//.test(name)||/vbaProject\.bin$/i.test(name))) throw new Error('docx_payload_visual_review_required');

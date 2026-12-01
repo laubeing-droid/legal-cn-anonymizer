@@ -11,6 +11,8 @@ Status values: `PENDING`, `IN_PROGRESS`, `COMPLETED_LOCAL`, `CLOSED_BLOCK_EXTERN
 
 2026-12-02 主NER追加：WordPiece命中未赋值、control清理与特殊token预处理已按独立BERT参考修复，1023/1023契约一致、同ORT8例全张量一致、两项永久回归通过。真实同session只换tokenizer的A/B含机构退步及地址仍漏，不能宣传为质量达门；详见packages/engine/eval/results/production-primary-tokenizer-rework.json。
 
+2026-12-02 XLS追加：四轮互不重叠机制22项、兼容Office机制28项；另真实编译CLI/主NER/内置浏览器145逐项决定/完整二进制签署/篡改拒绝/兼容Office重开11项已取得证据。27个非敏感误报明确保留，复杂公式和未支持载荷仍未闭。第二便携候选固定6fa1f28，补齐10视觉资产与许可后在同机最小PATH实跑，不等于干净Windows或模型质量达门。见round5证据，整体验收仍未通过。
+
 | Wave | Status | Notes |
 |---|---|---|
 | S0 | COMPLETED_LOCAL | traceable workspace, upstream lock, license ledger, local-only boundary |
