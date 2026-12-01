@@ -358,6 +358,8 @@ async function editViaExcelModel(
   const workbook=await readXlsxPart(sourceZip,'book/workbook','xl/workbook.xml');
   const workbookRels=await readXlsxPart(sourceZip,'core/relationships','xl/_rels/workbook.xml.rels');
   const noteCells=new Map<ExcelJS.Worksheet,Set<ExcelJS.Cell>>();
+  const sheetRelationshipParts=new Map<ExcelJS.Worksheet,string>();
+  const removedLinkSheets=new Set<ExcelJS.Worksheet>();
   for(const sheet of workbook.sheets) {
     const relation=workbookRels.find((rel:{Id:string})=>rel.Id===sheet.rId);
     if(!relation) throw new Error('xlsx_sheet_relationship_invalid');
@@ -369,6 +371,7 @@ async function editViaExcelModel(
       if(isHyperlink(cell.value)&&link.tooltip) cell.value={...cell.value,tooltip:link.tooltip};
     }
     const relPath=posix.join(posix.dirname(path),'_rels',posix.basename(path)+'.rels');
+    sheetRelationshipParts.set(ws,relPath);
     if(!sourceZip.file(relPath)) continue;
     const relations=await readXlsxPart(sourceZip,'core/relationships',relPath);
     const comments=relations.find((rel:{Type:string})=>rel.Type.endsWith('/comments'));
@@ -542,7 +545,7 @@ async function editViaExcelModel(
         const expected=await hidden(value.hyperlink,`工作表 ${sheetIndex+1}!${cell.address} 链接目标`);
         const removed=expected!==value.hyperlink&&!/^(https?:|mailto:|#)/i.test(expected);
         cell.value=removed?value.text:{...value,hyperlink:expected};
-        if(removed) stats.hyperlinksRemoved++;
+        if(removed) {stats.hyperlinksRemoved++;removedLinkSheets.add(ws);}
         stats.hiddenChecks.push({kind:'link',field:'hyperlink',sheetIndex,address:cell.address,expected:removed?'':expected});
         if(value.tooltip) {
           const tooltip=await hidden(value.tooltip,`工作表 ${sheetIndex+1}!${cell.address} 链接提示`);
@@ -729,7 +732,21 @@ async function editViaExcelModel(
   }
 
   stats.mergesAfter = wb.worksheets.map((ws) => ws.model.merges?.length ?? 0);
-  const output = (await wb.xlsx.writeBuffer()) as unknown as Uint8Array;
+  let output = (await wb.xlsx.writeBuffer()) as unknown as Uint8Array;
+  if(removedLinkSheets.size) {
+    const outputZip=await JSZip.loadAsync(output);
+    for(const ws of removedLinkSheets) {
+      const name=sheetRelationshipParts.get(ws)!;
+      if(outputZip.file(name)) continue;
+      const relations=await readXlsxPart(sourceZip,'core/relationships',name);
+      // ExcelJS omits the part after its last hyperlink is removed. Keep an
+      // empty part so strict package-preservation checks still apply to it.
+      if(relations.every((rel:{Type:string})=>rel.Type==='http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink')) {
+        outputZip.file(name,'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>');
+      }
+    }
+    output=await outputZip.generateAsync({type:'uint8array'});
+  }
   return { output, plan, formulas, stats };
 }
 

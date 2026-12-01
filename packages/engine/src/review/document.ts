@@ -1,10 +1,34 @@
 import JSZip from 'jszip';
 import type { Engine, RenderPlan } from '../engine.ts';
 import { CodeLedger } from '../ledger/ledger.ts';
-import { scrubDocxBuffer } from '../writeback/docx.ts';
+import { decodeXmlAttribute, normalizeXmlNames, scrubDocxBuffer } from '../writeback/docx.ts';
 import { scrubDoc97Buffer } from '../writeback/word97.ts';
 import { scrubXlsxBuffer } from '../writeback/spreadsheet.ts';
 import { prepareXlsReview } from './xls.ts';
+
+async function hasImageParts(zip:JSZip):Promise<boolean> {
+ const files=Object.keys(zip.files).filter(name=>!zip.files[name]!.dir);
+ for(const name of files.filter(name=>name.endsWith('.rels')||name==='[Content_Types].xml')) {
+  const types=name==='[Content_Types].xml';
+  const raw=normalizeXmlNames(await zip.file(name)!.async('string'),`http://schemas.openxmlformats.org/package/2006/${types?'content-types':'relationships'}`,'',types?'Types':'Relationships');
+  for(const match of raw.matchAll(/<(Relationship|Default|Override)\b([^>]*)>/g)) {
+   const attrs=Object.fromEntries([...match[2]!.matchAll(/\b([\w]+)="([^"]*)"/g)].map(attr=>[attr[1],decodeXmlAttribute(attr[2]!) ]));
+   if(!types&&/\/image$/.test(attrs.Type??'')) return true;
+   if(types&&/^image\//i.test(attrs.ContentType??'')) {
+    if(match[1]==='Override'&&files.includes((attrs.PartName??'').replace(/^\//,''))) return true;
+    if(match[1]==='Default'&&files.some(file=>file.split('/').at(-1)!.split('.').at(-1)!.toLowerCase()===attrs.Extension?.toLowerCase())) return true;
+   }
+  }
+ }
+ // Package declarations can be wrong; do not preserve recognizable image bytes
+ // behind a text-only signature. Only signatures are inspected; content is never rendered.
+ for(const name of files) {
+  const bytes=await zip.file(name)!.async('nodebuffer');
+  const header=bytes.subarray(0,12).toString('hex');
+  if(/^(89504e470d0a1a0a|ffd8ff|474946383[79]61|424d|49492a00|4d4d002a|00000100)/.test(header)||/^52494646[0-9a-f]{8}57454250/.test(header)) return true;
+ }
+ return false;
+}
 
 /** Collect the same parser inputs that the native writer consumes. No output is
  * published here; apply replays the reviewed ranges through the native writer. */
@@ -12,13 +36,13 @@ export async function prepareDocumentReview(input: Uint8Array, engine: Engine, l
  if(format==='xls') return prepareXlsReview(input,engine,ledger);
  if(format==='docx') {
   const zip=await JSZip.loadAsync(input);
-  if(Object.keys(zip.files).some(name=>/^word\/(?:media|embeddings|activeX)\//.test(name)||/vbaProject\.bin$/i.test(name))) throw new Error('docx_payload_visual_review_required');
+  if(await hasImageParts(zip)||Object.keys(zip.files).some(name=>/^word\/(?:embeddings|activeX)\//.test(name)||/vbaProject\.bin$/i.test(name))) throw new Error('docx_payload_visual_review_required');
  }
  if(format==='xlsx') {
   const zip=await JSZip.loadAsync(input);
   // These parts need their own visual/active-content review rather than a
   // cell-only panel. Do not silently preserve them behind a text signature.
-  if(Object.keys(zip.files).some(name=>!name.endsWith('/')&&(/^xl\/(?:media|embeddings|activeX|externalLinks|charts|pivotCache|pivotTables|drawings)\//.test(name)&&!name.endsWith('.vml')&&!name.includes('/_rels/')||/^customXml\//.test(name)))||zip.file('xl/vbaProject.bin')) throw new Error('xlsx_payload_visual_review_required');
+  if(await hasImageParts(zip)||Object.keys(zip.files).some(name=>!name.endsWith('/')&&(/^xl\/(?:embeddings|activeX|externalLinks|charts|pivotCache|pivotTables|drawings)\//.test(name)&&!name.endsWith('.vml')&&!name.includes('/_rels/')||/^customXml\//.test(name)))||zip.file('xl/vbaProject.bin')) throw new Error('xlsx_payload_visual_review_required');
   const workbook=await zip.file('xl/workbook.xml')?.async('string');
   if(workbook && /<(?:\w+:)?definedName\b(?![^>]*\bname=["']_xlnm\.)/.test(workbook)) throw new Error('xlsx_defined_names_review_required');
  }

@@ -25,6 +25,8 @@ Status values: `PENDING`, `IN_PROGRESS`, `COMPLETED_LOCAL`, `CLOSED_BLOCK_EXTERN
 
 2026-12-02 守恒追加：旧校验忽略新增金额/日期，16案例误放7；双向计数修后11违规拒绝/5正常或DOB通过，后续扩展169种已声明格式旧93失配、新0。实际编译CLI+主NER+IAB两次新增金额/日期均拒签且无产物，恢复合法代号才成功签署/退出0；这条实际IAB绑定较早中文修复，不冒充扩展格式安装验收。新文本准入保留旧签名真实性、重算当前事实守恒，明确测试签名旧错报告3份均拒；根复验4测试、tsc0。原UI未提交重命名与见证器apply时序错误均保留，详见round9；整体验收仍未通过。
 
+2026-12-02 格式追加：非默认路径、关系声明、内容类型及错标PNG已在文本复核前具名拒绝，编译CLI12/12无输出且原件不变；图像专测与既有DOCX45/45。XLSX最后一条链接清除导致关系part丢失的旧源反例已实证，修后真实Engine计划渲染5/5、关联44/44、build0，未放宽结构校验。45与44两轮重叠22项，禁止相加。新病例尚无安装入口签署/Office证据；另新发现vault目录联接越界正在修，整体验收仍未通过。见round10。
+
 | Wave | Status | Notes |
 |---|---|---|
 | S0 | COMPLETED_LOCAL | traceable workspace, upstream lock, license ledger, local-only boundary |

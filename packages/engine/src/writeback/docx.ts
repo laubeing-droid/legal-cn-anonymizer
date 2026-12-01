@@ -282,7 +282,7 @@ function escapeXml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
-function decodeXmlAttribute(value:string):string {
+export function decodeXmlAttribute(value:string):string {
   let result='';
   for(let i=0;i<value.length;) {
     if(value[i]!=='&'){result+=value[i++];continue;}
@@ -1180,7 +1180,7 @@ const WORD_NAMESPACE = "http://schemas.openxmlformats.org/wordprocessingml/2006/
 
 /** Canonicalize names, not text or attribute values. XML prefixes are aliases;
  * the offset writer consumes w: names after this namespace-aware lexical pass. */
-function normalizeXmlNames(raw: string, namespace=WORD_NAMESPACE, prefix='w', rootName?:string): string {
+export function normalizeXmlNames(raw: string, namespace=WORD_NAMESPACE, prefix='w', rootName?:string): string {
   const frames: { namespaces: Map<string, string>; name: string; emittedW: boolean }[] = [{ namespaces: new Map(), name: "", emittedW: false }];
   const attribute = /([^\s=<>/]+)(\s*=\s*)(["'])([\s\S]*?)\3/g;
   let cursor = 0;
