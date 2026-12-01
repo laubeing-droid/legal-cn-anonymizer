@@ -2,6 +2,17 @@
   "production_rework_20261201": {
     "status": "NOT_RELEASABLE",
     "historical_scoped_pass_is_not_production_acceptance": true,
+    "owner_memory_disposition_20261202": {
+      "instruction":"问题不大，以后还要蒸馏ner",
+      "selected_measured_p95_MiB":764.945,
+      "later_exact_binary_measured_p95_MiB":732.3516,
+      "prior_limit_MiB":730,
+      "prior_limit_met":false,
+      "blocks_this_delivery":false,
+      "further_memory_tuning":"stopped per owner instruction",
+      "ner_distillation":"later work",
+      "recognition_qualification":"not implied by this memory disposition"
+    },
     "ledger": "workspace/20261201_生产返工总账-Codex.md",
     "actual_evidence": {
       "reviewed_mcp_browser": "workspace/施工门禁/prod-reviewed-sdk-ui.log",
@@ -23,7 +34,8 @@
       "xls_in_app_browser_signed_native_delivery_and_portable_v2": "packages/engine/eval/results/production-rework-round5.json",
       "orphan_bio_actual_candidates_require_review": "packages/engine/eval/results/production-orphan-review-rework.json",
       "visual_signed_png_actual_browser_and_pixel_audit": "packages/engine/eval/results/production-rework-round6.json",
-      "dsh_real_host_signed_crash_recovery_private_restore_and_receipt_race": "packages/engine/eval/results/production-rework-round7.json"
+      "dsh_real_host_signed_crash_recovery_private_restore_and_receipt_race": "packages/engine/eval/results/production-rework-round7.json",
+      "installed_cli_and_npm_plugin_actual_browser_dualform_35": "packages/engine/eval/results/production-rework-round8.json"
     },
     "unclosed": ["recognition_and_verifier_quality", "all_format_payloads_and_review_delivery", "priority_calibration_and_integration", "clean_offline_Windows", "1000_multiformat_and_8h_endurance", "final_frozen_full_regression"]
   },

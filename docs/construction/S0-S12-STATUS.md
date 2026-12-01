@@ -19,6 +19,10 @@ Status values: `PENDING`, `IN_PROGRESS`, `COMPLETED_LOCAL`, `CLOSED_BLOCK_EXTERN
 
 2026-12-02 DSH追加：实际宿主、主NER、内置浏览器逐项确认签署，强杀签后未结算进程并重启，输出/计划/签名篡改拒绝，私有码表及完整本机还原、一次领取、卸载端口关闭已验。旧签稿电话代号差异保留；修后新任务真实EMAIL_1/PHONE_1签署领取还原另8/8。另8进程同份领取修前4成功、修后1成功7拒绝，全部正常退出；坏UTF8文件两处反例修后明确拒绝。各轮独立分母，不合成生产全绿；源码与实际证据见round7，整体验收仍未通过。
 
+2026-12-02 业主针对765MiB裁定“问题不大，以后还要蒸馏ner”：原730MiB不再阻断本次交付，停止进一步内存改造、蒸馏后续。实测764.945MiB及后轮732.3516MiB原样保留，不倒写达到旧门，不据此扩大识别资格结论。
+
+2026-12-02 双形态追加：实际npm打包/全局安装CLI/真实宿主安装插件，经内置浏览器分别签署、领取、本机还原，本轮35/35退出0。首轮实际定稿失败暴露configured vault未传NER，现一行透传修复并重打包重装；固定4f47031+该补丁，测试producer与runtime staged blob逐字节绑定。缺runtime旧式交付通过口径已取消，负控与真实正向交付同轮存在，详见round8；最终冻结全量与生产义务仍待完成。
+
 | Wave | Status | Notes |
 |---|---|---|
 | S0 | COMPLETED_LOCAL | traceable workspace, upstream lock, license ledger, local-only boundary |

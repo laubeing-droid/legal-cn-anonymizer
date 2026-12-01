@@ -257,7 +257,7 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
   }
 
   function newEngine(mode: Mode, ledger: CodeLedger, file: string, reviewJobId?:string): Engine {
-    const engine=createEngine({ mode, ledger, ...(nerEnabled ? {} : { ner: false }), file });
+    const engine=createEngine({ mode, ledger, ner:nerEnabled?{vaultRoot}:false, file });
     if(reviewJobId!==undefined){
       const scrub=engine.scrubText;
       engine.scrubText=(text,options)=>{

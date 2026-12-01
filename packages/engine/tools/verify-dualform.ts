@@ -10,16 +10,15 @@
 //       members; <10MB 级 cap per review report D2/E5).
 //   A2  standalone 下载即用 — `npm i -g --prefix` from the tarball on clean
 //       ground; bin shims land; `lca --version` emits the identity triple;
-//       `scrub` on synthetic text exits 0 with a signed sanitization-report-v1
-//       receipt (model resolvable via --model-dir, the F11 remediation);
+//       installed `review` delivers only after actual in-app browser review
+//       and a verified full-byte approval (model via --model-dir);
 //       model-less scrub hard-fails exit 5 model_unavailable (F11, ruling ㉙);
 //       original surfaces never leak into the output.
 //   A3  doctor (版本漂移机制 #5) — installed face reports EP presence +
 //       model not-installed honestly; the repo-build face re-verifies the
 //       master model against its pinned SHA-256 manifest (integrity ok).
 //   A4  --omit=optional honest fallback — reinstall without optional deps;
-//       onnxruntime-node absent on disk; scrub still exits 0 rules-only with
-//       receipt reason runtime_dependency_absent (named, never silent).
+//       onnxruntime-node absent on disk; scrub refuses exit 5 without output.
 //   A5  DSH 拉取即是插件 — install the tarball into a host-shaped tree; the
 //       REAL juscite DshPluginHost mounts it through the channel gate +
 //       exports["./dsh"] entry (main carries no {name,apply} shape, so a
@@ -41,13 +40,17 @@
 // touches go through the workspace proxy. All material is synthetic.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync,copyFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import {runInstalledCliReview,waitForInAppReview} from './dualform-browser-review.ts';
+import {findJobRecord,mcpJobDir} from '../src/mcp/jobs.ts';
+import {verifyReviewApproval} from '../src/review/approval.ts';
+import {buildReleaseManifest} from '../src/dist/release.ts';
+import {writeInstallRecord,commitStagedRelease} from '../src/dist/vault.ts';
 import {
   CodeLedger,
-  creatorTag,
   matterLedgerPath,
   releaseMatterLock,
   acquireMatterLock,
@@ -118,6 +121,7 @@ function run(
     env: opts.env ?? process.env,
     input: opts.input ?? "",
     cwd: opts.cwd,
+    windowsHide: true,
     shell: process.platform === "win32" && /\.cmd$/i.test(cmd),
   });
   return {
@@ -129,7 +133,7 @@ function run(
 
 /** npm via the same runtime's npm-cli.js (no PATH dependence). */
 function npm(args: string[], opts: { env?: NodeJS.ProcessEnv; timeout?: number } = {}) {
-  return run(NODE, [NPM_CLI, ...args], { env: opts.env ?? PROXY_ENV, timeout: opts.timeout });
+  return run(NODE, [NPM_CLI, ...args], { env: opts.env ?? PROXY_ENV, timeout: opts.timeout, cwd:pkgRoot });
 }
 
 function lastJsonLine(text: string): Record<string, unknown> {
@@ -147,7 +151,8 @@ const SCRUB_INPUT = `举证材料联系方式：邮箱 ${SECRET_EMAIL}，电话 
 
 async function main(): Promise<void> {
   const runRoot = mkdtempSync(join(tmpdir(), "lca-dualform-"));
-  const cleanup: string[] = [runRoot];
+  let teardownHost:(()=>unknown)|undefined;
+  let completed=false;
   try {
     // ── step 0: fresh build (pack ships dist/) ─────────────────────────────
     const build = npm(["run", "build", "--silent"], { timeout: 240_000 });
@@ -196,6 +201,7 @@ async function main(): Promise<void> {
       exports: Record<string, string>;
       engines: { node: string };
       dsh?: { channel?: string; bundle?: { patch?: string } };
+      dependencies?: Record<string,string>;
       optionalDependencies: Record<string, string>;
       peerDependencies: Record<string, string>;
       peerDependenciesMeta: Record<string, { optional?: boolean }>;
@@ -262,36 +268,9 @@ async function main(): Promise<void> {
     const scrubIn = join(runRoot, "synthetic-input.txt");
     const scrubOut = join(runRoot, "synthetic-output.txt");
     writeFileSync(scrubIn, SCRUB_INPUT, "utf8");
-    // Ticket F11 (owner ruling ㉙): a scrub with NO model resolvable is a hard
-    // exit-5 model_unavailable — so the exit-0 "下载即用" face of §D7 #2 runs
-    // with the model resolvable via --model-dir (the remediation F11 itself
-    // names; simulates a completed 首跑拉取). The model-less face keeps its
-    // own named assertion right below.
-    const scrubRun = run(
-      "cmd.exe",
-      ["/c", shimA, "scrub", "--in", scrubIn, "--out", scrubOut, "--mode", "partial",
-        "--model-dir", join(repoRoot, "models", "ner-cn-v3")],
-      { env: { ...process.env, LCA_VAULT_ROOT: vaultA }, timeout: 300_000 },
-    );
-    let scrubReceipt: Record<string, unknown> = {};
-    let scrubOk = false;
-    let scrubDetail = "";
-    try {
-      scrubReceipt = lastJsonLine(scrubRun.stderr);
-      const output = readFileSync(scrubOut, "utf8");
-      const ner = scrubReceipt.ner as { available: boolean; reason?: string };
-      scrubOk =
-        scrubRun.status === 0 &&
-        scrubReceipt.schemaVersion === "sanitization-report-v1" &&
-        scrubReceipt.creator === creatorTag() &&
-        output.includes(SECRET_EMAIL) === false &&
-        output.includes(SECRET_PHONE) === false &&
-        (ner.available === false || ner.available === true);
-      scrubDetail = `exit=${scrubRun.status} schema=${scrubReceipt.schemaVersion} creator=${scrubReceipt.creator} ner=${ner.available ? `available tag=${(scrubReceipt.ner as { modelReleaseTag: string }).modelReleaseTag}` : `off reason=${ner.reason}`} spans=${(scrubReceipt.spans as unknown[]).length} surfaces-leaked=${output.includes(SECRET_EMAIL) || output.includes(SECRET_PHONE)}`;
-    } catch (error) {
-      scrubDetail = `exit=${scrubRun.status} parse-fail: ${String(error)} stderr=${scrubRun.stderr.slice(-200).replace(/\s+/g, " ")}`;
-    }
-    assertOk("A2.scrub", scrubOk, scrubDetail);
+    const reviewed=await runInstalledCliReview({root:runRoot,entry:join(prefixA,'node_modules','legal-cn-anonymizer','dist','cli','lca.js'),input:scrubIn,output:scrubOut,vault:vaultA,modelDir:join(repoRoot,'models','ner-cn-v3')});
+    const reviewedText=readFileSync(scrubOut,'utf8');
+    assertOk('A2.installed-signed-review',reviewed.actualProcessExit===0&&!reviewedText.includes(SECRET_EMAIL)&&!reviewedText.includes(SECRET_PHONE),JSON.stringify(reviewed));
     // Ticket F11 face (owner ruling ㉙): on the SAME hermetic vault with NO
     // resolvable model, scrub hard-fails exit 5 with the named reason — never
     // a silent rules-only exit 0.
@@ -413,25 +392,7 @@ async function main(): Promise<void> {
       ["/c", shimB, "scrub", "--in", scrubIn, "--out", outB, "--mode", "partial", "--model-dir", join(repoRoot, "models", "ner-cn-v3")],
       { env: { ...process.env, LCA_VAULT_ROOT: vaultA }, timeout: 300_000 },
     );
-    let bOk = false;
-    let bDetail = "";
-    try {
-      const receipt = lastJsonLine(scrubB.stderr);
-      const output = readFileSync(outB, "utf8");
-      const ner = receipt.ner as { available: boolean; reason?: string };
-      bOk =
-        installB.status === 0 &&
-        ortGone &&
-        scrubB.status === 0 &&
-        ner.available === false &&
-        ner.reason === "runtime_dependency_absent" &&
-        !output.includes(SECRET_EMAIL) &&
-        !output.includes(SECRET_PHONE);
-      bDetail = `install exit=${installB.status} ort-absent=${ortGone} scrub exit=${scrubB.status} reason=${ner.reason ?? "none"} surfaces-leaked=${output.includes(SECRET_EMAIL) || output.includes(SECRET_PHONE)}`;
-    } catch (error) {
-      bDetail = `install exit=${installB.status} ortGone=${ortGone} ${String(error).slice(0, 120)}`;
-    }
-    assertOk("A4.omit-optional-fallback", bOk, bDetail);
+    assertOk('A4.omit-optional-blocked',installB.status===0&&ortGone&&scrubB.status===5&&scrubB.stderr.includes('runtime_dependency_absent')&&scrubB.stdout===''&&!existsSync(outB),`install=${installB.status} runtimeAbsent=${ortGone} exit=${scrubB.status} outputAbsent=${!existsSync(outB)}`);
 
     // ══ A5 · DSH 拉取即是插件 (real host mount) ═════════════════════════════
     const rig = join(runRoot, "rig");
@@ -472,8 +433,14 @@ async function main(): Promise<void> {
       userInputGate: new UserInputGate(),
       approvalPolicy: "auto",
     });
+    teardownHost=()=>host.disposeAll();
     const vaultRig = join(rig, "vault");
     mkdirSync(vaultRig, { recursive: true });
+    const modelDir=join(repoRoot,'models','ner-cn-v3'),release=await buildReleaseManifest(modelDir);
+    mkdirSync(join(vaultRig,'models'),{recursive:true});const staging=mkdtempSync(join(vaultRig,'models','.dualform-'));
+    for(const name of Object.keys(release.assets['ner-cn-v3']!.files))copyFileSync(join(modelDir,name),join(staging,name));
+    writeInstallRecord(staging,{assetId:'ner-cn-v3',modelReleaseTag:release.modelReleaseTag,files:release.assets['ner-cn-v3']!.files,installedAt:new Date().toISOString()});
+    await commitStagedRelease(staging,vaultRig,'ner-cn-v3',release.modelReleaseTag);
     let mounted = false;
     let mountDetail = "";
     try {
@@ -494,12 +461,19 @@ async function main(): Promise<void> {
       assertOk("A5.tools-exact-names", toolsOk, JSON.stringify(names));
       const scrub = tools.find((t) => t.name === "pii_scrub_text");
       const runArgs = { text: `委托材料联系邮箱 ${SECRET_EMAIL}（合成机测材料）。` };
-      const scrubResult = await scrub!.run(runArgs, {
+      const started = await scrub!.run(runArgs, {
         threadId: "thread_t25", turnId: "turn_thread_t25", mode: "agent", callId: "c25-1",
       });
+      if(started.status!=='review_required'||started.deliveryAvailable!==false||typeof started.reviewUrl!=='string'||typeof started.jobId!=='string'||'sanitizedText'in started)throw Error('installed_dsh_review_contract_failed');
+      await waitForInAppReview(runRoot,'installed-dsh',started.reviewUrl);
+      const approved=findJobRecord(vaultRig,started.jobId).record;
+      const signedBytes=readFileSync(join(mcpJobDir(vaultRig,approved.matterId),`${started.jobId}.sanitized.txt`));
+      const signature=verifyReviewApproval(vaultRig,runArgs.text,signedBytes,undefined,approved.matterId);
+      if(signature.body.verification?.status!=='pass'||!JSON.parse(signature.body.plan!).ner.available)throw Error('installed_dsh_actual_signed_primary_ner_required');
+      const scrubResult=await scrub!.run({jobId:started.jobId},{threadId:'thread_t25',turnId:'turn_thread_t25',mode:'agent',callId:'c25-claim'});
       const mapHandle = String(scrubResult?.mapHandle ?? "");
       const sanitized = String(scrubResult?.sanitizedText ?? "");
-      const mapInVault = mapHandle.length > 0 && existsSync(join(vaultRig, mapHandle));
+      const mapInVault = mapHandle.length > 0 && existsSync(join(mcpJobDir(vaultRig,approved.matterId),mapHandle));
       assertOk(
         "A5.scrub-same-process",
         scrubResult?.status === "done" && /EMAIL_\d+/.test(sanitized) && !sanitized.includes(SECRET_EMAIL) && mapInVault,
@@ -510,10 +484,12 @@ async function main(): Promise<void> {
         { text: sanitized, mapHandle },
         { threadId: "thread_t25", turnId: "turn_thread_t25", mode: "agent", callId: "c25-2" },
       );
+      const restored=typeof back.restoreUrl==='string'?await(await fetch(back.restoreUrl)).text():'';
+      if(typeof back.restoreUrl==='string')await waitForInAppReview(runRoot,'installed-dsh-restore',back.restoreUrl);
       assertOk(
         "A5.rehydrate-roundtrip",
-        back?.status === "done" && String(back?.restoredText ?? "").includes(SECRET_EMAIL) && !String(back?.restoredText ?? "").includes("EMAIL_"),
-        `status=${String(back?.status)} restored=${String(back?.restoredText ?? "").includes(SECRET_EMAIL)}`,
+        back?.status === "done" && !('restoredText'in back) && !JSON.stringify(back).includes(SECRET_EMAIL) && restored===runArgs.text,
+        `status=${String(back?.status)} fullLocalRestoration=${restored===runArgs.text} toolPayloadHasNoOriginal=${!JSON.stringify(back).includes(SECRET_EMAIL)}`,
       );
       host.disposeAll();
     }
@@ -636,10 +612,11 @@ async function main(): Promise<void> {
     };
     walk(extractDir);
     assertOk("A9.brand-zero-hit", hits.length === 0, `${scanned} text members scanned, hits=${hits.length}${hits.length > 0 ? ` first=${hits[0]}` : ""}`);
+    completed=true;
   } finally {
-    for (const dir of cleanup) {
-      try { rmSync(dir, { recursive: true, force: true }); } catch { /* best effort */ }
-    }
+    teardownHost?.();
+    writeFileSync(join(runRoot,'evidence.json'),JSON.stringify({status:completed&&failures===0?'pass':'failed',completed,assertions:evidence.length,failures,checks:evidence,productionRelease:false},null,2));
+    console.log(JSON.stringify({evidenceRoot:runRoot,artifactsRetained:true}));
   }
 
   console.log(
@@ -649,6 +626,7 @@ async function main(): Promise<void> {
 }
 
 main().catch((error) => {
-  console.log(JSON.stringify({ ok: false, assertions: evidence.length, failures, error: String((error as Error)?.stack ?? error) }, null, 2));
+  const errorName=error instanceof Error?error.name:'unknown';
+  console.log(JSON.stringify({ ok: false, assertions: evidence.length, failures, completed:false, unexpectedFailure:true, error:errorName }, null, 2));
   process.exitCode = 1;
 });
