@@ -291,9 +291,12 @@ export interface OffsetSpan {
   score?: number;
   /** Worst-token normalized entropy (max) over the span's entity tokens. */
   entropy?: number;
+  /** An orphan I-run is model evidence requiring human boundary review. */
+  reviewRequired?: boolean;
 }
 
-// Same contiguous B-/I- decoding, but the span range comes from the tokenizer's
+// Offset decoding preserves orphan I-runs as mandatory-review candidates.
+// The span range comes from the tokenizer's
 // piece offsets (exact original-text positions). Pieces of a run share origins,
 // so a span's range is first-piece.start -> last-piece.end. When per-token
 // scores are passed, each span aggregates its worst-token margin (min) and
@@ -310,19 +313,21 @@ export function decodeOffsetSpans(
   let currentEnd = -1;
   let currentScore = Number.POSITIVE_INFINITY;
   let currentEntropy = 0;
+  let currentReviewRequired = false;
   const flush = () => {
     if (currentType !== null && currentStart >= 0 && currentEnd > currentStart) {
       const scored =
         Number.isFinite(currentScore) || currentEntropy > 0
           ? { score: currentScore, entropy: currentEntropy }
           : {};
-      spans.push({ label: currentType, start: currentStart, end: currentEnd, ...scored });
+      spans.push({ label: currentType, start: currentStart, end: currentEnd, ...scored, ...(currentReviewRequired ? { reviewRequired: true } : {}) });
     }
     currentType = null;
     currentStart = -1;
     currentEnd = -1;
     currentScore = Number.POSITIVE_INFINITY;
     currentEntropy = 0;
+    currentReviewRequired = false;
   };
   for (let i = 0; i < tokens.length; i += 1) {
     const token = tokens[i];
@@ -345,6 +350,14 @@ export function decodeOffsetSpans(
       if (entropy !== undefined && Number.isFinite(entropy) && entropy > currentEntropy) {
         currentEntropy = entropy;
       }
+    } else if (label.startsWith("I-")) {
+      flush();
+      currentType = label.slice(2);
+      currentStart = pieceOffsets[i]![0];
+      currentEnd = pieceOffsets[i]![1];
+      currentReviewRequired = true;
+      if (margin !== undefined && Number.isFinite(margin)) currentScore = margin;
+      if (entropy !== undefined && Number.isFinite(entropy)) currentEntropy = entropy;
     } else {
       flush();
     }

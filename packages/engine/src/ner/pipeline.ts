@@ -104,6 +104,7 @@ function emitRelative(
       type: span.label,
       ...(span.score !== undefined ? { score: span.score } : {}),
       ...(span.entropy !== undefined ? { entropy: span.entropy } : {}),
+      ...(span.reviewRequired ? { reviewRequired: true } : {}),
     });
   }
 }

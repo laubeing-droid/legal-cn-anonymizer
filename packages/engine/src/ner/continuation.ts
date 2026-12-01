@@ -41,6 +41,8 @@ export interface NerSpan {
   score?: number;
   /** Worst-token normalized entropy (max); the hesitation signal. */
   entropy?: number;
+  /** Recovered incomplete BIO boundary; survives stitching until review. */
+  reviewRequired?: boolean;
 }
 
 export interface ContinuationOptions {
@@ -96,6 +98,7 @@ export function mergeContinuations(
           ...(last.entropy !== undefined || span.entropy !== undefined
             ? { entropy: Math.max(last.entropy ?? 0, span.entropy ?? 0) }
             : {}),
+          ...(last.reviewRequired || span.reviewRequired ? { reviewRequired: true } : {}),
         };
         mergedCount += 1;
         continue;

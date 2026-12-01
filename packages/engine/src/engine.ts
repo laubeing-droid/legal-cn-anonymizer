@@ -421,7 +421,8 @@ export function mergeRuleAndNerSpans(
     ...nerSpans.flatMap((span) => {
       const category = nerCategory(canon, span.type);
       if (category === null) return [];
-      const provenance = calibratedTier(span.type, span.entropy, options.calibration, { modelSha256: options.modelSha256 ?? "", rulesSha256: canon.sourceSha256 });
+      const recovered = span.reviewRequired === true;
+      const provenance = recovered ? "defaultMasked" as const : calibratedTier(span.type, span.entropy, options.calibration, { modelSha256: options.modelSha256 ?? "", rulesSha256: canon.sourceSha256 });
       return [
         {
           start: span.start,
@@ -432,7 +433,8 @@ export function mergeRuleAndNerSpans(
           ...(span.score !== undefined ? { score: span.score } : {}),
           ...(span.entropy !== undefined ? { entropy: span.entropy } : {}),
           codeLabel: category.label,
-          signal: provenance === "modelConfirmed" ? "model-confident" as const : "model-hesitant" as const,
+          signal: recovered ? "review-candidate" as const : provenance === "modelConfirmed" ? "model-confident" as const : "model-hesitant" as const,
+          ...(recovered ? { reason: "orphan_bio_I_requires_review" } : {}),
         },
       ];
     }),

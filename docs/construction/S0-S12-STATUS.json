@@ -20,7 +20,8 @@
       "offline_bundle_actual_exclusive_round_12": "workspace/施工门禁/prod-distribution-exclusive-actual.log",
       "whole_windows_portable_same_host_only": "workspace/施工门禁/prod-windows-portable-runtime-first.log",
       "primary_tokenizer_actual_contract_and_ab": "packages/engine/eval/results/production-primary-tokenizer-rework.json",
-      "xls_in_app_browser_signed_native_delivery_and_portable_v2": "packages/engine/eval/results/production-rework-round5.json"
+      "xls_in_app_browser_signed_native_delivery_and_portable_v2": "packages/engine/eval/results/production-rework-round5.json",
+      "orphan_bio_actual_candidates_require_review": "packages/engine/eval/results/production-orphan-review-rework.json"
     },
     "unclosed": ["recognition_and_verifier_quality", "all_format_payloads_and_review_delivery", "priority_calibration_and_integration", "clean_offline_Windows", "1000_multiformat_and_8h_endurance", "final_frozen_full_regression"]
   },

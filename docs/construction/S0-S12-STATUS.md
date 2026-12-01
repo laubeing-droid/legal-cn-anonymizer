@@ -13,6 +13,8 @@ Status values: `PENDING`, `IN_PROGRESS`, `COMPLETED_LOCAL`, `CLOSED_BLOCK_EXTERN
 
 2026-12-02 XLS追加：四轮互不重叠机制22项、兼容Office机制28项；另真实编译CLI/主NER/内置浏览器145逐项决定/完整二进制签署/篡改拒绝/兼容Office重开11项已取得证据。27个非敏感误报明确保留，复杂公式和未支持载荷仍未闭。第二便携候选固定6fa1f28，补齐10视觉资产与许可后在同机最小PATH实跑，不等于干净Windows或模型质量达门。见round5证据，整体验收仍未通过。
 
+2026-12-02 孤立BIO I片段追加：5份真实主模型/引擎回执中恢复2段为强制待审遮蔽，另1段由完整字段规则覆盖、2段仍被纯度门拒绝；2/4和6/12的片段保护不是完整实体恢复，5份均不可自动交付。原生帧重放/续行2回归通过，只属机制证据，原始实际推理与失败诊断均留存；生产质量仍不合格。
+
 | Wave | Status | Notes |
 |---|---|---|
 | S0 | COMPLETED_LOCAL | traceable workspace, upstream lock, license ledger, local-only boundary |
