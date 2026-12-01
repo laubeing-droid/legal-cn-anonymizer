@@ -11,7 +11,9 @@
 //   A2  standalone 下载即用 — `npm i -g --prefix` from the tarball on clean
 //       ground; bin shims land; `lca --version` emits the identity triple;
 //       `scrub` on synthetic text exits 0 with a signed sanitization-report-v1
-//       receipt; original surfaces never leak into the output.
+//       receipt (model resolvable via --model-dir, the F11 remediation);
+//       model-less scrub hard-fails exit 5 model_unavailable (F11, ruling ㉙);
+//       original surfaces never leak into the output.
 //   A3  doctor (版本漂移机制 #5) — installed face reports EP presence +
 //       model not-installed honestly; the repo-build face re-verifies the
 //       master model against its pinned SHA-256 manifest (integrity ok).
@@ -245,7 +247,7 @@ async function main(): Promise<void> {
       installA.status === 0 && existsSync(shimA) && existsSync(join(prefixA, "legal-cn-anonymizer.cmd")),
       `exit=${installA.status}; bin shims: ${existsSync(shimA)} + ${existsSync(join(prefixA, "legal-cn-anonymizer.cmd"))} (${installA.stderr.slice(-120).replace(/\s+/g, " ")})`,
     );
-    const vaultA = join(runRoot, "vault-a"); // hermetic: model resolution stays rules-only
+    const vaultA = join(runRoot, "vault-a"); // hermetic vault: matter ledgers only; model resolves via --model-dir master
     const versionRun = run("cmd.exe", ["/c", shimA, "--version"], { timeout: 60_000 });
     const triple = lastJsonLine(versionRun.stdout) as Record<string, string>;
     assertOk(
@@ -260,9 +262,15 @@ async function main(): Promise<void> {
     const scrubIn = join(runRoot, "synthetic-input.txt");
     const scrubOut = join(runRoot, "synthetic-output.txt");
     writeFileSync(scrubIn, SCRUB_INPUT, "utf8");
+    // Ticket F11 (owner ruling ㉙): a scrub with NO model resolvable is a hard
+    // exit-5 model_unavailable — so the exit-0 "下载即用" face of §D7 #2 runs
+    // with the model resolvable via --model-dir (the remediation F11 itself
+    // names; simulates a completed 首跑拉取). The model-less face keeps its
+    // own named assertion right below.
     const scrubRun = run(
       "cmd.exe",
-      ["/c", shimA, "scrub", "--in", scrubIn, "--out", scrubOut, "--mode", "partial"],
+      ["/c", shimA, "scrub", "--in", scrubIn, "--out", scrubOut, "--mode", "partial",
+        "--model-dir", join(repoRoot, "models", "ner-cn-v3")],
       { env: { ...process.env, LCA_VAULT_ROOT: vaultA }, timeout: 300_000 },
     );
     let scrubReceipt: Record<string, unknown> = {};
@@ -284,6 +292,19 @@ async function main(): Promise<void> {
       scrubDetail = `exit=${scrubRun.status} parse-fail: ${String(error)} stderr=${scrubRun.stderr.slice(-200).replace(/\s+/g, " ")}`;
     }
     assertOk("A2.scrub", scrubOk, scrubDetail);
+    // Ticket F11 face (owner ruling ㉙): on the SAME hermetic vault with NO
+    // resolvable model, scrub hard-fails exit 5 with the named reason — never
+    // a silent rules-only exit 0.
+    const noModelRun = run(
+      "cmd.exe",
+      ["/c", shimA, "scrub", "--in", scrubIn, "--out", join(runRoot, "synthetic-output-nomodel.txt"), "--mode", "partial"],
+      { env: { ...process.env, LCA_VAULT_ROOT: vaultA }, timeout: 300_000 },
+    );
+    assertOk(
+      "A2.scrub-no-model-hard-exit5",
+      noModelRun.status === 5 && noModelRun.stderr.includes("model_unavailable"),
+      `exit=${noModelRun.status} stderr=${noModelRun.stderr.slice(0, 120).replace(/\s+/g, " ")}`,
+    );
 
     // ══ A2 · mcp entries (ticket F16) ═══════════════════════════════════════
     // Spawn entry (①): the installed `lca mcp` boots the stdio MCP service —

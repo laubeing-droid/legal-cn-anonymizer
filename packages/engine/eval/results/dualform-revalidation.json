@@ -1,0 +1,58 @@
+{
+  "schemaVersion": "ticket25-dualform-revalidation-v1",
+  "ranAt": "2026-12-01",
+  "session": "票25 双形态发布面独立复验收口（编排器复派；一处机测断言对齐票F11 业主裁决，零产品代码改动零新增依赖）",
+  "implementationProvenance": {
+    "ticket25Commit": "cadf113",
+    "gateReworkCommit": "a473384",
+    "isAncestorOfHead": true,
+    "headAtRevalidation": "6ba05df",
+    "allAncestorsOfHead": true
+  },
+  "ticketFace": {
+    "singlePackageDoubleEntry": "bin={lca,legal-cn-anonymizer}→dist/cli/lca.js; exports['.']=engine, exports['./dsh']=dist/dsh.js (plugin), exports['./mcp']=dist/mcp/stdio.js (F16), exports['./package.json']",
+    "channelDeclarationContract": "package.json dsh.channel=public (host closed set public/controlled) + dsh.bundle.patch=./dsh/cordis.patch.yml; no declaration = bridge_channel_missing, unregistered channel = bridge_channel_unknown (fail-closed named refusals)",
+    "versionDriftFiveMechanisms": {
+      "singleVersionSource": "src/identity.ts reads package.json (only version source); CLI --version and plugin status() both emit {package,version,modelReleaseTag,channel}",
+      "receiptSignature": "creator=<pkg>@<version> on receipts (scrub/restore/clip/lapx/rules faces) and code-table headers (src/ledger/ledger.ts creatorTag)",
+      "schemaVersionGate": "ledger load: newer generation → ledger_schema_newer named refusal; unknown generation → ledger_schema_unsupported (fail-closed, no silent approximation)",
+      "vaultFileLock": "src/ledger/matterlock.ts O_EXCL exclusive-create (ticket 25 hardening); two copies racing → loser reads winner's live pid → exit 4 matter_busy; stale dead-pid lock takeover loop",
+      "doctorCommand": "lca doctor → doctor-report-v0: identity triple + engines.node self-read + EP presence + model origin/SHA-256 integrity vs pinned manifest + vault creator drift evidence"
+    },
+    "dependencyIsolation": "onnxruntime-node 1.31.1 = optionalDependencies only; @deepseek-ai/dsh-tools = peerDependencies + peerDependenciesMeta.optional=true; engines.node >=26",
+    "tarballHygiene": "files=[dist,!dist/release,dsh,rules]; models/fonts/node_modules never in package"
+  },
+  "machineAcceptance": {
+    "command": "npm run verify:dualform (npm script → node tools/verify-dualform.ts)",
+    "firstRunAsFound": {
+      "exit": 1,
+      "assertions": 34,
+      "failures": 1,
+      "failingCheck": "A2.scrub exit=5 model_unavailable vs old assertion exit-0",
+      "diagnosis": "票25 断言写于 cadf113（2026-11-29 06:52，当时无模=软 exit 0）；票F11 c71b57d（同日，业主裁决㉙=模型缺失也硬失败）改为硬 exit 5，机测未随后对齐。F14/F16 两轮收口均如实记录同一失败签名挂账待业主拍板（0b5a84b 明载）。本会话按业主已拍板的 F11 裁决对齐机测：正向面走 F11 自点名补救通道 --model-dir（模拟首跑拉取完成态）保 exit-0 断言；新增 A2.scrub-no-model-hard-exit5 把无模硬失败面也钉进机测。零产品代码改动。"
+    },
+    "finalRun": {
+      "exit": 0,
+      "ok": true,
+      "assertions": 35,
+      "failures": 0,
+      "groups": {
+        "A1_pack_manifest": "tgz legal-cn-anonymizer-0.0.0.tgz 276598 bytes; 90 members, leaks=0 (no node_modules/models/assets/tgz); faces dist/dsh.js + dsh/cordis.patch.yml + dist/cli/lca.js + dist/mcp/stdio.js; manifest name/bin/exports./dsh/exports./mcp/channel=public/engines>=26/ort optional-only/peer optional 全钉",
+        "A2_standalone": "npm i -g --prefix exit 0 both bin shims; --version triple {legal-cn-anonymizer,0.0.0,not-installed,public}; scrub --model-dir master exit 0 report-v1 creator=legal-cn-anonymizer@0.0.0 ner=available tag=26.11.28 spans=2 surfaces-leaked=false; no-model scrub exit 5 named model_unavailable (F11 ㉙); lca mcp full handshake serverInfo=legal-cn-anonymizer tools=13 all pii_*",
+        "A3_doctor": "installed face ep=present model=none/not-installed honest; repo face model=master/26.11.28/ok (pinned SHA-256 integrity)",
+        "A4_omit_optional": "ort physically absent → scrub exit 0 reason=runtime_dependency_absent rules-only delivery, surfaces-leaked=false (本机 npm 对 global 安装忽略 --omit=optional 实测在案, 物理移除实现该态)",
+        "A5_dsh_plugin": "rig tree npm install → real DshPluginHost mountPackage: status=started module=juscite.bridge.legal-cn-anonymizer through channel gate + exports['./dsh'] resolution; tools exactly [pii_rehydrate_text,pii_scrub_text]; same-process scrub→rehydrate roundtrip identity; map only inside vaultDir; plugin status() triple",
+        "A6_A7_tamper_negatives": "strip dsh.channel → bridge_channel_missing; forge unregistered channel npm:legal-cn-anonymizer → bridge_channel_unknown (篡改渠道声明必拒装)",
+        "A8_version_drift": "code-table-v2 → ledger_schema_newer named refusal; v1 table readable across upgrade (向后兼容一版) creator signed; two copies one matter → second exit 4 matter_busy; release then re-acquirable",
+        "A9_brand": "shipped tarball 90 text members scanned, hits=0 (word list = 施工门禁 BRAND_RE same source, escaped assembly)"
+      }
+    }
+  },
+  "crossChecks": {
+    "fullRegression": { "command": "npm test (node --test test/)", "tests": 401, "pass": 401, "fail": 0, "suites": 21, "durationMs": 351213, "exit": 0, "baselineParity": "与票23 收口后基线 401/401 持平零回归（dualform 单测 10 件在内）" },
+    "tscBuild": { "command": "npm run build", "exit": 0 },
+    "verifyDist": { "command": "npm run verify:dist", "exit": 0, "nerFiles": 6, "fontFiles": 2, "fontBytes": 16438472, "zipBytes": 154518856, "elapsedMs": 27592 },
+    "brandGate": { "command": "node 施工门禁/gate.mjs brands legal-cn-anonymizer (workspace root)", "scannedFiles": 418, "hitCount": 7, "hitsAllInKnownLegacyPaths": "packages/engine/eval/results/{docx-revalidation.json 5, image-revalidation.json 1, ner-revalidation.json 1} 来源注记行（票面口径记录不修）; 华宇两处旧遗留（eval/results/v42/gliner.json + tests/recognizers/test_production_heterogeneous_v42.py）已被票F6 64d3ec4 rebrand 清零, HEAD 实测 grep 零命中" }
+  },
+  "notes": "本会话改动仅 tools/verify-dualform.ts（A2 对齐 F11 业主裁决㉙ + 新增无模硬 exit5 断言）+ 本留数文件；零产品代码改动零新增依赖。发布面维持业主令口径：.tgz 落 dist/release/ 不发布，渠道（npm public vs 内网）业主定时问。瞬态 crashpad debug.log 历轮惯例不入库。性能双门按施工单 §0-7 只在波末验收把关本票未设卡。"
+}
