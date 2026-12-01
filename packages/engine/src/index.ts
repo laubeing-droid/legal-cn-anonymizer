@@ -481,6 +481,7 @@ export {
   LAPX_SCHEMA_VERSION,
   PortableError,
   lapxNow,
+  exportCodeTableToLapx,
   migrateLapxPrivateToCodeTable,
   sealLapx,
   unsealLapx,

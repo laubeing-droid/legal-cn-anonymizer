@@ -238,6 +238,16 @@ export function migrateLapxPrivateToCodeTable(state: unknown): MigratedMatter {
   if (typeof priv.matter_id !== "string" || priv.matter_id.length === 0) {
     throw new PortableError("sealed state has no matter_id");
   }
+  const extension = (state as Record<string, unknown>).lca_portable as
+    { codeTable?: { schemaVersion?: string; matterId?: string }; receipts?: unknown[] } | undefined;
+  if (extension !== undefined) {
+    if (extension.codeTable?.schemaVersion !== "code-table-v1" || extension.codeTable.matterId !== priv.matter_id) {
+      throw new PortableError("portable code table mismatch");
+    }
+    return { matterId: priv.matter_id, codeTableJson: `${JSON.stringify(extension.codeTable, null, 2)}\n`,
+      counts: { entities: Array.isArray(priv.entities) ? priv.entities.length : 0,
+        identifierAliases: Array.isArray(priv.identifier_aliases) ? priv.identifier_aliases.length : 0 } };
+  }
   const entries: Array<Record<string, unknown>> = [];
   const usedSequences = new Map<string, Set<number>>();
   const takeSequence = (prefix: string, alias: string): number => {
@@ -314,4 +324,49 @@ export function migrateLapxPrivateToCodeTable(state: unknown): MigratedMatter {
     codeTableJson: `${JSON.stringify(codeTable, null, 2)}\n`,
     counts: { entities: entityCount, identifierAliases: aliasCount },
   };
+}
+
+/** Export the complete TS table and receipts in an encrypted extension, while
+ * keeping old-reader restoration pairs in the old private-state fields.
+ * legacyState is the vault-only snapshot retained at import, never a public receipt. */
+export function exportCodeTableToLapx(
+  codeTable: { schemaVersion: string; matterId: string; entries: Array<{
+    surface: string; display: string; displayHistory: string[];
+  }>; records: unknown[] },
+  password: string,
+  options: { legacyState?: Record<string, unknown>; receipts?: unknown[] } = {},
+): { envelope: LapxEnvelope; differences: string[] } {
+  if (codeTable.schemaVersion !== "code-table-v1" || !codeTable.matterId || !Array.isArray(codeTable.entries)) {
+    throw new PortableError("unsupported code table");
+  }
+  const state = structuredClone(options.legacyState ?? {
+    schema_version: "1.0", matter_id: codeTable.matterId,
+    matter_secret_b64: randomBytes(32).toString("hex"), entities: [],
+    identifier_aliases: [], original_filename_map: {}, decisions: [],
+  });
+  if (state.matter_id !== codeTable.matterId) throw new PortableError("portable matter mismatch");
+  const entities = state.entities as Array<{ canonical_surface: string; display_alias: string }>;
+  const aliases = state.identifier_aliases as Array<{ kind: string; surface: string; alias: string }>;
+  if (!Array.isArray(entities) || !Array.isArray(aliases)) throw new PortableError("invalid legacy mapping");
+  const pairs = new Map<string, string>();
+  for (const e of entities) pairs.set(e.display_alias, e.canonical_surface);
+  for (const a of aliases) pairs.set(a.alias, a.surface);
+  for (const entry of codeTable.entries) {
+    for (const alias of new Set([entry.display, ...entry.displayHistory])) {
+      if (pairs.has(alias) && pairs.get(alias) !== entry.surface) throw new PortableError("portable alias conflict");
+      if (!pairs.has(alias)) {
+        aliases.push({ kind: "other", surface: entry.surface, alias });
+        pairs.set(alias, entry.surface);
+      }
+    }
+  }
+  const previous = state.lca_portable as { receipts?: unknown[] } | undefined;
+  // Receipt JSON is opaque: the old canonical profile bans fractional numbers,
+  // while real engine receipts contain confidence/timing fractions.
+  state.lca_portable = { codeTable, receipts: options.receipts?.map((receipt) => JSON.stringify(receipt)) ?? previous?.receipts ?? [] };
+  return { envelope: sealLapx(state, codeTable.matterId, password), differences: [
+    "Envelope salt, nonce, ciphertext and timestamp are regenerated.",
+    "lca_portable preserves TS table/receipts; old readers retain but do not execute TS mask/keep, split tags or receipts.",
+    "New display/history aliases are appended as old identifier aliases; existing legacy fields are retained.",
+  ] };
 }

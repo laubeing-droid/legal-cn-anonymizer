@@ -59,6 +59,7 @@ import {
   startReviewServer,
   unsealLapx,
   migrateLapxPrivateToCodeTable,
+  exportCodeTableToLapx,
   PortableError,
 } from "../index.ts";
 import type { CompiledCustomRules, ImageMaskBox, ImageMaskShape } from "../index.ts";
@@ -104,6 +105,8 @@ Commands:
                                              SearchRows); any violation rejects
                                              the whole document (exit 2)
   lapx            portable-project migration (ticket 24, old-repo contract):
+                    lapx export --matter <id> --out <f> [--in <receipt.json>]
+                                             encrypt ledger + receipts for old/new readers
                     lapx import --in <f>     unseal a .lapx (Scrypt+AES-GCM
                     | [--matter <id>]        envelope) and migrate the old
                     |                        matter state into this engine's
@@ -1099,17 +1102,20 @@ async function lapxImport(args: CliArgs): Promise<void> {
   const matterId = args.matter ?? envelopeMatterId;
   const vaultRoot = defaultVaultRoot();
   const ledgerPath = matterPathOrUnauthorized(vaultRoot, matterId);
-  if (existsSync(ledgerPath)) {
+  const privatePath = join(dirname(ledgerPath), "lapx-private.json");
+  if (existsSync(ledgerPath) || existsSync(privatePath)) {
     throw new Error(`matter ${matterId} already exists; refusing to overwrite (fail-closed)`);
   }
   const migrated = migrateLapxPrivateToCodeTable(state);
-  if (migrated.matterId !== matterId && args.matter !== undefined) {
+  if (migrated.matterId !== matterId) {
     throw new Error(
       `portable_project_matter_mismatch: envelope is ${migrated.matterId}, --matter said ${matterId}`,
     );
   }
   mkdirSync(dirname(ledgerPath), { recursive: true });
-  writeFileSync(ledgerPath, migrated.codeTableJson, "utf8");
+  writeFileSync(ledgerPath, migrated.codeTableJson, { flag: "wx" });
+  CodeLedger.load(ledgerPath);
+  writeFileSync(privatePath, JSON.stringify(state), { flag: "wx" });
   process.stdout.write(
     `${JSON.stringify(
       {
@@ -1124,6 +1130,19 @@ async function lapxImport(args: CliArgs): Promise<void> {
       2,
     )}\n`,
   );
+}
+
+async function lapxExport(args: CliArgs): Promise<void> {
+  if (!args.matter || !args.out) usageError("lapx export requires --matter <id> --out <file>");
+  const path = matterPathOrUnauthorized(defaultVaultRoot(), args.matter);
+  CodeLedger.load(path); // the existing schema/UNIQUE verifier owns the table contract
+  const snapshot = join(dirname(path), "lapx-private.json");
+  const result = exportCodeTableToLapx(JSON.parse(readFileSync(path, "utf8")), await readPassword(args), {
+    ...(existsSync(snapshot) ? { legacyState: JSON.parse(readFileSync(snapshot, "utf8")) } : {}),
+    ...(args.in ? { receipts: [JSON.parse(readFileSync(args.in, "utf8"))] } : {}),
+  });
+  writeFileSync(args.out, `${JSON.stringify(result.envelope, null, 2)}\n`, { flag: "wx" });
+  process.stdout.write(`${JSON.stringify({ matterId: args.matter, exported: true, differences: result.differences })}\n`);
 }
 
 // ── mcp sub-command (ticket F16): the spawn-type AI entry ───────────────────
@@ -1185,6 +1204,7 @@ async function main(): Promise<void> {
     else usageError(`rules: unknown sub-command "${subCommand}" (use list | apply)`);
   } else if (command === "lapx") {
     if (subCommand === "import") await lapxImport(args);
+    else if (subCommand === "export") await lapxExport(args);
     else usageError(`lapx: unknown sub-command "${subCommand}" (use import)`);
   } else if (command === "doctor") {
     process.exit(await doctor());
