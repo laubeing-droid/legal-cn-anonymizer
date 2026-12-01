@@ -783,9 +783,13 @@ rules:
     category: age
     pattern: '(?:年龄|年纪)\s*[:：为是]?\s*(\d{1,3})(?!\d)'
     group: 1
+  - id: age.individual.prose
+    category: age
+    pattern: '(?:(?:该人|被害人|证人|当事人)(?:为|系)?未成年人[，,]?\s*(?:年满|现年)|该未成年人(?:年满|现年)|(?:被害人|证人|当事人)(?:系|年满|现年))\s*(\d{1,3})\s*(?:周岁|岁)'
+    group: 1
   - id: ethnicity.list
     category: ethnicity
-    pattern: '((?:汉|蒙古|回|藏|维吾尔|苗|彝|壮|布依|朝鲜|满|侗|瑶|白|土家|哈尼|哈萨克|傣|黎|傈僳|佤|畲|高山|拉祜|水|东乡|纳西|景颇|柯尔克孜|土|达斡尔|仫佬|羌|布朗|撒拉|毛南|仡佬|锡伯|阿昌|普米|塔吉克|怒|乌孜别克|俄罗斯|鄂温克|德昂|保安|裕固|京|塔塔尔|独龙|鄂伦春|赫哲|门巴|珞巴|基诺)族)(?![\u4e00-\u9fa5])'
+    pattern: '((?:汉|蒙古|回|藏|维吾尔|苗|彝|壮|布依|朝鲜|满|侗|瑶|白|土家|哈尼|哈萨克|傣|黎|傈僳|佤|畲|高山|拉祜|水|东乡|纳西|景颇|柯尔克孜|土|达斡尔|仫佬|羌|布朗|撒拉|毛南|仡佬|锡伯|阿昌|普米|塔吉克|怒|乌孜别克|俄罗斯|鄂温克|德昂|保安|裕固|京|塔塔尔|独龙|鄂伦春|赫哲|门巴|珞巴|基诺)族)(?=人(?:[，。；、,\s]|$)|(?![\u4e00-\u9fa5]))'
     group: 1
   - id: nationality.guide
     category: nationality
@@ -800,11 +804,11 @@ rules:
   # --- address / postal ----------------------------------------------------
   - id: addr.label.colon
     category: address_label
-    pattern: '(?:住所地|经常居住地|户籍地址|户籍所在地|送达地址|居住地址|注册地址|经营场所|项目地址|工程地址|办公地址|住址|住所|地址)\s*[:：]\s*([^，。；、\n]{4,60})'
+    pattern: '(?:住所地|经常居住地|户籍地址|户籍所在地|送达地址|居住地址|注册地址|经营场所|项目地址|工程地址|办公地址|住址|住所|地址)[^\S\r\n\v\f\u0085\u2028\u2029]*[:：][^\S\r\n\v\f\u0085\u2028\u2029]*([^\s\u0085，。；、][^，。；、\r\n\v\f\u0085\u2028\u2029]{3,59})'
     group: 1
   - id: addr.label.zai
     category: address_label
-    pattern: '(?:住所地在|户籍在|住址在|居住地在|住在)([^，.。；、\n]{4,60})'
+    pattern: '(?:住所地在|户籍在|住址在|居住地在|住在)[^\S\r\n\v\f\u0085\u2028\u2029]*([^\s\u0085，.。；、][^，.。；、\r\n\v\f\u0085\u2028\u2029]{3,59})'
     group: 1
   - id: postal.code
     category: postal_code
@@ -868,6 +872,11 @@ rules:
     category: uscc
     pattern: '(?<![0-9A-HJ-NPQRTUWXY])[0-9A-HJ-NPQRTUWXY]{2}\d{6}[0-9A-HJ-NPQRTUWXY]{10}(?![0-9A-HJ-NPQRTUWXY])'
     checksum: uscc
+  - id: org.code.legacy.label
+    category: generic_no
+    pattern: '(?:组织机构代码证(?:号|编号)?|组织机构代码)\s*[:：为是]?\s*([0-9A-Z]{8}-?[0-9Xx])(?![0-9A-Za-z-])'
+    group: 1
+    note: Label-guided legacy identifier shape; no USCC or new checksum claim.
   - id: org.rep.label
     category: org_rep
     pattern: '(?:法定代表人|负责人|经营者|代表人|清算组负责人)\s*[:：]\s*([^，。；、\n]{2,25})'
@@ -890,7 +899,7 @@ rules:
     pattern: '(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t|tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}'
   - id: court.actor.label
     category: court_actor
-    pattern: '(?:审判长|审判员|代理审判员|助理审判员|人民陪审员|书记员|检察员|公诉人|承办检察员|主审法官|执行员)\s*[:：]\s*([^，。；、\n]{2,20})'
+    pattern: '(?:审判长|审判员|代理审判员|助理审判员|人民陪审员|书记员|检察员|公诉人|承办检察员|主审法官|执行员|代理律师|律师)\s*[:：]\s*([^，。；、\n]{2,20})'
     group: 1
   # --- contact ---------------------------------------------------------------
   - id: phone.mobile
@@ -898,7 +907,7 @@ rules:
     pattern: '(?<!\d)1[3-9]\d{9}(?!\d)'
   - id: phone.mobile.folded.guide
     category: phone
-    pattern: '(?:手机号(?:码)?|手机|联系电话|联系电话号码)\s*[:：为是]?\s*(1[\s\u200b\ufeff]{0,2}[3-9](?:[\s\u200b\ufeff]{0,2}\d){9})(?!\d)'
+    pattern: '(?:手机号(?:码)?|手机|联系电话(?:号码)?|电话号码|电话)\s*[:：为是]?\s*(1[\s\u200b\ufeff]{0,2}[3-9](?:[\s\u200b\ufeff]{0,2}\d){9})(?!\d)'
     group: 1
   - id: phone.landline
     category: landline
@@ -919,6 +928,10 @@ rules:
   - id: url.http
     category: url
     pattern: 'https?://[A-Za-z0-9._~:/?#@!$&*+,;=%\[\]()-]+'
+  - id: url.private.domain.label
+    category: url
+    pattern: '(?:个人(?:专属)?域名|私有域名|专属域名)\s*[:：为是]?\s*((?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63})(?![A-Za-z0-9_.-])'
+    group: 1
   - id: weixin.guide
     category: weixin
     pattern: '(?:微信号?是|微信号|微信)\s*(?:是\s*)?[:：]?\s*([A-Za-z][-_A-Za-z0-9]{5,19})(?![A-Za-z0-9_-])'
@@ -936,12 +949,21 @@ rules:
     pattern: '(?<!\d)\d{9,19}(?!\d)'
     context: '账号|账户'
     context_window: 12
+  - id: bank.account.long.label
+    category: bank_account
+    pattern: '(?:个人银行账号|个人银行账户|银行账号|银行账户|对公账号|对公账户)(?:号码|号)?\s*[:：为是]?\s*(\d{20,32})(?!\d)'
+    group: 1
   - id: bank.card
     category: bank_card
     pattern: '(?<!\d)\d{13,19}(?!\d)'
     checksum: luhn
     context: '银行卡|卡号|储蓄卡|借记卡|信用卡|工资卡|薪资卡'
     context_window: 12
+  - id: bank.card.folded.guide
+    category: bank_card
+    pattern: '(?:(?:银行卡|储蓄卡|借记卡|信用卡|工资卡|薪资卡)(?:卡号|号)?|卡号)\s*[:：为是]?\s*(\d(?:[\s\u200b\ufeff]{0,2}\d){12,18})(?![\s\u200b\ufeff]{0,2}\d)'
+    group: 1
+    checksum: luhn
   - id: payment.account
     category: payment_account
     pattern: '(?:支付宝(?:账号)?|微信支付(?:账号)?|收款账号|付款账号|钱包账号)\s*[:：为是]?\s*([0-9A-Za-z_@.\-]{5,30})(?![0-9A-Za-z_@.\-])'
@@ -1043,7 +1065,7 @@ rules:
   # --- sensitive --------------------------------------------------------------------
   - id: medical.record
     category: medical_record
-    pattern: '(?:病历号|病历编号|住院号|就诊卡号|门诊号|住院流水号)\s*[:：]?\s*([0-9A-Za-z-]{4,20})(?![0-9A-Za-z-])'
+    pattern: '(?:病历号|病历编号|住院号|就诊卡号|诊疗卡号|门诊号|住院流水号)\s*[:：]?\s*([0-9A-Za-z-]{4,20})(?![0-9A-Za-z-])'
     group: 1
   # --- overseas extras (canon skeleton keys beyond universe rows) --------------------
   - id: ssn.us

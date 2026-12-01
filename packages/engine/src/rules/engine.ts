@@ -119,10 +119,12 @@ export function scanCanon(
   options?: ScanCanonOptions,
 ): RuleSpan[] {
   const hits: RuleSpan[] = [];
+  // Fullwidth digits map one UTF16 unit to one unit; original text/offsets stay intact.
+  const scanText = text.replace(/[０-９]/g, digit => String.fromCharCode(digit.charCodeAt(0) - 0xff10 + 0x30));
   for (const rule of canon.rules) {
     if (!canon.categories.get(rule.category)?.enabled) continue;
     rule.re.lastIndex = 0;
-    for (let m = rule.re.exec(text); m !== null; m = rule.re.exec(text)) {
+    for (let m = rule.re.exec(scanText); m !== null; m = rule.re.exec(scanText)) {
       const fullStart = m.index;
       const fullEnd = m.index + m[0].length;
       let start = fullStart;
@@ -157,16 +159,26 @@ export function scanCanon(
         const person = options?.personSpans?.find(span => span.start === start && span.end <= end);
         if (person) end = person.end;
       }
+      if (rule.id === "addr.label.colon" || rule.id === "addr.label.zai") {
+        if (!/[^\s\u200b]/.test(scanText.slice(start, end))) end = start;
+        const nextField = /[,;]\s*(?:[\u4e00-\u9fa5]{0,6}日期|[\u4e00-\u9fa5]{0,6}金额)\s*(?:[:：为是]|(?=\d|人民币|￥|¥))/.exec(scanText.slice(start, end));
+        if (nextField) end = start + nextField.index;
+      }
+      if (rule.id === "org.rep.label" || rule.id === "court.actor.label") {
+        const nextField = /[,;]\s*[\u4e00-\u9fa5A-Za-z]{1,12}\s*[:：]/.exec(scanText.slice(start, end));
+        if (nextField) end = start + nextField.index;
+      }
       if (end > start) {
         let checksumFailed = false;
-        if (rule.checksum && !CHECKSUMS[rule.checksum]!(text.slice(start, end))) {
+        const checksumValue = rule.id === "bank.card.folded.guide" ? scanText.slice(start, end).replace(/[\s\u200b\ufeff]/g, "") : scanText.slice(start, end);
+        if (rule.checksum && !CHECKSUMS[rule.checksum]!(checksumValue)) {
           checksumFailed = true;
         }
         let guardsPass = true;
         if (guardsPass && rule.contextRe) {
           const lo = Math.max(0, start - rule.contextWindow);
           const hi = Math.min(text.length, end + rule.contextWindow);
-          if (!rule.contextRe.test(text.slice(lo, hi))) guardsPass = false;
+          if (!rule.contextRe.test(scanText.slice(lo, hi))) guardsPass = false;
         }
         if (guardsPass && rule.rejectRe && rule.rejectRe.test(m[0])) guardsPass = false;
         if (guardsPass) {
@@ -201,6 +213,19 @@ export function scanCanon(
       if (m[0].length === 0) rule.re.lastIndex += 1; // zero-width guard
     }
   }
+  // A role label protects the actor's name, not a following independently detected identifier.
+  for (const actor of hits.filter(hit => hit.ruleId === "court.actor.label")) {
+    const identifier = hits.filter(hit => (hit.track === "mask" || hit.reason !== undefined) && hit.start > actor.start && hit.start < actor.end).sort((a, b) => a.start - b.start)[0];
+    if (identifier) actor.end = identifier.start;
+  }
+  // Trim only a proven monetary/date clause, never an assumed two/three-character name.
+  for (const hit of hits.filter(hit => hit.ruleId === "org.rep.label")) {
+    const boundary = hits.filter(keep => keep.track === "keep" && keep.start > hit.start && keep.start < hit.end && (
+      keep.type === "money" && /(?:欠款|金额|支付|赔偿)\s*$/.test(scanText.slice(hit.start, keep.start)) ||
+      keep.type === "date" && /(?:于|在|日期[:：]?)\s*$/.test(scanText.slice(hit.start, keep.start))
+    )).sort((a, b) => a.start - b.start)[0];
+    if (boundary) hit.end = boundary.start;
+  }
   // Labels without colons and suffix-style lawyer declarations use real PER boundaries.
   for (const person of options?.personSpans ?? []) {
     const prefix = text.slice(Math.max(0, person.start - 30), person.start);
@@ -234,10 +259,11 @@ export function scanCategoryStructural(
 ): RuleSpan[] {
   const categoryMeta = canon.categories.get(category);
   const hits: RuleSpan[] = [];
+  const scanText = text.replace(/[０-９]/g, digit => String.fromCharCode(digit.charCodeAt(0) - 0xff10 + 0x30));
   for (const rule of canon.rules) {
     if (rule.category !== category) continue;
     rule.re.lastIndex = 0;
-    for (let m = rule.re.exec(text); m !== null; m = rule.re.exec(text)) {
+    for (let m = rule.re.exec(scanText); m !== null; m = rule.re.exec(scanText)) {
       const fullStart = m.index;
       const fullEnd = m.index + m[0].length;
       let start = fullStart;
