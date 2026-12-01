@@ -1,0 +1,9 @@
+﻿{
+    "implementation":  "0b5a84b",
+    "passed":  3,
+    "ticket":  "F16",
+    "ancestorExit":  0,
+    "command":  "node --test test/mcp-entries.test.ts",
+    "failed":  0,
+    "log":  "workspace 施工门禁/codex-f16-tests.log"
+}
