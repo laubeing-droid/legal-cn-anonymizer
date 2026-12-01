@@ -95,12 +95,19 @@ export async function serveStdio(
   const server = createProtocolServer(core);
   server.onerror = () => { process.stderr.write("mcp_protocol_error\n"); };
   const transport = new StdioServerTransport(input, output);
-  await server.connect(transport);
-  // stdin EOF (client exit) is the shutdown signal; mirror it into the
-  // transport so the SDK lifecycle and the core teardown both complete.
-  await new Promise<void>((resolve) => {
-    input.once("end", () => resolve());
-  });
-  await server.close();
-  await core.close();
+  const ended = Promise.withResolvers<void>();
+  input.once("end", ended.resolve);
+  input.once("close", ended.resolve);
+  input.once("error", ended.reject);
+  server.onclose = ended.resolve;
+  try {
+    if (input.readableEnded || input.destroyed) ended.resolve();
+    await Promise.all([server.connect(transport), ended.promise]);
+  } finally {
+    input.off("end", ended.resolve);
+    input.off("close", ended.resolve);
+    input.off("error", ended.reject);
+    try { await server.close(); }
+    finally { await core.close(); }
+  }
 }

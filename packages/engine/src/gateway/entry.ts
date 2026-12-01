@@ -93,8 +93,13 @@ try {
     const onSignal = (): void => handle.abort();
     process.on("SIGINT", onSignal);
     process.on("SIGTERM", onSignal);
-    await handle.closed;
-    process.exit(0);
+    try {
+      await handle.closed;
+      process.exitCode = 0;
+    } finally {
+      process.off("SIGINT", onSignal);
+      process.off("SIGTERM", onSignal);
+    }
   } else {
     const connection = await connectGateway({
       vaultRoot: args.vaultRoot,
@@ -111,10 +116,10 @@ try {
       })}\n`,
     );
     connection.close();
-    process.exit(0);
+    process.exitCode = 0;
   }
 } catch (error) {
   const code = error instanceof GatewayError ? error.code : "connector_error";
   process.stdout.write(`${JSON.stringify({ ok: false, error: { code, message: code } })}\n`);
-  process.exit(1);
+  process.exitCode = 1;
 }

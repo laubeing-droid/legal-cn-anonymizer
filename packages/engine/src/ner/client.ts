@@ -92,8 +92,9 @@ export class NerWorkerClient {
       this.pending.clear();
     };
     worker.on("error", failAll);
-    worker.on("exit", () => {
+    worker.on("exit", (code) => {
       this.worker = null;
+      failAll(new Error(`worker exited before response: ${code}`));
     });
     this.worker = worker;
     return worker;

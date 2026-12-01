@@ -17,27 +17,20 @@ import { createMcpCore } from "./tools.ts";
 import { serveStdio } from "./protocol.ts";
 
 const noNer = process.argv.includes("--no-ner");
-const core = createMcpCore({ ner: !noNer });
-
-let shuttingDown = false;
-const shutdown = (): void => {
-  if (shuttingDown) return;
-  shuttingDown = true;
-  void core.close().then(
-    () => process.exit(0),
-    () => process.exit(1),
-  );
-};
-process.on("SIGINT", shutdown);
-process.on("SIGTERM", shutdown);
+const shutdown = (): void => { process.stdin.destroy(); };
 
 try {
-  await serveStdio(core, process.stdin, process.stdout);
-  process.exit(0);
-} catch (error) {
-  process.stderr.write(
-    `mcp runtime failure: ${error instanceof Error ? error.message : String(error)}\n`,
-  );
-  await core.close().catch(() => {});
-  process.exit(1);
+  const core = createMcpCore({ ner: !noNer });
+  process.on("SIGINT", shutdown);
+  process.on("SIGTERM", shutdown);
+  try {
+    await serveStdio(core, process.stdin, process.stdout);
+    process.exitCode = 0;
+  } finally {
+    process.off("SIGINT", shutdown);
+    process.off("SIGTERM", shutdown);
+  }
+} catch {
+  process.stderr.write("mcp runtime failure: mcp_runtime_failed\n");
+  process.exitCode = 1;
 }

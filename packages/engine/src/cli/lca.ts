@@ -1224,27 +1224,23 @@ function publicFailureCode(error: unknown): string {
 
 try {
   await main();
-  process.exit(process.exitCode ?? 0);
+  process.exitCode ??= 0;
 } catch (error) {
   if (error instanceof DeliveryError) {
     process.stderr.write(error.message + "\n");
-    process.exit(error.exitCode);
-  }
-  if (error instanceof UnauthorizedError) {
+    process.exitCode = error.exitCode;
+  } else if (error instanceof UnauthorizedError) {
     process.stderr.write(`unauthorized: ${publicFailureCode(error)}\n`);
-    process.exit(3);
-  }
-  if (error instanceof MatterBusyError || error instanceof BusyError) {
+    process.exitCode = 3;
+  } else if (error instanceof MatterBusyError || error instanceof BusyError) {
     process.stderr.write(`busy: ${error instanceof MatterBusyError ? 'matter_busy' : 'review_port_busy'}\n`);
-    process.exit(4);
-  }
-  if (error instanceof PortableError) {
+    process.exitCode = 4;
+  } else if (error instanceof PortableError) {
     // wrong password ≡ tampered file: one named failure, old contract
     process.stderr.write(`portable failure: ${error.errorCode}\n`);
-    process.exit(1);
+    process.exitCode = 1;
+  } else {
+    process.stderr.write(`runtime failure: ${publicFailureCode(error)}\n`);
+    process.exitCode = 1;
   }
-  process.stderr.write(
-    `runtime failure: ${publicFailureCode(error)}\n`,
-  );
-  process.exit(1);
 }

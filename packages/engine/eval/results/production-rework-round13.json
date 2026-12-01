@@ -1,0 +1,74 @@
+{
+  "status": "partial",
+  "productionStatus": "NOT_RELEASABLE",
+  "sourceParent": "38dcda0074eea2c61e92e2ce77066dc039c95deb",
+  "purpose": "Actual Windows native-exit fault, rejected initialization experiments, entry stream cleanup and compatibility candidate",
+  "nativeFault": {
+    "actualPackagedEighteenDocumentRound": "workspace/施工门禁/production-multiformat-run-J6u3Ps",
+    "successfulDocuments": 0,
+    "totalDocuments": 18,
+    "failure": "cli_close_timeout after signed first DOC; no actual normal process exit",
+    "actualStack": "workspace/施工门禁/prod-single-doc-exit-MsZzsT/native-thread-frames.json",
+    "observedChain": "SRW condition wait -> MSVCP140 Cnd_wait -> ORT module offsets -> onexit -> LdrShutdownProcess -> ExitProcess",
+    "specificOrtInternalFunction": "UNKNOWN",
+    "specificUpstreamIssueIdentity": "UNKNOWN",
+    "privilegeChanged": false,
+    "rawStackMemoryPublished": false,
+    "suspendedOwnedThreadsResumed": true
+  },
+  "separateDiagnosticRounds": [
+    {"evidence":"prod-single-doc-fast-exit-pair-summary.json","validCases":2,"normalExits":0,"change":"none; without/with idle MCP"},
+    {"evidence":"prod-cli-graceful-probe-laYAJ0/summary.json","validCases":1,"normalExits":0,"change":"CLI natural success exit only"},
+    {"evidence":"prod-cli-release-portable-1PEfUU/summary.json","validCases":1,"normalExits":0,"change":"release then terminate"},
+    {"evidence":"prod-native-hung-stack-aADwN7/summary.json","validCases":1,"normalExits":0,"change":"none; actual native stack collection"},
+    {"evidence":"prod-worker-cooperative-portable-iytTBT/summary.json","validCases":1,"normalExits":0,"change":"release, close worker port and await worker exit"},
+    {"evidence":"prod-main-ort-init-portable-wY3pSn/summary.json","validCases":2,"normalExits":2,"change":"main-before-entry init plus natural CLI success exit; diagnostic only"},
+    {"evidence":"prod-post-ort-init-portable-lGTSkF/summary.json","validCases":1,"normalExits":0,"change":"post-response main init"},
+    {"evidence":"prod-pre-worker-ort-init-portable-YKyhJv/summary.json","validCases":1,"normalExits":0,"change":"client pre-worker main init"},
+    {"evidence":"prod-direct-binding-init-portable-H6u5kT/summary.json","validCases":1,"normalExits":0,"change":"direct binding client init"},
+    {"evidence":"prod-early-entry-prime-portable-DhauuV/summary.json","validCases":2,"normalExits":1,"change":"entry priming; mixed result rejected"}
+  ],
+  "experimentDisposition": "All session/port/priming protocols withdrawn; no timing sleeps or exit-assertion suppression retained. Different source identities are not pooled into a pass rate.",
+  "actualPendingWorkerFix": {
+    "change":"Settle pending requests when the real worker exits without an error event",
+    "beforeAfter":"workspace/施工门禁/prod-worker-pending-exit-before-after.log",
+    "before":"still unsettled one second after actual worker exit",
+    "after":"named ner_inference_failed response",
+    "regression":"workspace/施工门禁/prod-ner-pending-exit-final.log"
+  },
+  "entryLifecycle": {
+    "evidence":"workspace/施工门禁/entry-lifecycle-freeze-20261202/freeze.json",
+    "tests":22,"passed":22,"exit":0,
+    "actualSubprocessCases":7,
+    "nativeInferenceRun":false,
+    "signalEvidence":"IPC triggers process.emit inside owned child; not native OS signal delivery",
+    "oldFailure":"Original protocol remained unsettled after input.destroy; core.close calls zero",
+    "remaining":"busy in-flight EOF requires actual frozen runtime reproduction"
+  },
+  "runtimeCounterfactual": {
+    "evidence":"workspace/施工门禁/prod-ort1243-runtime-counterfactual-ssm4WT/summary.json",
+    "runtime":"official NPM onnxruntime-node/common 1.24.3",
+    "validColdCliCases":3,"normalExits":3,"forcedKills":0,
+    "applyToShutdownDispatchMs":[0,0,0],
+    "originalForcedExitCliUnchanged":true,
+    "otherOriginalFilesByteEqual":13585,
+    "originalModelSha256":"22182b3d3b7230ddd0a52eb4762a091466ca0493caa6e4547b465d43fde0546f",
+    "inferenceSignatureGoldAndAllOwnedExitsVerified":true,
+    "diagnosticLockStill1311":"The counterfactual directory is not a distribution",
+    "shortNativeZeroAndTimeoutSample":"One transient 0+258 sample later signaled normally; terminal events and bounded sustained-wait evidence remain required"
+  },
+  "currentCandidate": {
+    "optionalRuntimePinned":"1.24.3",
+    "packageLockAndInstalledNodeCommonMatch":true,
+    "install":"workspace/施工门禁/prod-ort1243-dependency-install.log",
+    "installExit":0,
+    "retiredOldDllCleanup":"EPERM retained under .onnxruntime-node-7bZC9K16; do not kill paused research to remove it; excluded from lock-based portable assembly",
+    "build":"workspace/施工门禁/prod-ort1243-source-build.log",
+    "buildExit":0,
+    "freshFrozenPackageMultiformatAcceptance":"NOT_RUN",
+    "nativeNoticeCompletion":"in progress"
+  },
+  "windowsVm":"Official evaluation media and isolated in-app console prepared; installer at EULA, action-time confirmation pending; not installed or accepted",
+  "unclosed":["new frozen package and eighteen actual format workflows","busy EOF and packaged recovery","1000 multiformat/eight-hour workload","recognition and independent verifier qualification","clean Windows and isolated clipboard","final frozen full regression and complete native notices"],
+  "releasePushOrPr":false
+}
