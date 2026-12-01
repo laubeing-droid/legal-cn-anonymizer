@@ -10,20 +10,19 @@
 //   - exit-code contract: scrub 0 (the old --no-llm path: every requested
 //     layer ran) / rehydrate 0 or 6 (6 = tokens left unrestored)
 //
-// Detection = this engine's rules canon (regex layer). NER is not loaded on
-// this face — the honest notice says so, exactly like the old --no-llm run
-// (names etc. are REVIEW territory; never SAFE/100% claims).
+// Production delivery requires the full detector and independent verification.
+// An incomplete run never returns a successful result containing the draft.
 
 import { resolve, sep } from "node:path";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { createEngine, type DetectResult, type Engine } from "../engine.ts";
+import { createEngine, assessDelivery, type Engine } from "../engine.ts";
+import { verifyDelivery } from "../verify/verify.ts";
+import { applyReplacements } from "../writeback/text.ts";
 import { CATEGORY_LABELS, VaultMap, type Category, type Policy } from "./vaultmap.ts";
 import { ReviewArchive, reviewEventsPath } from "../review/archive.ts";
 
 export const DSH_SERVICE_NOTICE =
-  "正则层离线兜底：身份证号/手机号/银行卡/邮箱等结构化实体替换为假名，"
-  + "姓名等 NER 实体不保证命中（NER 权重不随包，姓名覆盖=人工复核兜底）；"
-  + "脱敏结果使用前须人工确认。";
+  "本地规则与NER识别；必须通过完整交付检查，需要复核的材料完成复核前不交付。";
 
 /** map handle closure: <jobId>.map.json (the old bundle contract). */
 const MAP_HANDLE_RE = /^[A-Za-z0-9_-]+\.map\.json$/;
@@ -39,6 +38,9 @@ export class DshServiceError extends Error {
 
 // Engine rule-class key → old vault category/kind (token prefix face).
 const CATEGORY_OF_TYPE: Record<string, { category: Category; kind: string }> = {
+  name: { category: "person", kind: "" },
+  org: { category: "org", kind: "" },
+  address: { category: "location", kind: "" },
   id_card: { category: "id", kind: "idcard" },
   passport: { category: "id", kind: "passport" },
   hk_macau_permit: { category: "id", kind: "permit" },
@@ -201,16 +203,6 @@ export function createLocalAnonymizerService(config: DshServiceConfig): DshServi
   mkdirSync(vaultDir, { recursive: true });
   const policy = config.policy ?? "balanced";
   const maxChars = config.maxChars ?? 200_000;
-  let enginePromise: Promise<Engine> | undefined;
-
-  const getEngine = (): Promise<Engine> => {
-    if (enginePromise === undefined) {
-      // Rules-only face (the old --no-llm 口径): no model load, no worker.
-      enginePromise = Promise.resolve(createEngine({ mode: "partial", ner: false }));
-    }
-    return enginePromise;
-  };
-
   return {
     status() {
       return { configured: true, engine: "local", policy, notice: DSH_SERVICE_NOTICE };
@@ -221,10 +213,11 @@ export function createLocalAnonymizerService(config: DshServiceConfig): DshServi
       if (text.length > maxChars) {
         throw new DshServiceError(`文本超过 ${maxChars} 字符上限，请分段`);
       }
-      const engine = await getEngine();
-      // The engine instance is reused across calls; its dispose is the host
-      // process lifecycle concern, not a per-call one.
-      const detection: DetectResult = await engine.detectText(text);
+      const engine = createEngine({ mode: "alias" });
+      let result: Awaited<ReturnType<Engine["scrubText"]>>;
+      try { result = await engine.scrubText(text); }
+      finally { await engine.dispose(); }
+      const detection = { spans: result.receipt.spans.map(span => ({ ...span, track: span.action === "keep" ? "keep" : "code" })) };
       const vault = new VaultMap(policy);
       const redactable = detection.spans
         .filter((span) => span.track !== "keep")
@@ -233,7 +226,18 @@ export function createLocalAnonymizerService(config: DshServiceConfig): DshServi
           ...(CATEGORY_OF_TYPE[span.type] ?? { category: "other" as Category, kind: "" }),
         }));
       const pairs = vault.assign(redactable);
-      const sanitized = vault.apply(text, pairs);
+      const spans = result.receipt.spans.map(span => ({ ...span,
+        action: span.action === "keep" ? "keep" as const : "code" as const,
+        code: span.action === "keep" ? undefined : pairs[text.slice(span.start, span.end)],
+      }));
+      const sanitized = applyReplacements(text, spans.map(span => ({ ...span,
+        replacement: span.action === "keep" ? text.slice(span.start, span.end) : span.code!,
+      })));
+      const verify = verifyDelivery({ inputText: text, outputText: sanitized, spans, ledger: result.ledger });
+      const decision = assessDelivery({ ...result.receipt, spans, verify });
+      if (decision.status !== "ready") {
+        throw new DshServiceError(`delivery_${decision.status}: ${decision.reasons.join(",")}`, 503);
+      }
       vault.countHits(sanitized);
 
       const jobId = nowJobId();

@@ -6,7 +6,8 @@
 // Safe boundary: the archive lives under <vaultRoot>/matters/<matterId>/ —
 // the same containment rule as the code table.
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { atomicWriteFileSync } from "../storage.ts";
 import { dirname, join } from "node:path";
 import {
   REVIEW_EVENTS_SCHEMA,
@@ -133,6 +134,6 @@ export class ReviewArchive {
       whitelist: this.whitelist,
     };
     mkdirSync(dirname(this.path), { recursive: true });
-    writeFileSync(this.path, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
+    atomicWriteFileSync(this.path, `${JSON.stringify(payload, null, 2)}\n`);
   }
 }

@@ -170,6 +170,23 @@ export interface ScrubResult {
   ledger: CodeLedger;
 }
 
+/** Public delivery is a separate decision from producing a private draft.
+ * A rule rescan alone cannot establish coverage of unknown semantic entities. */
+export function assessDelivery(receipt: ScrubReceipt): {
+  status: "ready" | "blocked" | "review_required";
+  reasons: string[];
+} {
+  const reasons: string[] = [];
+  if (!receipt.ner.available) reasons.push(`ner_${receipt.ner.reason}`);
+  if (receipt.verify.status !== "pass") reasons.push("verification_failed");
+  if (reasons.length) return { status: "blocked", reasons };
+  if (!receipt.verify.coverage.heterogeneousNerVerifier) reasons.push("independent_semantic_verifier_unavailable");
+  if (receipt.spans.some(span => span.provenance === "checksumCandidate" || span.provenance === "defaultMasked")) {
+    reasons.push("unresolved_review_candidates");
+  }
+  return { status: reasons.length ? "review_required" : "ready", reasons };
+}
+
 export interface NerEngineOptions {
   /** Explicit model directory override (bypasses vault/master resolution). */
   modelDir?: string;

@@ -82,6 +82,7 @@ export async function verifyDirAgainstSpecs(
 
 export function assertFileSpecs(files: Record<string, FileSpec>, where: string): void {
   for (const [name, spec] of Object.entries(files)) {
+    if (!/^[0-9A-Za-z][0-9A-Za-z._-]*$/.test(name)) throw new Error(`${where}: invalid file name`);
     if (typeof spec?.sha256 !== "string" || !SHA256_HEX.test(spec.sha256)) {
       throw new Error(`${where}: file ${name} has an invalid sha256 pin`);
     }
@@ -104,10 +105,12 @@ export function assertReleaseManifest(value: unknown): ReleaseManifest {
   if (typeof manifest.modelReleaseTag !== "string" || manifest.modelReleaseTag.length === 0) {
     throw new Error("release manifest has no modelReleaseTag");
   }
+  if (!/^[0-9A-Za-z][0-9A-Za-z._-]*$/.test(manifest.modelReleaseTag)) throw new Error("invalid modelReleaseTag");
   if (typeof manifest.assets !== "object" || manifest.assets === null) {
     throw new Error("release manifest has no assets map");
   }
   for (const [assetId, asset] of Object.entries(manifest.assets)) {
+    if (!/^[0-9A-Za-z][0-9A-Za-z._-]*$/.test(assetId)) throw new Error("invalid assetId");
     if (typeof asset?.files !== "object" || asset.files === null) {
       throw new Error(`release manifest asset ${assetId} has no files map`);
     }

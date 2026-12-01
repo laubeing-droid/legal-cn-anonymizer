@@ -12,7 +12,7 @@
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { writeFileSync } from "node:fs";
-import type { Engine } from "../engine.ts";
+import { assessDelivery, type Engine } from "../engine.ts";
 import type { Action } from "../modes.ts";
 import { PANEL_HTML } from "./panel.ts";
 import type { ReviewSession } from "./session.ts";
@@ -127,6 +127,8 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
     if (session.applied) throw new Error("review_already_applied");
     const plan = session.buildPlan();
     const result = await engine.scrubText(session.text, { plan });
+    const delivery = assessDelivery(result.receipt);
+    if (delivery.status !== "ready") throw new Error(`delivery_${delivery.status}: ${delivery.reasons.join(",")}`);
     session.markApplied(result.receipt.counts, options.outPath);
     if (options.ledgerPath !== undefined) session.saveLedger(options.ledgerPath);
     writeFileSync(options.outPath, result.text, "utf8");

@@ -22,7 +22,7 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import sharp from "sharp";
-import { VERSION, createEngine, type Engine, type DetectResult } from "../index.ts";
+import { VERSION, createEngine, assessDelivery, type Engine, type DetectResult } from "../index.ts";
 import { MODES, isMode, type Mode } from "../modes.ts";
 import { CodeLedger, matterLedgerPath } from "../ledger/ledger.ts";
 import {
@@ -597,9 +597,12 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
         if (!forReview) {
           const result = await engine.scrubText(doc.content);
           const receipt = result.receipt;
-          writeJobFile(vaultRoot, matterId, jobId, "sanitized", result.text);
+          const delivery = assessDelivery(receipt);
+          if (delivery.status !== "ready") receipt.verify = { ...receipt.verify, status: "blocked" };
+          if (delivery.status === "ready") writeJobFile(vaultRoot, matterId, jobId, "sanitized", result.text);
           // Full machine receipt for the local side (spans carry offsets and
           // codes, never surfaces); the AI-side answer stays category/count level.
+          mkdirSync(join(vaultRoot, "matters", matterId, "jobs"), { recursive: true });
           writeFileSync(
             join(vaultRoot, "matters", matterId, "jobs", `${jobId}.receipt.json`),
             `${JSON.stringify(receipt, null, 2)}\n`,
@@ -620,7 +623,7 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
             verify: receipt.verify,
             maskRenderings: null,
             outputSha256: receipt.outputSha256,
-            sanitizedFile: jobFileRelative(matterId, jobId, "sanitized"),
+            sanitizedFile: delivery.status === "ready" ? jobFileRelative(matterId, jobId, "sanitized") : null,
             restoredFile: null,
             restoredCount: null,
             leftoverCount: null,
@@ -644,6 +647,7 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
               residuals: receipt.verify.residuals,
             },
             ner: receipt.ner,
+            delivery,
             deliveryAvailable: record.state === "sanitized",
           };
         }
@@ -781,6 +785,7 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
     const context = live;
     settleReview(context);
     const { record, session, ledger, ledgerPath } = context;
+    if (!session.applied) throw new McpToolError("review_approval_required", "the local review must be applied before submission");
     if (record.state !== "reviewing") throw new McpToolError("review_already_applied", jobId);
     if (record.round !== roundId) {
       throw new McpToolError("round_mismatch", `job is at round ${record.round}, got ${roundId}`);
@@ -902,6 +907,7 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
     const jobId = requireString(args, "jobId");
     const { record } = findJobRecord(vaultRoot, jobId);
     if (record.state === "reviewing") throw new McpToolError("job_not_ready", "review in progress");
+    if (record.state === "blocked") throw new McpToolError("delivery_blocked", "delivery conditions not met");
     if (record.state === "delivered" || record.receivedRound !== null) {
       // Anti-double-backfill: the result slot is answered once per round;
       // replacing it requires a NEW job identifier.

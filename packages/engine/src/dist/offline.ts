@@ -8,7 +8,7 @@
 
 import AdmZip from "adm-zip";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
   assertReleaseManifest,
@@ -17,7 +17,7 @@ import {
   type PullResult,
 } from "./release.ts";
 import {
-  commitStagedRelease,
+  commitStagedReleases,
   verifyInstalledRelease,
   writeInstallRecord,
   type InstallRecord,
@@ -79,10 +79,15 @@ export async function installOfflineBundle(
   }
   const manifest = assertReleaseManifest(JSON.parse(manifestEntry.getData().toString("utf8")));
   const results: PullResult[] = [];
+  const stages: {stagingDir:string;assetId:string;tag:string}[] = [];
+  try {
   for (const assetId of assetIds(manifest)) {
     const files = manifest.assets[assetId]!.files;
     const tag = manifest.modelReleaseTag;
-    const staging = join(vaultRoot, "models", assetId, `${tag}.staging`);
+    const parent = join(vaultRoot, "models", assetId);
+    mkdirSync(parent, {recursive:true});
+    const staging = mkdtempSync(join(parent, `${tag}.staging-`));
+    stages.push({stagingDir:staging,assetId,tag});
     let count = 0;
     let bytes = 0;
     try {
@@ -114,9 +119,10 @@ export async function installOfflineBundle(
       rmSync(staging, { recursive: true, force: true });
       throw err;
     }
-    const targetDir = await commitStagedRelease(staging, vaultRoot, assetId, tag);
-    await verifyInstalledRelease(vaultRoot, assetId, tag);
-    results.push({ pulled: true, assetId, modelReleaseTag: tag, targetDir, files: count, bytes });
+    results.push({ pulled: true, assetId, modelReleaseTag: tag, targetDir: join(vaultRoot,"models",assetId,tag), files: count, bytes });
   }
+  await commitStagedReleases(stages, vaultRoot);
+  for (const stage of stages) await verifyInstalledRelease(vaultRoot,stage.assetId,stage.tag);
   return results;
+  } finally { for(const stage of stages) rmSync(stage.stagingDir,{recursive:true,force:true}); }
 }

@@ -1,0 +1,17 @@
+{
+ "status":"NOT_RELEASABLE",
+ "round":"production-rework-1",
+ "baseline":"9026457",
+ "implemented":["shared pre-output delivery decision","CLI format routing and exclusive complete-file publication","DSH/MCP unreviewed delivery blocked","review server checks before output","LAPX complete-directory import and locked export","atomic ledger/archive writes","SQLite OS-backed matter lock","verified multi-asset installation activation"],
+ "evidence":{
+  "cli":{"groups":4,"passed":4,"log":"workspace 施工门禁/prod-entry.log","realProcesses":true,"osClipboard":"NOT_RUN"},
+  "compiledEgress":{"checks":15,"failed":0,"log":"workspace 施工门禁/prod-egress.log","mechanism":"compiled CLI + official SDK child MCP + compiled DSH service, no detector mocks"},
+  "storage":{"groups":15,"passed":15,"breakdown":"5 production fault/concurrency groups + 10 existing dualform unit groups","log":"workspace 施工门禁/prod-storage-accepted.log","faults":"actual concurrent writers, SIGKILL, Windows sharing violation, installation killed at first asset rename"},
+  "lapx":{"groups":4,"passed":4,"log":"workspace 施工门禁/prod-lapx.log","oldImporter":"actual local Python cross-language bridge"},
+  "build":{"exit":0,"log":"workspace 施工门禁/prod-build.log"},
+  "brands":{"scannedFiles":445,"hits":0,"log":"workspace 施工门禁/prod-brands.log"}
+ },
+ "unclosed":["independent semantic verifier is unavailable; normal delivery currently blocked","signed and complete human review integration","format-aware review and all hidden surfaces","recognition quality blind acceptance","old-format full implementation and priority-chain contract","clean offline machine acceptance","1000-document independent corpus and 8-hour endurance"],
+ "regressions":"Full suite NOT_RUN for new production contract. Existing review-loop has two actual failures under stricter ner-disabled block, retained in prod-storage-final.log; must repair actual reviewed-success path before changing those expectations. No whole-system PASS inferred.",
+ "productionApproved":false
+}

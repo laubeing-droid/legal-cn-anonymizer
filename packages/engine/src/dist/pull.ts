@@ -13,6 +13,7 @@ import {
   createReadStream,
   createWriteStream,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
   rmSync,
 } from "node:fs";
@@ -88,7 +89,9 @@ export async function pullRelease(
   }
 
   const tag = manifest.modelReleaseTag;
-  const staging = join(vaultRoot, "models", assetId, `${tag}.staging`);
+  const parent=join(vaultRoot,"models",assetId);
+  mkdirSync(parent,{recursive:true});
+  const staging = mkdtempSync(join(parent, `${tag}.staging-`));
   let copied = 0;
   let bytes = 0;
   try {

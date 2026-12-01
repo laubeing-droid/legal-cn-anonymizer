@@ -7,7 +7,7 @@
 // then send (默认轻档先遮再发; --mode switches the mask style). The machine
 // receipt (sanitization-report-v1) goes to stderr and carries the delivery
 // check: a blocked delivery is never written out. NER runs in the ner-worker;
-// a worker failure mid-run keeps the rules-only delivery flagged, and a
+// model/runtime/worker failures block every output channel before publishing; a
 // missing model (no vault release, no local copy) is a hard exit-5 failure
 // with an offline-bundle / release-channel pointer (ticket F11 owner ruling) —
 // never a silent pass.
@@ -27,8 +27,10 @@
 // decision event in the same matter record.
 
 import { spawn } from "node:child_process";
-import { basename, dirname, join } from "node:path";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { basename, dirname, extname, join, resolve } from "node:path";
+import { randomUUID } from "node:crypto";
+import { closeSync, existsSync, fsyncSync, linkSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { atomicWriteFileSync } from "../storage.ts";
 import { fileURLToPath } from "node:url";
 import {
   CodeLedger,
@@ -56,6 +58,10 @@ import {
   saveRulesStore,
   scrubPdfBuffer,
   scrubXlsxBuffer,
+  scrubDocxBuffer,
+  scrubDoc97Buffer,
+  scrubXls97Buffer,
+  scrubMd,
   scrubImageBuffer,
   startReviewServer,
   unsealLapx,
@@ -67,6 +73,7 @@ import type { CompiledCustomRules, ImageMaskBox, ImageMaskShape } from "../index
 import { defaultVaultRoot, latestInstalledTag } from "../dist/vault.ts";
 import { PDF_FONT_ASSET_ID } from "../dist/font.ts";
 import { readClipboard, writeClipboard } from "./clipboard.ts";
+import { assessDelivery, type ScrubReceipt } from "../engine.ts";
 
 const HELP = `legal-cn-anonymizer engine CLI
 
@@ -74,7 +81,7 @@ Usage:
   lca <command> [options]
 
 Commands:
-  scrub           sanitize text (rules + NER via the ner-worker); default is
+  scrub           sanitize text/DOCX/DOC/PDF/XLSX/XLS/Markdown; default is
                   the light tier: mask first, then send (--mode switches the
                   style); the delivery check blocks a contaminated deliverable
   restore         restore sanitized text via the matter code table
@@ -132,10 +139,10 @@ Options:
                   burn/dual rasterize irreversibly — the three are mutually
                   exclusive; replace ships off by default)
   --in <file>     read input from file             (default: stdin; review requires a file;
-                  scrub: a .pdf input routes through the PDF pipeline and
+                  scrub: document inputs use their native writeback pipeline;
                   requires --out for the binary output)
-  --out <file>    write output to file             (default: stdout; review default: <in>.sanitized;
-                  required for pdf scrub)
+  --out <file>    create a new output file         (default: stdout; review default: <in>.sanitized;
+                  required for document scrub; existing targets are never replaced)
   --matter <id>   project scope: scrub shares and persists the code table,
                   restore reads it (stored under the vault directory)
   --rules <file>  custom rules store (default: <app dir>/custom-rules.json);
@@ -159,7 +166,7 @@ Options:
   --port <n>      review panel port                (default: an ephemeral free port)
   --model-dir <d> use this model directory instead of the vault/master
                   resolution (offline runs / custom installs)
-  --no-ner        disable the NER worker (rules-only path)
+  --no-ner        disable the NER worker (blocks unreviewed delivery)
   --version       print version
   -h, --help      show this help
 
@@ -178,6 +185,10 @@ Notes:
     stays the containment boundary
   - a blocked delivery check (privacy/integrity/utility gate failed) prints a
     named error and exits 1 without writing the deliverable
+  - model/runtime/worker absence exits 5 before any text, file or clipboard
+    output; pending review also blocks output; --no-ner does not bypass it
+  - image scrub is not treated as text; mask-image only paints explicit boxes
+    and does not certify that all sensitive image content has been detected
   - review: the panel URL goes to stdout; decisions are archived under the
     vault directory and the sanitized output is written at apply time
   - rules apply failures (revision conflict, duplicate/missing rule id, bad
@@ -362,7 +373,11 @@ function parseArgs(argv: readonly string[]): { command: string; subCommand: stri
 }
 
 function readInput(args: CliArgs): string {
-  return args.in !== undefined ? readFileSync(args.in, "utf8") : readFileSync(0, "utf8");
+  const bytes = readFileSync(args.in ?? 0);
+  if (bytes.includes(0) || bytes.subarray(0, 4).equals(Buffer.from("%PDF")) || bytes.subarray(0, 2).equals(Buffer.from("PK"))) {
+    throw new Error("input_binary_as_text: use the document's native extension");
+  }
+  return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
 }
 
 /** Load + compile the custom rules store when --rules is given (ticket 23).
@@ -374,13 +389,42 @@ function customRulesOption(args: CliArgs): { customRules: CompiledCustomRules } 
 
 function writeOutput(args: CliArgs, text: string): void {
   if (args.out !== undefined) {
-    writeFileSync(args.out, text, "utf8");
+    writeNewOutput(args.out, text);
     return;
   }
   process.stdout.write(text);
   if (text.length > 0 && !text.endsWith("\n")) {
     process.stdout.write("\n");
   }
+}
+
+/** Publish complete bytes without ever replacing an existing user file. */
+function writeNewOutput(path: string, data: string | Uint8Array): void {
+  const temporary = join(dirname(resolve(path)), `.lca-${randomUUID()}.tmp`);
+  const fd = openSync(temporary, "wx", 0o600);
+  try {
+    writeFileSync(fd, data);
+    fsyncSync(fd);
+  } catch (error) {
+    closeSync(fd);
+    unlinkSync(temporary);
+    throw error;
+  }
+  closeSync(fd);
+  try { linkSync(temporary, path); } finally { unlinkSync(temporary); }
+}
+
+class DeliveryError extends Error {
+  readonly exitCode: number;
+  constructor(receipt: ScrubReceipt) {
+    const decision = assessDelivery(receipt);
+    super(`delivery_${decision.status}: ${decision.reasons.join(",")}`);
+    this.exitCode = receipt.ner.available ? 1 : 5;
+  }
+}
+
+function requireDelivery(receipt: ScrubReceipt): void {
+  if (assessDelivery(receipt).status !== "ready") throw new DeliveryError(receipt);
 }
 
 /** Validate the matter id through the ledger-path guard; an invalid id is an
@@ -393,233 +437,102 @@ function matterPathOrUnauthorized(vaultRoot: string, matterId: string): string {
   }
 }
 
-/** The ner backend produced no model output this run (exit 5, the backend/
- *  dependency-unavailable tier). Two named faces:
- *  - ner_worker_failed / ner_inference_failed: the worker hit a real failure
- *    mid-run — the rules-only delivery stays (flagged) as before.
- *  - model_unavailable (ticket F11, owner ruling ㉙): no vault release and no
- *    local model copy is a run prerequisite not met — hard-failed with an
- *    offline-bundle / release-channel pointer instead of the soft exit 0. */
-function backendUnavailable(receipt: { ner: { available: boolean; reason?: string } }): boolean {
-  return (
-    !receipt.ner.available &&
-    (receipt.ner.reason === "ner_worker_failed" ||
-      receipt.ner.reason === "ner_inference_failed" ||
-      receipt.ner.reason === "model_unavailable")
-  );
-}
-
-/** The exit-5 stderr flag, named per reason. model_unavailable carries the
- *  remediation pointer (offline bundle / release channel, ticket F11). */
-function backendUnavailableNotice(receipt: { ner: { available: boolean; reason?: string } }): string {
-  const reason = receipt.ner.available ? "unknown" : String(receipt.ner.reason);
-  if (reason === "model_unavailable") {
-    return (
-      `backend unavailable: model_unavailable — the NER model is not installed ` +
-      "(no vault release, no local copy). 运行前提不满足：安装离线整包 zip 到 vault、" +
-      "或从模型发布渠道拉取（首跑拉取）、或 --model-dir 指向本地模型目录；" +
-      "本次仅规则层交付，姓名等 NER 实体不保证命中，使用前须人工确认\n"
-    );
-  }
-  return `backend unavailable: ner receipt reason=${reason} (output is rules-only; use --no-ner to silence)\n`;
-}
-
-/** Honest notice for the remaining soft NER-absence face (optional native
- *  runtime skipped by --omit=optional). model_unavailable left the soft path
- *  in ticket F11 (hard exit-5). Printed BEFORE the receipt line so the
- *  receipt stays stderr's last line on a green run. */
-function softNerNotice(receipt: { ner: { available: boolean; reason?: string } }): string | null {
-  if (receipt.ner.available) return null;
-  if (receipt.ner.reason === "runtime_dependency_absent") {
-    return (
-      `ner unavailable (${receipt.ner.reason}): rules-only output — ` +
-      "姓名等 NER 实体不保证命中，姓名覆盖=人工复核兜底；使用前须人工确认\n"
-    );
-  }
-  return null;
-}
-
 async function scrub(args: CliArgs): Promise<void> {
   if (!isMode(args.mode)) {
     usageError(`--mode must be one of ${MODES.join(", ")}`);
   }
-  // Ticket F10: a .pdf input routes through the PDF writeback family with
-  // --pdf-mode selecting the output face (burn | dual | replace; default
-  // dual — the in-place replace face ships OFF, 参考机制同口径).
-  if (args.in !== undefined && /\.pdf$/i.test(args.in)) {
-    return scrubPdf(args);
+  if (args.out !== undefined && existsSync(args.out)) throw new Error("output_already_exists");
+  if (args.in !== undefined) {
+    const format = extname(args.in).toLowerCase();
+    if ([".pdf", ".xlsx", ".docx", ".doc", ".xls", ".md", ".markdown"].includes(format)) return scrubDocument(args, format);
+    if (!["", ".txt", ".text", ".json"].includes(format)) throw new Error("input_format_unsupported: use a supported document format");
   }
-  if (args.in !== undefined && /\.xlsx$/i.test(args.in)) return scrubXlsx(args);
   const input = readInput(args);
 
   let ledger: CodeLedger | undefined;
   let ledgerPath: string | undefined;
   let lockPath: string | undefined;
-  if (args.matter !== undefined) {
-    const vaultRoot = defaultVaultRoot();
-    ledgerPath = matterPathOrUnauthorized(vaultRoot, args.matter);
-    lockPath = acquireMatterLock(vaultRoot, args.matter); // busy -> exit 4
-    ledger = CodeLedger.loadOrCreate(ledgerPath, args.matter);
-  }
-
-  const engine = createEngine({
-    mode: args.mode,
-    ...(args.noNer ? { ner: false } : {}),
-    ...(args.modelDir !== undefined ? { ner: { modelDir: args.modelDir } } : {}),
-    ...(args.seams !== undefined ? { pageSeams: args.seams } : {}),
-    ...(ledger !== undefined ? { ledger } : {}),
-    ...customRulesOption(args),
-  });
+  let engine: ReturnType<typeof createEngine> | undefined;
   try {
-    const result = await engine.scrubText(input);
-    // Delivery check gate: a blocked deliverable is never sent out.
-    if (result.receipt.verify.status === "blocked") {
-      const { gates, residuals } = result.receipt.verify;
-      const failed = Object.entries(gates)
-        .filter(([, value]) => value === "fail")
-        .map(([name]) => name)
-        .join(",");
-      process.stderr.write(
-        `delivery check blocked: ${failed} ` +
-          `(ruleResidual=${residuals.ruleResidual} ledgerSurfaceResidual=${residuals.ledgerSurfaceResidual} ` +
-          `renderDrift=${residuals.renderDrift} moneyInvariantFailures=${residuals.moneyInvariantFailures} ` +
-          `legalDateInvariantFailures=${residuals.legalDateInvariantFailures})\n`,
-      );
-      process.exitCode = 1; // return through finally so the matter lock releases
-      return;
+    if (args.matter !== undefined) {
+      const vaultRoot = defaultVaultRoot();
+      ledgerPath = matterPathOrUnauthorized(vaultRoot, args.matter);
+      lockPath = acquireMatterLock(vaultRoot, args.matter); // busy -> exit 4
+      ledger = CodeLedger.loadOrCreate(ledgerPath, args.matter);
     }
+
+    engine = createEngine({
+      mode: args.mode,
+      ...(args.noNer ? { ner: false } : {}),
+      ...(args.modelDir !== undefined ? { ner: { modelDir: args.modelDir } } : {}),
+      ...(args.seams !== undefined ? { pageSeams: args.seams } : {}),
+      ...(ledger !== undefined ? { ledger } : {}),
+      ...customRulesOption(args),
+    });
+    const result = await engine.scrubText(input);
+    requireDelivery(result.receipt);
     if (ledger !== undefined && ledgerPath !== undefined) {
       ledger.save(ledgerPath);
     }
-    const notice = softNerNotice(result.receipt);
-    if (notice !== null) process.stderr.write(notice);
     process.stderr.write(`${JSON.stringify(result.receipt)}\n`);
     writeOutput(args, result.text);
-    if (backendUnavailable(result.receipt)) {
-      process.stderr.write(backendUnavailableNotice(result.receipt));
-      process.exitCode = 5;
-      return;
-    }
-  } finally {
-    await engine.dispose();
-    if (lockPath !== undefined) releaseMatterLock(lockPath);
-  }
-}
-
-async function scrubXlsx(args: CliArgs): Promise<void> {
-  if (args.out === undefined) usageError("xlsx scrub requires --out <file>");
-  const vaultRoot = defaultVaultRoot();
-  const ledgerPath = args.matter === undefined ? undefined : matterPathOrUnauthorized(vaultRoot, args.matter);
-  const lockPath = args.matter === undefined ? undefined : acquireMatterLock(vaultRoot, args.matter);
-  let engine: ReturnType<typeof createEngine> | undefined;
-  try {
-    engine = createEngine({ mode: args.mode as "partial", ...(args.noNer ? { ner: false } : {}), ...(args.modelDir ? { ner: { modelDir: args.modelDir } } : {}), ...customRulesOption(args) });
-    let unavailableNotice: string | undefined;
-    const source = { scrubText: async (...input: Parameters<NonNullable<typeof engine>["scrubText"]>) => {
-      const result = await engine!.scrubText(...input);
-      if (backendUnavailable(result.receipt)) unavailableNotice = backendUnavailableNotice(result.receipt);
-      return result;
-    } };
-    const ledger = ledgerPath === undefined ? undefined : CodeLedger.loadOrCreate(ledgerPath, args.matter!);
-    const result = await scrubXlsxBuffer(readFileSync(args.in!), source, { ledger, file: basename(args.in!), storeRules: !args.noStoreRules, ...(args.rules ? { rulesStorePath: args.rules } : {}) });
-    if (result.writeback.residualHits !== 0 || !result.writeback.structurePreserved) throw new Error("xlsx_delivery_blocked");
-    writeFileSync(args.out!, result.xlsx);
-    if (ledgerPath !== undefined) result.ledger.save(ledgerPath);
-    process.stderr.write(JSON.stringify(result.writeback) + "\n");
-    if (unavailableNotice !== undefined) { process.stderr.write(unavailableNotice); process.exitCode = 5; }
   } finally {
     await engine?.dispose();
     if (lockPath !== undefined) releaseMatterLock(lockPath);
   }
 }
 
-// ── pdf scrub (.pdf input, ticket F10): --pdf-mode burn|dual|replace ────────
-
-function pdfModeOption(args: CliArgs): "burn" | "dual" | "replace" {
-  const value = args.pdfMode ?? "dual"; // 默认关：replace 永不作默认
-  if (value !== "burn" && value !== "dual" && value !== "replace") {
-    usageError(`--pdf-mode must be one of burn, dual, replace`);
-  }
-  return value;
-}
-
-async function scrubPdf(args: CliArgs): Promise<void> {
-  const pdfMode = pdfModeOption(args);
-  if (!isMode(args.mode)) {
-    usageError(`--mode must be one of ${MODES.join(", ")}`);
-  }
-  if (args.out === undefined) {
-    usageError("pdf scrub requires --out <file> (binary output never goes to stdout)");
-  }
-  if (!existsSync(args.in!)) {
-    throw new Error(`input_not_found: ${args.in}`);
-  }
-  let ledger: CodeLedger | undefined;
-  let ledgerPath: string | undefined;
-  let lockPath: string | undefined;
-  if (args.matter !== undefined) {
-    const vaultRoot = defaultVaultRoot();
-    ledgerPath = matterPathOrUnauthorized(vaultRoot, args.matter);
-    lockPath = acquireMatterLock(vaultRoot, args.matter); // busy -> exit 4
-    ledger = CodeLedger.loadOrCreate(ledgerPath, args.matter);
-  }
-  const engine = createEngine({
-    mode: args.mode,
-    ...(args.noNer ? { ner: false } : {}),
-    ...(args.modelDir !== undefined ? { ner: { modelDir: args.modelDir } } : {}),
-    ...(ledger !== undefined ? { ledger } : {}),
-    ...customRulesOption(args),
-  });
+async function scrubDocument(args: CliArgs, format: string): Promise<void> {
+  if (args.out === undefined) usageError("document scrub requires --out <file> (binary output never goes to stdout)");
+  if (existsSync(args.out)) throw new Error("output_already_exists");
+  if (args.in !== undefined && resolve(args.in) === resolve(args.out)) throw new Error("input_output_same_file");
+  const vaultRoot = defaultVaultRoot();
+  const ledgerPath = args.matter === undefined ? undefined : matterPathOrUnauthorized(vaultRoot, args.matter);
+  const lockPath = args.matter === undefined ? undefined : acquireMatterLock(vaultRoot, args.matter);
+  let engine: ReturnType<typeof createEngine> | undefined;
   try {
-    const bytes = readFileSync(args.in!);
-    const result = await scrubPdfBuffer(new Uint8Array(bytes), engine, { output: pdfMode });
-    // ScrubPdfResult.receipt is the engine receipt typed as unknown at the
-    // writeback seam; narrow to the faces the CLI gate needs (same fields the
-    // text path reads off the typed receipt).
-    const receipt = result.receipt as {
-      verify: {
-        status: string;
-        gates: Record<string, string>;
-        residuals: {
-          ruleResidual: number;
-          ledgerSurfaceResidual: number;
-          renderDrift: number;
-          moneyInvariantFailures: number;
-          legalDateInvariantFailures: number;
-        };
-      };
-      ner: { available: boolean; reason?: string };
-    };
-    if (receipt.verify.status === "blocked") {
-      const { gates, residuals } = receipt.verify;
-      const failed = Object.entries(gates)
-        .filter(([, value]) => value === "fail")
-        .map(([name]) => name)
-        .join(",");
-      process.stderr.write(
-        `delivery check blocked: ${failed} ` +
-          `(ruleResidual=${residuals.ruleResidual} ledgerSurfaceResidual=${residuals.ledgerSurfaceResidual} ` +
-          `renderDrift=${residuals.renderDrift} moneyInvariantFailures=${residuals.moneyInvariantFailures} ` +
-          `legalDateInvariantFailures=${residuals.legalDateInvariantFailures})\n`,
-      );
-      process.exitCode = 1;
-      return;
+    const ledger = ledgerPath === undefined ? undefined : CodeLedger.loadOrCreate(ledgerPath, args.matter!);
+    engine = createEngine({ mode: args.mode as "partial", ...(args.noNer ? { ner: false } : {}), ...(args.modelDir ? { ner: { modelDir: args.modelDir } } : {}), ...(ledger ? { ledger } : {}), ...customRulesOption(args) });
+    let calls = 0;
+    const source = { scrubText: async (...input: Parameters<NonNullable<typeof engine>["scrubText"]>) => {
+      const result = await engine!.scrubText(...input);
+      requireDelivery(result.receipt);
+      calls += 1;
+      return result;
+    } };
+    const input = readFileSync(args.in!);
+    let output: string | Uint8Array;
+    let receipt: unknown;
+    let engineReceipt: unknown;
+    let usedLedger = ledger;
+    if (format === ".pdf") {
+      const outputMode = args.pdfMode ?? "dual";
+      if (!["burn", "dual", "replace"].includes(outputMode)) usageError("--pdf-mode must be one of burn, dual, replace");
+      const result = await scrubPdfBuffer(input, source, { output: outputMode as "burn" | "dual" | "replace" });
+      output = result.pdf; engineReceipt = result.receipt; receipt = result.writeback;
+    } else if (format === ".docx") {
+      const result = await scrubDocxBuffer(input, source, { removeWatermark: true, removeComments: true });
+      if (!result.writeback.textRoundTrip || result.writeback.residualHits !== 0) throw new Error("docx_delivery_blocked");
+      output = result.docx; engineReceipt = result.receipt; receipt = result.writeback; usedLedger = result.ledger;
+    } else if (format === ".xlsx" || format === ".xls" || format === ".doc") {
+      const options = { ledger, file: basename(args.in!), storeRules: !args.noStoreRules, ...(args.rules ? { rulesStorePath: args.rules } : {}) };
+      const result = format === ".xlsx" ? await scrubXlsxBuffer(input, source, options)
+        : format === ".xls" ? await scrubXls97Buffer(input, source, options) : await scrubDoc97Buffer(input, source, options);
+      if (result.writeback.residualHits !== 0 || !result.writeback.structurePreserved) throw new Error("document_delivery_blocked");
+      output = "xlsx" in result ? result.xlsx : "xls" in result ? result.xls : result.doc;
+      receipt = result.writeback; usedLedger = result.ledger;
+    } else {
+      const result = await scrubMd(new TextDecoder("utf-8", { fatal: true }).decode(input), source, { ledger });
+      if (result.residual.status !== "pass") throw new Error("markdown_delivery_blocked");
+      output = result.md; receipt = { engine: result.receipt, anchorsInjected: result.anchorsInjected, residual: result.residual }; usedLedger = result.ledger;
     }
-    if (ledger !== undefined && ledgerPath !== undefined) {
-      ledger.save(ledgerPath);
-    }
-    const notice = softNerNotice(receipt);
-    if (notice !== null) process.stderr.write(notice);
-    process.stderr.write(`${JSON.stringify(receipt)}\n`);
-    process.stderr.write(`${JSON.stringify(result.writeback)}\n`);
-    writeFileSync(args.out, result.pdf);
-    if (backendUnavailable(receipt)) {
-      process.stderr.write(backendUnavailableNotice(receipt));
-      process.exitCode = 5;
-      return;
-    }
+    if (calls === 0) throw new Error("document_text_layer_empty_review_required");
+    if (ledgerPath !== undefined && usedLedger !== undefined) usedLedger.save(ledgerPath);
+    writeNewOutput(args.out, output);
+    if (engineReceipt !== undefined) process.stderr.write(JSON.stringify(engineReceipt) + "\n");
+    process.stderr.write(JSON.stringify(receipt) + "\n");
   } finally {
-    await engine.dispose();
+    await engine?.dispose();
     if (lockPath !== undefined) releaseMatterLock(lockPath);
   }
 }
@@ -655,6 +568,9 @@ async function review(args: CliArgs): Promise<void> {
   if (args.in === undefined) {
     usageError("review requires --in <file> (the document to review)");
   }
+  if (!["", ".txt", ".text", ".json", ".md", ".markdown"].includes(extname(args.in).toLowerCase())) {
+    throw new Error("review_format_unsupported: binary documents require a format-aware review session");
+  }
   if (!isMode(args.mode)) {
     usageError(`--mode must be one of ${MODES.join(", ")}`);
   }
@@ -668,7 +584,7 @@ async function review(args: CliArgs): Promise<void> {
   const ledger = CodeLedger.loadOrCreate(ledgerPath, matter);
   const archive = ReviewArchive.loadOrCreate(reviewEventsPath(vaultRoot, matter), matter);
   const fileLabel = basename(args.in);
-  const input = readFileSync(args.in, "utf8");
+  const input = readInput(args);
 
   const engine = createEngine({
     mode: args.mode,
@@ -780,6 +696,7 @@ async function clip(args: CliArgs): Promise<void> {
   let ledger: CodeLedger | undefined;
   let ledgerPath: string | undefined;
   let lockPath: string | undefined;
+  let engine: ReturnType<typeof createEngine> | undefined;
   if (args.matter !== undefined) {
     const vaultRoot = defaultVaultRoot();
     ledgerPath = matterPathOrUnauthorized(vaultRoot, args.matter);
@@ -789,19 +706,19 @@ async function clip(args: CliArgs): Promise<void> {
   }
   const source = args.text ?? readClipboard(); // ClipboardError -> exit 1
 
-  if (args.matter !== undefined && ledgerPath !== undefined) {
-    lockPath = acquireMatterLock(defaultVaultRoot(), args.matter); // busy -> exit 4
-    ledger = CodeLedger.loadOrCreate(ledgerPath, args.matter);
-  }
-
-  const engine = createEngine({
-    mode: args.mode,
-    ...(args.noNer ? { ner: false } : {}),
-    ...(args.modelDir !== undefined ? { ner: { modelDir: args.modelDir } } : {}),
-    ...(ledger !== undefined ? { ledger } : {}),
-    ...customRulesOption(args),
-  });
   try {
+    if (args.matter !== undefined && ledgerPath !== undefined) {
+      lockPath = acquireMatterLock(defaultVaultRoot(), args.matter); // busy -> exit 4
+      ledger = CodeLedger.loadOrCreate(ledgerPath, args.matter);
+    }
+
+    engine = createEngine({
+      mode: args.mode,
+      ...(args.noNer ? { ner: false } : {}),
+      ...(args.modelDir !== undefined ? { ner: { modelDir: args.modelDir } } : {}),
+      ...(ledger !== undefined ? { ledger } : {}),
+      ...customRulesOption(args),
+    });
     if (args.restore) {
       const ledgerForRestore = ledger!;
       const result = ledgerForRestore.restore(source);
@@ -831,27 +748,10 @@ async function clip(args: CliArgs): Promise<void> {
     }
 
     const result = await engine.scrubText(source);
-    // Delivery check gate: a blocked deliverable is never sent out.
-    if (result.receipt.verify.status === "blocked") {
-      const { gates, residuals } = result.receipt.verify;
-      const failed = Object.entries(gates)
-        .filter(([, value]) => value === "fail")
-        .map(([name]) => name)
-        .join(",");
-      process.stderr.write(
-        `delivery check blocked: ${failed} ` +
-          `(ruleResidual=${residuals.ruleResidual} ledgerSurfaceResidual=${residuals.ledgerSurfaceResidual} ` +
-          `renderDrift=${residuals.renderDrift} moneyInvariantFailures=${residuals.moneyInvariantFailures} ` +
-          `legalDateInvariantFailures=${residuals.legalDateInvariantFailures})\n`,
-      );
-      process.exitCode = 1; // return through finally so the matter lock releases
-      return;
-    }
+    requireDelivery(result.receipt);
     if (ledger !== undefined && ledgerPath !== undefined) {
       ledger.save(ledgerPath);
     }
-    const notice = softNerNotice(result.receipt);
-    if (notice !== null) process.stderr.write(notice);
     process.stderr.write(`${JSON.stringify(result.receipt)}\n`);
     writeClipboard(result.text); // the sanitized surface replaces the old one
     if (args.print) writeOutput(args, result.text);
@@ -867,12 +767,8 @@ async function clip(args: CliArgs): Promise<void> {
         })}\n`,
       );
     }
-    if (backendUnavailable(result.receipt)) {
-      process.stderr.write(backendUnavailableNotice(result.receipt));
-      process.exitCode = 5;
-    }
   } finally {
-    await engine.dispose();
+    await engine?.dispose();
     if (lockPath !== undefined) releaseMatterLock(lockPath);
   }
 }
@@ -971,7 +867,7 @@ async function maskImage(args: CliArgs): Promise<void> {
     boxes,
     args.color !== undefined ? { color: args.color } : {},
   );
-  writeFileSync(args.out, result.image);
+  writeNewOutput(args.out, result.image);
   // Receipt convention (pdf scrub parity): the writeback face goes to stderr.
   process.stderr.write(`${JSON.stringify(result.writeback)}\n`);
 }
@@ -1136,20 +1032,29 @@ async function lapxImport(args: CliArgs): Promise<void> {
   const matterId = args.matter ?? envelopeMatterId;
   const vaultRoot = defaultVaultRoot();
   const ledgerPath = matterPathOrUnauthorized(vaultRoot, matterId);
-  const privatePath = join(dirname(ledgerPath), "lapx-private.json");
-  if (existsSync(ledgerPath) || existsSync(privatePath)) {
-    throw new Error(`matter ${matterId} already exists; refusing to overwrite (fail-closed)`);
-  }
   const migrated = migrateLapxPrivateToCodeTable(state);
   if (migrated.matterId !== matterId) {
     throw new Error(
       `portable_project_matter_mismatch: envelope is ${migrated.matterId}, --matter said ${matterId}`,
     );
   }
-  mkdirSync(dirname(ledgerPath), { recursive: true });
-  writeFileSync(ledgerPath, migrated.codeTableJson, { flag: "wx" });
-  CodeLedger.load(ledgerPath);
-  writeFileSync(privatePath, JSON.stringify(state), { flag: "wx" });
+  const lock = acquireMatterLock(vaultRoot, matterId);
+  let staging: string | undefined;
+  try {
+    const target = dirname(ledgerPath);
+    if (existsSync(target)) throw new Error("portable_project_already_exists");
+    mkdirSync(dirname(target), { recursive: true });
+    staging = mkdtempSync(join(dirname(target), `.import-${matterId}-`));
+    const stagedLedger = join(staging, "code-table.json");
+    atomicWriteFileSync(stagedLedger, migrated.codeTableJson);
+    CodeLedger.load(stagedLedger);
+    atomicWriteFileSync(join(staging, "lapx-private.json"), JSON.stringify(state));
+    renameSync(staging, target);
+    staging = undefined;
+  } finally {
+    if (staging !== undefined) rmSync(staging, { recursive: true, force: true });
+    releaseMatterLock(lock);
+  }
   process.stdout.write(
     `${JSON.stringify(
       {
@@ -1168,15 +1073,20 @@ async function lapxImport(args: CliArgs): Promise<void> {
 
 async function lapxExport(args: CliArgs): Promise<void> {
   if (!args.matter || !args.out) usageError("lapx export requires --matter <id> --out <file>");
-  const path = matterPathOrUnauthorized(defaultVaultRoot(), args.matter);
-  CodeLedger.load(path); // the existing schema/UNIQUE verifier owns the table contract
-  const snapshot = join(dirname(path), "lapx-private.json");
-  const result = exportCodeTableToLapx(JSON.parse(readFileSync(path, "utf8")), await readPassword(args), {
-    ...(existsSync(snapshot) ? { legacyState: JSON.parse(readFileSync(snapshot, "utf8")) } : {}),
-    ...(args.in ? { receipts: [JSON.parse(readFileSync(args.in, "utf8"))] } : {}),
-  });
-  writeFileSync(args.out, `${JSON.stringify(result.envelope, null, 2)}\n`, { flag: "wx" });
-  process.stdout.write(`${JSON.stringify({ matterId: args.matter, exported: true, differences: result.differences })}\n`);
+  const vaultRoot = defaultVaultRoot();
+  const path = matterPathOrUnauthorized(vaultRoot, args.matter);
+  const password = await readPassword(args);
+  const lock = acquireMatterLock(vaultRoot, args.matter);
+  try {
+    CodeLedger.load(path);
+    const snapshot = join(dirname(path), "lapx-private.json");
+    const result = exportCodeTableToLapx(JSON.parse(readFileSync(path, "utf8")), password, {
+      ...(existsSync(snapshot) ? { legacyState: JSON.parse(readFileSync(snapshot, "utf8")) } : {}),
+      ...(args.in ? { receipts: [JSON.parse(readFileSync(args.in, "utf8"))] } : {}),
+    });
+    writeNewOutput(args.out, `${JSON.stringify(result.envelope, null, 2)}\n`);
+    process.stdout.write(`${JSON.stringify({ matterId: args.matter, exported: true, differences: result.differences })}\n`);
+  } finally { releaseMatterLock(lock); }
 }
 
 // ── mcp sub-command (ticket F16): the spawn-type AI entry ───────────────────
@@ -1251,6 +1161,10 @@ try {
   await main();
   process.exit(process.exitCode ?? 0);
 } catch (error) {
+  if (error instanceof DeliveryError) {
+    process.stderr.write(error.message + "\n");
+    process.exit(error.exitCode);
+  }
   if (error instanceof UnauthorizedError) {
     process.stderr.write(`unauthorized: ${error.message}\n`);
     process.exit(3);

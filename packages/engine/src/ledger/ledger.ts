@@ -18,9 +18,10 @@
 // Safe boundary: the mapping lives in this instance or under a matter record
 // inside the vault directory and never leaves the anonymizer process.
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { creatorTag } from "../identity.ts";
+import { atomicWriteFileSync } from "../storage.ts";
 
 export const CODE_TABLE_SCHEMA = "code-table-v1";
 
@@ -412,7 +413,7 @@ export class CodeLedger {
       ),
     };
     mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
+    atomicWriteFileSync(path, `${JSON.stringify(payload, null, 2)}\n`);
   }
 
   static load(path: string): CodeLedger {

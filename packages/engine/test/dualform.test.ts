@@ -134,7 +134,7 @@ test("matter lock: a lock file that already exists (race loser path) = busy for 
   assert.throws(() => acquireMatterLock(dir, "matter-lock-b"), MatterBusyError);
 });
 
-test("matter lock: stale (dead pid) lock is taken over; corrupt lock is taken over", () => {
+test("matter lock: stale legacy lock is taken over; corrupt legacy lock fails closed", () => {
   const dir = freshRoot("lca-dualform-lock3-");
   const path = matterLedgerPath(dir, "matter-lock-c");
   const lockPath = join(dirname(path), "lock.json");
@@ -148,9 +148,7 @@ test("matter lock: stale (dead pid) lock is taken over; corrupt lock is taken ov
   const taken = acquireMatterLock(dir, "matter-lock-c");
   assert.equal(JSON.parse(readFileSync(taken, "utf8")).pid, process.pid);
   releaseMatterLock(taken);
-  // corrupt payload: not a live holder — takeover
+  // An incomplete older application lock has no provable dead owner.
   writeFileSync(lockPath, "not-json", "utf8");
-  const recovered = acquireMatterLock(dir, "matter-lock-c");
-  assert.equal(JSON.parse(readFileSync(recovered, "utf8")).pid, process.pid);
-  releaseMatterLock(recovered);
+  assert.throws(() => acquireMatterLock(dir, "matter-lock-c"), MatterBusyError);
 });
