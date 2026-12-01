@@ -55,6 +55,7 @@ import {
   applyRulesChange,
   saveRulesStore,
   scrubPdfBuffer,
+  scrubXlsxBuffer,
   scrubImageBuffer,
   startReviewServer,
   unsealLapx,
@@ -152,6 +153,7 @@ Options:
                   {x,y,width,height}; optional "shape":"rect"|"ellipse"
                   (default rect); span-style wrappers {"box":{...}} /
                   {"boxes":[...]} accepted; extra fields (score, …) ignored
+  --no-store-rules disable stored workbook header rules (default header row 1)
   --seams <list>  comma-separated character offsets where a page ends; receipt
                   spans carry their 1-based page number (页码标识)
   --port <n>      review panel port                (default: an ephemeral free port)
@@ -222,6 +224,7 @@ interface CliArgs {
   maskBoxes: ImageMaskBox[];
   passwordStdin: boolean;
   noNer: boolean;
+  noStoreRules: boolean;
   print: boolean;
   restore: boolean;
 }
@@ -238,6 +241,7 @@ function parseArgs(argv: readonly string[]): { command: string; subCommand: stri
     maskBoxes: [],
     passwordStdin: false,
     noNer: false,
+    noStoreRules: false,
     print: false,
     restore: false,
   };
@@ -332,6 +336,8 @@ function parseArgs(argv: readonly string[]): { command: string; subCommand: stri
       if (value === undefined) usageError("--boxes-file requires a file path");
       args.boxesFile = value;
       i += 1;
+    } else if (token === "--no-store-rules") {
+      args.noStoreRules = true;
     } else if (token === "--password-stdin") {
       args.passwordStdin = true;
     } else if (token === "--no-ner") {
@@ -443,6 +449,7 @@ async function scrub(args: CliArgs): Promise<void> {
   if (args.in !== undefined && /\.pdf$/i.test(args.in)) {
     return scrubPdf(args);
   }
+  if (args.in !== undefined && /\.xlsx$/i.test(args.in)) return scrubXlsx(args);
   const input = readInput(args);
 
   let ledger: CodeLedger | undefined;
@@ -495,6 +502,33 @@ async function scrub(args: CliArgs): Promise<void> {
     }
   } finally {
     await engine.dispose();
+    if (lockPath !== undefined) releaseMatterLock(lockPath);
+  }
+}
+
+async function scrubXlsx(args: CliArgs): Promise<void> {
+  if (args.out === undefined) usageError("xlsx scrub requires --out <file>");
+  const vaultRoot = defaultVaultRoot();
+  const ledgerPath = args.matter === undefined ? undefined : matterPathOrUnauthorized(vaultRoot, args.matter);
+  const lockPath = args.matter === undefined ? undefined : acquireMatterLock(vaultRoot, args.matter);
+  let engine: ReturnType<typeof createEngine> | undefined;
+  try {
+    engine = createEngine({ mode: args.mode as "partial", ...(args.noNer ? { ner: false } : {}), ...(args.modelDir ? { ner: { modelDir: args.modelDir } } : {}), ...customRulesOption(args) });
+    let unavailableNotice: string | undefined;
+    const source = { scrubText: async (...input: Parameters<NonNullable<typeof engine>["scrubText"]>) => {
+      const result = await engine!.scrubText(...input);
+      if (backendUnavailable(result.receipt)) unavailableNotice = backendUnavailableNotice(result.receipt);
+      return result;
+    } };
+    const ledger = ledgerPath === undefined ? undefined : CodeLedger.loadOrCreate(ledgerPath, args.matter!);
+    const result = await scrubXlsxBuffer(readFileSync(args.in!), source, { ledger, file: basename(args.in!), storeRules: !args.noStoreRules, ...(args.rules ? { rulesStorePath: args.rules } : {}) });
+    if (result.writeback.residualHits !== 0 || !result.writeback.structurePreserved) throw new Error("xlsx_delivery_blocked");
+    writeFileSync(args.out!, result.xlsx);
+    if (ledgerPath !== undefined) result.ledger.save(ledgerPath);
+    process.stderr.write(JSON.stringify(result.writeback) + "\n");
+    if (unavailableNotice !== undefined) { process.stderr.write(unavailableNotice); process.exitCode = 5; }
+  } finally {
+    await engine?.dispose();
     if (lockPath !== undefined) releaseMatterLock(lockPath);
   }
 }

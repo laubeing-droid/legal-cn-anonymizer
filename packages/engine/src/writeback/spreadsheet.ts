@@ -35,6 +35,8 @@ import JSZip from "jszip";
 import ExcelJS from "exceljs";
 import { Buffer } from "node:buffer";
 
+import { defaultVaultRoot } from "../dist/vault.ts";
+import { defaultRulesStorePath, loadRulesStore } from "../rules/custom.ts";
 import { loadCanon, type Canon } from "../rules/canon.ts";
 import type { Mode } from "../modes.ts";
 import { CodeLedger } from "../ledger/ledger.ts";
@@ -206,6 +208,7 @@ function applyChangesToSegments(
 // ─── receipts ────────────────────────────────────────────────────────────────
 
 export interface XlsxWritebackReceipt {
+  rulesApplied?: { spreadsheetHeaderSearchRows: readonly number[]; source: "store" | "parameter" | "default"; storeRules: boolean; headerSemanticsApplied: boolean };
   strategy: "excel_model" | "zip_shared_strings";
   /** Why the exceljs path degraded to the zip-level fallback. */
   fallbackReason?: string;
@@ -259,6 +262,8 @@ export interface ScrubXlsxResult {
 }
 
 export interface ScrubXlsxOptions {
+  storeRules?: boolean;
+  rulesStorePath?: string;
   /** Force the path (excel_model default; zip_shared_strings skips the
    *  model path entirely). */
   strategy?: "excel_model" | "zip_shared_strings";
@@ -1434,6 +1439,15 @@ export async function scrubXlsxBuffer(
   // Encrypted / legacy containers fail closed before anything else — the
   // rule is "named error to human review", never a decrypt attempt.
   assertPlainXlsxContainer(input);
+  const storedRows = options.storeRules === false || options.spreadsheetHeaderSearchRows !== undefined
+    ? undefined : loadRulesStore(options.rulesStorePath ?? defaultRulesStorePath(defaultVaultRoot())).spreadsheetHeaderSearchRows;
+  const source = options.spreadsheetHeaderSearchRows !== undefined ? "parameter" : storedRows !== undefined ? "store" : "default";
+  options = { ...options, spreadsheetHeaderSearchRows: options.spreadsheetHeaderSearchRows ?? storedRows ?? [1] };
+  const rulesApplied = { spreadsheetHeaderSearchRows: options.spreadsheetHeaderSearchRows!, source, storeRules: options.storeRules !== false } as const;
+  const finish = (result: ScrubXlsxResult): ScrubXlsxResult => {
+    result.writeback.rulesApplied = { ...rulesApplied, headerSemanticsApplied: result.writeback.strategy === "excel_model" };
+    return result;
+  };
   // Caller-option errors throw (never a silent degrade into the fallback).
   headerRowSet(options.spreadsheetHeaderSearchRows);
 
@@ -1478,15 +1492,15 @@ export async function scrubXlsxBuffer(
           residualHits,
           structurePreserved: true,
         };
-        return { xlsx: edited.output, writeback: receipt, ledger };
+        return finish({ xlsx: edited.output, writeback: receipt, ledger });
       }
       fallbackReason = `verify:${verify.reason}${verify.lost.length > 0 ? `:${verify.lost.join(",")}` : ""}`;
     } catch (error) {
       fallbackReason = error instanceof Error ? error.message : String(error);
     }
-    return await scrubViaZipPath(input, engine, options, ledger, fallbackReason);
+    return finish(await scrubViaZipPath(input, engine, options, ledger, fallbackReason));
   }
 
-  return await scrubViaZipPath(input, engine, options, ledger, undefined);
+  return finish(await scrubViaZipPath(input, engine, options, ledger, undefined));
 }
 
