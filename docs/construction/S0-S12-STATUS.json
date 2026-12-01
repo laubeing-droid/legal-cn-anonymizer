@@ -42,7 +42,8 @@
       "immutable_package_corpus_and_xls_cross_fragment_rework": "packages/engine/eval/results/production-rework-round12.json",
       "native_exit_runtime_compatibility_and_entry_lifecycle": "packages/engine/eval/results/production-rework-round13.json",
       "actual_pdf_blank_address_and_inflight_eof_faults": "packages/engine/eval/results/production-rework-round14.json",
-      "actual_cancel_crash_recovery_and_pixel_proven_blank_ocr": "packages/engine/eval/results/production-rework-round15.json"
+      "actual_cancel_crash_recovery_and_pixel_proven_blank_ocr": "packages/engine/eval/results/production-rework-round15.json",
+      "actual_long_image_ocr_and_preserved_format_failures": "packages/engine/eval/results/production-rework-round16.json"
     },
     "unclosed": ["recognition_and_verifier_quality", "all_format_payloads_and_review_delivery", "priority_calibration_and_integration", "clean_offline_Windows", "1000_multiformat_and_8h_endurance", "final_frozen_full_regression"]
   },
