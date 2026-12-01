@@ -1,6 +1,6 @@
 {
   "schemaVersion": "v42-parity-v1",
-  "comparedAt": "2026-12-01T01:27:18Z",
+  "comparedAt": "2026-12-01T01:37:00Z",
   "config": "D:\\Codex\\1.法律工作区\\legal-cn-anonymizer工作区\\legal-cn-anonymizer\\packages\\engine\\eval\\fixtures\\v42-cnrules-parity.json",
   "dataset": "D:\\Codex\\1.法律工作区\\legal-cn-anonymizer工作区\\legal-cn-anonymizer\\eval\\fixtures\\v42-synthetic.jsonl",
   "fixtureIdentity": {
@@ -16,7 +16,7 @@
   },
   "typescriptReport": {
     "path": "D:\\Codex\\1.法律工作区\\legal-cn-anonymizer工作区\\legal-cn-anonymizer\\packages\\engine\\eval\\results\\v42-parity-ts.json",
-    "sha256": "753f955cd7096ed2c3973d8c6abf9e79a2b05a71d2bc8f1c0107aa92eb05940d"
+    "sha256": "8c14de4a0ec8b4c6ac978d5b018e20ed0d6bd56ac341ca04aeed3a5648877755"
   },
   "comparedFields": [
     "revision",

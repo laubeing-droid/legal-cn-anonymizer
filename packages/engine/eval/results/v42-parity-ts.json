@@ -93,8 +93,8 @@
       "warmupDocs": 5,
       "measuredDocs": 22
     },
-    "peakRssMb": 86.5,
-    "evaluatedAt": "2026-12-01T01:27:18Z"
+    "peakRssMb": 85.6,
+    "evaluatedAt": "2026-12-01T01:37:00Z"
   },
   "gates": {
     "overallRecall>=90%": false,
