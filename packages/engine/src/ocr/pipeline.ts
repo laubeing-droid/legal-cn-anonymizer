@@ -36,6 +36,7 @@ export interface OcrImageResult {
   text: string;
   /** text offset of each line's first char (parallel to lines). */
   lineStarts: number[];
+  detectorTiles?: number;
   timings: { detMs: number; clsMs: number; recMs: number };
 }
 
@@ -141,6 +142,7 @@ export class OcrSession {
       lines,
       text,
       lineStarts,
+      detectorTiles: det.tiles ?? 1,
       timings: { detMs, clsMs, recMs },
     };
   }

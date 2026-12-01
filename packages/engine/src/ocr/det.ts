@@ -57,6 +57,7 @@ export interface DetResult {
   boxes: DetBox[];
   width: number;
   height: number;
+  tiles?: number;
 }
 
 function nextMul32(v: number): number {
@@ -75,6 +76,34 @@ export async function runDet(
   if (width === undefined || height === undefined) {
     throw new Error("ocr_image_unreadable");
   }
+  if(!Number.isFinite(opts.maxSideLen)||opts.maxSideLen<32)throw new Error('ocr_det_size_options_invalid');
+  // Large strips must not shrink readable text into a few pixels. Follow the
+  // public PaddleOCR slice mechanism; ordinary page geometry keeps its old path.
+  // https://www.paddleocr.ai/v2.9/en/ppocr/blog/slice.html
+  if(Math.max(width,height)<=opts.maxSideLen||Math.max(width,height)<=2*Math.min(width,height))return runDetSingle(session,input,opts,width,height);
+  const side=Math.floor(opts.maxSideLen),overlap=Math.min(128,Math.floor(side/4)),candidates:{box:DetBox;tile:number;xCut:boolean;yCut:boolean}[]=[];let tiles=0;
+  for(let y=0;y<height;y+=side){const h=Math.min(side+overlap,height-y);
+   for(let x=0;x<width;x+=side){const w=Math.min(side+overlap,width-x),patch=await sharp(input).extract({left:x,top:y,width:w,height:h}).png().toBuffer(),det=await runDetSingle(session,patch,opts,w,h),tile=tiles++;
+    for(const box of det.boxes)candidates.push({tile,xCut:x>0&&box.x0===0||x+w<width&&box.x1===w,yCut:y>0&&box.y0===0||y+h<height&&box.y1===h,box:{...box,x0:box.x0+x,x1:box.x1+x,y0:box.y0+y,y1:box.y1+y}});
+    if(x+w>=width)break;
+   }
+   if(y+h>=height)break;
+  }
+  const area=(box:PixelBox)=>(box.x1-box.x0)*(box.y1-box.y0),merged:typeof candidates=[];
+  for(const candidate of candidates.sort((a,b)=>area(b.box)-area(a.box))){
+   const match=merged.find(other=>{
+    if(other.tile===candidate.tile)return false;
+    const a=other.box,b=candidate.box,aw=a.x1-a.x0,bw=b.x1-b.x0,ah=a.y1-a.y0,bh=b.y1-b.y0;
+    if(!(aw<bw?other.xCut:candidate.xCut)&&Math.min(aw,bw)<.8*Math.max(aw,bw)||!(ah<bh?other.yCut:candidate.yCut)&&Math.min(ah,bh)<.8*Math.max(ah,bh))return false;
+    return Math.max(0,Math.min(a.x1,b.x1)-Math.max(a.x0,b.x0))*Math.max(0,Math.min(a.y1,b.y1)-Math.max(a.y0,b.y0))>=.9*Math.min(area(a),area(b));
+   });
+   // Union preserves both detections' coverage; never prefer a high-score seam fragment.
+   if(match){const a=match.box,b=candidate.box;match.box={x0:Math.min(a.x0,b.x0),y0:Math.min(a.y0,b.y0),x1:Math.max(a.x1,b.x1),y1:Math.max(a.y1,b.y1),score:Math.max(a.score,b.score)};match.xCut&&=candidate.xCut;match.yCut&&=candidate.yCut;}else merged.push(candidate);
+  }
+  return{boxes:merged.map(item=>item.box).sort((a,b)=>a.y0-b.y0||a.x0-b.x0).slice(0,opts.maxCandidates),width,height,tiles};
+}
+
+async function runDetSingle(session:OrtTypes.InferenceSession,input:Uint8Array,opts:DetOptions,width:number,height:number):Promise<DetResult>{
   // limit_type=min: scale up so the short side reaches minSideLen, then cap
   // the long side at maxSideLen (empirical time/quality balance for scans).
   let scale = opts.minSideLen / Math.min(width, height);
@@ -194,5 +223,5 @@ export async function runDet(
     if (boxes.length >= opts.maxCandidates) break;
     boxes.push(c.box);
   }
-  return { boxes, width, height };
+  return { boxes, width, height, tiles:1 };
 }
