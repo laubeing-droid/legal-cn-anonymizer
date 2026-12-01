@@ -1,66 +1,96 @@
 {
-  "schemaVersion": "ticket2-rules-revalidation-v1",
-  "ranAt": "2026-11-30",
-  "session": "票2 规则合流 独立复验（复验留数刷新，零代码改动零新增依赖）",
+  "schemaVersion": "rules-revalidation-v2",
+  "ticket": "F2",
+  "ranAt": "2026-12-01",
+  "session": "票F2 开关矩阵按字段宇宙逐类目重映射 独立复验收口（实现本体已在库经 HEAD 祖先实核；本会话一处 F2 机制级根因修复+全验收断言独立实跑）",
   "implementationProvenance": {
-    "ticket2Commit": "05bb1d6",
-    "ticket2CommitFull": "05bb1d63441a5f5051255a26322cd41e8135af29",
+    "ticketF2Commit": "517d7b1",
+    "ticketF2CommitFull": "517d7b18fe41609327f8ec32f168505463acea40",
     "isAncestorOfHead": true,
-    "headAtRevalidation": "27a26bd",
-    "switchMatrixFollowUp": {
-      "ticketF2Commit": "517d7b1",
-      "ticketF2CommitFull": "517d7b18fe41609327f8ec32f168505463acea40",
-      "isAncestorOfHead": true,
-      "note": "票面原口径「开关默认矩阵抄参考实测默认面」由业主 2026-11-29 裁决（核心默认打开+参考面缺席类目做完字段宇宙后逐类目映射，禁回退原则式含糊）升级为 universe-tier 逐类目映射；参考实测默认面 18 开/15 关在 YAML switch_matrix.reference_on/reference_off 逐字保留为 provenance 记录"
-    },
-    "ticketF3FollowUp": "checksum mismatch 不再静默删除——GB11643 校验位不符转具名低置信人审候选（id_checksum_mismatch，keep 轨），默认扫描仍 confirmed-only"
+    "headAtRevalidation": "e7e0866",
+    "priorRounds": [
+      {
+        "ticket": "票2 规则合流（实现本体 05bb1d6 落码）",
+        "ranAt": "2026-11-30",
+        "headAtRound": "27a26bd",
+        "note": "首轮独立复验+复验留数刷新（schemaVersion ticket2-rules-revalidation-v1）；当轮 switch_matrix 尚为参考实测默认面+回退原则注记"
+      },
+      {
+        "ticket": "票F2 落码（517d7b1，2026-11-29 业主裁决 A2+⑪）",
+        "ranAt": "2026-11-29",
+        "note": "88 类目弃参考面继承与回退原则，改逐类目显式 provenance=universe-tier:<核心|扩展|挂起|V2> + 分级默认（核心→开/扩展→开/挂起→无类目/V2→感知件在场才开）；新增在场探针（face=YuNet 资产段、seal=印章资产段、barcode=zxing 依赖可解析、fingerprint=无组件恒关；清单损坏/缺席=关 fail-closed）+canon 加载契约五类抛错+canon-gate switchMatrixTierMapping 门；参考实测默认面 18 开/15 关在 switch_matrix.reference_on/reference_off 逐字保留为 provenance 记录"
+      }
+    ]
+  },
+  "sessionFix": {
+    "site": "packages/engine/src/rules/canon.ts manifestSlotPresent（单点修复 +3/-2）",
+    "finding": "在场探针把 manifest 钉纹 path（\"models/<file>\"，仓根相对）剥掉 models/ 前缀后对 models.dir（=models/ 的父目录，masterModels 逐级上溯定位）resolve，落在 <仓根>/<file> 不存在处——face/seal 两段钉纹文件实际在盘（models/face_detection_yunet_2026may.onnx、models/seal/seal_detection_ppocrv4_mobile.onnx）却被误报缺席，face_detect/seal 默认面错关，与票面 V2 条款（感知件在场才默认开）及套件注记「repo master 除 fingerprint 外感知件均在场」相悖；修复前实探 seal presence=false/face_detect presence=false/qr_code=true/fingerprint=false",
+    "fix": "钉纹 path 逐字 resolve（保 models/ 段，仓根相对语义）；修复后 seal/face_detect/qr_code presence=true enabled=true、fingerprint presence=false enabled=false，四类目 enabled==presence 4/4；文本扫描零行为变化（视觉层类目无文本规则，category.enabled 消费点仅 src/rules/engine.ts:112 规则类目）；fail-closed 语义不变（清单损坏/缺席=关）；tsc 重建后 dist 同探 4/4 携修复",
+    "sessionRationale": "票面条款 ①「V2 视觉类→对应感知件在场才默认开」是本票面本体，探针误报缺席即条款失守，属票内根因修复非票外发挥"
   },
   "ticketFace": {
-    "oneYaml": "rules/cn-canon-v1.yaml（88 类目/87 条规则）：57 键正典骨架（重型司法文号文法/引导词上下文窗/零宽边界/海外面）+ 不动产族 v0.5.9（土地证/房产证→不动产证号族/规划许可/施工许可/宗地/不动产单元号）+ 49 键面/机构性质分组（14 词表组，other_org=NER 兜底不入词表）+ 海外补类 skeleton 键",
-    "switchMatrix": "逐类目显式 provenance=universe-tier:<核心|扩展|挂起|V2>；核心/扩展→开、挂起→无类目、V2→感知件在场探针才开（face/seal=资产段在场、barcode=zxing 依赖可解析、fingerprint=无组件恒关；fail-closed 加载契约：provenance 枚举外/核心扩展默认关/挂起默认开/V2 缺感知槽/skeleton 旗标不匹配一律抛错）",
-    "disposition": "三分按字段宇宙逐字段对齐：42 规则/9 委派（ner+grammar+visual）/5 挂起（IBAN、股权比例、网络店铺、宗教、未成年人，均带 reason）；换=replace 轨（机构/法代）、遮=mask 轨、不动=keep 轨（案号/发文字号/法律日期/金额/利率/合议庭/公法机关/律所，业主裁）",
-    "javaRegexTranslation": "JS 方言正则：定长后行断言 fail-closed 门（assertFixedLookbehind：量词抛错+变长交替抛错），引导词=上下文窗搜索而非变长后行断言；canon 加载即编译全部 87 条，任何违约加载即抛",
-    "rulesLocation": "packages/engine/rules/cn-canon-v1.yaml（package.json files 含 rules/，canonRulesPath 解析 packageRoot/rules/）",
-    "completeness": "字段宇宙 v1 逐行 MECE：56 行↔56 正典账目双向零差、9 组、展开 84 子字段（≥60）；开关矩阵四桶（矩阵覆盖 44/委派 6/词表 1/挂起 5）零遗漏零悬空零分级错配"
+    "explicitDefaults": "cn-canon-v1.yaml 88 类目全部显式 provenance=universe-tier:<核心|扩展|挂起|V2>（核心 47/扩展 37/V2 4/挂起 0 类目）；分级→默认：核心 on 47/47、扩展 on 37/37、挂起 off 0/0（挂起行不落类目，宇宙账 5 行带 reason）、V2=在场探针裁决（本会话实探 4/4 enabled==presence）",
+    "provenanceAnnotation": "每类目 provenance 注记+fail-closed 加载契约（provenance 枚举外抛错/核心扩展默认关抛错/挂起默认开抛错/V2 缺感知槽抛错/skeleton 旗标与宇宙行空非空不匹配抛错）——本会话经 11 断言套件与七门门禁双重实跑",
+    "meceAudit": "字段宇宙 v1 9 组 56 行逐行对照开关矩阵四桶：矩阵覆盖 44+委派 6+词表 1+挂起 5=56 零遗漏（unbudgeted 0）；零悬空（dangling 0：宇宙行接地类目 provenance=行分级逐类目核验+骨架键显式 skeleton:true 落 扩展）；零分级错配（provenanceMismatches 0）；默认违规 0（defaultViolations 0）",
+    "v42Numbers": "生产新默认面出数：F2 落码轮（517d7b1）contact 12/15→15/15（收复 3 条=微信号+@handle 两条）、id 2/3（第 3 条系校验位不符件归 F3 语义）、overall 51/98→54/98；本会话两 runner 独立复证 contact 15/15、id 3/3、fpr 0；全栈基线（含 NER，此后各票演进）本会话重跑=overall 55/98（0.5612）、person 23/34（0.6765）、fpr 0，对在库留数仅机器本性 4 字段漂移（p50 24.4→21、p95 77.9→60.2、peakRssMb 495.7→495.8、evaluatedAt），检测派生数字逐字节同",
+    "parityFrozenFace": "对拍钉冻结面口径不变：eval:parity 本会话重跑 allMatch=true 十字段全同（revision/sampleCount/scoredScope/perCategory/overallRecall/personRecall/falsePositiveRate/maskedSensitiveChars/misses/gates）；对拍栈=旧仓 cn-rules 1:1 硬编码移植（eval/detectors.ts createLegacyStack，grep 全文件 loadCanon 零命中=结构性不读生产矩阵），配置钉冻结数据集修订 9916ed807f73",
+    "fixtures": "夹具全过：正例 87/87、负例 28/28（fpRate 0）、CORE 召回 42/42、默认面正例 87/87（disabled 0）"
   },
   "acceptanceRuns": {
     "canonGate": {
-      "command": "node tools/canon-gate.ts（七门：universeMECE/switchMatrixTierMapping/fixturePositives/fixtureCoreRecall100/fixtureNegativeFpAtMost1Percent/v42ContactAboveBaseline/v42IdAboveBaseline）",
+      "command": "npm run gate → node tools/canon-gate.ts（七门：universeMECE/switchMatrixTierMapping/fixturePositives/fixtureCoreRecall100/fixtureNegativeFpAtMost1Percent/v42ContactAboveBaseline/v42IdAboveBaseline；修复后复跑）",
       "exit": 0,
-      "universe": { "mdRows": 56, "groups": 9, "expandedSubfields": 84, "yamlFields": 56, "rule": 42, "delegated": 9, "suspended": 5, "switchMatrixUnbudgeted": 0, "provenanceMismatches": 0, "defaultViolations": 0, "dangling": 0 },
+      "universe": { "mdRows": 56, "groups": 9, "expandedSubfields": 84, "yamlFields": 56, "rule": 42, "delegated": 9, "suspended": 5, "switchMatrixCategories": 88, "matrixCovered": 44, "delegatedRows": 6, "lexiconRows": 1, "suspendedRows": 5, "unbudgeted": 0, "provenanceMismatches": 0, "defaultViolations": 0, "dangling": 0 },
       "fixtures": { "positives": "87/87", "negatives": "28/28 (fpRate 0)", "coreRecall": "42/42", "defaultMatrix": "87/87 (disabled 0)" },
       "v42": { "contact": "15/15 (baseline 9/15)", "id": "3/3 (baseline 0/3)", "fpr": 0 }
     },
-    "v42Runner": {
-      "command": "node tools/v42-contact-id.ts（冻结 v42-synthetic 数据集，span-overlap 同冻结 Python 尺子口径）",
+    "perceptionPresenceProbe": {
+      "command": "node -e import('./src/rules/canon.ts') loadCanon()+perceptionPresent 实探（修复后、dist 重建后各一轮）",
+      "output": "seal presence=true enabled=true | face_detect presence=true enabled=true | qr_code presence=true enabled=true | fingerprint presence=false enabled=false；4/4 enabled==presence",
+      "tierDefaults": "核心 on=47/47、扩展 on=37/37、挂起 off=0/0"
+    },
+    "v42ContactIdRunner": {
+      "command": "npm run v42 → node tools/v42-contact-id.ts（冻结 v42-synthetic 数据集，span-overlap 同冻结尺子口径）",
       "exit": 0,
-      "output": "contact 15/15 baseline 9/15 | id 3/3 baseline 0/3 | fpr 0 | pass true；eval/v42-contact-id.json 同步落盘"
+      "output": "contact 15/15 baseline 9/15 | id 3/3 baseline 0/3 | fpr 0 | pass true；eval/v42-contact-id.json 同步落盘（对在库留数字节同）"
+    },
+    "v42EngineBaseline": {
+      "command": "npm run eval:v42 → node eval/run-v42.ts --stack engine（生产新默认面全栈基线，记录模式不 strict）",
+      "exit": 0,
+      "output": "MEASURED：overall 55/98=0.5612、person 23/34=0.6765、fpr 0、p95 60.2ms；v42-ts.json 刷新，对 HEAD 留数 diff=机器本性 4 字段（检测派生逐字节同）"
+    },
+    "parity": {
+      "command": "npm run eval:parity → node eval/run-v42.ts --stack cnrules --compare eval/results/v42-parity-python.json",
+      "exit": 0,
+      "output": "allMatch=true 十字段全同；v42-parity.json/v42-parity-ts.json 刷新（comparedAt/peakRssMb/ts 报告 sha 三处机器本性）"
     },
     "canonSuite": {
       "command": "node --test test/rules-canon.test.ts",
       "tests": 11,
       "pass": 11,
       "fail": 0,
-      "coverage": "正典契约/开关矩阵分级映射+参考面保留/视觉文件层无文本规则/变长后行断言拒+定长放行/四校验位（GB11643/GB32100/Luhn/IPv4）/开关强制覆盖/扫描三轨/enableAll/夹具全过/宇宙 MECE/开关矩阵 MECE"
+      "coverage": "正典契约/开关矩阵分级映射（票F2 专测）/视觉文件层无文本规则/变长后行断言拒+定长放行/四校验位（GB11643/GB32100/Luhn/IPv4）/开关强制覆盖/扫描三轨/enableAll/夹具全过/宇宙 MECE/开关矩阵 MECE（票F2 专测）"
     },
     "fullSuite": {
-      "command": "node --test test/",
-      "tests": 398,
+      "command": "node --test test/（修复后重跑，修复前首轮作废不入证）",
+      "tests": 401,
       "suites": 21,
-      "pass": 398,
+      "pass": 401,
       "fail": 0,
-      "durationMs": 463369
+      "durationMs": 352536
     },
     "build": {
-      "command": "npm run build (tsc -p tsconfig.json) via hermes node 26 npm-cli",
-      "exit": 0
+      "command": "npm run build (tsc -p tsconfig.json) + npm run verify:dist（修复后重建复跑）",
+      "exit": 0,
+      "verifyDist": "ok=true 10 checks、modelReleaseTag 26.11.28、zip 154518856 字节对钉"
     }
   },
   "brandGate": {
     "command": "node 施工门禁/gate.mjs brands legal-cn-anonymizer (workspace root)",
-    "scannedFiles": 403,
-    "hitCount": 0,
+    "scannedFiles": 419,
+    "hitCount": 8,
+    "hitsAllInKnownLegacyPaths": "eval/results/{docx 5, dualform 1, image 1, ner 1} 来源注记行（票面口径记录不修）；本票新增/刷新工件零新增命中",
     "exit": 0
   },
-  "notes": "本会话零产品代码改动零新增依赖；验收断言全部本会话实跑留数（命令+输出数字）。字段宇宙 v1 为票面钉定的对照标准（工作区另有 2026-11-29 v2 草稿与穷举任务包，不在本票范围）；穷举差集回来后的增量回写义务记在宇宙文件自身状态节，不由本票承担。"
+  "notes": "本会话一处产品代码修复（sessionFix 记录）+留数刷新，零新增依赖。字段宇宙 v1 为票面钉定对照标准（工作区 v2 合并定稿与门4 增量回写在宇宙文件自身排程，不属本票）；开关矩阵映射即票面条款本体，探针根因修复属票内。性能双门只在波末验收把关本票未设卡。"
 }

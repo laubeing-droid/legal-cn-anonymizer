@@ -362,8 +362,9 @@ function manifestSlotPresent(models: MasterModels, section: string): boolean {
   return files.some((f) => {
     const path = (f as { path?: unknown }).path;
     if (typeof path !== "string" || path.length === 0) return false;
-    const rel = path.replace(/^models[/\\]/, "");
-    return existsSync(resolve(models.dir, rel));
+    // Manifest pins are repo-root relative ("models/<path>"); models.dir is
+    // the directory CONTAINING models/, so the pin resolves verbatim.
+    return existsSync(resolve(models.dir, path));
   });
 }
 
