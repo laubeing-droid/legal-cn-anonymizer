@@ -1,0 +1,40 @@
+{
+  "schemaVersion": "ticketF8-zipfaces-revalidation-v1",
+  "ranAt": "2026-12-01",
+  "session": "票F8 Excel zip路补公式与inlineStr覆盖 独立复验收口（复验留数刷新，零代码改动零新增依赖）",
+  "implementationProvenance": {
+    "ticketF8Commit": "b3e9fa8",
+    "ticketF8CommitFull": "b3e9fa8ecddc1a2316ec4a8d37b324e7b935e1bb",
+    "isAncestorOfHead": true,
+    "headAtRevalidation": "d6ebe00",
+    "headAtRevalidationFull": "d6ebe0043be9c53dc521d26b9c4a65a5a81b3dd9",
+    "verificationCommand": "git merge-base --is-ancestor b3e9fa8 HEAD && echo ANCESTOR-OK",
+    "driftAudit": "b3e9fa8..HEAD 对 F8 核心件（src/writeback/spreadsheet.ts、src/writeback/docx.ts、src/writeback/table-header.ts、src/ledger/ledger.ts、test/table-engine.test.ts）git diff --stat 实核：唯一触碰=spreadsheet.ts +12/-2（53a5321 波1整改，excel_model 主路 editViaExcelModel.scrubCell 每文去重缓存，镜像 zip 路 scrubZipItem 既有机制；zip 级三面路 scanSharedStrings/scanSheetSurfaces/collectSheetFaceWork/scrubViaZipPath 与回执三面字段零漂移）；其余 F8 文件零 diff。判定=F8 实现本体在当前树原样在场",
+    "worktreeAtStart": "clean（仅会话前既有 crashpad 瞬态 packages/engine/debug.log 不入库历轮惯例原样留树）"
+  },
+  "ticketFace": {
+    "ruling": "业主裁决 A9=「你分析」收口：现状降级路安全但两处真名漏网（公式文本字符串字面量、inlineStr 单元格）属隐私洞必须补；zip 级替换路扩展四点",
+    "point1_formulaFace": "工作表 <f> 公式文本内字符串字面量按同一账本替换（scanSheetSurfaces 收集 <f> 叶，FORMULA_LITERAL_RE 与 exceljs 主路逐字一致；实体字面量 &amp; 解码后检测、替换面 escapeXml 落线）——套件 table-engine.test.ts:357 断言 fTexts=['CONCATENATE(\"<手机号A>\",\"号\")','4+4','IF(A1=\"<手机号A>&X\",\"a\",\"b\")'] 全绿",
+    "point2_inlineStrFace": "inlineStr 单元格替换（纯文本 + 富文本 run 拆分两形态，跨 run 拼接=净化全文）——套件断言 isTexts=['<手机号A>','<手机号A>'] 全绿",
+    "point3_structureAndRoundtrip": "替换后 XML 结构校验+往返恒等：条目集恒等 + 非替换面逐字节恒等（chart1/pivotTable1/pivotCacheDefinition1/vbaProject.bin/无面 sheet2/workbook.xml/[Content_Types].xml）+ 每个被改工作表重扫描（项数恒等+逐项解码文本=预期净化文本）+ 残留扫描盖三面输出文本 + 码线 escapeXml（raw '<手机号' 零命中、&lt;手机号A&gt; 在场）——套件两测试（table-engine.test.ts:357/:435）全绿；独立探针另证生产 auto 降级路（真实 exceljs 工作簿注入图表/透视/透视缓存/VBA 假件→verify:entries_lost 具名降级→三面覆盖+逐字节存活+往返恒等）与形变 fail-closed（<f> 叶嵌套标签→xlsx_sheet_unexpected_tag_in_leaf 具名拒）",
+    "point4_receiptSplit": "回执计数拆明三面：sharedStringsReplaced/sharedStringsTotal（面1）+ formulaCells/formulaLiteralsEdited/cachedValuesSanitized（面2）+ inlineStringsReplaced/inlineStringsTotal/inlineStringsLeft（面3，新字段）+ coverage 串如实列三面与逐字节边界——套件断言 2/3、3/2/1、2/2/0、changesApplied=7、residualHits=0 全绿"
+  },
+  "evidence": [
+    "git merge-base --is-ancestor b3e9fa8 HEAD → ANCESTOR-OK（实现本体在库祖先行）",
+    "git diff --stat b3e9fa8 HEAD -- packages/engine/src/writeback/{spreadsheet,docx,table-header}.ts packages/engine/src/ledger/ledger.ts packages/engine/test/table-engine.test.ts → 1 file changed（spreadsheet.ts +12/-2=53a5321 excel_model 缓存，zip 三面路零触碰）",
+    "node --test test/table-engine.test.ts → tests 16 / pass 16 / fail 0（含三个 ticket F8 zip 路测试全绿）",
+    "node --test test/ → tests 401 / suites 21 / pass 401 / fail 0（356171ms，与 F7 收口基线 401 持平零回归）",
+    "独立探针 legA（hermes node v26.13.1，仓外 Temp/f8-probe/probe-f8.ts）→ strategy=zip_shared_strings、fallbackReason=verify:entries_lost:xl/charts/chart1.xml,xl/pivotTables/pivotTable1.xml,xl/pivotCache/pivotCacheDefinition1.xml,xl/vbaProject.bin、sharedStrings 3/8、formula 1/2、cached 1、inline 0/0、residualHits 0、structurePreserved true、图表/透视/透视缓存/VBA 逐字节断言 A13 全过、ledger.restore(<手机号A>)→13812345678 A21 过",
+    "独立探针 legB → <f> 叶嵌套标签具名拒 xlsx_sheet_unexpected_tag_in_leaf（fail-closed，无静默拼接）",
+    "npm run build（tsc -p tsconfig.json）→ exit 0",
+    "node tools/canon-gate.ts → exit 0（v42 contact 15/15 baseline 9/15、id 3/3 baseline 0/3、fpr 0 钉值一致）",
+    "施工门禁 brands（工作区根）→ scannedFiles 422 / hitCount 0 / exit 0",
+    "grep -rn xlsx_fallback_unavailable src/ test/ → 零命中（伴随行为退役名零残留）"
+  ],
+  "honestNotes": [
+    "复验会话零代码改动零新增依赖：实现本体 b3e9fa8 已在库（2026-11-29 落库），本会话只独立实跑验收断言+落留数",
+    "t=\"str\" 缓存 <v> 串值随公式面一并净化系票面①（只点名 <f>）之外的扩展（漏网第三面：静态查看器直读 <v>），沿用实现提交 designQuestion 待业主追认",
+    "sharedStrings 缺席的纯 inline 工作簿不再具名拒（xlsx_fallback_unavailable 退役，空面计数 0/0 照常脱敏）——实现提交记录的伴随行为，本轮 grep 实证零残留",
+    "性能双门只在波末验收把关，本票未设卡未刷 bench（零代码改动，历轮 F1-F7 复验收口同口径）"
+  ]
+}
