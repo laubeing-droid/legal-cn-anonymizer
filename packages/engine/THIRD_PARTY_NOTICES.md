@@ -14,6 +14,12 @@ Additional upstream license texts and notices are shipped in `licenses/native-ru
 
 The DirectML and DXC DLL payloads match the corresponding official archives after excluding PE checksum and signing fields. Whole-file identity and certificate trust-chain validation are not claimed. These materials do not certify production release readiness.
 
+## Noto Sans CJK SC Regular 2.004
+
+The portable package includes NotoSansSC-Regular.otf, an unmodified copy of NotoSansCJKsc-Regular.otf from [official Sans2.004](https://github.com/notofonts/noto-cjk/tree/Sans2.004/Sans/OTF/SimplifiedChinese), SHA-256 `2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b`.
+
+The complete upstream SIL Open Font License 1.1 is retained byte-for-byte in `licenses/fonts/NotoSansCJKsc-2.004-OFL.txt` ([official license](https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/LICENSE)). `licenses/fonts/NotoSansCJKsc-2.004-NOTICE.txt` is a locally generated attribution and font-identity notice, not an upstream original; its copyright and trademark lines come from the actual font name table. `licenses/fonts/provenance.json` binds both notice files to their source and exact bytes. This covers the local portable package carrying the app and font together; independent model-release channels have not been verified here.
+
 ## buffers 0.1.1
 
 The published npm archive omits its license metadata. The original author James Halliday declared MIT/X11 in upstream commit 1b745ee35d33eb166e15ef1866073a07c6d7de87.

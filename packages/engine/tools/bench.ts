@@ -16,10 +16,10 @@
 //      scrubXlsxBuffer (excel_model primary path), per-cell full engine
 //      (rules + NER worker round trip — the dominant cost by construction).
 //
-// Wave-end gates (recorded honestly; the construction order keeps the double
-// gates out of the development flow, the script still exits 1 when over):
-//   docx >= 10 s | memory p95 >= 730 MB | 1000-chars p95 > 2000 ms
+// Four blocking performance gates (the script exits 1 when over):
+//   docx >= 10 s | 1000-chars p95 > 2000 ms
 //   | pdf dual p95 >= PDF_GATE_SECONDS | xlsx p95 >= XLSX_GATE_SECONDS.
+// Memory retains the 730 MB comparison but is non-blocking by owner disposition.
 // Run: npm run bench [output.json]
 
 import {
@@ -43,6 +43,7 @@ import {
   scrubDocxBuffer,
   scrubPdfBuffer,
   scrubXlsxBuffer,
+  type ScrubReceipt,
 } from "../src/index.ts";
 import { buildReleaseManifest, RELEASE_MANIFEST_NAME } from "../src/dist/release.ts";
 import { pullRelease } from "../src/dist/pull.ts";
@@ -236,7 +237,7 @@ try {
     const seconds = (performance.now() - t0) / 1000;
     if (r >= DOCX_WARMUP) docxSeconds.push(seconds);
     rssSamples.push(sampleRssMb());
-    docxSpans = result.receipt.spans.length;
+    docxSpans = (result.receipt as ScrubReceipt).spans.length;
     docxChars = result.text.length;
   }
 } finally {
@@ -331,14 +332,19 @@ const pdfDualP95Sec = percentile(pdfDualRunsMs, 95) / 1000;
 const pdfBurnP95Sec = percentile(pdfBurnRunsMs, 95) / 1000;
 const xlsxP95Sec = percentile(xlsxRunsMs, 95) / 1000;
 
-const gates = {
+const gates: {
+  docx: { valueSec: number; max: number; within: boolean };
+  memory: { valueMb: number; max: number; within: boolean; blocking: false; ownerDisposition: string };
+  kiloChars: { valueMs: number; max: number; within: boolean };
+  pdf?: { valueSec: number; max: number; within: boolean };
+  xlsx?: { valueSec: number; max: number; within: boolean };
+} = {
   docx: { valueSec: docxSecondsP95, max: 10, within: docxSecondsP95 < 10 },
-  memory: { valueMb: rssP95Mb, max: 730, within: rssP95Mb < 730 },
+  memory: { valueMb: rssP95Mb, max: 730, within: rssP95Mb < 730, blocking: false, ownerDisposition: "业主裁决：p95约765MiB问题不大，以后蒸馏NER；730仅保留历史比较，不阻断本批，停止内存优化。" },
   kiloChars: { valueMs: kiloP95Ms, max: 2000, within: kiloP95Ms <= 2000 },
 };
 const overGates = [
   !gates.docx.within && `docx ${docxSecondsP95}s >= 10s`,
-  !gates.memory.within && `memory p95 ${rssP95Mb}MB >= 730MB`,
   !gates.kiloChars.within && `千字 p95 ${kiloP95Ms}ms > 2000ms`,
 ].filter(Boolean) as string[];
 const gatesPinned = PDF_GATE_SECONDS !== null && XLSX_GATE_SECONDS !== null;
@@ -359,7 +365,7 @@ const calibrationNotes = {
   samplePdf: `synthetic ${PDF_PAGES} 页 × ${PDF_LINES_PER_PAGE} 行法律文本 ≈${pdfChars} 字（票8 留数同形制：10 页法律文档，文本更密），每页含规则面（电话/证件/邮箱/案号）与 NER 面（人名/机构/地址）`,
   sampleXlsx: `synthetic 两表名册 ≈${xlsxCells} 格（名册 ${XLSX_ROWS + 1} 行×6 列含姓名/证件/电话/银行卡/单位/案号 + 公式/富文本/数值格；补充 ${XLSX_EXTRA_ROWS + 1} 行×3 列），票10 留数同形「1204 格」`,
   methodology:
-    "p95=ceil 口径（与本文件既有三门同尺）；warmup 不计时；全交付链口径（rules+NER ner-worker+格式回写）；每轮采样前 --expose-gc 全量 GC",
+    "p95=ceil 口径（与本文件既有指标同尺）；warmup 不计时；全交付链口径（rules+NER ner-worker+格式回写）；每轮采样前 --expose-gc 全量 GC",
 };
 
 if (!gatesPinned) {
@@ -378,9 +384,9 @@ if (!gatesPinned) {
     results: {
       pdfDualSeconds: { runsRaw: pdfDualRunsMs.map(round), p95: pdfDualP95Sec, pages: pdfPagesOut, spansPerRun: pdfSpans, redactionBoxes: pdfBoxes },
       pdfBurnSeconds: { runsRaw: pdfBurnRunsMs.map(round), p95: pdfBurnP95Sec, note: "reference only — 烧黑是 dual 的子路径，门定在交付默认 dual 路上" },
-      pdfRssMb: { samplesRaw: pdfRssSamples.map(round), note: "reference only — 内存门保持既有 docx 口径（施工单 §4 钉值 730MB）" },
+      pdfRssMb: { samplesRaw: pdfRssSamples.map(round), note: "reference only — docx 内存保留既有730MB比较，按业主裁决不阻断" },
       xlsxSeconds: { runsRaw: xlsxRunsMs.map(round), p95: xlsxP95Sec, cellsScanned: xlsxCells, cellsChanged: xlsxChanged },
-      xlsxRssMb: { samplesRaw: xlsxRssSamples.map(round), note: "reference only — 内存门保持既有 docx 口径" },
+      xlsxRssMb: { samplesRaw: xlsxRssSamples.map(round), note: "reference only — docx 内存保留既有比较，按业主裁决不阻断" },
     },
   };
   mkdirSync(dirname(outPath), { recursive: true });
@@ -398,7 +404,7 @@ if (!gatesPinned) {
 const report = {
   ticket: "7+15",
   date: new Date().toISOString().slice(0, 10),
-  scope: "性能五数字实测留数（波末门把关；本脚本超门即 exit 1）",
+  scope: "性能五数字实测留数（四性能阻断门超门即 exit 1；内存按业主裁决只留数比较）",
   document: {
     docxChars: DOC_CHARS,
     kiloChars: KILO_DOC.length,
@@ -440,8 +446,8 @@ const report = {
     "千字 p95 口径：引擎端到端（ner-worker 往返含规则层与票7交付检查），与 bench:ner 验收口径一致。",
     "PDF 门口径：scrubPdfBuffer dual（交付默认路=栅格化烧黑+不可见净化文本层+页码标识）全链路，pdfjs 读+引擎（规则+NER）+栅格化+pdf-lib 写；burn 模式只留数参考不设门。",
     "Excel 门口径：scrubXlsxBuffer excel_model 主路，逐格全引擎（规则+NER worker 往返——逐格往返是结构性主导成本）；zip 级 sharedStrings 兜底路与烧黑同属降级面，不设门。",
-    "PDF/Excel 的 RSS 采样只留数参考不设门（内存门保持既有 docx 口径，施工单 §4 钉值）。",
-    "开发期数字只记录不卡流（施工单 §0 铁律 7）；本脚本超门即 exit 1，供波末验收调用。",
+    "PDF/Excel 的 RSS 采样只留数参考；docx 内存也按业主裁决不阻断，730基准及within实测比较保留。",
+    "开发期数字只记录不卡流（施工单 §0 铁律 7）；本脚本四性能阻断门超门即 exit 1，供波末验收调用。",
   ],
 };
 

@@ -3,3 +3,4 @@
 models/** -text
 # Preserve upstream notice bytes recorded in their provenance manifest.
 packages/engine/licenses/native-runtime/** -text
+packages/engine/licenses/fonts/** -text

@@ -1,0 +1,36 @@
+{
+  "status":"partial",
+  "productionStatus":"NOT_RELEASABLE",
+  "productRevision":"6f016173c69004fe4e416da1b0c3c09be56e31a8",
+  "frozenPackage":{"name":"candidate-I6LlPL","files":13948,"bytes":754953848,"node":"v26.13.1","ort":"1.24.3","nativeNoticeFiles":11,"nativeNoticeBytes":377455},
+  "previousActualFormatRun":{"package":"candidate-kiQcaI","evidence":"workspace/施工门禁/production-multiformat-run-Kaqaem","successful":5,"planned":18,"attempted":6,"failure":"PNG visual_perception_residual_requires_review","actualPassedFormats":["doc","docx","xls","xlsx","pdf"],"persistentMcpExitCloseZeroWithoutKill":true},
+  "pngWhiteRegion":{
+    "evidence":"workspace/施工门禁/prod-visual-residual-5IG1pa",
+    "diagnostic":"Only attach original failure observations in memory; original package, predicate and thresholds unchanged",
+    "nativeRegionPixels":154,"expandedRegionPixels":270,"allRgbExactly255":true,"changedFromOriginal":0,"maskOverlapPixels":0,
+    "correction":"Initial guess of a telephone-label stroke was disproved by independent exact pixels; the region is blank white",
+    "fix":"In post-mask rescans only, permit a complete region proven pixel-by-pixel pure white. No exception based on empty text or low confidence; any stroke/fringe still requires review.",
+    "firstIndependentBoundsCounterexamples":{"acceptedIncorrectly":4,"total":4},
+    "correctedBounds":{"rejected":4,"total":4,"sameCounterexamples":true},
+    "correctedPureProofTests":{"passed":2,"total":2,"exit":0,"log":"workspace/施工门禁/prod-visual-pure-white-proof-tests-r2.log"},
+    "independent":"workspace/施工门禁/prod-visual-residual-5IG1pa/independent-review-final.json",
+    "actualFixedPackagePng":"Completed actual packaged PNG and JPEG in the next format run, including signing and pixel checks; complete run still pending"
+  },
+  "cancelReopen":{
+    "evidence":"workspace/施工门禁/prod-mcp-cancel-resume-20261202",
+    "realFailure":"Unsigned HTTP shutdown leaves a stale live context; fully-closed Promise can remain pending after listener close",
+    "rejectedIntermediateFix":"Concurrent resumes reopened two URLs; one listener survived core.close",
+    "fix":"Read existing sessionClosed through a getter; detach old context before awaiting cleanup while retaining its matter lock. Restore indexes and rethrow on cleanup failure; otherwise use the existing recovery path.",
+    "independentConcurrentReplay":{"success":1,"namedMatterBusy":1,"newUrls":1,"resumeEvents":1,"liveListenersAfterCoreClose":0,"exit":0},
+    "finalSourceTests":{"passed":2,"total":2,"exit":0},
+    "disposeRejectionFaultInjection":"NOT_RUN; exception restoration reviewed in source only",
+    "actualFrozenPackage":{"evidence":"workspace/施工门禁/prod-packaged-review-recovery-second-20261202/evidence.json","status":"pass","checks":17,"unsignedCancelAndResume":true,"actualNerHttpSigning":true,"intentionalSignedBeforeSettleCrashProcesses":1,"normalRecoveryProcessesExitCloseZeroWithoutKill":1,"cleanupKills":0,"sameSignedBytesAndMtime":true,"receiveOnceAndDuplicateRejected":true,"originalUnchanged":true}
+  },
+  "actualFrozenBusyEof":{"evidence":"workspace/施工门禁/prod-packaged-inflight-eof-fourth-20261202/evidence.json","status":"pass","checks":19,"normalProcessesExitCloseZero":2,"kills":0,"sameJobResumedSignedReceived":true,"originalUnchanged":true},
+  "twoKnownWrappedAddressCases":{"evidence":"workspace/施工门禁/prod-packaged-known-line-address-20261202/summary.json","package":"candidate-kiQcaI","actualBatches":4,"unionProtectiveCoverageComplete":2,"cases":2,"coveredUtf16":[12,13],"targetUtf16":[12,13],"singleCompleteEntitySpan":1,"fragmentReviewCandidates":0,"originalAndOracleUnchanged":true,"realExitCloseZeroWithoutKill":true,"qualification":"Two known synthetic detection examples only; not blind quality, signing or production acceptance"},
+  "currentFormatRun":{"evidence":"workspace/施工门禁/production-multiformat-run-5g5W6H","planned":18,"status":"RUNNING","hours":0,"not1000OrEightHours":true},
+  "memoryDisposition":{"evidence":"workspace/施工门禁/prod-bench-memory-disposition-20261202/evidence.json","rawValueAndRunsUnchanged":true,"historicalMaxMiB":730,"historicalWithinExpression":"rssP95Mb < 730","blocking":false,"otherFourPerformanceGatesUnchanged":true,"strictToolExit":0,"actualNewBench":"NOT_RUN"},
+  "assetDistribution":{"ner":"Older manifest says local-only/pending, but governing handoff section 已裁事项 line85 records owner confirmation of existing written authorization covering use and derivatives and explicitly says it does not block this batch. Continue authorized local delivery; do not infer independently verified external redistribution scope. Alternative-model investigation stopped; no model replacement or weights changed.","font":"Exact official Sans2.004 font byte identity and full OFL/copyright verified. Two texts now copied under engine/licenses/fonts with provenance and EOL preservation; next frozen package carriage still pending.","externalRedistributionScope":"UNKNOWN; no external publication requested or performed","noExternalPublication":true},
+  "unclosed":["current frozen actual all-format delivery","next package carries complete font notices","recognition and independent verifier qualification","clean Windows and isolated clipboard","1000 multiformat and eight-hour actual workload","final frozen full regression"],
+  "releasePushOrPr":false
+}
