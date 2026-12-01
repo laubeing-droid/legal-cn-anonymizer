@@ -860,7 +860,7 @@ const COMMENT_PARTS = [
 ];
 
 function stripOverrides(contentTypes: string, removeComments: boolean): string {
-  let out = contentTypes;
+  let out = contentTypes.replace(/<Override\b[^>]*PartName="\/word\/people\.xml"[^>]*\/>/g, "");
   if (removeComments) {
     out = out.replace(
       /<Override\b[^>]*PartName="\/word\/(?:comments|people)[^"]*"[^>]*\/>/g,
@@ -876,7 +876,7 @@ function stripOverrides(contentTypes: string, removeComments: boolean): string {
 }
 
 function stripCommentRelationships(rels: string, removeComments: boolean): string {
-  let out = rels;
+  let out = rels.replace(/<Relationship\b[^>]*Target="[^"]*people\.xml"[^>]*\/>/g, "");
   if (removeComments) {
     out = out.replace(
       /<Relationship\b[^>]*Target="[^"]*(?:comments|people)[^"]*"[^>]*\/>/g,
@@ -920,8 +920,9 @@ async function repackDocx(
     zip.file(name, xml);
   }
   let removedCommentParts = 0;
-  if (removals.removeComments) {
+  {
     for (const part of COMMENT_PARTS) {
+      if (!removals.removeComments && part !== "word/people.xml") continue;
       if (zip.file(part) !== null) {
         zip.remove(part);
         removedCommentParts += 1;
@@ -1059,6 +1060,7 @@ async function verifyOutput(
     }
   }
   if (raw.includes("<w:delText")) return { ok: false, reason: "delText_residual" };
+  if (zip.file("word/people.xml") !== null) return { ok: false, reason: "people_part_residual" };
   // Comment residuals are asserted only when removal was requested (ticket 13
   // switch): the keep-state path intentionally keeps parts and markers, with
   // their text sanitized and verified by the keep-state pass itself.
