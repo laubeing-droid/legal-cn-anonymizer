@@ -94,13 +94,13 @@
       }
     },
     "latencyMsPerDoc": {
-      "p50": 18.9,
-      "p95": 58.2,
+      "p50": 25.2,
+      "p95": 71.6,
       "warmupDocs": 5,
       "measuredDocs": 22
     },
-    "peakRssMb": 496,
-    "evaluatedAt": "2026-12-01T02:55:50Z"
+    "peakRssMb": 489.6,
+    "evaluatedAt": "2026-12-01T03:23:26Z"
   },
   "gates": {
     "overallRecall>=90%": false,

@@ -1,0 +1,83 @@
+{
+  "schemaVersion": "ticketF7-font-revalidation-v1",
+  "ranAt": "2026-12-01",
+  "session": "票F7 PDF字体走模型分发通道 独立复验收口（复验留数刷新，零代码改动零新增依赖）",
+  "implementationProvenance": {
+    "ticketF7Commit": "324391d",
+    "ticketF7CommitFull": "324391d1bb54bc45801363c98b161cf9e7b998cc",
+    "isAncestorOfHead": true,
+    "headAtRevalidation": "7ae770c",
+    "verificationCommand": "git merge-base --is-ancestor 324391d HEAD → 324391d IS ancestor of HEAD",
+    "driftAudit": "324391d..HEAD 对 F7 五个核心件零漂移（git diff --stat 实核：src/dist/font.ts、src/dist/release.ts、src/dist/verify-dist.ts、test/pdf-font.test.ts、models/pdf-font-noto-sans-sc/、eval/font-channel.ts 均未出现）；触碰面的后续演进=①src/dist/vault.ts commitStagedRelease 变 async+EPERM 有界重试（Windows 全量回归负载下目录 rename 偶发 EPERM 的硬化补丁，非 F7 契约变更；offline.ts/pull.ts 两调用点随 async 化加 await，机制语义不变）；②src/writeback/pdf.ts +185 行与 test/pdf-family.test.ts +48 行系后续票 PDF 消费面演进（F7 的 resolver 接口原样保留）。全量回归（当前 HEAD=7ae770c 树）全绿为漂移兼容性的实测证明",
+    "worktreeAtStart": "v42-parity{,-ts}.json 两件机器本性时序漂移（上一会话对拍复跑遗留，本会话 eval:parity 复跑后随本票历轮惯例 add 入账）；瞬态 crashpad debug.log 不入库"
+  },
+  "ticketFace": {
+    "ruling": "业主裁决 A7=「你分析」→ 分析结论=渠道 assetId 方案：NotoSansSC 字体入 modelReleaseTag 分发清单为独立 asset 条目（assetId+SHA256 钉纹），离线整包 zip 同步携带；PDF 导出面 vault 懒取（在场即用/缺席=首跑拉取/拉取不可用=具名 pdf_font_absent fail-closed+指引离线包安装）；npm 包内不 vendor；verify:dist 增字体条目断言；导出全链三态测试",
+    "keySurfaces": {
+      "master": "models/pdf-font-noto-sans-sc/{NotoSansSC-Regular.otf,manifest.json}——钉纹 16437364B sha256 2c76254f6fc3…b74b，OFL 1.1（THIRD_PARTY_NOTICES.md L25 条目）",
+      "resolver": "packages/engine/src/dist/font.ts resolvePdfFontBytes——三态：vault 装记录重验即用(origin=vault)→LCA_RELEASE_CHANNEL/options.channelDir 首跑拉取(origin=pulled)→PdfFontAbsentError『pdf_font_absent』+离线整包安装指引 fail-closed",
+      "exportFace": "packages/engine/src/writeback/pdf.ts scrubPdfBuffer 需字体面（双层文本层/页码标识/密级章）经 resolver 取字体，旧 assets 路径与 pdf_font_missing 退役",
+      "npmFace": "packages/engine/package.json files=[dist,!dist/release,dsh,rules]——无 models/无 assets/无字体；packages/engine/assets 目录已删除（ENOENT 实证）",
+      "verifyDist": "packages/engine/src/dist/verify-dist.ts fonts.dist-entry+fonts.offline-entry+双槽 tamper 具名拒，8→10 checks",
+      "fixture": "packages/engine/eval/font-channel.ts makeFontChannelFixture——真实钉纹字体整文件复制+钉纹校验（内容不读，干净室合规）经同一 release 机制入临时 vault"
+    }
+  },
+  "acceptanceRuns": {
+    "ancestorCheck": {
+      "command": "git merge-base --is-ancestor 324391d HEAD && echo OK",
+      "result": "324391d IS ancestor of HEAD (headAtRevalidation=7ae770c)"
+    },
+    "threeStateSuite": {
+      "command": "node --test test/pdf-font.test.ts（C:/Users/being/AppData/Local/hermes/node/node.exe v26.13.1）",
+      "result": "tests 8 pass 8 fail 0 duration_ms 3999.9435 exit 0",
+      "assertions": [
+        "vault 在场 origin=vault + 导出全链 dual+pageMarkers=1",
+        "缺席+渠道 → 首跑拉取 origin=pulled + vault 落装 + 二次转 vault",
+        "无 vault 无渠道 → pdf_font_absent + 离线整包指引 + scrubPdfBuffer 拒绝无产物",
+        "渠道缺 asset → pdf_font_absent 带 channel pull 失败原因（carries no asset）",
+        "vault 字体翻字节 → 具名 release integrity check failed 拒绝",
+        "按 tag 幂等（pulled=false, files=0；首拉 files=2=字体+槽 manifest 钉）",
+        "整包 zip 携 pdf-font-noto-sans-sc/NotoSansSC-Regular.otf 条目 + 装 vault 重验",
+        "master 钉纹对账（resolved.bytes.length == master 16437364）"
+      ]
+    },
+    "pdfFamilySuite": {
+      "command": "node --test test/pdf-family.test.ts",
+      "result": "tests 16 pass 16 fail 0 duration_ms 4512.4848 exit 0（15 断言实现轮留数+后续票净增 1，vault 播种态全过）"
+    },
+    "verifyDist": {
+      "command": "node src/dist/verify-dist.ts",
+      "result": "ok=true checks=10 modelReleaseTag=26.11.28 assets=[ner-cn-v3,pdf-font-noto-sans-sc] fontFiles=2 fontBytes=16438472 zipBytes=154518856 elapsedMs=30203 exit 0",
+      "fontEntries": [
+        "fonts.dist-entry → 分发清单独立 asset 槽 NotoSansSC-Regular.otf 16437364B sha256 2c76254f6fc3…（master manifest 钉复核一致）",
+        "fonts.offline-entry → 离线整包 zip 携 pdf-font-noto-sans-sc/NotoSansSC-Regular.otf（9 entries）",
+        "verify.tamper → NER vocab.txt 与字体 otf 各翻一字节 → 双槽各自具名拒、另一槽可验",
+        "offline.tamper → pdf-font-noto-sans-sc 槽错摘要 → 具名拒、vault 零装"
+      ]
+    },
+    "verifyDualform": {
+      "command": "node tools/verify-dualform.ts",
+      "result": "ok=true assertions=35 failures=0 exit 0",
+      "noVendorEvidence": [
+        "A1.pack → legal-cn-anonymizer-0.0.0.tgz exit=0",
+        "A1.size → 276814 bytes（<10MB 红线，review report D2/E5）",
+        "A1.tarball-hygiene → 90 members; leaks=0 (no node_modules/models/assets/tgz)",
+        "A9.brand-zero-hit → 90 text members scanned, hits=0",
+        "结构性证据：package.json files=[dist,!dist/release,dsh,rules]；packages/engine/assets 目录不存在（ENOENT）"
+      ]
+    },
+    "buildAndGates": {
+      "tsc": "node_modules/typescript/bin/tsc -p tsconfig.json → TSC_EXIT=0",
+      "canonGate": "node tools/canon-gate.ts → exit 0（fixtures positives 87/87 + negatives 28/28 fpRate 0 + coreRecall 42/42 + defaultMatrix 87/87 disabled 0；v42 contact 15/15 baseline 9/15、id 3/3 baseline 0/3、fpr 0；矩阵 unbudgeted 0/provenanceMismatches 0/defaultViolations 0/dangling 0）",
+      "brandGate": "施工门禁 gate.mjs brands legal-cn-anonymizer → scannedFiles=421 hitCount=0 hits=[] exit 0",
+      "evalV42": "node eval/run-v42.ts --stack engine → exit 0（overall 55/98=0.5612、person 23/34=0.6765、fpr 0 maskedNonSensitive 0/870、maskedSensitiveChars 414、p95 71.6ms——与历轮钉值逐位一致）",
+      "evalParity": "node eval/run-v42.ts --stack cnrules --compare eval/results/v42-parity-python.json → exit 0 allMatch=true 十字段全同（revision/sampleCount/scoredScope/perCategory/overallRecall/personRecall/falsePositiveRate/maskedSensitiveChars/misses/gates；两工件仅机器本性时序漂移随本票入账）",
+      "fullRegression": "node --test test/ → exit 0：tests 401 / suites 21 / pass 401 / fail 0 / cancelled 0 / skipped 0 / duration_ms 347779.7031（与历轮收口基线 401 持平零回归；含 pdf-font 8 断言、pdf-family 16 断言、ocr-pipeline、doctor、cli、dualform 等全部套件）"
+    }
+  },
+  "notes": [
+    "性能双门只在波末验收把关，本票未设卡（施工单 §0-7）；本轮零代码改动不刷 bench（F7 不涉性能面，历轮 F1/F2/F3 复验收口同口径）。",
+    "测试材料全合成（invented surfaces，never real case data）；字体二进制整文件复制+哈希校验，内容不读（干净室铁律 2）。",
+    "零新增依赖（实现轮已零新增，本轮零改动）。"
+  ]
+}
