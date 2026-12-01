@@ -1,3 +1,5 @@
 # Hash-pinned model assets must never be eol-normalized: their SHA-256 is
 # locked in the model manifest and any CRLF rewrite would break verification.
 models/** -text
+# Preserve upstream notice bytes recorded in their provenance manifest.
+packages/engine/licenses/native-runtime/** -text
