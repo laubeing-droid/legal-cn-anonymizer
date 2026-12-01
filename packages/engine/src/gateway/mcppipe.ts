@@ -102,9 +102,9 @@ abstract class SocketTransport implements Transport {
     this.onmessage?.(parsed);
   }
 
-  protected observeSocket(): void {
+  protected observeSocket(readMessages = true): void {
     this.socket.setEncoding("utf8");
-    this.socket.on("data", (chunk: string) => {
+    if (readMessages) this.socket.on("data", (chunk: string) => {
       for (const line of this.split(chunk)) {
         if (line.trim().length === 0) continue;
         this.feedLine(line);
@@ -128,7 +128,8 @@ abstract class SocketTransport implements Transport {
 export class GatewayPipeServerTransport extends SocketTransport {
   constructor(socket: Socket) {
     super(socket);
-    this.observeSocket();
+    // The gateway owns framing and calls feedLine; only observe lifecycle here.
+    this.observeSocket(false);
   }
 }
 

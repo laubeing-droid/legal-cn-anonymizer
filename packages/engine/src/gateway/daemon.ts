@@ -162,9 +162,10 @@ export function runConnectorDaemon(options: ConnectorDaemonOptions): ConnectorDa
     }
     await new Promise<void>((resolve) => {
       socketGone = resolve;
+      const split = createLineSplitter();
       socket!.setEncoding("utf8");
       socket!.on("data", (chunk: string) => {
-        for (const line of createLineSplitter()(chunk)) {
+        for (const line of split(chunk)) {
           if (line.trim().length === 0) continue;
           options.stdout.write(`${line}\n`);
         }

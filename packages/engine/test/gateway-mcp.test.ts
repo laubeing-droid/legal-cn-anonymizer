@@ -11,12 +11,14 @@
 // invented surfaces, no documents. Run: npm test  (node --test test/)
 
 import assert from "node:assert/strict";
-import { spawn, type ChildProcess } from "node:child_process";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { spawn, fork, type ChildProcess } from "node:child_process";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
+import { once } from "node:events";
+import { reviewThroughHttp, sdkCall } from "../tools/mcp-production-fixture.ts";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
@@ -100,12 +102,12 @@ async function withMcpGateway<T>(
   run: (gateway: GatewayHandle) => Promise<T>,
 ): Promise<T> {
   const core = createMcpCore({ vaultRoot: vault, ner: false });
-  const gateway = await startGateway({ vaultRoot: vault, adapter: "mcp", mcpCore: core });
+  let gateway:GatewayHandle|undefined;
   try {
+    gateway = await startGateway({ vaultRoot: vault, adapter: "mcp", mcpCore: core });
     return await run(gateway);
   } finally {
-    await gateway.close();
-    await core.close();
+    try{await gateway?.close()}finally{await core.close()}
   }
 }
 
@@ -126,7 +128,7 @@ async function connectThroughDaemon(
     stderrChunks.text += chunk;
   });
   const client = new Client({ name: "f17-pipe-client", version: "0.0.0" });
-  await client.connect(transport);
+  try{await client.connect(transport)}catch(error){await transport.close();throw error}
   return {
     client,
     close: async () => {
@@ -139,9 +141,39 @@ function jsonPayload(content: Array<{ type: string; text: string }>): any {
   return JSON.parse(content[0]!.text);
 }
 
+async function startProductionHost(vault:string){
+  const child=fork(join(here,'..','tools','mcp-gateway-production-host.ts'),[vault],{execPath:process.execPath,execArgv:[],stdio:['ignore','pipe','pipe','ipc'],windowsHide:true});
+  const exited=once(child,'exit');let stderr='';child.stderr!.on('data',chunk=>{stderr+=String(chunk)});
+  try{
+    await new Promise<void>((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('gateway_host_start_timeout')),20000);child.once('message',message=>{clearTimeout(timer);assert.equal((message as any).ready,true);resolve()});child.once('error',error=>{clearTimeout(timer);reject(error)});child.once('exit',()=>{clearTimeout(timer);reject(new Error('gateway_host_exited_before_ready'))})});
+  }catch(error){child.kill('SIGKILL');await exited;throw error}
+  let closed=false;
+  return{pid:child.pid!,stderr:()=>stderr,async close(){if(closed)return;closed=true;child.send('close');let timer:ReturnType<typeof setTimeout>|undefined;try{const result=await Promise.race([exited,new Promise<never>((_,reject)=>{timer=setTimeout(()=>{child.kill('SIGKILL');reject(new Error('gateway_host_shutdown_timeout'))},15000)})]);assert.equal(result[0],0,'real gateway host shuts down successfully')}finally{if(timer)clearTimeout(timer);await exited}}};
+}
+
+test('real gateway: actual NER and HTTP signature survive host restart; same SDK daemon receives exact signed output',async()=>{
+ const vault=tempVault(),stderr={text:''};let first:Awaited<ReturnType<typeof startProductionHost>>|undefined,second:typeof first,session:Awaited<ReturnType<typeof connectThroughDaemon>>|undefined;
+ try{
+  registerDoc(vault,TEXT);first=await startProductionHost(vault);session=await connectThroughDaemon(vault,stderr);
+  const started=await sdkCall(session.client,'pii_start_redaction_for_review',{matterId:'gateway-production',mode:'full'});assert.equal(started.isError,false);const jobId=started.payload.jobId;
+  await reviewThroughHttp(started.payload.reviewUrl);
+  const jobDir=join(vault,'matters','gateway-production','jobs'),outputPath=join(jobDir,`${jobId}.sanitized.txt`),output=readFileSync(outputPath),mtime=statSync(outputPath).mtimeMs;
+  assert.equal(JSON.parse(readFileSync(join(jobDir,`${jobId}.json`),'utf8')).state,'reviewing','restart before MCP adopts the actual signed publication');
+  const firstPid=first.pid;await first.close();first=undefined;await wait(700);second=await startProductionHost(vault);assert.notEqual(second.pid,firstPid);
+  const resumed=await sdkCall(session.client,'pii_resume_task',{jobId});assert.equal(resumed.isError,false);assert.equal(resumed.payload.state,'sanitized');
+  const received=await sdkCall(session.client,'pii_receive_sanitized_document',{jobId});assert.equal(received.isError,false);assert.equal(Buffer.from(received.payload.document.text).equals(output),true);
+  for(const value of [PHONE,ID,'林晓梅'])assert.equal(received.payload.document.text.includes(value),false);
+  for(const value of ['四千五百元','2024年3月15日'])assert.equal(received.payload.document.text.includes(value),true);
+  assert.equal(statSync(outputPath).mtimeMs,mtime);assert.equal((await sdkCall(session.client,'pii_receive_sanitized_document',{jobId})).payload.error.code,'job_already_received');
+  assert.match(stderr.text,/pipe closed; reconnecting/);assert.equal(stderr.text.includes(readDiscovery(vault,'mcp').sessionSecret),false);
+  for(const value of [PHONE,ID,'林晓梅'])assert.equal(stderr.text.includes(value),false);
+  console.log(JSON.stringify({actualGatewayHostProcesses:2,actualNer:true,actualHttpReview:true,actualLocalSignature:true,sameOfficialSdkSessionAfterRestart:true,exactPublishedBytes:true,publicationNotRewritten:true}));
+ }finally{try{await session?.close()}finally{try{await first?.close()}finally{try{await second?.close()}finally{rmSync(vault,{recursive:true,force:true})}}}}
+});
+
 // ── end-to-end: the full text-scrub chain over the pipe ─────────────────────
 
-test("E2E over the pipe through a resident daemon: initialize, 13 pii_* tools, scrub chain", async () => {
+test("pipe daemon preserves delivery blocking when its actual NER is disabled", async () => {
   const vault = tempVault();
   try {
     registerDoc(vault, TEXT);
@@ -159,6 +191,10 @@ test("E2E over the pipe through a resident daemon: initialize, 13 pii_* tools, s
         assert.equal(tools.tools.length, 13);
         assert.ok(tools.tools.every((tool) => tool.name.startsWith("pii_")));
 
+        // A real SDK error larger than a pipe chunk must remain one JSON-RPC line.
+        const unknownName='synthetic_unknown_tool_'.repeat(8000);
+        await assert.rejects(session.client.callTool({name:unknownName,arguments:{}},undefined,{timeout:5000}),error=>error instanceof Error&&error.message.includes(unknownName));
+
         // Full chain: start redaction → delivery check → receive. A pipe
         // request becomes a local MCP tool call; the result travels back.
         const started = await session.client.callTool({
@@ -167,15 +203,16 @@ test("E2E over the pipe through a resident daemon: initialize, 13 pii_* tools, s
         });
         assert.notEqual(started.isError, true);
         const startPayload = jsonPayload(started.content);
-        assert.equal(startPayload.state, "sanitized");
+        assert.equal(startPayload.state, "blocked");
         assert.equal(startPayload.counts.partialMask, 3);
         assert.equal(startPayload.byCategory.phone, 2);
-        assert.equal(startPayload.deliveryAvailable, true);
+        assert.equal(startPayload.deliveryAvailable, false);
+        assert.ok(startPayload.delivery.reasons.includes("ner_disabled"));
         const jobId = startPayload.jobId;
 
         const checked = await session.client.callTool({ name: "pii_check_delivery", arguments: { jobId } });
         const checkPayload = jsonPayload(checked.content);
-        assert.equal(checkPayload.status, "pass");
+        assert.equal(checkPayload.status, "blocked");
         assert.deepEqual(checkPayload.gates, { privacy: "pass", integrity: "pass", utility: "pass" });
 
         const received = await session.client.callTool({
@@ -183,11 +220,9 @@ test("E2E over the pipe through a resident daemon: initialize, 13 pii_* tools, s
           arguments: { jobId },
         });
         const receivePayload = jsonPayload(received.content);
-        assert.equal(receivePayload.state, "delivered");
-        const outText = receivePayload.document.text;
-        assert.equal(outText.includes(PHONE), false, "masked phone must not survive the pipe");
-        assert.equal(outText.includes(ID), false, "masked id must not survive the pipe");
-        assert.ok(outText.includes(CASE_NO), "keep-track facts stay");
+        assert.equal(received.isError, true);
+        assert.equal(receivePayload.error.code, "delivery_blocked");
+        assert.equal("document" in receivePayload, false);
 
         // Privacy discipline on the transport: no original surface and no
         // session secret anywhere in the daemon's diagnostics.
@@ -249,15 +284,17 @@ test("key rotation over the pipe: stale secret rejected, fresh secret works, liv
     registerDoc(vault, TEXT);
     await withMcpGateway(vault, async (gateway) => {
       // First client: handshake + full scrub chain over the pipe.
+      let firstClient:Client|undefined,secondClient:Client|undefined;
+      try{
       const first = await connectMcpOverPipe({ vaultRoot: vault, adapter: "mcp" });
-      const firstClient = new Client({ name: "pre-rotation", version: "0.0.0" });
+      firstClient = new Client({ name: "pre-rotation", version: "0.0.0" });
       await firstClient.connect(first.transport);
       const before = await firstClient.callTool({
         name: "pii_start_redaction",
         arguments: { matterId: "rot1", mode: "partial" },
       });
       assert.notEqual(before.isError, true);
-      assert.equal(jsonPayload(before.content).state, "sanitized");
+      assert.equal(jsonPayload(before.content).state, "blocked");
 
       // Rotate: the discovery record gets a fresh secret.
       const oldSecret = first.discovery.sessionSecret;
@@ -279,19 +316,18 @@ test("key rotation over the pipe: stale secret rejected, fresh secret works, liv
 
       // A fresh connector reads the rotated record and runs the chain again.
       const second = await connectMcpOverPipe({ vaultRoot: vault, adapter: "mcp" });
-      const secondClient = new Client({ name: "post-rotation", version: "0.0.0" });
+      secondClient = new Client({ name: "post-rotation", version: "0.0.0" });
       await secondClient.connect(second.transport);
       const after = await secondClient.callTool({
         name: "pii_start_redaction",
         arguments: { matterId: "rot2", mode: "partial" },
       });
       assert.notEqual(after.isError, true);
-      assert.equal(jsonPayload(after.content).state, "sanitized");
+      assert.equal(jsonPayload(after.content).state, "blocked");
 
-      await firstClient.close();
-      await secondClient.close();
       assert.equal(gateway.status().handshakesOk, 2);
       assert.equal(gateway.status().handshakesRejected, 1);
+      }finally{try{await firstClient?.close()}finally{await secondClient?.close()}}
     });
   } finally {
     rmSync(vault, { recursive: true, force: true });
@@ -307,10 +343,11 @@ test("reconnect: gateway restart under a live daemon session — same stdio sess
   let firstGateway: GatewayHandle | undefined;
   let secondGateway: GatewayHandle | undefined;
   let secondCore: Awaited<ReturnType<typeof createMcpCore>> | undefined;
+  let firstCore: Awaited<ReturnType<typeof createMcpCore>> | undefined;
   try {
     registerDoc(vault, TEXT);
-    const core = createMcpCore({ vaultRoot: vault, ner: false });
-    firstGateway = await startGateway({ vaultRoot: vault, adapter: "mcp", mcpCore: core });
+    firstCore = createMcpCore({ vaultRoot: vault, ner: false });
+    firstGateway = await startGateway({ vaultRoot: vault, adapter: "mcp", mcpCore: firstCore });
 
     session = await connectThroughDaemon(vault, stderr);
     const firstRun = await session.client.callTool({
@@ -322,7 +359,7 @@ test("reconnect: gateway restart under a live daemon session — same stdio sess
 
     // The pipe drops: gateway closes (discovery record removed with it).
     await firstGateway.close();
-    await core.close();
+    await firstCore.close();
     await wait(700); // the daemon notices, logs, and keeps retrying
 
     // A NEW gateway for the same adapter: fresh pid, pipe name, secret.
@@ -339,7 +376,7 @@ test("reconnect: gateway restart under a live daemon session — same stdio sess
     });
     assert.notEqual(secondRun.isError, true);
     const payload = jsonPayload(secondRun.content);
-    assert.equal(payload.state, "sanitized");
+    assert.equal(payload.state, "blocked");
     assert.equal(payload.byCategory.phone, 2);
 
     // Reconnect evidence, named on stderr: failed attempts + the new pipe.
@@ -348,11 +385,11 @@ test("reconnect: gateway restart under a live daemon session — same stdio sess
     assert.match(stderr.text, new RegExp(secondPipe));
     assert.ok(secondGateway.status().handshakesOk >= 1, "the daemon re-handshaked the new gateway");
   } finally {
-    await session?.close();
-    await wait(100);
-    if (firstGateway !== undefined) await firstGateway.close().catch(() => {});
-    if (secondGateway !== undefined) await secondGateway.close().catch(() => {});
-    if (secondCore !== undefined) await secondCore.close().catch(() => {});
-    rmSync(vault, { recursive: true, force: true });
+    const failures:unknown[]=[];
+    for(const cleanup of [()=>session?.close(),()=>firstGateway?.close(),()=>secondGateway?.close(),()=>firstCore?.close(),()=>secondCore?.close()]){
+      try{await cleanup()}catch(error){failures.push(error)}
+    }
+    rmSync(vault,{recursive:true,force:true});
+    if(failures.length)throw new AggregateError(failures,'gateway_reconnect_cleanup_failed');
   }
 });
