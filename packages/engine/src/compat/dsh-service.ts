@@ -18,6 +18,7 @@ import { resolve, sep } from "node:path";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createEngine, type DetectResult, type Engine } from "../engine.ts";
 import { CATEGORY_LABELS, VaultMap, type Category, type Policy } from "./vaultmap.ts";
+import { ReviewArchive, reviewEventsPath } from "../review/archive.ts";
 
 export const DSH_SERVICE_NOTICE =
   "正则层离线兜底：身份证号/手机号/银行卡/邮箱等结构化实体替换为假名，"
@@ -238,6 +239,13 @@ export function createLocalAnonymizerService(config: DshServiceConfig): DshServi
       const jobId = nowJobId();
       const mapHandle = `${jobId}.map.json`;
       const reportHandle = `${jobId}.report.md`;
+      const archive = ReviewArchive.loadOrCreate(reviewEventsPath(vaultDir, jobId), jobId);
+      for (const span of detection.spans) {
+        archive.append("confirm", { start: span.start, end: span.end, type: span.type },
+          { disposition: span.track === "keep" ? "keep" : "replace", source: "dsh_rules", humanReviewed: false }, "engine");
+      }
+      archive.append("apply", undefined, { spans: detection.spans.length, source: "pii_scrub_text" }, "engine");
+      archive.save();
       vault.save(resolve(vaultDir, mapHandle)); // mapping: vault dir only
       writeFileSync(
         resolve(vaultDir, reportHandle),

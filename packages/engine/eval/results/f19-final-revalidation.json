@@ -1,0 +1,17 @@
+{
+  "ticket": "F19",
+  "logs": [
+    "施工门禁/codex-f19-b10.log",
+    "施工门禁/codex-f19-159.log"
+  ],
+  "probe159": {
+    "passed": 21,
+    "failed": 0
+  },
+  "buildExit": 0,
+  "probeB10": {
+    "passed": 15,
+    "failed": 0
+  },
+  "events": "vault/matters/<jobId>/review-decision-events.json; actor engine; humanReviewed false"
+}
