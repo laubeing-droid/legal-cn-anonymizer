@@ -2,7 +2,7 @@
   "schemaVersion": "face-int8fold-v1",
   "ticket": "F9",
   "ruling": "A6 「要让它真能跑」 (int8bq must actually run)",
-  "generatedAt": "2026-11-29",
+  "generatedAt": "2026-12-01",
   "algorithm": "dequantize-block-fold-v1",
   "assets": {
     "source": {
@@ -24,7 +24,7 @@
     }
   },
   "fold": {
-    "foldMs": 27.8,
+    "foldMs": 14.1,
     "foldedDqNodes": 64,
     "deterministic": true,
     "blockSizes": [
@@ -78,8 +78,8 @@
       },
       "boxIoU": 0.9763,
       "scoreDelta": 0.0001,
-      "foldedInferMs": 16,
-      "floatInferMs": 26.8
+      "foldedInferMs": 8.4,
+      "floatInferMs": 12
     },
     {
       "fixture": "pair-800",
@@ -105,8 +105,8 @@
       },
       "boxIoU": 0.9925,
       "scoreDelta": 0.0011,
-      "foldedInferMs": 14.8,
-      "floatInferMs": 30.8
+      "foldedInferMs": 9.7,
+      "floatInferMs": 9.1
     },
     {
       "fixture": "blank-480",
@@ -116,8 +116,8 @@
       "floatBest": null,
       "boxIoU": null,
       "scoreDelta": null,
-      "foldedInferMs": 33.4,
-      "floatInferMs": 9.4
+      "foldedInferMs": 8.2,
+      "floatInferMs": 7.7
     },
     {
       "fixture": "noise-480",
@@ -127,8 +127,8 @@
       "floatBest": null,
       "boxIoU": null,
       "scoreDelta": null,
-      "foldedInferMs": 29.3,
-      "floatInferMs": 11.6
+      "foldedInferMs": 8.3,
+      "floatInferMs": 9.9
     }
   ]
 }
