@@ -115,7 +115,6 @@ try {
   }
 } catch (error) {
   const code = error instanceof GatewayError ? error.code : "connector_error";
-  const message = error instanceof Error ? error.message : String(error);
-  process.stdout.write(`${JSON.stringify({ ok: false, error: { code, message } })}\n`);
+  process.stdout.write(`${JSON.stringify({ ok: false, error: { code, message: code } })}\n`);
   process.exit(1);
 }

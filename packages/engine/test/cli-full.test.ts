@@ -8,14 +8,17 @@
 // rule ids — never real case data. Run: npm test  (node --test test/)
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
+import { once } from 'node:events';
+import { reviewThroughHttp } from '../tools/mcp-production-fixture.ts';
 
 import {
+  acquireMatterLock,
   applyRulesChange,
   compileCustomRules,
   createEngine,
@@ -27,6 +30,7 @@ import {
   matterLedgerPath,
   RulesStoreError,
   saveRulesStore,
+  releaseMatterLock,
   scanBlacklist,
   scanCustomRules,
 } from "../src/index.ts";
@@ -49,8 +53,18 @@ function tempDir(prefix: string): string {
 }
 
 const tempRoots: string[] = [];
+let clipboardIsolated=false;
+if(process.platform==='win32'){
+  const stationProbe=spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-File',join(here,'..','tools','run-isolated-clipboard.ps1'),'-QueryStation'],{encoding:'utf8',timeout:15000,windowsHide:true});
+  if(stationProbe.status!==0)throw new Error('clipboard_test_station_query_failed');
+  const station=JSON.parse(stationProbe.stdout).station;
+  clipboardIsolated=typeof station==='string'&&station.toLowerCase()!=='winsta0'&&station===process.env.LCA_ISOLATED_TEST_STATION;
+}
+const clipboardBeforeTests=clipboardIsolated?readClipboard():undefined;
+function clipboardTest(name:string,run:()=>Promise<void>){test(name,async()=>{assert.equal(clipboardIsolated,true,'clipboard_tests_require_verified_isolated_window_station');await run()})}
 after(() => {
-  for (const dir of tempRoots) rmSync(dir, { recursive: true, force: true });
+  try{for (const dir of tempRoots) rmSync(dir, { recursive: true, force: true });}
+  finally{if(clipboardBeforeTests!==undefined)writeClipboard(clipboardBeforeTests)}
 });
 
 function freshRoot(prefix: string): string {
@@ -73,6 +87,21 @@ function runCli(args: readonly string[], input?: string, env?: Record<string, st
     env: { ...process.env, ...env },
   });
   return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
+}
+
+async function reviewedText(dir:string,matter:string,text:string,rules?:string,mode='alias'){
+ const input=join(dir,'synthetic-input.txt'),output=join(dir,'synthetic-approved.txt');writeFileSync(input,text);
+ const child=spawn(process.execPath,[cliPath,'review','--matter',matter,'--in',input,'--out',output,'--mode',mode,...(rules?['--rules',rules]:[])],{env:{...process.env,LCA_VAULT_ROOT:dir},stdio:['ignore','pipe','pipe'],windowsHide:true});
+ const exited=once(child,'close');child.stderr!.resume();let url:string|undefined,phase='startup';
+ try{
+  url=await new Promise<string>((resolve,reject)=>{let stdout='';const timer=setTimeout(()=>reject(new Error('real_cli_review_start_timeout')),30000);child.stdout!.on('data',chunk=>{stdout+=String(chunk);const match=/review panel: (http:\/\/127\.0\.0\.1:\d+)/.exec(stdout);if(match){clearTimeout(timer);resolve(match[1]!)}});child.once('error',error=>{clearTimeout(timer);reject(error)});child.once('exit',code=>{clearTimeout(timer);reject(new Error('real_cli_review_early_exit:'+code))})});
+  phase='review';await reviewThroughHttp(url,AbortSignal.timeout(60000));assert.equal(existsSync(output),true);
+  phase='shutdown';const shutdown=await fetch(url+'/api/shutdown',{method:'POST',headers:{'x-lca-review':'1'},signal:AbortSignal.timeout(10000)});await shutdown.arrayBuffer();assert.equal(shutdown.status,200);
+  phase='exit';let closeTimer:ReturnType<typeof setTimeout>|undefined;
+  let result:unknown[];try{result=await Promise.race([exited,new Promise<never>((_,reject)=>{closeTimer=setTimeout(()=>reject(new Error('real_cli_review_exit_timeout')),10000)})])}finally{if(closeTimer)clearTimeout(closeTimer)}
+  assert.equal(result[0],0);assert.equal(readFileSync(input,'utf8')===text,true);
+  return{input,output,text:readFileSync(output,'utf8')};
+ }finally{if(child.exitCode===null&&child.signalCode===null)child.kill('SIGKILL');child.stdout!.destroy();child.stderr!.destroy();child.unref();let cleanupTimer:ReturnType<typeof setTimeout>|undefined;try{await Promise.race([exited,new Promise<never>((_,reject)=>{cleanupTimer=setTimeout(()=>reject(new Error('real_cli_review_cleanup_timeout_'+phase)),5000)})])}finally{if(cleanupTimer)clearTimeout(cleanupTimer)}}
 }
 
 function writeRulesStore(dir: string, doc?: Record<string, unknown>): string {
@@ -101,7 +130,7 @@ function lastStderrLine(run: CliRun): string {
 
 // ─── A. exit-code contract regression (ledger D6: 0/1/2/3/4/5) ──────────────
 
-test("cli contract: exit 0 — scrub with --rules (custom rule + blacklist + whitelist, NER off)", () => {
+test("cli contract: disabled NER forbids stdout and file publication even with valid custom rules", () => {
   const dir = freshRoot("lca-cli23-a0-");
   const rulesPath = writeRulesStore(dir, {
     schemaVersion: CUSTOM_RULES_SCHEMA,
@@ -112,28 +141,20 @@ test("cli contract: exit 0 — scrub with --rules (custom rule + blacklist + whi
     spreadsheetHeaderSearchRows: [1],
   });
   const run = runCli(["scrub", "--rules", rulesPath, "--no-ner", "--mode", "partial"], RAW_TEXT);
-  assert.equal(run.status, 0, `stderr: ${run.stderr}`);
-  assert.ok(run.stdout.includes(PARTIAL_RULE), `custom rule masked: ${run.stdout}`);
-  assert.ok(run.stdout.includes(PARTIAL_BLACK), `blacklist masked: ${run.stdout}`);
-  assert.ok(run.stdout.includes(PHONE), "whitelist-exact phone stays (authored exemption)");
-  const receipt = JSON.parse(lastStderrLine(run)) as {
-    schemaVersion: string;
-    verify: { status: string; residuals: { whitelistResidual: number } };
-    spans: Array<{ ruleId?: string }>;
-  };
-  assert.equal(receipt.schemaVersion, "sanitization-report-v1");
-  assert.equal(receipt.verify.status, "pass");
-  assert.equal(receipt.verify.residuals.whitelistResidual, 1);
-  assert.ok(receipt.spans.some((s) => s.ruleId === "dossier"), "custom rule span carries its rule id");
-  assert.ok(receipt.spans.some((s) => s.ruleId === "blacklist"), "blacklist span carries the blacklist rule id");
+  assert.equal(run.status, 5);assert.equal(run.stdout,'');assert.match(run.stderr,/ner_disabled/);
+  const output=join(dir,'forbidden-output.txt');
+  const fileRun=runCli(['scrub','--rules',rulesPath,'--no-ner','--out',output],RAW_TEXT);
+  assert.equal(fileRun.status,5);assert.equal(fileRun.stdout,'');assert.equal(existsSync(output),false);
 });
 
 test("cli contract: exit 1 — runtime failure (--in file missing)", () => {
   const dir = freshRoot("lca-cli23-a1-");
-  const missing = join(dir, "no-such-input.txt");
+  const privateFileName='SYNTHETIC_PRIVATE_INPUT_FILENAME';
+  const missing = join(dir, privateFileName+'.txt');
   const run = runCli(["scrub", "--no-ner", "--in", missing], "");
   assert.equal(run.status, 1);
   assert.ok(run.stderr.includes("runtime failure"), run.stderr);
+  assert.equal(run.stdout,'');assert.equal(run.stderr.includes(privateFileName),false);assert.equal(run.stderr.includes(dir),false);
 });
 
 test("cli contract: exit 2 — usage errors (unknown command / rules protocol violations)", () => {
@@ -218,7 +239,7 @@ test("cli contract: exit 3 — unauthorized (bad matter id namespace)", () => {
   assert.ok(run.stderr.includes("ledger_bad_matter_id"), run.stderr);
 });
 
-test("cli contract: exit 4 — busy (matter record locked by a live pid)", () => {
+test("cli contract: exit 4 — legacy live-pid lock and actual SQLite lock both block another process", () => {
   const dir = freshRoot("lca-cli23-a4-");
   const matterDir = dirname(matterLedgerPath(dir, "m-busy"));
   mkdirSync(matterDir, { recursive: true });
@@ -236,6 +257,13 @@ test("cli contract: exit 4 — busy (matter record locked by a live pid)", () =>
   const run = runCli(["scrub", "--no-ner", "--matter", "m-busy"], PHONE, { LCA_VAULT_ROOT: dir });
   assert.equal(run.status, 4, `stderr: ${run.stderr}`);
   assert.ok(run.stderr.includes("matter_busy"), run.stderr);
+  rmSync(join(matterDir,'lock.json'));
+  const lock=acquireMatterLock(dir,'m-busy');
+  try{
+    rmSync(lock); // The OS transaction alone must exclude the real CLI child.
+    const sqliteBusy=runCli(['scrub','--no-ner','--matter','m-busy'],PHONE,{LCA_VAULT_ROOT:dir});
+    assert.equal(sqliteBusy.status,4);assert.equal(sqliteBusy.stdout,'');assert.match(sqliteBusy.stderr,/matter_busy/);
+  }finally{releaseMatterLock(lock)}
 });
 
 test("cli contract: exit 5 — backend unavailable (worker inference fails on a hash-consistent garbage model)", () => {
@@ -258,7 +286,7 @@ test("cli contract: exit 5 — backend unavailable (worker inference fails on a 
 
   const run = runCli(["scrub", "--model-dir", modelDir], PHONE, { LCA_VAULT_ROOT: join(dir, "empty-vault") });
   assert.equal(run.status, 5, `stderr: ${run.stderr}`);
-  assert.ok(run.stderr.includes("backend unavailable"), run.stderr);
+  assert.equal(run.stdout,'');assert.match(run.stderr,/delivery_blocked/);
   assert.ok(run.stderr.includes("ner_inference_failed"), run.stderr);
 });
 
@@ -373,7 +401,7 @@ test("rules store: load/save round trip, missing file = fresh store, default pat
 
 // ─── C. rules lifecycle over the real CLI + persisted store ─────────────────
 
-test("cli rules: apply -> list -> scrub reflect -> enable/disable -> remove", () => {
+test("cli rules: apply/list/disable/remove persist; disabled NER cannot publish", () => {
   const dir = freshRoot("lca-cli23-c1-");
   const rulesPath = writeRulesStore(dir);
 
@@ -408,8 +436,8 @@ test("cli rules: apply -> list -> scrub reflect -> enable/disable -> remove", ()
   assert.deepEqual(listed.spreadsheetHeaderSearchRows, [1]);
 
   const hit = runCli(["scrub", "--rules", rulesPath, "--no-ner", "--mode", "partial"], "卷宗号AB123456。");
-  assert.equal(hit.status, 0, hit.stderr);
-  assert.ok(hit.stdout.includes(PARTIAL_RULE), hit.stdout);
+  assert.equal(hit.status,5);assert.equal(hit.stdout,'');
+  assert.equal(scanCustomRules('卷宗号AB123456。',compileCustomRules(loadRulesStore(rulesPath))).length,1);
 
   // an update record is a full record: pattern + enabled
   const disable = runCli(
@@ -418,10 +446,8 @@ test("cli rules: apply -> list -> scrub reflect -> enable/disable -> remove", ()
   );
   assert.equal(disable.status, 0, disable.stderr);
   const miss = runCli(["scrub", "--rules", rulesPath, "--no-ner", "--mode", "partial"], "卷宗号AB123456。");
-  assert.equal(miss.status, 0);
-  assert.equal(miss.stdout.trim(), "卷宗号AB123456。"); // disabled rule never scans
-  const receipt = JSON.parse(lastStderrLine(miss)) as { spans: unknown[] };
-  assert.equal(receipt.spans.length, 0);
+  assert.equal(miss.status,5);assert.equal(miss.stdout,'');
+  assert.equal(scanCustomRules('卷宗号AB123456。',compileCustomRules(loadRulesStore(rulesPath))).length,0);
 
   const reenable = runCli(["rules", "apply", "--rules", rulesPath], JSON.stringify({ enable: ["dossier"] }));
   assert.equal(reenable.status, 0, reenable.stderr);
@@ -441,7 +467,7 @@ test("cli rules: apply -> list -> scrub reflect -> enable/disable -> remove", ()
 
 // ─── D. clip command over a REAL OS clipboard (ledger D7) ───────────────────
 
-test("cli clip: paste-text entry (--text) sanitizes into the clipboard", () => {
+clipboardTest("cli clip: actual CLI review signs the exact input and approved bytes reach the real clipboard", async () => {
   const dir = freshRoot("lca-cli23-d1-");
   writeClipboard(`剪贴板旧内容${PHONE}`); // the old surface gets replaced
   const rulesPath = writeRulesStore(dir, {
@@ -451,24 +477,25 @@ test("cli clip: paste-text entry (--text) sanitizes into the clipboard", () => {
     blacklist: [NAME_BLACK],
     whitelist: [PHONE],
   });
-  const run = runCli(["clip", "--text", RAW_TEXT, "--rules", rulesPath], "");
+  const approved=await reviewedText(dir,'clip-approved',RAW_TEXT+'\n'+'正文合成条款依法办理。'.repeat(3000),rulesPath);
+  assert.ok(Buffer.byteLength(approved.text)>30000,'actual signed long document exceeds old command-line cap');
+  const run = runCli(["clip",'--matter','clip-approved','--in',approved.input,'--reviewed',approved.output], "",{LCA_VAULT_ROOT:dir});
   assert.equal(run.status, 0, `stderr: ${run.stderr}`);
   const summary = JSON.parse(run.stdout.trim().split("\n").at(-1)!) as {
     schemaVersion: string;
     source: string;
     clipboard: string;
   };
-  assert.equal(summary.schemaVersion, "clip-receipt-v0");
-  assert.equal(summary.source, "text");
+  assert.equal(summary.schemaVersion, "clip-reviewed-v1");
+  assert.equal(summary.source, "signed_review");
   assert.equal(summary.clipboard, "written");
   const clipboard = readClipboard();
-  assert.ok(clipboard.includes(PARTIAL_RULE), `clipboard sanitized: ${clipboard}`);
-  assert.ok(clipboard.includes(PARTIAL_BLACK), `blacklist masked in clipboard: ${clipboard}`);
-  assert.ok(!clipboard.includes(RAW_TEXT), "raw text gone from the clipboard");
+  assert.equal(clipboard===approved.text,true,'clipboard contains exact signed bytes');
+  assert.equal(clipboard.includes('AB123456'),false);assert.equal(clipboard.includes(NAME_BLACK),false);
   assert.ok(clipboard.includes(PHONE), "whitelist-exact phone stays");
 });
 
-test("cli clip: clipboard source round trip (--print mirrors stdout, receipt on stderr)", () => {
+clipboardTest("cli clip: signed reviewed bytes mirror stdout with --print and reject changed input/output/matter", async () => {
   const dir = freshRoot("lca-cli23-d2-");
   writeClipboard(RAW_TEXT);
   const rulesPath = writeRulesStore(dir, {
@@ -478,23 +505,30 @@ test("cli clip: clipboard source round trip (--print mirrors stdout, receipt on 
     blacklist: [NAME_BLACK],
     whitelist: [],
   });
-  const run = runCli(["clip", "--print", "--no-ner", "--rules", rulesPath], "");
+  const approved=await reviewedText(dir,'clip-print',RAW_TEXT,rulesPath);
+  const run = runCli(["clip", "--print",'--matter','clip-print','--in',approved.input,'--reviewed',approved.output], "",{LCA_VAULT_ROOT:dir});
   assert.equal(run.status, 0, `stderr: ${run.stderr}`);
-  const sanitized = `卷宗号****456，联系电话138****5678，王****明到庭。\n`;
-  assert.equal(run.stdout, sanitized);
-  const receipt = JSON.parse(lastStderrLine(run)) as { schemaVersion: string };
-  assert.equal(receipt.schemaVersion, "sanitization-report-v1");
-  assert.equal(readClipboard(), sanitized.trimEnd());
+  assert.equal(run.stdout===approved.text+'\n',true);assert.equal(readClipboard()===approved.text,true);
+  const heldClipboard=readClipboard();
+  const approvalPath=join(dir,'review','approvals',readdirSync(join(dir,'review','approvals'))[0]!),approvalBytes=readFileSync(approvalPath);
+  for(const changed of ['input','output','matter','plan','signature','missing-plan']){
+    writeFileSync(approved.input,changed==='input'?RAW_TEXT+'changed':RAW_TEXT);writeFileSync(approved.output,changed==='output'?approved.text+'changed':approved.text);
+    const approval=JSON.parse(approvalBytes.toString());
+    if(changed==='plan'){const plan=JSON.parse(approval.body.plan);plan.spans[0].end--;approval.body.plan=JSON.stringify(plan)}
+    if(changed==='signature')approval.signature.signature=Buffer.alloc(64).toString('base64');
+    if(changed==='missing-plan')delete approval.body.plan;
+    writeFileSync(approvalPath,JSON.stringify(approval));
+    const rejected=runCli(['clip','--matter',changed==='matter'?'different-matter':'clip-print','--in',approved.input,'--reviewed',approved.output],undefined,{LCA_VAULT_ROOT:dir});
+    assert.notEqual(rejected.status,0);assert.equal(rejected.stdout,'');assert.equal(readClipboard()===heldClipboard,true);
+  }
 });
 
-test("cli clip: --restore runs the matter code table backwards into the clipboard", () => {
+clipboardTest("cli clip: --restore reverses a mapping produced by actual signed CLI review", async () => {
   const dir = freshRoot("lca-cli23-d3-");
   const env = { LCA_VAULT_ROOT: dir };
   const plain = `联系电话${PHONE}。`;
-  const scrub = runCli(["scrub", "--matter", "m-clip", "--mode", "alias"], plain, env);
-  assert.equal(scrub.status, 0, scrub.stderr);
-  const sanitized = scrub.stdout.trim();
-  assert.ok(sanitized.includes("<手机号A>"), sanitized);
+  const approved=await reviewedText(dir,'m-clip',plain);
+  const sanitized=approved.text;assert.equal(sanitized.includes(PHONE),false);
 
   writeClipboard(sanitized);
   const restore = runCli(["clip", "--restore", "--matter", "m-clip"], "", env);
@@ -507,20 +541,26 @@ test("cli clip: --restore runs the matter code table backwards into the clipboar
   assert.equal(summary.schemaVersion, "clip-restore-v0");
   assert.ok(summary.restored >= 1);
   assert.equal(summary.clipboard, "written");
-  assert.ok(readClipboard().includes(PHONE), `restored clipboard: ${readClipboard()}`);
+  assert.equal(readClipboard()===plain,true,'signed review alias mapping restores exactly');
 });
 
-test("cli clip: a blocked delivery never touches the clipboard (exit 1)", () => {
+clipboardTest("cli clip: disabled NER and unsigned real-NER delivery hit the gate under an actual OS clipboard lock", async () => {
   const dir = freshRoot("lca-cli23-d4-");
   const env = { LCA_VAULT_ROOT: dir };
-  // Run 1 books the phone as a mask record in the matter ledger.
+  writeClipboard('synthetic unchanged clipboard');const firstClipboard=readClipboard();
+  let osLock:{close():Promise<void>}|undefined;
+  if(process.platform==='win32'){
+    const script=`$ErrorActionPreference='Stop';Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class ClipboardGate{[DllImport("user32.dll",SetLastError=true)]public static extern bool OpenClipboard(IntPtr owner);[DllImport("user32.dll")]public static extern bool CloseClipboard();[DllImport("user32.dll")]public static extern uint GetClipboardSequenceNumber();}';if(-not [ClipboardGate]::OpenClipboard([IntPtr]::Zero)){throw 'actual_os_clipboard_lock_failed'};try{$before=[ClipboardGate]::GetClipboardSequenceNumber();[Console]::Out.WriteLine('ready');[Console]::Out.Flush();[Console]::In.ReadLine()|Out-Null;$unchanged=$before -eq [ClipboardGate]::GetClipboardSequenceNumber();[Console]::Out.WriteLine('unchanged='+$unchanged.ToString())}finally{[ClipboardGate]::CloseClipboard()|Out-Null}`;
+    const child=spawn('powershell.exe',['-NoProfile','-NonInteractive','-Command',script],{stdio:['pipe','pipe','pipe'],windowsHide:true}),exited=once(child,'exit');let stdout='';child.stderr!.resume();
+    try{await new Promise<void>((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('actual_os_clipboard_lock_timeout')),10000);child.stdout!.on('data',chunk=>{stdout+=String(chunk);if(stdout.includes('ready')){clearTimeout(timer);resolve()}});child.once('error',error=>{clearTimeout(timer);reject(error)});child.once('exit',()=>{clearTimeout(timer);reject(new Error('actual_os_clipboard_lock_early_exit'))})});}
+    catch(error){child.kill('SIGKILL');await exited;throw error}
+    osLock={async close(){child.stdin!.end('\n');const result=await exited;assert.equal(result[0],0);assert.match(stdout,/unchanged=True/,'actual OS clipboard sequence stayed unchanged while the CLI was blocked')}};
+  }
+  try{
   const first = runCli(["clip", "--text", `联系电话${PHONE}。`, "--mode", "partial", "--no-ner", "--matter", "m-block"], "", env);
-  assert.equal(first.status, 0, first.stderr);
-  const firstClipboard = readClipboard();
+  assert.equal(first.status,5);assert.equal(first.stdout,'');assert.match(first.stderr,/ner_disabled/);assert.equal(first.stderr.includes('clipboard_tool_failed'),false);
 
-  // Run 2 whitelists the phone: the detection is exempt, the surface stays —
-  // the persisted mask record makes it a ledger-surface residual, so the
-  // delivery check blocks and the clipboard must NOT be rewritten.
+  // Actual NER sees a name requiring review; a whitelist cannot authorize publication.
   const rulesPath = writeRulesStore(dir, {
     schemaVersion: CUSTOM_RULES_SCHEMA,
     revision: 1,
@@ -529,21 +569,25 @@ test("cli clip: a blocked delivery never touches the clipboard (exit 1)", () => 
     whitelist: [PHONE],
   });
   const second = runCli(
-    ["clip", "--text", `联系电话${PHONE}。`, "--mode", "partial", "--no-ner", "--matter", "m-block", "--rules", rulesPath],
+    ["clip", "--text", `原告王小明联系电话${PHONE}。`, "--mode", "partial", "--matter", "m-block", "--rules", rulesPath],
     "",
     env,
   );
   assert.equal(second.status, 1, `stderr: ${second.stderr}`);
-  assert.ok(second.stderr.includes("delivery check blocked"), second.stderr);
-  assert.equal(readClipboard(), firstClipboard, "blocked clip never rewrote the clipboard");
+  assert.match(second.stderr,/delivery_review_required|delivery_blocked/);assert.equal(second.stdout,'');
+  assert.equal(second.stderr.includes('clipboard_tool_failed'),false);
+  }finally{await osLock?.close()}
+  if(!osLock)assert.equal(readClipboard()===firstClipboard,true);
 });
 
-test("cli clip: clipboard-tool failure is a named runtime error (exit 1)", () => {
+clipboardTest("cli clip: actual signed output still fails closed when the OS clipboard tool is unavailable", async () => {
   // PATH-stripped env: node spawns fine (absolute execPath), powershell/pbcopy
   // are not found -> ClipboardError -> named runtime failure, exit 1.
-  const run = runCli(["clip", "--text", PHONE, "--no-ner"], "", { PATH: "" });
+  const dir=freshRoot('lca-cli23-tool-fault-'),approved=await reviewedText(dir,'tool-fault',`联系电话${PHONE}。`),unchanged=readClipboard();
+  const run = runCli(['clip','--matter','tool-fault','--in',approved.input,'--reviewed',approved.output], "", {LCA_VAULT_ROOT:dir, PATH: "" });
   assert.equal(run.status, 1, `stderr: ${run.stderr}`);
   assert.ok(run.stderr.includes("clipboard_tool_failed"), run.stderr);
+  assert.equal(run.stdout,'');assert.equal(readClipboard()===unchanged,true);
 });
 
 test("cli clip: --restore argument conflicts are usage errors (exit 2)", () => {
@@ -552,6 +596,9 @@ test("cli clip: --restore argument conflicts are usage errors (exit 2)", () => {
   const noMatter = runCli(["clip", "--restore"], "");
   assert.equal(noMatter.status, 2);
   assert.ok(noMatter.stderr.includes("requires --matter"), noMatter.stderr);
+  for(const extra of [['--text','synthetic'],['--restore']]){
+    assert.equal(runCli(['clip','--matter','m','--in','synthetic.txt','--reviewed','synthetic-approved.txt',...extra]).status,2);
+  }
 });
 
 // ─── E. engine-level integration (no CLI): rules + ledger coexist ───────────

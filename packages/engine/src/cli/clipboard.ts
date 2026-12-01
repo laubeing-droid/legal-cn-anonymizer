@@ -3,12 +3,11 @@
 // write the sanitized text back. OS tools only, zero dependencies.
 //
 // Content never touches a temp file: the Windows path carries payloads as
-// UTF-8 base64 inside the command string (the PowerShell console would
+// UTF-8 base64 through stdin (the PowerShell console would
 // otherwise garble CJK through the OEM codepage; the command stays 5.1-
 // compatible — no ?? operator), macOS/Linux pipe raw UTF-8 through
-// pbcopy/pbpaste / wl-clipboard / xclip / xsel. The base64 bridge is capped
-// because a command line is not a bulk channel — a clipboard larger than the
-// cap raises a named error instead of a silent truncation.
+// pbcopy/pbpaste / wl-clipboard / xclip / xsel. Payloads never enter the
+// process command line; stdin also avoids Windows' command-line size limit.
 
 import { spawnSync } from "node:child_process";
 
@@ -18,11 +17,6 @@ export class ClipboardError extends Error {
     this.name = "ClipboardError";
   }
 }
-
-// Set-Clipboard via a single command-line argument: the base64 payload keeps
-// every byte ASCII and the round trip encoding-exact (30k chars of command
-// line ≈ 22k chars of payload — past the cap, use --out/--in files instead).
-const WIN_COMMAND_CHARS = 30000;
 
 const WIN_READ =
   "[Console]::OutputEncoding=[Text.Encoding]::UTF8; " +
@@ -70,18 +64,13 @@ export function readClipboard(): string {
 export function writeClipboard(text: string): void {
   if (process.platform === "win32") {
     const b64 = Buffer.from(text, "utf8").toString("base64");
-    if (b64.length > WIN_COMMAND_CHARS) {
-      throw new ClipboardError(
-        `clipboard_too_large: ${b64.length} base64 chars exceed the ${WIN_COMMAND_CHARS} command-line cap (use --out instead)`,
-      );
-    }
     runTool([
       "powershell",
       "-NoProfile",
       "-NonInteractive",
       "-Command",
-      `Set-Clipboard -Value ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${b64}')))`,
-    ]);
+      text.length === 0 ? "Set-Clipboard" : "Set-Clipboard -Value ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadToEnd())))",
+    ], b64);
     return;
   }
   if (process.platform === "darwin") {

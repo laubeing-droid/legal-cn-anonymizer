@@ -138,7 +138,7 @@ export interface DocxWatermarkReceipt {
 }
 
 export interface DocxWritebackReceipt {
-  packageSurfaces?: { metadataPartsRemoved: number; customXmlPartsRemoved: number; revisionAuthorsMasked: number; externalTargetsScanned: number; externalTargetsChanged: number };
+  packageSurfaces?: { metadataPartsRemoved: number; customXmlPartsRemoved: number; revisionAuthorsMasked: number; externalTargetsScanned: number; externalTargetsChanged: number; externalRelationshipsRemoved?:number };
   additionalStories?: { parts: number; replacements: number; textRoundTrip: boolean; residualHits: number };
   fieldInstructions?: { scanned: number; structurePreserved: boolean; hyperlinkClickability: "not_verified" };
   strategy: "in_place" | "rebuilt";
@@ -281,6 +281,19 @@ function decodeEntityAt(
 function escapeXml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
+
+function decodeXmlAttribute(value:string):string {
+  let result='';
+  for(let i=0;i<value.length;) {
+    if(value[i]!=='&'){result+=value[i++];continue;}
+    const entity=decodeEntityAt(value,i);
+    if(!entity) throw new Error('docx_xml_attribute_entity_invalid');
+    result+=entity.char;i+=entity.rawLen;
+  }
+  return result;
+}
+
+const escapeXmlAttribute=(value:string)=>escapeXml(value).replace(/"/g,'&quot;').replace(/'/g,'&apos;');
 
 function countStructure(raw: string): DocxStructureCounts {
   const count = (re: RegExp): number => (raw.match(re) ?? []).length;
@@ -894,6 +907,7 @@ function stripCommentRelationships(rels: string, removeComments: boolean, remove
 }
 
 interface RepackRemovals {
+  externalLinksRemoved:ReadonlyMap<string,ReadonlySet<string>>;
   removeWatermark: boolean;
   engine: SpanSource;
   ledger: CodeLedger;
@@ -987,6 +1001,11 @@ async function repackDocx(
   let additionalWatermarksRemoved = 0;
   for (const name of Object.keys(zip.files).filter(path => /^word\/.*\.xml$/.test(path))) {
     let xml = await zip.file(name)!.async("string");
+    const links=removals.externalLinksRemoved.get(name);
+    if(links) xml=xml.replace(/<w:hyperlink\b([^>]*?)(?:\/>|>([\s\S]*?)<\/w:hyperlink>)/g,(whole,attrs:string,text:string|undefined)=>{
+      const id=/\br:id\s*=\s*(["'])(.*?)\1/.exec(attrs)?.[2];
+      return id&&links.has(id)?text??'':whole;
+    });
     if (removals.removeWatermark) { const stripped=stripWatermarkShapes(xml); xml=stripped.xml; additionalWatermarksRemoved+=stripped.removedPicts; }
     if (customXmlParts.length > 0) xml = xml.replace(/<w:dataBinding\b[^>]*\/>/g, "");
     if (name !== "word/comments.xml") for (const author of collectCommentAuthorSurfaces(xml).reverse()) {
@@ -1161,7 +1180,7 @@ const WORD_NAMESPACE = "http://schemas.openxmlformats.org/wordprocessingml/2006/
 
 /** Canonicalize names, not text or attribute values. XML prefixes are aliases;
  * the offset writer consumes w: names after this namespace-aware lexical pass. */
-function normalizeWordXml(raw: string): string {
+function normalizeXmlNames(raw: string, namespace=WORD_NAMESPACE, prefix='w', rootName?:string): string {
   const frames: { namespaces: Map<string, string>; name: string; emittedW: boolean }[] = [{ namespaces: new Map(), name: "", emittedW: false }];
   const attribute = /([^\s=<>/]+)(\s*=\s*)(["'])([\s\S]*?)\3/g;
   let cursor = 0;
@@ -1180,24 +1199,27 @@ function normalizeWordXml(raw: string): string {
       const parent = frames.at(-1)!;
       const namespaces = new Map(parent.namespaces);
       if (!closing) for (const attr of tag.matchAll(attribute)) {
-        if (attr[1] === "xmlns") namespaces.set("", attr[4]!);
-        else if (attr[1]!.startsWith("xmlns:")) namespaces.set(attr[1]!.slice(6), attr[4]!);
+        const value=decodeXmlAttribute(attr[4]!);
+        if (attr[1] === "xmlns") namespaces.set("", value);
+        else if (attr[1]!.startsWith("xmlns:")) namespaces.set(attr[1]!.slice(6), value);
       }
       const wordName = (name: string, isAttribute = false): boolean => {
         const colon = name.indexOf(":");
-        return colon >= 0 ? namespaces.get(name.slice(0, colon)) === WORD_NAMESPACE : !isAttribute && namespaces.get("") === WORD_NAMESPACE;
+        return colon >= 0 ? namespaces.get(name.slice(0, colon)) === namespace : !isAttribute && namespaces.get("") === namespace;
       };
       if (closing && parent.name !== element[2]) throw new Error("docx_xml_nesting_mismatch");
+      if(rootName&&frames.length===1&&!closing&&(!wordName(element[2]!)||element[2]!.split(":").at(-1)!==rootName)) throw new Error(namespace===WORD_NAMESPACE?'docx_main_namespace_unsupported':'docx_package_namespace_unsupported');
       let needsW = wordName(element[2]!);
-      if (needsW) tag = tag.replace(/^<(\/?)[^\s/>]+/, `<$1w:${element[2]!.split(":").at(-1)}`);
+      if (needsW) tag = tag.replace(/^<(\/?)[^\s/>]+/, `<$1${prefix?prefix+':':''}${element[2]!.split(":").at(-1)}`);
       if (!closing) tag = tag.replace(attribute, (whole, name: string, equals: string, quote: string, value: string) => {
+        if(prefix==='') return `${name}="${escapeXmlAttribute(decodeXmlAttribute(value))}"`;
         if (name === "xmlns" || name.startsWith("xmlns:") || !wordName(name, true)) return whole;
         needsW = true;
-        return `w:${name.split(":").at(-1)}${equals}${quote}${value}${quote}`;
+        return `${prefix}:${name.split(":").at(-1)}${equals}${quote}${value}${quote}`;
       });
-      if (needsW && namespaces.has("w") && namespaces.get("w") !== WORD_NAMESPACE) throw new Error("docx_word_namespace_conflict");
-      const emittedW = parent.emittedW || namespaces.get("w") === WORD_NAMESPACE;
-      if (!closing && needsW && !emittedW) tag = tag.replace(/(\/?>)$/, ` xmlns:w="${WORD_NAMESPACE}"$1`);
+      if (needsW && namespaces.has(prefix) && namespaces.get(prefix) !== namespace) throw new Error("docx_word_namespace_conflict");
+      const emittedW = parent.emittedW || namespaces.get(prefix) === namespace;
+      if (!closing && needsW && !emittedW) tag = tag.replace(/(\/?>)$/, ` xmlns${prefix?':'+prefix:''}="${namespace}"$1`);
       if (closing) frames.pop();
       else if (!/\/>$/.test(tag)) frames.push({ namespaces, name: element[2]!, emittedW: emittedW || needsW });
     }
@@ -1221,8 +1243,16 @@ export async function scrubDocxBuffer(
   let namesNormalized = false;
   for (const name of Object.keys(zip.files).filter(path => /^word\/.*\.xml$/.test(path))) {
     const raw = await zip.file(name)!.async("string");
-    const normalized = normalizeWordXml(raw);
+    const normalized = normalizeXmlNames(normalizeXmlNames(raw,WORD_NAMESPACE,'w',name==='word/document.xml'?'document':undefined),'http://schemas.openxmlformats.org/officeDocument/2006/relationships','r');
     if (normalized !== raw) { zip.file(name, normalized); namesNormalized = true; }
+  }
+  for(const name of Object.keys(zip.files).filter(name=>name.endsWith('.rels')||name==='[Content_Types].xml')) {
+    const raw=await zip.file(name)!.async('string');
+    const types=name==='[Content_Types].xml';
+    let normalized=normalizeXmlNames(raw,`http://schemas.openxmlformats.org/package/2006/${types?'content-types':'relationships'}`,'',types?'Types':'Relationships');
+    normalized=normalized.replace(/<(Relationship|Override|Default)\b([^>]*)>\s*<\/\1>/g,'<$1$2/>');
+    if(/<(?:Relationship|Override|Default)\b[^>]*[^/]>/.test(normalized)) throw new Error('docx_package_nonempty_element');
+    if(normalized!==raw){zip.file(name,normalized);namesNormalized=true;}
   }
   if (namesNormalized) input = await zip.generateAsync({ type: "uint8array" });
   const documentEntry = zip.file("word/document.xml");
@@ -1273,21 +1303,32 @@ export async function scrubDocxBuffer(
   const partOverrides = new Map<string, string>();
   let externalTargetsScanned = 0;
   let externalTargetsChanged = 0;
+  let externalRelationshipsRemoved=0;
+  const externalLinksRemoved=new Map<string,Set<string>>();
   for (const name of Object.keys(zip.files).filter(path => /\.rels$/.test(path)).sort()) {
     const raw = await zip.file(name)!.async("string");
     let rewritten = raw;
     const changes: { start: number; end: number; replacement: string }[] = [];
     for (const match of raw.matchAll(/<Relationship\b[^>]*\/>/g)) {
       if (!/TargetMode=["']External["']/.test(match[0])) continue;
+      if(!/\bType=["'][^"']*\/hyperlink["']/.test(match[0])) throw new Error('docx_external_resource_review_required');
       const target = /\bTarget=(["'])(.*?)\1/.exec(match[0]);
       if (!target) throw new Error("docx_external_target_missing");
-      const value = target[2]!.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&apos;/g, "'");
+      const value = decodeXmlAttribute(target[2]!);
       if (!/^(?:https?:\/\/|mailto:)/i.test(value)) throw new Error("docx_external_resource_review_required");
       const result = await engine.scrubText(value, { ledger: scrub.ledger });
       externalTargetsScanned += 1;
       if (result.text !== value) externalTargetsChanged += 1;
+      if(result.text!==value&&!/^(?:https?:\/\/|mailto:)/i.test(result.text)) {
+        const part=/^(.*)\/_rels\/([^/]+)\.rels$/.exec(name),id=/\bId=["']([^"']+)["']/.exec(match[0])?.[1];
+        if(!part||!id) throw new Error('docx_external_relationship_invalid');
+        const partName=`${part[1]}/${part[2]}`;
+        if(!externalLinksRemoved.has(partName)) externalLinksRemoved.set(partName,new Set());
+        externalLinksRemoved.get(partName)!.add(id);externalRelationshipsRemoved++;
+        changes.push({start:match.index!,end:match.index!+match[0].length,replacement:''});continue;
+      }
       const start = match.index! + target.index + target[0].indexOf(target[1]!) + 1;
-      changes.push({ start, end: start + target[2]!.length, replacement: escapeXml(result.text) });
+      changes.push({ start, end: start + target[2]!.length, replacement: escapeXmlAttribute(result.text) });
     }
     for (const change of changes.reverse()) rewritten = rewritten.slice(0, change.start) + change.replacement + rewritten.slice(change.end);
     partOverrides.set(name, rewritten);
@@ -1430,6 +1471,7 @@ export async function scrubDocxBuffer(
   }
 
   const removals: RepackRemovals = {
+    externalLinksRemoved,
     removeWatermark,
     engine,
     ledger: scrub.ledger,
@@ -1500,7 +1542,7 @@ export async function scrubDocxBuffer(
     receipt: scrub.receipt,
     ledger: scrub.ledger,
     writeback: {
-      packageSurfaces: { metadataPartsRemoved: packed.metadataPartsRemoved, customXmlPartsRemoved: packed.customXmlPartsRemoved, revisionAuthorsMasked: packed.revisionAuthorsMasked, externalTargetsScanned, externalTargetsChanged },
+      packageSurfaces: { metadataPartsRemoved: packed.metadataPartsRemoved, customXmlPartsRemoved: packed.customXmlPartsRemoved, revisionAuthorsMasked: packed.revisionAuthorsMasked, externalTargetsScanned, externalTargetsChanged, externalRelationshipsRemoved },
       ...(additionalParts > 0 ? { additionalStories: { parts: additionalParts, replacements: additionalReplacements, textRoundTrip: true, residualHits: additionalResiduals } } : {}),
       strategy,
       ...(fallbackReason !== undefined ? { fallbackReason } : {}),

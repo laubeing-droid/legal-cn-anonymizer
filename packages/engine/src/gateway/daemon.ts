@@ -188,7 +188,7 @@ export function runConnectorDaemon(options: ConnectorDaemonOptions): ConnectorDa
         await attempt();
       } catch (error) {
         const code = error instanceof GatewayError ? error.code : "connector_error";
-        note(`connect failed: ${code} — ${error instanceof Error ? error.message : String(error)}`);
+        note(`connect failed: ${code}`);
       }
       if (stopped) break;
       await new Promise<void>((resolve) => setTimeout(resolve, reconnectDelayMs));
@@ -211,8 +211,8 @@ export function runConnectorDaemon(options: ConnectorDaemonOptions): ConnectorDa
   });
   options.stdin.on("end", finish);
   options.stdin.on("close", finish);
-  options.stdin.on("error", (error: Error) => {
-    note(`stdin error: ${error.message}`);
+  options.stdin.on("error", () => {
+    note("stdin error: connector_input_error");
     finish();
   });
 

@@ -34,6 +34,9 @@
 import JSZip from "jszip";
 import ExcelJS from "exceljs";
 import { Buffer } from "node:buffer";
+import { posix } from 'node:path';
+import { createRequire } from 'node:module';
+import { Readable } from 'node:stream';
 
 import { defaultVaultRoot } from "../dist/vault.ts";
 import { defaultRulesStorePath, loadRulesStore } from "../rules/custom.ts";
@@ -63,7 +66,7 @@ import {
 export interface SpreadsheetSpanSource {
   scrubText(
     text: string,
-    options?: { ledger?: CodeLedger },
+    options?: { ledger?: CodeLedger; locator?: string },
   ): Promise<{
     text: string;
     receipt: { spans: WritebackSpan[]; mode: string };
@@ -208,6 +211,10 @@ function applyChangesToSegments(
 // ─── receipts ────────────────────────────────────────────────────────────────
 
 export interface XlsxWritebackReceipt {
+  hiddenFieldsScanned?: number;
+  customPropertiesRemoved?: boolean;
+  hyperlinksRemoved?: number;
+  residualPolicy?: 'reviewed_occurrences';
   rulesApplied?: { spreadsheetHeaderSearchRows: readonly number[]; source: "store" | "parameter" | "default"; storeRules: boolean; headerSemanticsApplied: boolean };
   strategy: "excel_model" | "zip_shared_strings";
   /** Why the exceljs path degraded to the zip-level fallback. */
@@ -262,6 +269,8 @@ export interface ScrubXlsxResult {
 }
 
 export interface ScrubXlsxOptions {
+  /** Replay distinct human decisions for identical values in different cells. */
+  occurrenceReview?: boolean;
   storeRules?: boolean;
   rulesStorePath?: string;
   /** Force the path (excel_model default; zip_shared_strings skips the
@@ -309,6 +318,8 @@ interface FormulaPlan {
 }
 
 interface EditStats {
+  hyperlinksRemoved:number;
+  hiddenChecks: { kind: 'property'|'header'|'note'|'link'; field:string; sheetIndex:number; address:string; expected:string }[];
   headerColumns: TableHeaderColumnReceipt[];
   headerHits: number;
   changesApplied: number;
@@ -325,6 +336,13 @@ interface EditStats {
   mergesAfter: number[];
 }
 
+// Pinned ExcelJS XML parsers also expose surfaces its workbook loader drops.
+async function readXlsxPart(zip:JSZip,kind:string,name:string):Promise<any> {
+  const part=zip.file(name);if(!part) throw new Error('xlsx_part_relationship_invalid');
+  const Parser=createRequire(import.meta.url)(`exceljs/lib/xlsx/xform/${kind}-xform.js`);
+  return new Parser().parseStream(Readable.from([await part.async('string')]));
+}
+
 async function editViaExcelModel(
   input: Uint8Array,
   engine: SpreadsheetSpanSource,
@@ -333,10 +351,45 @@ async function editViaExcelModel(
   canon: Canon,
 ): Promise<{ output: Uint8Array; plan: CellPlan[]; formulas: FormulaPlan[]; stats: EditStats }> {
   const wb = new ExcelJS.Workbook();
+  const sourceZip=await JSZip.loadAsync(input);
   await wb.xlsx.load(input as unknown as ExcelJS.Buffer);
+  // The pinned ExcelJS 4.4 loader drops notes on empty cells. Reuse its own
+  // XML parsers to restore those notes through actual package relationships.
+  const workbook=await readXlsxPart(sourceZip,'book/workbook','xl/workbook.xml');
+  const workbookRels=await readXlsxPart(sourceZip,'core/relationships','xl/_rels/workbook.xml.rels');
+  const noteCells=new Map<ExcelJS.Worksheet,Set<ExcelJS.Cell>>();
+  for(const sheet of workbook.sheets) {
+    const relation=workbookRels.find((rel:{Id:string})=>rel.Id===sheet.rId);
+    if(!relation) throw new Error('xlsx_sheet_relationship_invalid');
+    const path=relation.Target.startsWith('/')?relation.Target.slice(1):posix.normalize(posix.join('xl',relation.Target));
+    const ws=wb.getWorksheet(sheet.name);if(!ws) throw new Error('xlsx_sheet_relationship_invalid');
+    const sheetModel=await readXlsxPart(sourceZip,'sheet/worksheet',path);
+    for(const link of sheetModel.hyperlinks??[]) {
+      const cell=ws.getCell(link.address);
+      if(isHyperlink(cell.value)&&link.tooltip) cell.value={...cell.value,tooltip:link.tooltip};
+    }
+    const relPath=posix.join(posix.dirname(path),'_rels',posix.basename(path)+'.rels');
+    if(!sourceZip.file(relPath)) continue;
+    const relations=await readXlsxPart(sourceZip,'core/relationships',relPath);
+    const comments=relations.find((rel:{Type:string})=>rel.Type.endsWith('/comments'));
+    if(!comments) continue;
+    const resolvePart=(target:string)=>target.startsWith('/')?target.slice(1):posix.normalize(posix.join(posix.dirname(path),target));
+    const notes=await readXlsxPart(sourceZip,'comment/comments',resolvePart(comments.Target));
+    const drawing=relations.find((rel:{Type:string})=>rel.Type.endsWith('/vmlDrawing'));
+    const shapes=drawing?await readXlsxPart(sourceZip,'comment/vml-notes',resolvePart(drawing.Target)):undefined;
+    for(const [index,comment] of notes.comments.entries()) {
+      if(!/^[A-Z]{1,3}[1-9][0-9]*$/.test(comment.ref)) throw new Error('xlsx_comment_reference_invalid');
+      const cell=ws.getCell(comment.ref);
+      if(!cell.note) cell.note={...comment.note,...shapes?.comments[index]};
+      if(!noteCells.has(ws)) noteCells.set(ws,new Set());
+      noteCells.get(ws)!.add(cell);
+    }
+  }
 
   const headerRows = headerRowSet(options.spreadsheetHeaderSearchRows);
   const stats: EditStats = {
+    hyperlinksRemoved:0,
+    hiddenChecks: [],
     headerColumns: [],
     headerHits: 0,
     changesApplied: 0,
@@ -432,11 +485,11 @@ async function editViaExcelModel(
   // before sorting; formula/cached paths only iterate).
   const textCache = new Map<string, { changes: DocxChange[]; spans: WritebackSpan[] }>();
   const scrubCell = async (
-    text: string,
+    text: string, locator?: string,
   ): Promise<{ changes: DocxChange[]; spans: WritebackSpan[] }> => {
-    const cached = textCache.get(text);
+    const cached = options.occurrenceReview ? undefined : textCache.get(text);
     if (cached !== undefined) return cached;
-    const result = await engine.scrubText(text, { ledger });
+    const result = await engine.scrubText(text, { ledger, locator });
     mode = result.receipt.mode as Mode;
     const spans = result.receipt.spans as WritebackSpan[];
     const entry = { changes: spansToChanges(text, spans), spans };
@@ -444,8 +497,65 @@ async function editViaExcelModel(
     return entry;
   };
 
+  // These values survive in a saved workbook even when no visible cell has PII.
+  // Use the same engine and ledger, and expose each occurrence to native review.
+  const hidden = async (value:string, locator:string) => {
+    const result=await scrubCell(value,locator);
+    for(const change of result.changes) stats.surfaces.push(value.slice(change.start,change.end));
+    stats.changesApplied+=result.changes.length;
+    return spliceChanges(value,result.changes);
+  };
+  for(const field of ['creator','lastModifiedBy','title','subject','description','keywords','category','company','manager'] as const) {
+    const original=wb[field];
+    if(typeof original==='string' && original.length) {
+      const expected=await hidden(original,`工作簿属性 ${field}`); wb[field]=expected;
+      stats.hiddenChecks.push({kind:'property',field,sheetIndex:-1,address:'',expected});
+    }
+  }
+  for(const [sheetIndex,ws] of wb.worksheets.entries()) {
+    const name=await hidden(ws.name,`工作表 ${sheetIndex+1} 名称`);
+    if(name!==ws.name) throw new Error('xlsx_sheet_name_sensitive_review_required');
+    for(const field of ['oddHeader','oddFooter','evenHeader','evenFooter','firstHeader','firstFooter'] as const) {
+      const value=ws.headerFooter?.[field];
+      if(typeof value==='string' && value.length) {
+        const expected=await hidden(value,`工作表 ${sheetIndex+1} ${field}`); ws.headerFooter[field]=expected;
+        stats.hiddenChecks.push({kind:'header',field,sheetIndex,address:'',expected});
+      }
+    }
+    const cells=new Set(noteCells.get(ws));
+    ws.eachRow(row=>row.eachCell(cell=>{if(cell.note || isHyperlink(cell.value)) cells.add(cell);}));
+    for(const cell of cells) {
+      if(cell.note) {
+        const note=cell.note;
+        const segments=typeof note==='string'?[note]:(note.texts??[]).map(part=>part.text??'');
+        const original=segments.join(''); const edited=await scrubCell(original,`工作表 ${sheetIndex+1}!${cell.address} 批注`);
+        const expectedSegments=applyChangesToSegments(segments,edited.changes);
+        if(typeof note==='string') cell.note=expectedSegments.join('');
+        else cell.note={...note,texts:(note.texts??[]).map((part,index)=>({...part,text:expectedSegments[index]!}))};
+        stats.changesApplied+=edited.changes.length;
+        for(const change of edited.changes) stats.surfaces.push(original.slice(change.start,change.end));
+        stats.hiddenChecks.push({kind:'note',field:'',sheetIndex,address:cell.address,expected:expectedSegments.join('')});
+      }
+      if(isHyperlink(cell.value)) {
+        const value=cell.value;
+        if(!/^(https?:|mailto:|#)/i.test(value.hyperlink)) throw new Error('xlsx_external_resource_review_required');
+        const expected=await hidden(value.hyperlink,`工作表 ${sheetIndex+1}!${cell.address} 链接目标`);
+        const removed=expected!==value.hyperlink&&!/^(https?:|mailto:|#)/i.test(expected);
+        cell.value=removed?value.text:{...value,hyperlink:expected};
+        if(removed) stats.hyperlinksRemoved++;
+        stats.hiddenChecks.push({kind:'link',field:'hyperlink',sheetIndex,address:cell.address,expected:removed?'':expected});
+        if(value.tooltip) {
+          const tooltip=await hidden(value.tooltip,`工作表 ${sheetIndex+1}!${cell.address} 链接提示`);
+          if(!removed) cell.value={...cell.value as HyperlinkValue,tooltip};
+          stats.hiddenChecks.push({kind:'link',field:'tooltip',sheetIndex,address:cell.address,expected:removed?'':tooltip});
+        }
+      }
+    }
+  }
+
   for (const item of items) {
     const { ws, cell, info } = item;
+    const locator = `工作表 ${item.wsIndex+1}!${cell.address}`;
     stats.cellsScanned += 1;
 
     if (info.kind === "formula" || info.kind === "shared_formula") {
@@ -472,7 +582,7 @@ async function editViaExcelModel(
         let out = "";
         let cursor = 0;
         for (const literal of literals) {
-          const literalChanges = await scrubCell(literal.body);
+          const literalChanges = await scrubCell(literal.body, `${locator} 公式常量 ${literal.literalStart}`);
           if (literalChanges.changes.length === 0) continue;
           out += formula.slice(cursor, literal.literalStart);
           let local = 0;
@@ -498,7 +608,7 @@ async function editViaExcelModel(
       if (info.text.length > 0) {
         // Cached string result: sanitized so static viewers never carry the
         // surface; recalculation reproduces it from the sanitized inputs.
-        const scrubbed = await scrubCell(info.text);
+        const scrubbed = await scrubCell(info.text, `${locator} 公式缓存`);
         if (scrubbed.changes.length > 0) {
           const sanitized = spliceChanges(info.text, scrubbed.changes);
           fplan.expectedResultText = sanitized;
@@ -519,7 +629,7 @@ async function editViaExcelModel(
       continue;
     }
 
-    const scrubbed = await scrubCell(info.text);
+    const scrubbed = await scrubCell(info.text, locator);
     const cellChanges = [...scrubbed.changes];
 
     // Header semantics: structural scan of the semantic category, guards
@@ -604,9 +714,10 @@ async function editViaExcelModel(
         expectedSegments,
       });
     } else if (info.kind === "hyperlink") {
-      if (cellChanges.length > 0) {
+      if(!isHyperlink(cell.value)) cell.value=expected;
+      else if (cellChanges.length > 0) {
         const hl = cell.value as HyperlinkValue;
-        cell.value = { text: expected, hyperlink: hl.hyperlink } as CellValue;
+        cell.value = { ...hl, text: expected } as CellValue;
       }
       plan.push({
         sheetIndex: item.wsIndex,
@@ -634,7 +745,7 @@ function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
 
 /** Entries the model path may legitimately drop: the calculation chain is a
  *  derived index Excel rebuilds on open — content, not structure. */
-const TOLERATED_LOST_ENTRIES = new Set(["xl/calcChain.xml"]);
+const TOLERATED_LOST_ENTRIES = new Set(["xl/calcChain.xml", "docProps/custom.xml"]);
 
 async function verifyExcelModelOutput(
   input: Uint8Array,
@@ -707,6 +818,23 @@ async function verifyExcelModelOutput(
   }
 
   const outputTexts: string[] = [];
+  for(const record of stats.hiddenChecks) {
+    const ws=wbOut.worksheets[record.sheetIndex];
+    const cell=ws?.getCell(record.address || 'A1');
+    let actual:unknown;
+    if(record.kind==='property') actual=wbOut[record.field as keyof ExcelJS.Workbook];
+    else if(record.kind==='header') actual=ws?.headerFooter?.[record.field as keyof ExcelJS.HeaderFooter];
+    else if(record.kind==='note') {
+      const comments=await readXlsxPart(zipOut,'comment/comments',`xl/comments${ws!.id}.xml`);
+      const note=comments.comments.find((comment:{ref:string})=>comment.ref===record.address)?.note;
+      actual=(note?.texts??[]).map((part:{text?:string})=>part.text??'').join('');
+    } else if(record.field==='tooltip') {
+      const model=await readXlsxPart(zipOut,'sheet/worksheet',`xl/worksheets/sheet${ws!.id}.xml`);
+      actual=model.hyperlinks?.find((link:{address:string})=>link.address===record.address)?.tooltip??'';
+    } else actual=cell&&isHyperlink(cell.value)?cell.value.hyperlink:'';
+    if(actual!==record.expected) return {ok:false,reason:'hidden_field_roundtrip_mismatch',lost,entriesBefore:inNames.length,entriesAfter:outNames.length};
+    outputTexts.push(record.expected);
+  }
   for (const record of plan) {
     const ws = wbOut.worksheets[record.sheetIndex];
     if (ws === undefined) {
@@ -1461,10 +1589,16 @@ export async function scrubXlsxBuffer(
       const verify = await verifyExcelModelOutput(input, edited.output, edited.plan, edited.formulas, edited.stats);
       if (verify.ok) {
         let residualHits = 0;
-        for (const surface of edited.stats.surfaces) {
+        // A reviewed keep in one cell does not invalidate masking the same
+        // value in another. Replay checks each exact occurrence independently.
+        if(!options.occurrenceReview) for (const surface of edited.stats.surfaces) {
           if (surface.length > 0 && verify.outputText.includes(surface)) residualHits += 1;
         }
         const receipt: XlsxWritebackReceipt = {
+          hiddenFieldsScanned: edited.stats.hiddenChecks.length,
+          hyperlinksRemoved:edited.stats.hyperlinksRemoved,
+          customPropertiesRemoved: !(await JSZip.loadAsync(edited.output)).file('docProps/custom.xml') && !!(await JSZip.loadAsync(input)).file('docProps/custom.xml'),
+          ...(options.occurrenceReview ? {residualPolicy:'reviewed_occurrences' as const} : {}),
           strategy: "excel_model",
           sheets: edited.stats.sheetNames.length,
           sheetNames: edited.stats.sheetNames,
@@ -1496,8 +1630,10 @@ export async function scrubXlsxBuffer(
       }
       fallbackReason = `verify:${verify.reason}${verify.lost.length > 0 ? `:${verify.lost.join(",")}` : ""}`;
     } catch (error) {
+      if (options.occurrenceReview) throw error;
       fallbackReason = error instanceof Error ? error.message : String(error);
     }
+    if (options.occurrenceReview) throw new Error('review_xlsx_structure_verification_failed');
     return finish(await scrubViaZipPath(input, engine, options, ledger, fallbackReason));
   }
 

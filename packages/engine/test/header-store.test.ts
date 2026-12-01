@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, rmSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import ExcelJS from 'exceljs';
@@ -30,10 +31,10 @@ test('F21 stored header rows auto-apply, explicit/default/disabled provenance an
   const explicit=await scrubXlsxBuffer(input,engine,{rulesStorePath:store,spreadsheetHeaderSearchRows:[1]}); assert.equal(explicit.writeback.rulesApplied?.source,'parameter'); assert.equal(explicit.writeback.headerHits,0);
   const src=join(dir,'in.xlsx'),out=join(dir,'out.xlsx'); writeFileSync(src,input);
   for (const disabled of [false,true]) {
-   const run=spawnSync(process.execPath,['src/cli/lca.ts','scrub','--in',src,'--out',out,'--no-ner','--rules',store,...(disabled?['--no-store-rules']:[])],{encoding:'utf8'});
-   assert.equal(run.status,0,run.stderr); const receipt=JSON.parse(run.stderr.trim().split('\n').at(-1)!); assert.equal(receipt.rulesApplied.source,disabled?'default':'store'); assert.equal(receipt.headerHits,disabled?0:1);
+   const run=spawnSync(process.execPath,[fileURLToPath(new URL('../src/cli/lca.ts',import.meta.url)),'scrub','--in',src,'--out',out,'--no-ner','--rules',store,...(disabled?['--no-store-rules']:[])],{encoding:'utf8'});
+   assert.equal(run.status,5,run.stderr);assert.equal(run.stdout,'');assert.match(run.stderr,/ner_disabled/);assert.equal(existsSync(out),false);
   }
-  const missing=spawnSync(process.execPath,['src/cli/lca.ts','scrub','--in',src,'--out',out,'--model-dir',join(dir,'absent-model')],{encoding:'utf8',env:{...process.env,LCA_VAULT_ROOT:join(dir,'vault')}});assert.equal(missing.status,5);assert.ok(missing.stderr.includes('model_unavailable'));
+  const missing=spawnSync(process.execPath,[fileURLToPath(new URL('../src/cli/lca.ts',import.meta.url)),'scrub','--in',src,'--out',out,'--model-dir',join(dir,'absent-model')],{encoding:'utf8',env:{...process.env,LCA_VAULT_ROOT:join(dir,'vault')}});assert.equal(missing.status,5);assert.ok(missing.stderr.includes('model_unavailable'));
  } finally {await engine.dispose();rmSync(dir,{recursive:true,force:true});}
 });
 

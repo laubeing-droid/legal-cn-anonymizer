@@ -154,7 +154,8 @@ async function startProductionHost(vault:string){
 test('real gateway: actual NER and HTTP signature survive host restart; same SDK daemon receives exact signed output',async()=>{
  const vault=tempVault(),stderr={text:''};let first:Awaited<ReturnType<typeof startProductionHost>>|undefined,second:typeof first,session:Awaited<ReturnType<typeof connectThroughDaemon>>|undefined;
  try{
-  registerDoc(vault,TEXT);first=await startProductionHost(vault);session=await connectThroughDaemon(vault,stderr);
+  const ordinaryParagraph='案件应当依法审理并作出裁判。';
+  registerDoc(vault,TEXT+'\n'+ordinaryParagraph.repeat(5000));first=await startProductionHost(vault);session=await connectThroughDaemon(vault,stderr);
   const started=await sdkCall(session.client,'pii_start_redaction_for_review',{matterId:'gateway-production',mode:'full'});assert.equal(started.isError,false);const jobId=started.payload.jobId;
   await reviewThroughHttp(started.payload.reviewUrl);
   const jobDir=join(vault,'matters','gateway-production','jobs'),outputPath=join(jobDir,`${jobId}.sanitized.txt`),output=readFileSync(outputPath),mtime=statSync(outputPath).mtimeMs;
@@ -162,6 +163,7 @@ test('real gateway: actual NER and HTTP signature survive host restart; same SDK
   const firstPid=first.pid;await first.close();first=undefined;await wait(700);second=await startProductionHost(vault);assert.notEqual(second.pid,firstPid);
   const resumed=await sdkCall(session.client,'pii_resume_task',{jobId});assert.equal(resumed.isError,false);assert.equal(resumed.payload.state,'sanitized');
   const received=await sdkCall(session.client,'pii_receive_sanitized_document',{jobId});assert.equal(received.isError,false);assert.equal(Buffer.from(received.payload.document.text).equals(output),true);
+  assert.ok(output.byteLength>200000,'actual signed document response spans named-pipe chunks');assert.equal(received.payload.document.text.endsWith(ordinaryParagraph.repeat(5000)),true);
   for(const value of [PHONE,ID,'林晓梅'])assert.equal(received.payload.document.text.includes(value),false);
   for(const value of ['四千五百元','2024年3月15日'])assert.equal(received.payload.document.text.includes(value),true);
   assert.equal(statSync(outputPath).mtimeMs,mtime);assert.equal((await sdkCall(session.client,'pii_receive_sanitized_document',{jobId})).payload.error.code,'job_already_received');
@@ -191,9 +193,13 @@ test("pipe daemon preserves delivery blocking when its actual NER is disabled", 
         assert.equal(tools.tools.length, 13);
         assert.ok(tools.tools.every((tool) => tool.name.startsWith("pii_")));
 
-        // A real SDK error larger than a pipe chunk must remain one JSON-RPC line.
-        const unknownName='synthetic_unknown_tool_'.repeat(8000);
-        await assert.rejects(session.client.callTool({name:unknownName,arguments:{}},undefined,{timeout:5000}),error=>error instanceof Error&&error.message.includes(unknownName));
+        const privateMarker='SYNTHETIC_PRIVATE_PARAMETER_SENTINEL';
+        await assert.rejects(session.client.callTool({name:privateMarker,arguments:{}}),error=>error instanceof Error&&error.message.includes('unknown_tool')&&!error.message.includes(privateMarker));
+        for(const arguments_ of [{matterId:'private-mode',mode:privateMarker},{matterId:privateMarker+'/'},{matterId:'private-category',categories:[privateMarker]},{matterId:'private-reference',documentRef:privateMarker}]){
+          const rejected=await sdkCall(session.client,'pii_start_redaction',arguments_);assert.equal(rejected.isError,true);assert.equal(rejected.text.includes(privateMarker),false);
+        }
+        mkdirSync(join(vault,'matters','broken-ledger'),{recursive:true});writeFileSync(join(vault,'matters','broken-ledger','code-table.json'),privateMarker);
+        const corrupt=await sdkCall(session.client,'pii_start_redaction',{matterId:'broken-ledger'});assert.equal(corrupt.isError,true);assert.equal(corrupt.text.includes(privateMarker),false);assert.equal(corrupt.text.includes(vault),false);
 
         // Full chain: start redaction → delivery check → receive. A pipe
         // request becomes a local MCP tool call; the result travels back.

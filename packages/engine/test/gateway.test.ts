@@ -9,7 +9,8 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createConnection } from "node:net";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createReadStream, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { PassThrough } from 'node:stream';
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -26,6 +27,7 @@ import {
   pipeAddress,
   pidAlive,
   readDiscovery,
+  runConnectorDaemon,
   startGateway,
   writeDiscovery,
   type GatewayDiscovery,
@@ -169,6 +171,10 @@ test("discovery validation: missing and malformed records are named", async () =
     // Wrong secret shape → invalid.
     writeDiscovery(vault, rawDiscovery(vault, "cli", process.pid, "lca-gw-bad-secret", "zz".repeat(32)));
     await expectGatewayError((async () => { readDiscovery(vault, "cli"); })(), "gateway_discovery_invalid");
+    const marker='SYNTHETIC_PRIVATE_INPUT_PATH',out=new PassThrough(),diagnostics=new PassThrough();let notes='';diagnostics.on('data',chunk=>{notes+=String(chunk)});
+    const daemon=runConnectorDaemon({vaultRoot:join(vault,marker),adapter:'mcp',stdin:createReadStream(join(vault,marker)),stdout:out,stderr:diagnostics,reconnectDelayMs:10});
+    try{await daemon.closed;assert.match(notes,/connector_input_error/);assert.equal(notes.includes(marker),false);assert.equal(notes.includes(vault),false);}
+    finally{daemon.abort();out.destroy();diagnostics.destroy()}
   } finally {
     rmSync(vault, { recursive: true, force: true });
   }
@@ -194,6 +200,8 @@ test("pipe handshake: connector attaches, handshakes, and speaks the post-handsh
         const status = await connection.request("gateway_status");
         assert.equal(status.adapter, "mcp");
         await expectGatewayError(connection.request("no_such_method"), "method_not_found");
+        const marker='SYNTHETIC_PRIVATE_METHOD_SENTINEL';
+        await assert.rejects(connection.request(marker),error=>error instanceof Error&&(error as {code?:string}).code==='method_not_found'&&!error.message.includes(marker));
 
         const serverStatus = gateway.status();
         assert.equal(serverStatus.handshakesOk, 1, "one credential handshake; keepalives do not re-count");
@@ -323,6 +331,10 @@ test("connector entry as an independent process: handshake ok cross-process, mis
       assert.equal(badVerdict.ok, false);
       assert.equal(badVerdict.error?.code, "connector_mismatch");
       assert.equal(gateway.status().handshakesRejected, rejectedBefore + 1);
+      const marker='SYNTHETIC_PRIVATE_OPTION_PATH';
+      for(const args of [['--adapter',marker,'--vault',vault],['--adapter','mcp','--vault',join(vault,marker)]]){
+        const failed=await spawnEntry(args);assert.equal(failed.status,1);assert.equal((failed.stdout+failed.stderr).includes(marker),false);assert.equal((failed.stdout+failed.stderr).includes(vault),false);
+      }
     });
   } finally {
     rmSync(vault, { recursive: true, force: true });

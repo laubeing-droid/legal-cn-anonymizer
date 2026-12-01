@@ -19,9 +19,9 @@ export async function sdkCall(client:Client,name:string,args:Record<string,unkno
 }
 
 /** Synthetic operator drives the real local HTTP review and its real signing. */
-export async function reviewThroughHttp(url:string){
- const state=await(await fetch(url+'/api/state')).json() as {mode:string;spans:{index:number;status:string;action:string}[]};
- const post=(route:string,body:unknown)=>fetch(url+route,{method:'POST',headers:{'content-type':'application/json','x-lca-review':'1'},body:JSON.stringify(body)});
+export async function reviewThroughHttp(url:string,signal?:AbortSignal){
+ const state=await(await fetch(url+'/api/state',{signal})).json() as {mode:string;spans:{index:number;status:string;action:string}[]};
+ const post=(route:string,body:unknown)=>fetch(url+route,{method:'POST',headers:{'content-type':'application/json','x-lca-review':'1'},body:JSON.stringify(body),signal});
  if(state.mode==='alias')for(const span of state.spans.filter(span=>span.status==='active'&&span.action!=='keep'&&span.action!=='code')){const response=await post('/api/decision',{op:'annotate',index:span.index,action:'code'});await response.arrayBuffer();assert.equal(response.status,200,'actual operator chooses reversible alias for review candidate');}
  for(const span of state.spans.filter(span=>span.status==='active')){const response=await post('/api/decision',{op:'confirm',index:span.index});await response.arrayBuffer();assert.equal(response.status,200,'actual HTTP confirmation accepted');}
  const response=await post('/api/apply',{}),result=await response.json() as any;

@@ -271,7 +271,7 @@ export async function startGateway(options: GatewayOptions): Promise<GatewayHand
         mcpTransport.feedLine(line);
         return true;
       }
-      socket.write(errorMessage(id, "method_not_found", `unknown method: ${String(message.method)}`));
+      socket.write(errorMessage(id, "method_not_found", "unknown method"));
       return true;
     };
 

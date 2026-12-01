@@ -227,7 +227,17 @@ async function run(): Promise<void> {
       "utf8",
     );
     const zipBad = join(runRoot, "bundle-bad", "model-release-offline.zip");
-    packOfflineBundle(channelBadPin, zipBad);
+    assert.throws(()=>packOfflineBundle(channelBadPin, zipBad),/offline_pack_asset_integrity_failed/);
+    assert.equal(existsSync(zipBad),false);
+    const sourceBadZip=join(runRoot,'source-bad.zip');
+    assert.throws(()=>packOfflineBundle(channelBad,sourceBadZip),/offline_pack_asset_integrity_failed/);
+    assert.equal(existsSync(sourceBadZip),false);
+    record('offline.pack-tamper','actual altered source bytes and wrong font digest both reject before publishing any zip');
+    // A received archive can be malicious even though our own packer refuses
+    // to produce it. Mutate the valid real-asset archive to test that boundary.
+    const malicious=new AdmZip(zipPath);
+    malicious.updateFile(RELEASE_MANIFEST_NAME,Buffer.from(JSON.stringify(badManifest),'utf8'));
+    mkdirSync(dirname(zipBad),{recursive:true});malicious.writeZip(zipBad);
     const vaultE = join(runRoot, "vault-e");
     await assert.rejects(
       () => installOfflineBundle(zipBad, vaultE),

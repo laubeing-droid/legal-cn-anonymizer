@@ -1170,12 +1170,9 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
         if (handler === undefined) throw new McpToolError("tool_not_found", name);
         payload = await handler(args);
       } catch (error) {
-        const named = error instanceof McpToolError
-          ? { code: error.code, message: scrubPaths(error.message) }
-          : {
-              code: "internal_error",
-              message: scrubPaths(error instanceof Error ? error.message : String(error)),
-            };
+        // Public errors expose stable codes; raw exceptions/arguments can contain originals.
+        const code = error instanceof McpToolError ? error.code : "internal_error";
+        const named = { code, message: code };
         return {
           content: [{ type: "text", text: JSON.stringify({ error: named }, null, 2) }],
           isError: true,

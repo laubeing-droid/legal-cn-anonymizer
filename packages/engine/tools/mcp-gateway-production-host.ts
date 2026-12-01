@@ -1,4 +1,5 @@
-import {createMcpCore,startGateway} from '../src/index.ts';
+import {createMcpCore} from '../src/mcp/tools.ts';
+import {startGateway} from '../src/gateway/gateway.ts';
 
 // A real isolated gateway host keeps actual model workers out of the test runner.
 const vaultRoot=process.argv[2]!;

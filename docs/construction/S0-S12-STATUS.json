@@ -8,7 +8,12 @@
       "reviewed_native_docx_browser_and_office": "workspace/施工门禁/prod-docx-reviewed-browser.log",
       "native_render_concurrent_edit_and_cancel": "workspace/施工门禁/prod-review-races.log",
       "independent_docx_four_actual_counterexamples_rechecked": "workspace/施工门禁/prod-independent-docx-after.log",
-      "legacy_format_freeze_and_limits": "workspace/施工门禁/prod-legacy-freeze-evidence.json"
+      "legacy_format_freeze_and_limits": "workspace/施工门禁/prod-legacy-freeze-evidence.json",
+      "reviewed_native_xlsx_in_app_browser_and_office": "workspace/施工门禁/prod-xlsx-reviewed-browser-fourth.log",
+      "docx_opc_actual_counterexamples_repaired": "workspace/施工门禁/prod-docx-opc-after.log",
+      "mcp_gateway_signed_complete_plan_round": "workspace/施工门禁/prod-mcp-gateway-signed-plan-final.log",
+      "gateway_public_error_boundaries_round": "workspace/施工门禁/prod-gateway-error-boundary-13-final.log",
+      "clipboard_incident_and_isolation_constraints": "workspace/施工门禁/prod-clipboard-incident-and-isolation.json"
     },
     "unclosed": ["recognition_and_verifier_quality", "all_format_payloads_and_review_delivery", "priority_calibration_and_integration", "clean_offline_Windows", "1000_multiformat_and_8h_endurance", "final_frozen_full_regression"]
   },

@@ -31,7 +31,7 @@ test('production CLI blocks before stdout, target file and ledger creation when 
 test('production CLI native document routes parse actual containers and withhold all unreviewed bytes',async()=>{
  const dir=mkdtempSync(join(tmpdir(),'lca-prod-formats-'));
  try {
-  const zip=new JSZip();zip.file('[Content_Types].xml','<Types><Override PartName="/word/document.xml" ContentType="main"/></Types>');zip.file('word/document.xml',`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>${material}</w:t></w:r></w:p></w:body></w:document>`);
+  const zip=new JSZip();zip.file('[Content_Types].xml','<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/word/document.xml" ContentType="main"/></Types>');zip.file('word/document.xml',`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>${material}</w:t></w:r></w:p></w:body></w:document>`);
   const workbook=new ExcelJS.Workbook();workbook.addWorksheet('Synthetic').getCell('A1').value=material;
   const pdf=await PDFDocument.create();pdf.addPage().drawText('Synthetic contact 13812345678');
   const cases:Record<string,Uint8Array|string>={docx:await zip.generateAsync({type:'uint8array'}),xlsx:new Uint8Array(await workbook.xlsx.writeBuffer()),pdf:await pdf.save(),md:'# Synthetic\n'+material,doc:readFileSync(join(import.meta.dirname,'fixtures/legacy/office-probe.doc')),xls:readFileSync(join(import.meta.dirname,'fixtures/legacy/office-probe.xls'))};

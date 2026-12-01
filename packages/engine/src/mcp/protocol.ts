@@ -53,7 +53,7 @@ export function createProtocolServer(core: McpCore): Server {
     const known = core.listTools().some((candidate) => candidate.name === name);
     if (!known) {
       // Unknown tool: a named protocol error, never an empty success.
-      throw new McpError(ErrorCode.InvalidParams, `invalid_params: unknown_tool ${name}`);
+      throw new McpError(ErrorCode.InvalidParams, "invalid_params: unknown_tool");
     }
     const args =
       request.params.arguments !== undefined &&
@@ -69,12 +69,12 @@ export function createProtocolServer(core: McpCore): Server {
         content: result.content,
         ...(result.isError !== undefined && { isError: result.isError }),
       };
-    } catch (error) {
+    } catch {
       // The core turns tool failures into named results; this is the
       // last-resort net for a dispatcher-level fault.
       throw new McpError(
         ErrorCode.InternalError,
-        `internal_error: ${error instanceof Error ? error.message : String(error)}`,
+        "internal_error",
       );
     }
   });
@@ -93,11 +93,7 @@ export async function serveStdio(
   output: Writable = process.stdout,
 ): Promise<void> {
   const server = createProtocolServer(core);
-  server.onerror = (error) => {
-    process.stderr.write(
-      `mcp protocol error: ${error instanceof Error ? error.message : String(error)}\n`,
-    );
-  };
+  server.onerror = () => { process.stderr.write("mcp_protocol_error\n"); };
   const transport = new StdioServerTransport(input, output);
   await server.connect(transport);
   // stdin EOF (client exit) is the shutdown signal; mirror it into the

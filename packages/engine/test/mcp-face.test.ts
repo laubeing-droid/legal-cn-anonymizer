@@ -176,9 +176,9 @@ test("protocol over the SDK wire: unknown version falls to latest, notifications
       // Unknown method: named -32601.
       JSON.stringify({ jsonrpc: "2.0", id: 3, method: "no/such" }),
       // Unknown tool: named -32602, never an empty success.
-      JSON.stringify({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "pii_nope" } }),
+      JSON.stringify({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "SYNTHETIC_PRIVATE_TOOL_SENTINEL" } }),
       // Malformed line: the SDK keeps serving; nothing lands on stdout.
-      "not json",
+      "SYNTHETIC_PRIVATE_PARSE_SENTINEL",
       "",
     ].join("\n");
     const run = spawnSync(process.execPath, [stdioEntry, "--no-ner"], {
@@ -202,7 +202,10 @@ test("protocol over the SDK wire: unknown version falls to latest, notifications
     assert.equal(toolError?.error?.code, -32602);
     assert.match(String(toolError?.error?.message), /unknown_tool/);
     // The malformed line surfaced on stderr, stdout stayed protocol-pure.
-    assert.match(String(run.stderr), /mcp protocol error/);
+    assert.match(String(run.stderr), /mcp_protocol_error/);
+    for(const marker of ['SYNTHETIC_PRIVATE_TOOL_SENTINEL','SYNTHETIC_PRIVATE_PARSE_SENTINEL',vault]){
+      assert.equal((run.stdout+run.stderr).includes(marker),false);
+    }
   } finally {
     await disposeVault(vault);
   }

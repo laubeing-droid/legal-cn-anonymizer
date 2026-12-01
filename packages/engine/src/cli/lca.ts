@@ -74,6 +74,7 @@ import { PDF_FONT_ASSET_ID } from "../dist/font.ts";
 import { readClipboard, writeClipboard } from "./clipboard.ts";
 import { assessDelivery, type ScrubReceipt } from "../engine.ts";
 import { prepareDocumentReview } from "../review/document.ts";
+import { verifyReviewApproval } from "../review/approval.ts";
 
 const HELP = `legal-cn-anonymizer engine CLI
 
@@ -86,7 +87,7 @@ Commands:
                   style); the delivery check blocks a contaminated deliverable
   restore         restore sanitized text via the matter code table
                   (mask/erase classes are irreversible at type level)
-  review          start the local human-review loop for a matter
+  review          review text/DOCX/DOC/XLSX in the local panel for a matter
                   (panel on 127.0.0.1; decisions archived in the matter)
   clip            clipboard / paste-text entry: reads the clipboard (or
                   --text), sanitizes through the same engine, writes the
@@ -141,7 +142,7 @@ Options:
   --in <file>     read input from file             (default: stdin; review requires a file;
                   scrub: document inputs use their native writeback pipeline;
                   requires --out for the binary output)
-  --out <file>    create a new output file         (default: stdout; review default: <in>.sanitized;
+  --out <file>    create a new output file         (default: stdout; review keeps the document extension;
                   required for document scrub; existing targets are never replaced)
   --matter <id>   project scope: scrub shares and persists the code table,
                   restore reads it (stored under the vault directory)
@@ -149,6 +150,8 @@ Options:
                   scrub/clip scan custom rules + blacklist literals and drop
                   whitelist-exact spans
   --text <s>      clip: sanitize this text instead of the clipboard (直贴)
+  --reviewed <f>  clip: copy the signed local review output; requires --in
+                  original text file and --matter, without changing the approved bytes
   --print         clip: also print the resulting text to stdout
   --restore       clip: restore codes in the clipboard via --matter (reverse)
   --rect <box>    mask-image: box "x,y,width,height" as a rectangle (repeatable)
@@ -219,6 +222,7 @@ class BusyError extends Error {
 }
 
 interface CliArgs {
+  reviewed?: string;
   mode: string;
   in?: string;
   out?: string;
@@ -288,6 +292,11 @@ function parseArgs(argv: readonly string[]): { command: string; subCommand: stri
       if (value === undefined) usageError("--text requires a value");
       args.text = value;
       i += 1;
+    } else if (token === "--reviewed") {
+      const value = argv[i + 1];
+      if (value === undefined) usageError("--reviewed requires a file");
+      args.reviewed = value;
+      i += 1;
     } else if (token === "--print") {
       args.print = true;
     } else if (token === "--restore") {
@@ -297,7 +306,7 @@ function parseArgs(argv: readonly string[]): { command: string; subCommand: stri
       if (value === undefined) usageError("--seams requires a comma-separated list");
       args.seams = value.split(",").map((part) => {
         const n = Number(part.trim());
-        if (!Number.isInteger(n) || n < 0) usageError(`--seams: "${part}" is not a non-negative integer`);
+        if (!Number.isInteger(n) || n < 0) usageError('--seams requires non-negative integers');
         return n;
       });
       i += 1;
@@ -323,11 +332,11 @@ function parseArgs(argv: readonly string[]): { command: string; subCommand: stri
       if (value === undefined) usageError(`${token} requires "x,y,width,height"`);
       const parts = value.split(",").map((part) => part.trim());
       if (parts.length !== 4 || parts.some((part) => part.length === 0)) {
-        usageError(`${token} expects "x,y,width,height" (4 numbers), got "${value}"`);
+        usageError(`${token} expects "x,y,width,height" (4 numbers)`);
       }
       const nums = parts.map((part) => Number(part));
       if (nums.some((n) => !Number.isFinite(n))) {
-        usageError(`${token} expects four finite numbers, got "${value}"`);
+        usageError(`${token} expects four finite numbers`);
       }
       args.maskBoxes.push({
         x: nums[0]!,
@@ -362,7 +371,7 @@ function parseArgs(argv: readonly string[]): { command: string; subCommand: stri
       process.stdout.write(HELP);
       process.exit(0);
     } else if (token.startsWith("--")) {
-      usageError(`unknown option ${token}`);
+      usageError('unknown option');
     } else {
       positional.push(token);
     }
@@ -556,7 +565,7 @@ async function review(args: CliArgs): Promise<void> {
     usageError("review requires --in <file> (the document to review)");
   }
   const reviewFormat = extname(args.in).toLowerCase();
-  if (!["", ".txt", ".text", ".json", ".md", ".markdown", ".docx", ".doc"].includes(reviewFormat)) {
+  if (!["", ".txt", ".text", ".json", ".md", ".markdown", ".docx", ".doc", ".xlsx"].includes(reviewFormat)) {
     throw new Error("review_format_unsupported: binary documents require a format-aware review session");
   }
   if (!isMode(args.mode)) {
@@ -572,7 +581,7 @@ async function review(args: CliArgs): Promise<void> {
   const ledger = CodeLedger.loadOrCreate(ledgerPath, matter);
   const archive = ReviewArchive.loadOrCreate(reviewEventsPath(vaultRoot, matter), matter);
   const fileLabel = basename(args.in);
-  const inputBytes = [".docx", ".doc"].includes(reviewFormat) ? readFileSync(args.in) : undefined;
+  const inputBytes = [".docx", ".doc", ".xlsx"].includes(reviewFormat) ? readFileSync(args.in) : undefined;
   let input = inputBytes === undefined ? readInput(args) : "";
 
   const engine = createEngine({
@@ -584,7 +593,7 @@ async function review(args: CliArgs): Promise<void> {
     ...customRulesOption(args),
   });
   try {
-    const document = inputBytes === undefined ? undefined : await prepareDocumentReview(inputBytes, engine, ledger, reviewFormat === ".doc" ? "doc" : "docx");
+    const document = inputBytes === undefined ? undefined : await prepareDocumentReview(inputBytes, engine, ledger, reviewFormat === ".doc" ? "doc" : reviewFormat === ".xlsx" ? "xlsx" : "docx");
     if (document !== undefined) input = document.text;
     // Detection runs once; the panel edits the detected span set and apply
     // renders exactly the reviewed plan (no second detection pass).
@@ -655,7 +664,7 @@ function rulesApply(args: CliArgs): void {
   try {
     doc = JSON.parse(raw);
   } catch (error) {
-    usageError(`rules apply: change document is not valid JSON — ${error instanceof Error ? error.message : String(error)}`);
+    usageError('rules apply: change document is not valid JSON');
   }
   try {
     const { store: next, summary } = applyRulesChange(store, doc);
@@ -668,7 +677,7 @@ function rulesApply(args: CliArgs): void {
       }, null, 2)}\n`,
     );
   } catch (error) {
-    if (error instanceof RulesStoreError) usageError(error.message); // exit 2, named
+    if (error instanceof RulesStoreError) usageError(publicFailureCode(error)); // exit 2, named
     throw error;
   }
 }
@@ -676,6 +685,22 @@ function rulesApply(args: CliArgs): void {
 // ── clip command (ticket 23, ledger D7): clipboard / paste-text entry ───────
 
 async function clip(args: CliArgs): Promise<void> {
+  if (args.reviewed !== undefined) {
+    if (args.restore || args.text !== undefined || args.in === undefined || args.matter === undefined) usageError("clip --reviewed requires --in and --matter; cannot combine --text or --restore");
+    if (!["", ".txt", ".text", ".json", ".md", ".markdown"].includes(extname(args.in).toLowerCase())) usageError("clip --reviewed accepts a reviewed text document");
+    const vaultRoot=defaultVaultRoot();matterPathOrUnauthorized(vaultRoot,args.matter);
+    const lock=acquireMatterLock(vaultRoot,args.matter);
+    try {
+      const decoder=new TextDecoder("utf-8",{fatal:true}),input=decoder.decode(readFileSync(args.in)),output=decoder.decode(readFileSync(args.reviewed));
+      const approval=verifyReviewApproval(vaultRoot,input,output,undefined,args.matter);
+      if(approval.body.plan===undefined||approval.body.verification?.status!=="pass") throw new Error("review_approval_complete_plan_required");
+      writeClipboard(output);
+      const receipt={schemaVersion:"clip-reviewed-v1",creator:creatorTag(),source:"signed_review",matterId:args.matter,chars:output.length,clipboard:"written",outputSha256:approval.body.outputSha256};
+      if(args.print){writeOutput(args,output);process.stderr.write(JSON.stringify(receipt)+"\n");}
+      else process.stdout.write(JSON.stringify(receipt)+"\n");
+    } finally {releaseMatterLock(lock);}
+    return;
+  }
   if (!isMode(args.mode)) {
     usageError(`--mode must be one of ${MODES.join(", ")}`);
   }
@@ -773,7 +798,7 @@ async function clip(args: CliArgs): Promise<void> {
 function maskBoxShape(value: unknown): ImageMaskShape {
   if (value === undefined) return "rect";
   if (value === "rect" || value === "ellipse") return value;
-  usageError(`boxes-file: "shape" must be "rect" or "ellipse", got ${JSON.stringify(value)}`);
+  usageError('boxes-file: "shape" must be "rect" or "ellipse"');
 }
 
 function boxHasNumbers(entry: Record<string, unknown>, keys: readonly string[]): boolean {
@@ -798,7 +823,7 @@ function maskBoxesFromDoc(value: unknown): ImageMaskBox[] {
     return value.flatMap((entry) => maskBoxesFromDoc(entry));
   }
   if (typeof value !== "object" || value === null) {
-    usageError(`boxes-file: entry is not a box object (${JSON.stringify(value)})`);
+    usageError('boxes-file: entry is not a box object');
   }
   const entry = value as Record<string, unknown>;
   if (Array.isArray(entry.boxes)) return maskBoxesFromDoc(entry.boxes);
@@ -823,8 +848,7 @@ function maskBoxesFromDoc(value: unknown): ImageMaskBox[] {
     ];
   }
   usageError(
-    `boxes-file: entry carries neither {x0,y0,x1,y1} nor {x,y,width,height} numbers ` +
-      `(${JSON.stringify(entry)})`,
+    'boxes-file: entry requires {x0,y0,x1,y1} or {x,y,width,height} numbers',
   );
 }
 
@@ -847,7 +871,7 @@ async function maskImage(args: CliArgs): Promise<void> {
     try {
       doc = JSON.parse(readFileSync(args.boxesFile, "utf8"));
     } catch (error) {
-      usageError(`boxes-file is not valid JSON — ${error instanceof Error ? error.message : String(error)}`);
+      usageError('boxes-file is not valid JSON');
     }
     boxes.push(...maskBoxesFromDoc(doc));
   }
@@ -1101,7 +1125,7 @@ function mcpStdioEntry(): string {
  *  zero. */
 async function mcp(args: CliArgs, subCommand: string): Promise<void> {
   if (subCommand !== "") {
-    usageError(`mcp: unexpected argument "${subCommand}" (mcp takes no sub-command)`);
+    usageError('mcp takes no sub-command');
   }
   const entry = mcpStdioEntry();
   if (!existsSync(entry)) {
@@ -1138,16 +1162,43 @@ async function main(): Promise<void> {
   } else if (command === "rules") {
     if (subCommand === "list") rulesList(args);
     else if (subCommand === "apply") rulesApply(args);
-    else usageError(`rules: unknown sub-command "${subCommand}" (use list | apply)`);
+    else usageError('rules: unknown sub-command (use list | apply)');
   } else if (command === "lapx") {
     if (subCommand === "import") await lapxImport(args);
     else if (subCommand === "export") await lapxExport(args);
-    else usageError(`lapx: unknown sub-command "${subCommand}" (use import)`);
+    else usageError('lapx: unknown sub-command (use import | export)');
   } else if (command === "doctor") {
     process.exit(await doctor());
   } else {
-    usageError(`unknown command "${command}"`);
+    usageError('unknown command');
   }
+}
+
+// Public errors carry stable codes only; exception messages may contain file
+// paths, rule literals or fragments of the input document.
+function publicFailureCode(error: unknown): string {
+  const code = error instanceof Error ? error.message.split(':', 1)[0]! : '';
+  const allowed = new Set([
+    'input_not_found', 'input_binary_as_text', 'input_format_unsupported', 'input_output_same_file',
+    'output_already_exists', 'boxes_file_not_found', 'review_format_unsupported',
+    'review_approval_mismatch', 'review_approval_signature_invalid', 'review_approval_plan_mismatch',
+    'review_approval_unavailable_or_invalid', 'review_approval_complete_plan_required',
+    'docx_delivery_blocked', 'document_delivery_blocked', 'markdown_delivery_blocked',
+    'document_text_layer_empty_review_required', 'clipboard_tool_failed', 'clipboard_unsupported',
+    'portable_project_bad_envelope', 'portable_project_matter_mismatch', 'portable_project_already_exists',
+    'rules_bad_rule', 'rules_bad_document', 'rules_list_conflict', 'rules_revision_conflict',
+    'rules_add_exists', 'rules_update_missing', 'rules_remove_missing', 'rules_enable_missing',
+    'mcp_entry_missing', 'matter_not_found', 'ledger_bad_matter_id',
+    'xlsx_payload_visual_review_required', 'xlsx_defined_names_review_required', 'xlsx_sheet_name_sensitive_review_required',
+    'xlsx_external_resource_review_required', 'review_xlsx_structure_verification_failed',
+    'docx_payload_visual_review_required', 'docx_external_resource_review_required', 'docx_external_relationship_invalid',
+    'docx_main_namespace_unsupported', 'docx_package_namespace_unsupported', 'docx_package_nonempty_element',
+    'review_cross_part_span', 'review_document_parser_drift', 'review_document_writeback_failed',
+  ]);
+  if (allowed.has(code)) return code;
+  const systemCode = (error as NodeJS.ErrnoException | null)?.code;
+  if (typeof systemCode === 'string' && ['ENOENT', 'EACCES', 'EPERM', 'EEXIST', 'ENOSPC', 'EBUSY'].includes(systemCode)) return systemCode;
+  return 'operation_failed';
 }
 
 try {
@@ -1159,20 +1210,20 @@ try {
     process.exit(error.exitCode);
   }
   if (error instanceof UnauthorizedError) {
-    process.stderr.write(`unauthorized: ${error.message}\n`);
+    process.stderr.write(`unauthorized: ${publicFailureCode(error)}\n`);
     process.exit(3);
   }
   if (error instanceof MatterBusyError || error instanceof BusyError) {
-    process.stderr.write(`busy: ${error.message}\n`);
+    process.stderr.write(`busy: ${error instanceof MatterBusyError ? 'matter_busy' : 'review_port_busy'}\n`);
     process.exit(4);
   }
   if (error instanceof PortableError) {
     // wrong password ≡ tampered file: one named failure, old contract
-    process.stderr.write(`portable failure: ${error.errorCode}: ${error.message}\n`);
+    process.stderr.write(`portable failure: ${error.errorCode}\n`);
     process.exit(1);
   }
   process.stderr.write(
-    `runtime failure: ${error instanceof Error ? error.message : String(error)}\n`,
+    `runtime failure: ${publicFailureCode(error)}\n`,
   );
   process.exit(1);
 }

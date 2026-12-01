@@ -47,7 +47,9 @@ export function packOfflineBundle(channelDir: string, outZipPath: string): Offli
     let assetBytes = 0;
     for (const [name, spec] of Object.entries(files)) {
       // The channel mirrors the bundle layout: one subdirectory per assetId.
-      zip.addFile(`${assetId}/${name}`, readFileSync(join(channelDir, assetId, name)));
+      const data=readFileSync(join(channelDir, assetId, name));
+      if(data.length!==spec.bytes||createHash('sha256').update(data).digest('hex')!==spec.sha256) throw new Error('offline_pack_asset_integrity_failed');
+      zip.addFile(`${assetId}/${name}`, data);
       assetFiles += 1;
       assetBytes += spec.bytes;
     }
