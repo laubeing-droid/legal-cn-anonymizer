@@ -34,7 +34,7 @@ function isCjkCodePoint(cp: number): boolean {
   return false;
 }
 
-const WHITESPACE_RE = /[\s\p{Zs}]/u;
+const WHITESPACE_RE = /[ \t\n\r\p{Z}]/u;
 const CONTROL_RE = /[\p{Cc}\p{Cf}]/u;
 const ACCENT_RE = /\p{Mn}/gu;
 
@@ -101,10 +101,11 @@ function basicTokenizeWithOffsets(text: string, doLowerCase: boolean): BasicToke
     const end = index + ch.length;
     index = end;
     const cp = ch.codePointAt(0)!;
-    if (cp === 0 || cp === 0xfffd || CONTROL_RE.test(ch) || WHITESPACE_RE.test(ch)) {
+    if (WHITESPACE_RE.test(ch)) {
       flushRun();
       continue;
     }
+    if (cp === 0 || cp === 0xfffd || CONTROL_RE.test(ch)) continue;
     if (isCjkCodePoint(cp)) {
       flushRun();
       tokens.push(buildBasicToken([{ ch, start, end }], doLowerCase));
@@ -168,6 +169,7 @@ function wordPieceWithOffsets(
       const piece = (start === 0 ? "" : "##") + token.slice(start, end);
       const id = vocab.get(piece);
       if (id !== undefined) {
+        matchedId = id;
         pieces.push(span(start, end, piece, id));
         break;
       }
@@ -217,6 +219,18 @@ export class BertWordPieceTokenizer {
   // and by the segmenter's exact token counting.
   tokenizePieces(text: string): Piece[] {
     const pieces: Piece[] = [];
+    let cursor = 0;
+    for (const match of text.matchAll(/\[(?:PAD|UNK|CLS|SEP|MASK)\]/g)) {
+      for (const piece of this.tokenizePieces(text.slice(cursor, match.index))) {
+        pieces.push({ ...piece, start: piece.start + cursor, end: piece.end + cursor });
+      }
+      pieces.push({ piece: match[0], id: this.vocab.get(match[0])!, start: match.index, end: match.index + match[0].length });
+      cursor = match.index + match[0].length;
+    }
+    if (cursor) {
+      for (const piece of this.tokenizePieces(text.slice(cursor))) pieces.push({ ...piece, start: piece.start + cursor, end: piece.end + cursor });
+      return pieces;
+    }
     if (!this.tokenizeChineseChars) {
       // Published BERT alternative path: whitespace split only (punctuation and
       // CJK chars stay inside runs); per-unit origins still exact.

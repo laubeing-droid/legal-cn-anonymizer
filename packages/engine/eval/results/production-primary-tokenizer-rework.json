@@ -1,0 +1,16 @@
+{
+  "status": "partial",
+  "productionQualification": false,
+  "date": "2026-12-02",
+  "syntheticOnly": true,
+  "scope": "Correct shipped BERT preprocessing and bounded-memory verification of existing primary model bytes",
+  "evidence": [
+    {"path": "workspace/施工门禁/prod-primary-tokenizer-contract-after-contract-r2.json", "independentPythonBertReferences": 1023, "tokenIdsAndUtf16OffsetsMatched": 1023},
+    {"path": "workspace/施工门禁/prod-primary-onnx-ts-contract-matched-ort131.json", "sameOrtVersion": "1.31.1", "fullInputAndLogitsCases": 8, "maxLogitDelta": 0},
+    {"path": "workspace/施工门禁/primary-tokenizer-ab-2026-12-01T17-05-36.083Z/report.json", "sameActualNativeSession": true, "tokenizerOnlyComparison": true, "personOverlapBeforeAfter": [25,28], "personFullBeforeAfter": [24,26], "personGold": 34, "orgOverlapBeforeAfter": [11,10], "orgFullBeforeAfter": [10,10], "orgGold": 21, "addressOverlapAndFullBeforeAfter": [2,2], "addressGold": 18},
+    {"path": "workspace/施工门禁/prod-primary-committable-regressions.log", "permanentTests": 2, "pass": 2, "fail": 0},
+    {"path": "workspace/施工门禁/prod-primary-tokenizer-final-build.log", "buildExit": 0}
+  ],
+  "exclusions": ["unqualified semantic verifier experiments", "changed BIO postprocessing", "new candidate weights", "whole-system quality qualification", "730MiB performance acceptance"],
+  "unknown": ["original training checkpoint and pre-quantization export source"]
+}

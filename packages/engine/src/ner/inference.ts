@@ -7,7 +7,7 @@
 
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import { readFileSync } from "node:fs";
+import { closeSync, openSync, readSync } from "node:fs";
 import type * as OrtTypes from "onnxruntime-node";
 
 // The native runtime is an optionalDependencies member (ticket 25): a plain
@@ -51,14 +51,15 @@ export interface NerManifest {
 }
 
 export function verifyModelFiles(modelDir: string, manifest: NerManifest): void {
+  const buffer = Buffer.allocUnsafe(1024 * 1024);
   for (const [name, spec] of Object.entries(manifest.files)) {
-    const buf = readFileSync(join(modelDir, name));
-    const sha256 = createHash("sha256").update(buf).digest("hex");
-    if (buf.length !== spec.bytes || sha256 !== spec.sha256) {
-      throw new Error(
-        `model integrity check failed for ${name}: expected ${spec.bytes}B/${spec.sha256}, got ${buf.length}B/${sha256}`,
-      );
-    }
+    const fd = openSync(join(modelDir, name), "r"), hash = createHash("sha256");
+    let bytes = 0;
+    try {
+      for (let read = readSync(fd, buffer, 0, buffer.length, null); read > 0; read = readSync(fd, buffer, 0, buffer.length, null)) { hash.update(buffer.subarray(0, read)); bytes += read; }
+      const sha256 = hash.digest("hex");
+      if (bytes !== spec.bytes || sha256 !== spec.sha256) throw new Error(`model integrity check failed for ${name}: expected ${spec.bytes}B/${spec.sha256}, got ${bytes}B/${sha256}`);
+    } finally { closeSync(fd); }
   }
 }
 

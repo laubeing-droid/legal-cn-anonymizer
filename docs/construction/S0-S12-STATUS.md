@@ -9,6 +9,8 @@ Status values: `PENDING`, `IN_PROGRESS`, `COMPLETED_LOCAL`, `CLOSED_BLOCK_EXTERN
 
 2026-12-02 再追加：Windows合成vault宽泛继承读取已由实际受限令牌CreateFile复现并修复，私钥/网关凭据实际拒读5，合法签署仍通过，6进程首次初始化成功；受影响存储16/16、另轮非NER网关13/13。完整Windows目录候选已在本机无系统Node的PATH下实跑CLI/原生ORT加载/双页中文PDF/官方SDK，但不是干净Windows，也未取得识别质量资格。原始失败与逐轮证据见工作区生产总账；整体验收仍NOT_RELEASABLE。
 
+2026-12-02 主NER追加：WordPiece命中未赋值、control清理与特殊token预处理已按独立BERT参考修复，1023/1023契约一致、同ORT8例全张量一致、两项永久回归通过。真实同session只换tokenizer的A/B含机构退步及地址仍漏，不能宣传为质量达门；详见packages/engine/eval/results/production-primary-tokenizer-rework.json。
+
 | Wave | Status | Notes |
 |---|---|---|
 | S0 | COMPLETED_LOCAL | traceable workspace, upstream lock, license ledger, local-only boundary |
