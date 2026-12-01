@@ -1,0 +1,9 @@
+{
+  "ticket": "4",
+  "baseline": "ff63854cbe9598ddd4a0aa19b33c5b8cedf09cdb",
+  "node": "C:/Program Files/nodejs/node.exe v26.13.1",
+  "tests": {"command": "node --test test/docx-writeback.test.ts test/docx-parts.test.ts", "passed": 22, "failed": 0, "breakdown": "9 + 13; includes eight switch combinations and structure/text round-trip"},
+  "word": {"command": "node tools/verify-docx-word.ts", "checksPassed": 11, "checksFailed": 0, "originalAndSanitizedSeparateInstances": true, "paragraphs": 7, "tables": 1, "structureBeforeAfter": {"p": 6, "tbl": 1, "tr": 1, "tc": 2}, "textRoundTrip": true, "residualHits": 0, "quitError": "quit_failed for both instances; no WINWORD process found afterward"},
+  "brands": {"scannedFiles": 424, "hits": 0},
+  "logs": "workspace: 施工门禁/codex-t1-tests.log and 施工门禁/codex-t1-word.log"
+}
