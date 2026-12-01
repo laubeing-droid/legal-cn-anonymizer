@@ -1,0 +1,55 @@
+{
+  "productCommit": "df6fe9f",
+  "gateRounds": [
+    {
+      "round": 1,
+      "tests": 409,
+      "passed": 409,
+      "failed": 0,
+      "exit": 0,
+      "durationMs": 391048,
+      "scope": "intermediate; fixes during run"
+    },
+    {
+      "round": 2,
+      "tests": 409,
+      "passed": 409,
+      "failed": 0,
+      "exit": 0,
+      "durationMs": 387579,
+      "scope": "frozen final source"
+    }
+  ],
+  "uniqueTests": 409,
+  "isolationReruns": 0,
+  "buildExit": 0,
+  "v42": {
+    "commandExit": 0,
+    "recall": "55/98",
+    "person": "23/34",
+    "fpr": 0,
+    "releaseRecallThresholdMet": false,
+    "scope": "record baseline only"
+  },
+  "bench": {
+    "withinAllGates": true,
+    "docxSeconds": 3.732,
+    "memoryP95Mb": 544.02,
+    "kiloCharsP95Ms": 562.482,
+    "pdfSeconds": 1.733916,
+    "xlsxSeconds": 2.872087
+  },
+  "dualform": {
+    "assertions": 35,
+    "failures": 0,
+    "exit": 0
+  },
+  "brands": {
+    "scannedFiles": 436,
+    "hits": 0,
+    "exit": 0
+  },
+  "independentReport": "workspace 20261201_波5独立验收-Codex.md",
+  "logs": "workspace 施工门禁/codex-*.log and *-exit.json",
+  "pushed": false
+}

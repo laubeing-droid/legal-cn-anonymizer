@@ -1,0 +1,9 @@
+{
+  "ticket": "F22",
+  "commits": [
+    "b59df2a",
+    "eacdde5"
+  ],
+  "tests": "docx-hidden 1/1 default and removal modes; final full409/409",
+  "clickability": "not_verified; field scaffold preserved"
+}
