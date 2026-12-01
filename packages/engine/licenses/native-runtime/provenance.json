@@ -78,5 +78,12 @@
     "sha256": "0491a6a7311d092dcd4a437117aaad3b5a9055a402d2e249d3b88054a49218fc",
     "primaryUrl": "https://registry.npmjs.org/onnxruntime-node/1.24.3",
     "scope": "Primary npm/package MIT declaration and actual shipped copyright/license header; full pinned archives and SRI retained in previous corpus evidence"
+  },
+  {
+    "relativePath": "node-addon-api-6.x-LICENSE.md",
+    "byteLength": 1245,
+    "sha256": "4fcf69bbecb999ec8fa0ece62bc8934b7cdd45061ac1a8b1939a09be64cd4352",
+    "primaryUrl": "https://raw.githubusercontent.com/nodejs/node-addon-api/v6.0.0/LICENSE.md",
+    "scope": "Conservative complete MIT notice for header-only N-API binding dependency ^6.0.0 declared by actual NPM onnxruntime-node 1.24.3; v6.0.0 and v6.1.0 license bytes identical. Exact resolved headers and inclusion in the precise native binary remain unverified."
   }
 ]

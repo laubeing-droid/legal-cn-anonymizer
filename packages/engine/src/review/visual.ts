@@ -63,21 +63,21 @@ export async function rebuildVisualPdf(pages:readonly{image:Uint8Array;pdfWidth:
 const contains=(outer:ImageMaskBox,inner:ImageMaskBox)=>inner.x>=outer.x-2&&inner.y>=outer.y-2&&inner.x+inner.width<=outer.x+outer.width+2&&inner.y+inner.height<=outer.y+outer.height+2;
 function rectangle(box:{x0:number;y0:number;x1:number;y1:number},width:number,height:number,margin=2):ImageMaskBox{const x=Math.max(0,Math.floor(box.x0-margin)),y=Math.max(0,Math.floor(box.y0-margin));return{x,y,width:Math.min(width,Math.ceil(box.x1+margin))-x,height:Math.min(height,Math.ceil(box.y1+margin))-y,shape:'rect'};}
 
-/** A black redaction can itself be OCR hallucinated. This proof permits no
- * original stroke, varying background, fringe or merely overlapping box. */
-export function isVisualMaskOnlyRegion(raw:{data:Uint8Array;width:number;height:number},region:{x0:number;y0:number;x1:number;y1:number},masks:readonly ImageMaskBox[]):boolean{
- let covered=0,background:Uint8Array|undefined;if(!masks.length)return false;
+/** A black redaction or adjacent blank white area can be OCR hallucinated.
+ * Require pixel proof: no original stroke, varying background or fringe. */
+export function isVisualMaskOrBlankRegion(raw:{data:Uint8Array;width:number;height:number},region:{x0:number;y0:number;x1:number;y1:number},masks:readonly ImageMaskBox[]):boolean{
+ let covered=0,background:Uint8Array|undefined;if(!masks.length||![region.x0,region.y0,region.x1,region.y1].every(Number.isFinite)||region.x0<0||region.y0<0||region.x1>raw.width||region.y1>raw.height||region.x1<=region.x0||region.y1<=region.y0)return false;
  for(let y=Math.max(0,Math.floor(region.y0));y<Math.min(raw.height,Math.ceil(region.y1));y++)for(let x=Math.max(0,Math.floor(region.x0));x<Math.min(raw.width,Math.ceil(region.x1));x++){
   const masked=masks.some(box=>x>=Math.floor(box.x)&&y>=Math.floor(box.y)&&x<Math.ceil(box.x+box.width)&&y<Math.ceil(box.y+box.height)),at=(y*raw.width+x)*3;
   if(masked){if(raw.data[at]||raw.data[at+1]||raw.data[at+2])return false;covered++;}
   else if(background===undefined)background=raw.data.slice(at,at+3);
   else if(raw.data[at]!==background[0]||raw.data[at+1]!==background[1]||raw.data[at+2]!==background[2])return false;
- }return covered>0;
+ }return covered>0||background?.every(channel=>channel===255)===true;
 }
 
 async function observe(image:Uint8Array,perception:Perception,verifiedMasks:readonly ImageMaskBox[]=[]):Promise<Analysis>{
- const {ocr,face,seal,signature,engine}=perception;let result=await ocr.ocrImage(image),suppressedMaskOnlyOcrLines=0;
- if(verifiedMasks.length){const raw=await sharp(image).removeAlpha().toColourspace('srgb').raw().toBuffer({resolveWithObject:true}),lines=result.lines.filter(line=>{const artifact=isVisualMaskOnlyRegion({data:raw.data,width:raw.info.width,height:raw.info.height},line.box,verifiedMasks);if(artifact)suppressedMaskOnlyOcrLines++;return!artifact;}),lineStarts:number[]=[];let cursor=0;for(const line of lines){lineStarts.push(cursor);cursor+=line.text.length+1;}result={...result,lines,lineStarts,text:lines.map(line=>line.text).join('\n')};}
+ const {ocr,face,seal,signature,engine}=perception;let result=await ocr.ocrImage(image),suppressedNoInkOcrLines=0;
+ if(verifiedMasks.length){const raw=await sharp(image).removeAlpha().toColourspace('srgb').raw().toBuffer({resolveWithObject:true}),lines=result.lines.filter(line=>{const artifact=isVisualMaskOrBlankRegion({data:raw.data,width:raw.info.width,height:raw.info.height},line.box,verifiedMasks);if(artifact)suppressedNoInkOcrLines++;return!artifact;}),lineStarts:number[]=[];let cursor=0;for(const line of lines){lineStarts.push(cursor);cursor+=line.text.length+1;}result={...result,lines,lineStarts,text:lines.map(line=>line.text).join('\n')};}
  const detection=await engine.detectText(result.text);
  if(!detection.ner.available)throw new Error('visual_primary_ner_unavailable');
  const observations:Observation[]=[];
@@ -89,7 +89,7 @@ async function observe(image:Uint8Array,perception:Perception,verifiedMasks:read
  const signatures=await signature.detect(image);for(const item of signatures.signatures)observations.push({kind:'signature',box:rectangle(item,result.width,result.height)});
  const barcodes=await detectBarcodes(image);for(const item of barcodes.symbols)observations.push({kind:'barcode',box:rectangle(item.bbox,result.width,result.height),surface:item.text});
  const boxesByCategory:Record<string,number>={};for(const item of observations)if(item.kind==='ocr')boxesByCategory[item.category!]=(boxesByCategory[item.category!]??0)+1;
- return{ocr:result,observations,modelEvidence:{ocr:{origin:perception.assetOrigin??ocr.modelOrigin,lines:result.lines.length,meanScore:result.lines.length?result.lines.reduce((sum,line)=>sum+line.score,0)/result.lines.length:0,minimumLineScoreGate:.8,lowConfidenceLines:lowConfidenceLines.length,lowConfidenceHandling:'Mandatory local region review; defaults to mask; only the same unchanged observed region can be explicitly kept.',boxesByCategory,suppressedMaskOnlyOcrLines,maskArtifactProof:'Every uncovered pixel in the OCR region has one identical RGB background color; all covered pixels are exactly black. Initial recognition never uses this exclusion.'},primaryNer:detection.ner,primaryNerInference:detection.nerMeta??null,face:{origin:perception.assetOrigin??face.modelOrigin,variant:face.modelVariant,count:faces.faces.length},seal:{origin:perception.assetOrigin??seal.modelOrigin,count:seals.regions.length},signature:{origin:perception.assetOrigin??signature.modelOrigin,count:signatures.signatures.length},barcode:{reader:'zxing-wasm',count:barcodes.symbols.length},recognitionQualityQualified:false}};
+ return{ocr:result,observations,modelEvidence:{ocr:{origin:perception.assetOrigin??ocr.modelOrigin,lines:result.lines.length,meanScore:result.lines.length?result.lines.reduce((sum,line)=>sum+line.score,0)/result.lines.length:0,minimumLineScoreGate:.8,lowConfidenceLines:lowConfidenceLines.length,lowConfidenceHandling:'Mandatory local region review; defaults to mask; only the same unchanged observed region can be explicitly kept.',boxesByCategory,suppressedNoInkOcrLines,maskArtifactProof:'Every uncovered pixel in the OCR region has one identical RGB background color; covered pixels are exactly black. If no pixel is covered, the entire region must be pure white. Initial recognition never uses this exclusion.'},primaryNer:detection.ner,primaryNerInference:detection.nerMeta??null,face:{origin:perception.assetOrigin??face.modelOrigin,variant:face.modelVariant,count:faces.faces.length},seal:{origin:perception.assetOrigin??seal.modelOrigin,count:seals.regions.length},signature:{origin:perception.assetOrigin??signature.modelOrigin,count:signatures.signatures.length},barcode:{reader:'zxing-wasm',count:barcodes.symbols.length},recognitionQualityQualified:false}};
 }
 
 export class VisualReviewSession {

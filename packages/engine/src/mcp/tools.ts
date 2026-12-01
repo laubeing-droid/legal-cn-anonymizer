@@ -1024,8 +1024,25 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
     if(findJobRecord(vaultRoot,jobId).record.mediaKind==='image')return visual.resume(jobId);
     const live = reviews.get(jobId);
     if (live !== undefined) {
-      settleReview(live);
-      return { ...jobSummary(live.record), ...(live.record.state === "reviewing" ? { reviewUrl: live.server.url } : {}) };
+      if (settleReview(live)) return jobSummary(live.record);
+      // HTTP shutdown closes the session before keep-alive sockets drain.
+      // Keep an open panel's decisions; only a cancelled panel takes recovery.
+      if (!live.server.isClosed) return { ...jobSummary(live.record), reviewUrl: live.server.url };
+      live.server.close(); // persist code-table edits before reopening
+      // Keep the old lock while cleanup awaits: another resume must be busy,
+      // rather than cleaning this context twice and releasing the new lock.
+      reviews.delete(jobId);
+      reviewsByMatter.delete(live.record.matterId);
+      try {
+        await live.server.closed;
+        await live.engine.dispose();
+      } catch (error) {
+        // The held lock prevents a replacement context until cleanup succeeds.
+        reviews.set(jobId, live);
+        reviewsByMatter.set(live.record.matterId, jobId);
+        throw error;
+      }
+      releaseLock(live.record.matterId);
     }
     const { record, matterId } = findJobRecord(vaultRoot, jobId);
     if (record.state !== "reviewing") return jobSummary(record);

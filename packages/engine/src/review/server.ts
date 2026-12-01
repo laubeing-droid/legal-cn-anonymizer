@@ -47,6 +47,7 @@ export interface ReviewServerOptions {
 export interface ReviewServerHandle {
   url: string;
   port: number;
+  readonly isClosed: boolean;
   close(): void;
   /** Resolves once the server is fully closed (CLI waits on it). */
   closed: Promise<void>;
@@ -246,5 +247,5 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
     // shutdown) open — drop attached sockets unconditionally.
     server.closeAllConnections();
   };
-  return { url: `http://${host}:${address.port}`, port: address.port, close, closed };
+  return { url: `http://${host}:${address.port}`, port: address.port, get isClosed() { return sessionClosed; }, close, closed };
 }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,existsSync,readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import sharp from 'sharp';
-import {prepareVisualReview,startVisualReviewServer,isVisualMaskOnlyRegion,rebuildVisualPdf} from '../src/review/visual.ts';
+import {prepareVisualReview,startVisualReviewServer,isVisualMaskOrBlankRegion,rebuildVisualPdf} from '../src/review/visual.ts';
 import {openPdf} from '../src/writeback/pdf-read.ts';
 import {createMcpCore} from '../src/mcp/tools.ts';
 import {saveJobRecord,findJobRecord,MCP_JOB_SCHEMA,type McpJobRecord} from '../src/mcp/jobs.ts';
@@ -49,11 +49,26 @@ test('MCP job file boundary: an actual foreign JSON outside jobs cannot be selec
 });
 test('Visual OCR artifact proof: any one differing background pixel or nonblack mask pixel defeats suppression',async()=>{
  const source=await sharp({create:{width:40,height:30,channels:3,background:'white'}}).png().toBuffer(),session=await prepareVisualReview(source,{format:'image'}),mask={x:3,y:4,width:5,height:6,shape:'rect' as const};
- try{session.decision({op:'add',page:0,revision:0,box:mask});const candidate=await session.preview(0,1),pixels=await sharp(candidate.image).removeAlpha().raw().toBuffer({resolveWithObject:true}),raw={data:pixels.data,width:40,height:30},region={x0:0,y0:0,x1:40,y1:30};assert.equal(isVisualMaskOnlyRegion(raw,region,[mask]),true);assert.equal(isVisualMaskOnlyRegion(raw,region,[]),false);
- const outside=Buffer.from(raw.data);outside[0]=254;assert.equal(isVisualMaskOnlyRegion({...raw,data:outside},region,[mask]),false);const inside=Buffer.from(raw.data);inside[(4*40+3)*3]=1;assert.equal(isVisualMaskOnlyRegion({...raw,data:inside},region,[mask]),false);const blank={...raw,data:Buffer.alloc(40*30*3,255)};assert.equal(isVisualMaskOnlyRegion(blank,region,[mask]),false);
- const gray=Buffer.from(raw.data);for(let p=0;p<40*30;p++)if(gray[p*3]===255)gray.fill(232,p*3,p*3+3);assert.equal(isVisualMaskOnlyRegion({...raw,data:gray},region,[mask]),true);gray[0]=231;assert.equal(isVisualMaskOnlyRegion({...raw,data:gray},region,[mask]),false);
+ try{session.decision({op:'add',page:0,revision:0,box:mask});const candidate=await session.preview(0,1),pixels=await sharp(candidate.image).removeAlpha().raw().toBuffer({resolveWithObject:true}),raw={data:pixels.data,width:40,height:30},region={x0:0,y0:0,x1:40,y1:30};assert.equal(isVisualMaskOrBlankRegion(raw,region,[mask]),true);assert.equal(isVisualMaskOrBlankRegion(raw,region,[]),false);
+ const outside=Buffer.from(raw.data);outside[0]=254;assert.equal(isVisualMaskOrBlankRegion({...raw,data:outside},region,[mask]),false);const inside=Buffer.from(raw.data);inside[(4*40+3)*3]=1;assert.equal(isVisualMaskOrBlankRegion({...raw,data:inside},region,[mask]),false);const blank={...raw,data:Buffer.alloc(40*30*3,255)};assert.equal(isVisualMaskOrBlankRegion(blank,region,[mask]),false);
+ const gray=Buffer.from(raw.data);for(let p=0;p<40*30;p++)if(gray[p*3]===255)gray.fill(232,p*3,p*3+3);assert.equal(isVisualMaskOrBlankRegion({...raw,data:gray},region,[mask]),true);gray[0]=231;assert.equal(isVisualMaskOrBlankRegion({...raw,data:gray},region,[mask]),false);
  }finally{await session.dispose();}
 });
+test('post-mask OCR blank-region proof requires every pixel white, with no threshold or text exception',()=>{
+ const width=40,height=30,data=Buffer.alloc(width*height*3,255),raw={data,width,height},region={x0:12,y0:10,x1:27,y1:28},mask={x:0,y:0,width:4,height:4,shape:'rect' as const};
+ assert.equal(isVisualMaskOrBlankRegion(raw,region,[mask]),true);
+ assert.equal(isVisualMaskOrBlankRegion(raw,region,[]),false);
+ for(const value of [0,1,254])for(const pixel of [[12,10],[26,27]]){
+  const marked=Buffer.from(data);marked[(pixel[1]*width+pixel[0])*3]=value;
+  assert.equal(isVisualMaskOrBlankRegion({...raw,data:marked},region,[mask]),false);
+ }
+ assert.equal(isVisualMaskOrBlankRegion({...raw,data:Buffer.alloc(data.length,232)},region,[mask]),false);
+ assert.equal(isVisualMaskOrBlankRegion(raw,{x0:12,y0:10,x1:12,y1:28},[mask]),false);
+ for(const invalid of [{...region,x0:-1},{...region,x1:41},{...region,x0:12.5,x1:12.5},{...region,x1:Infinity},{...region,y0:NaN}])assert.equal(isVisualMaskOrBlankRegion(raw,invalid,[mask]),false);
+ const fractional={x0:12.5,y0:10.5,x1:26.5,y1:27.5};assert.equal(isVisualMaskOrBlankRegion(raw,fractional,[mask]),true);
+ const fringe=Buffer.from(data);fringe[(27*width+26)*3]=254;assert.equal(isVisualMaskOrBlankRegion({...raw,data:fringe},fractional,[mask]),false);
+});
+
 test('Visual final PDF PNG verification raster preserves every actual embedded source pixel and JPEG stays default',async()=>{
  const source=await sharp({create:{width:40,height:30,channels:3,background:'#e8e8e8'}}).composite([{input:await sharp({create:{width:11,height:9,channels:3,background:'black'}}).png().toBuffer(),left:3,top:5}]).png().toBuffer(),pdf=await rebuildVisualPdf([{image:source,pdfWidth:20,pdfHeight:15}]),opened=await openPdf(pdf);
  try{const png=await opened.rasterizePage(0,[],{scale:2,jpegQuality:100,format:'png'}),actual=await sharp(png).removeAlpha().raw().toBuffer(),expected=await sharp(source).removeAlpha().raw().toBuffer();assert.equal((await sharp(png).metadata()).format,'png');assert.equal(actual.equals(expected),true);const old=await opened.rasterizePage(0,[],{scale:2,jpegQuality:100});assert.equal((await sharp(old).metadata()).format,'jpeg');}finally{await opened.destroy();}
