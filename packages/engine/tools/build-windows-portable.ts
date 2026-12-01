@@ -21,7 +21,7 @@ const frozen=join(source,'packages/engine');
 symlinkSync(join(engine,'node_modules'),join(frozen,'node_modules'),'junction');
 command(node,[join(engine,'node_modules/typescript/bin/tsc'),'-p',join(frozen,'tsconfig.json')]);
 mkdirSync(app,{recursive:true});
-for(const name of ['dist','dsh','rules','package.json','package-lock.json']) cpSync(join(frozen,name),join(app,name),{recursive:true});
+for(const name of ['dist','dsh','rules','licenses','package.json','package-lock.json']) cpSync(join(frozen,name),join(app,name),{recursive:true});
 for(const name of ['LICENSE','THIRD_PARTY_NOTICES.md']) {
  const from=existsSync(join(frozen,name))?join(frozen,name):join(source,name);
  if(existsSync(from)) cpSync(from,join(app,name));

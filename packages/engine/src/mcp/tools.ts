@@ -207,6 +207,8 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
   const reviewsByMatter = new Map<string, string>(); // matterId -> jobId
   const heldLocks = new Map<string, string>(); // matterId -> lock path
   const reviewClosures = new Set<Promise<void>>();
+  const pendingCalls = new Set<Promise<unknown>>();
+  let closing = false;
   const closeFailures: unknown[] = [];
   const visual = createMcpVisual({vaultRoot,nerEnabled,engine:newEngine});
   const legacyReviewAliases=(text:string,detection:DetectResult,ledger:CodeLedger)=>{
@@ -1142,9 +1144,13 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
     async callTool(name: string, args?: Record<string, unknown>): Promise<McpToolResult> {
       let payload: unknown;
       try {
+        if (closing) throw new McpToolError("mcp_closing", "mcp_closing");
         const handler = handlers[name];
         if (handler === undefined) throw new McpToolError("tool_not_found", name);
-        payload = await handler(args);
+        const pending = handler(args);
+        pendingCalls.add(pending);
+        try { payload = await pending; }
+        finally { pendingCalls.delete(pending); }
       } catch (error) {
         // Public errors expose stable codes; raw exceptions/arguments can contain originals.
         const code = error instanceof McpToolError ? error.code : error instanceof Error && ['review_approval_utility_failed','review_approval_complete_plan_required','vault_path_outside_root','vault_reparsepoint_not_supported'].includes(error.message) ? error.message : "internal_error";
@@ -1162,6 +1168,9 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
       return [...reviews.keys(),...visual.jobs()];
     },
     async close(): Promise<void> {
+      // A request may still be creating its review panel when stdin ends.
+      closing = true;
+      await Promise.allSettled(pendingCalls);
       for (const context of reviews.values()) {
         try {
           if (!context.session.applied) {

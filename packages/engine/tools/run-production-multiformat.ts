@@ -31,6 +31,8 @@ const hash=(bytes:Uint8Array)=>createHash('sha256').update(bytes).digest('hex'),
 const transport=new StdioClientTransport({command:node,args:[join(app,'dist/mcp/stdio.js')],env,stderr:'pipe'}),client=new Client({name:'synthetic-multiformat-endurance',version:'1'});
 transport.stderr?.on('data',()=>{});
 const started=Date.now(),rows:any[]=[],unique=new Set<string>();let attempt=0,activeChild:ReturnType<typeof spawn>|undefined,loadStarted=0,completedResult:any,inPositiveAttempt=false,negativePhase:'cancellationRecovery'|'payloadRefusals'|undefined;
+let mcpChild:ReturnType<typeof spawn>|undefined,mcpClosed:Promise<void>|undefined;
+const mcpExit:any={exitObserved:false,closeObserved:false,cleanupKilled:false};
 const negativeControls={positiveDenominator:false,cancellationRecovery:{status:smoke?'NOT_RUN':'PENDING',afterSuccessfulAttempts:18,checks:0,evidence:join(root,'review-recovery')},payloadRefusals:{status:smoke?'NOT_RUN':'PENDING',afterSuccessfulAttempts:500,cases:0,evidence:join(root,'payload-refusals')}};
 const negativePath=join(root,'negative-controls.json');writeFileSync(negativePath,JSON.stringify(negativeControls,null,2));
 async function stopOwned(child:ReturnType<typeof spawn>){
@@ -89,7 +91,11 @@ async function finalCheck(input:Buffer,output:Buffer,format:string,gold:any,matt
  return{approval:true,...checked,inference:plan.nerMeta??null};
 }
 try{
- await client.connect(transport);const initialMcpPid=transport.pid;assert.ok(initialMcpPid);writeFileSync(livePath,JSON.stringify([initialMcpPid]));assert.equal((await client.listTools()).tools.length,13);
+ const connecting=client.connect(transport);mcpChild=(transport as unknown as{_process?:ReturnType<typeof spawn>})._process;
+ assert.ok(mcpChild?.pid&&mcpChild.stdin,'actual_sdk_owned_process_missing');mcpExit.pid=mcpChild.pid;
+ mcpChild.once('exit',(code,signal)=>Object.assign(mcpExit,{exitObserved:true,exitCode:code,exitSignal:signal}));
+ mcpClosed=new Promise<void>(resolve=>mcpChild!.once('close',(code,signal)=>{Object.assign(mcpExit,{closeObserved:true,closeCode:code,closeSignal:signal});resolve();}));
+ await connecting;const initialMcpPid=transport.pid;assert.ok(initialMcpPid);writeFileSync(livePath,JSON.stringify([initialMcpPid]));assert.equal((await client.listTools()).tools.length,13);
  loadStarted=Date.now();
  writeFileSync(join(root,'session.json'),JSON.stringify({root,corpus,portable,startedAt:new Date(started).toISOString(),hours,smoke,persistentMcpPid:initialMcpPid,syntheticHttpOperator:true,naturalPersonReview:false,recognitionQualification:false},null,2));console.log(JSON.stringify({phase:'running',root,hours,documents:documents.length,persistentMcpPid:initialMcpPid}));
  do{
@@ -132,11 +138,22 @@ try{
  completedResult={status:'pass',scope:'delivery_endurance_workload_only',p8Acceptance:'PARTIAL',cancellationRecovery:negativeControls.cancellationRecovery.status,attackCases:negativeControls.payloadRefusals.status,negativeControls,uniqueInputs:unique.size,uniqueByFormat,attempts:attempt,successfulAttempts:attempt,failedAttempts:0,elapsedMs:Date.now()-loadStarted,startupMs:loadStarted-started,requiredHours:hours,smoke,actualPackagedEntries:true,persistentMcp:true,syntheticOperatorCorrectsModelProposals:true,naturalPersonReview:false,recognitionQualification:false,productionRelease:false};
 }catch(error){if(negativePhase){negativeControls[negativePhase].status='fail';writeFileSync(negativePath,JSON.stringify(negativeControls,null,2));}writeFileSync(join(root,'failure.json'),JSON.stringify({attempt,attempted:attempt+(inPositiveAttempt?1:0),successfulAttempts:attempt,failedAttempts:inPositiveAttempt?1:0,failedNegativeRuns:negativePhase?1:0,failureStage:negativePhase??(inPositiveAttempt?'positive':'startup_or_final'),negativeControls,unique:unique.size,elapsedMs:Date.now()-(loadStarted||started),code:error instanceof Error?error.message.split(':',1)[0]:'runner_failed'},null,2));throw error;}
 finally{
+ let mcpCleanupFailure:unknown;
+ try{
+  if(mcpChild&&mcpClosed){
+   mcpChild.stdin!.end();let deadline:ReturnType<typeof setTimeout>|undefined;
+   try{await Promise.race([mcpClosed,new Promise<never>((_,reject)=>{deadline=setTimeout(()=>reject(Error('persistent_mcp_eof_timeout')),30000);})]);}
+   finally{if(deadline)clearTimeout(deadline);}
+   assert.ok(mcpExit.exitObserved&&mcpExit.closeObserved&&mcpExit.exitCode===0&&mcpExit.closeCode===0&&mcpExit.exitSignal===null&&mcpExit.closeSignal===null&&!mcpChild.killed,'persistent_mcp_normal_exit_required');
+  }
+ }catch(error){mcpCleanupFailure=error;if(mcpChild&&!mcpExit.closeObserved){mcpExit.cleanupKilled=true;try{await stopOwned(mcpChild);}catch(cleanupError){mcpCleanupFailure=cleanupError;}}}
  const cleanup=await Promise.allSettled([activeChild?stopOwned(activeChild):Promise.resolve(),client.close(),transport.close()]);
+ writeFileSync(join(root,'mcp-process-exit.json'),JSON.stringify({...mcpExit,killed:mcpChild?.killed},null,2));
  writeFileSync(stopPath,'stop');let timer:ReturnType<typeof setTimeout>|undefined;
  try{assert.equal(await Promise.race([monitorExited,new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(Error('process_monitor_exit_timeout')),10000);})]),0,'actual_process_monitor_exit');}
  catch{writeFileSync(join(root,'cleanup-failure.json'),JSON.stringify({code:'process_monitor_cleanup_failed'}));throw Error('process_monitor_cleanup_failed');}
  finally{if(timer)clearTimeout(timer);await stopOwned(monitor);}
  if(cleanup.some(result=>result.status==='rejected')){writeFileSync(join(root,'cleanup-failure.json'),JSON.stringify({rejected:cleanup.filter(result=>result.status==='rejected').length}));throw Error('owned_process_cleanup_failed');}
+ if(mcpCleanupFailure){writeFileSync(join(root,'cleanup-failure.json'),JSON.stringify({code:'persistent_mcp_normal_exit_failed'}));throw mcpCleanupFailure;}
 }
 if(completedResult){writeFileSync(join(root,'result.json'),JSON.stringify(completedResult,null,2));console.log(JSON.stringify({phase:'completed',root,unique:unique.size,attempts:attempt,p8Acceptance:'PARTIAL'}));}

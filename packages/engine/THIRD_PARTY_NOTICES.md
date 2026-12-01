@@ -2,6 +2,17 @@
 
 Runtime dependencies retain their own copyright and license files in node_modules.
 
+## onnxruntime-node 1.24.3: Windows native components
+
+Additional upstream license texts and notices are shipped in `licenses/native-runtime/`.
+`provenance.json` records each source URL, archive entry and exact copied bytes.
+
+- ONNX Runtime: the npm package declares MIT. The complete MIT text and third-party notices are from official same-version Microsoft NuGet archives. The npm native ORT build differs from those NuGet binaries; completeness of the notice list for that precise build remains unverified.
+- DirectML 1.15.4: retain its binary software terms, separate code license and third-party notices. The code MIT license is not the sole license for the binary.
+- DXC 1.8.2502.8: retain LLVM, MIT and Microsoft license sidecars and the upstream release notes assigning licenses to individual files. The DLLs are assigned the LLVM license in that table.
+
+The DirectML and DXC DLL payloads match the corresponding official archives after excluding PE checksum and signing fields. Whole-file identity and certificate trust-chain validation are not claimed. These materials do not certify production release readiness.
+
 ## buffers 0.1.1
 
 The published npm archive omits its license metadata. The original author James Halliday declared MIT/X11 in upstream commit 1b745ee35d33eb166e15ef1866073a07c6d7de87.

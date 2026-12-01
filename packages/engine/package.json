@@ -23,6 +23,7 @@
     "!dist/release",
     "dsh",
     "rules",
+    "licenses",
     "THIRD_PARTY_NOTICES.md"
   ],
   "dsh": {

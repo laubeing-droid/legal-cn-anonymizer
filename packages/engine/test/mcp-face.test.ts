@@ -371,6 +371,24 @@ test("pii_list_saved_settings: matter stats and workspace bookkeeping, counts on
   }
 });
 
+test("close drains an accepted review before releasing its panel and matter lock", async () => {
+  const vault = tempVault();
+  try {
+    registerDoc(vault, TEXT);
+    const core = makeCore(vault);
+    const pending = call(core, "pii_start_redaction_for_review", { matterId: "drain" });
+    await core.close();
+    const review = await pending;
+    assert.equal(review.isError, false);
+    assert.deepEqual(core.openReviewJobs(), []);
+    assert.equal(existsSync(join(vault, ".locks", "drain.json")), false);
+    assert.equal((await call(core, "pii_list_saved_settings")).payload.error.code, "mcp_closing");
+    const next = makeCore(vault);
+    assert.equal((await call(next, "pii_continue_review", { jobId: review.payload.jobId })).payload.error.code, "job_session_closed_use_resume");
+    assert.equal((await call(next, "pii_resume_task", { jobId: review.payload.jobId })).payload.state, "reviewing");
+  } finally { await disposeVault(vault); }
+});
+
 test("named errors: every missing precondition answers a code, never an empty success", async () => {
   const vault = tempVault();
   try {
@@ -398,7 +416,7 @@ test("named errors: every missing precondition answers a code, never an empty su
       assert.equal(result.payload.error.code, "job_not_found", tool);
     }
     result = await call(core, "pii_continue_review", { jobId: "job_000000000000000000" });
-    assert.equal(result.payload.error.code, "job_session_closed_use_resume");
+    assert.equal(result.payload.error.code, "job_not_found");
     // missing argument
     result = await call(core, "pii_start_redaction", {});
     assert.equal(result.payload.error.code, "missing_argument");
