@@ -538,7 +538,7 @@ const report = {
       dmlNodes: 390,
       cpuNodes: 154,
       cpuPlacedOps: {
-        Gather: 38,
+        Gather: 39,
         Unsqueeze: 27,
         Concat: 25,
         Sqrt: 24,
@@ -566,6 +566,7 @@ const report = {
   },
   notes: [
     "DML session creation emits an ORT warning 'Some nodes were not assigned to the preferred execution providers' — ticket F1 (2026-11-29, onnxruntime-node 1.31.1) measured this to ORT's deliberate shape-op CPU placement (see dmlWarning below): inherent EP-partitioning behavior, unreachable from the JS API; output equivalence re-verified this run.",
+    "F1 re-validation (2026-12-01, independent session): per-config warning counts reproduced (plain=1, explicit ['dml','cpu']=1, logSeverityLevel=3 → 0, env.logLevel='error' → 0, verbose=1; one warning per DML session); per-node placement re-dumped 390 DML + 154 CPU nodes, CPU histogram Gather corrected 38→39 (section-exact recount, sums to 154); argmax mismatch outside padding = 0 for all configs vs CPU reference; bench rerun on 1.31.1 re-verified 11 warnings = 11 DML sessions.",
     "DML first-run shader compilation (~1.2s at seq 16 in the probe run) is absorbed by warmup and excluded from timed runs.",
     "WebGPU EP is out of scope per ticket premise: onnxruntime-node ships no WebGPU runtime (WebGPU belongs to onnxruntime-web); therefore DirectML is the only GPU path on node/Windows.",
   ],
