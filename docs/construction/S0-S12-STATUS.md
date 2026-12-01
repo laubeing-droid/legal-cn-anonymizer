@@ -15,6 +15,8 @@ Status values: `PENDING`, `IN_PROGRESS`, `COMPLETED_LOCAL`, `CLOSED_BLOCK_EXTERN
 
 2026-12-02 孤立BIO I片段追加：5份真实主模型/引擎回执中恢复2段为强制待审遮蔽，另1段由完整字段规则覆盖、2段仍被纯度门拒绝；2/4和6/12的片段保护不是完整实体恢复，5份均不可自动交付。原生帧重放/续行2回归通过，只属机制证据，原始实际推理与失败诊断均留存；生产质量仍不合格。
 
+2026-12-02 视觉交付追加：真实编译CLI、主NER与全部感知调用、内置浏览器手工拖框及签署，PNG与双页PDF均正常退出0；独立最终像素检查分别78318/581682与160231/1421369（黑框/框外未变），PDF隐藏载荷已清除且最终二进制页实际复扫。非神经10项轮次相互重叠，分别记录不相加。字体路径修复前后均有可见文字，只撤除缺目录警告，不声称旧版必空白。首次感知PID异常退出UNKNOWN和诊断独立性表述纠正保留。识别资格、视觉正例覆盖、MCP图像领取仍未闭，详见round6，整体验收仍未通过。
+
 | Wave | Status | Notes |
 |---|---|---|
 | S0 | COMPLETED_LOCAL | traceable workspace, upstream lock, license ledger, local-only boundary |

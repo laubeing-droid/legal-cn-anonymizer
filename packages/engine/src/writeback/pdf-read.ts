@@ -21,6 +21,8 @@
 // merge across items when the gap is sub-glyph, closing black-seam cracks.
 
 import { createCanvas, type Canvas } from "@napi-rs/canvas";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 import type {
   PDFDocumentProxy,
@@ -97,6 +99,7 @@ export interface RasterOptions {
 
 const BOX_DESCENT = 0.25; // fraction of fontSize padded below the baseline
 const BOX_ASCENT = 0.3; // fraction of fontSize padded above the baseline
+const standardFontDataUrl = join(dirname(createRequire(import.meta.url).resolve("pdfjs-dist/package.json")), "standard_fonts").replaceAll("\\", "/") + "/";
 
 export async function openPdf(input: Uint8Array, options: PdfOpenOptions = {}): Promise<PdfSource> {
   // pdfjs v6: teardown lives on the loading task (PDFDocumentProxy only has
@@ -107,6 +110,7 @@ export async function openPdf(input: Uint8Array, options: PdfOpenOptions = {}): 
     data: new Uint8Array(input),
     ...(options.password !== undefined ? { password: options.password } : {}),
     useSystemFonts: false,
+    standardFontDataUrl,
   });
   let doc: PDFDocumentProxy;
   try {

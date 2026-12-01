@@ -74,6 +74,7 @@ import { PDF_FONT_ASSET_ID } from "../dist/font.ts";
 import { readClipboard, writeClipboard } from "./clipboard.ts";
 import { assessDelivery, type ScrubReceipt } from "../engine.ts";
 import { prepareDocumentReview } from "../review/document.ts";
+import { prepareVisualReview,startVisualReviewServer } from '../review/visual.ts';
 import { verifyReviewApproval } from "../review/approval.ts";
 
 const HELP = `legal-cn-anonymizer engine CLI
@@ -87,7 +88,7 @@ Commands:
                   style); the delivery check blocks a contaminated deliverable
   restore         restore sanitized text via the matter code table
                   (mask/erase classes are irreversible at type level)
-  review          review text/DOCX/DOC/XLSX/XLS in the local panel for a matter
+  review          review text/DOCX/DOC/XLSX/XLS/PDF/images locally for a matter
                   (panel on 127.0.0.1; decisions archived in the matter)
   clip            clipboard / paste-text entry: reads the clipboard (or
                   --text), sanitizes through the same engine, writes the
@@ -565,7 +566,7 @@ async function review(args: CliArgs): Promise<void> {
     usageError("review requires --in <file> (the document to review)");
   }
   const reviewFormat = extname(args.in).toLowerCase();
-  if (!["", ".txt", ".text", ".json", ".md", ".markdown", ".docx", ".doc", ".xlsx", ".xls"].includes(reviewFormat)) {
+  if (!["", ".txt", ".text", ".json", ".md", ".markdown", ".docx", ".doc", ".xlsx", ".xls", ".pdf", ".png", ".jpg", ".jpeg"].includes(reviewFormat)) {
     throw new Error("review_format_unsupported: binary documents require a format-aware review session");
   }
   if (!isMode(args.mode)) {
@@ -576,6 +577,22 @@ async function review(args: CliArgs): Promise<void> {
   }
   const vaultRoot = defaultVaultRoot();
   const matter = args.matter;
+  if(['.pdf','.png','.jpg','.jpeg'].includes(reviewFormat)){
+    const outPath=args.out??`${args.in.slice(0,-reviewFormat.length)}.sanitized${reviewFormat==='.pdf'?'.pdf':'.png'}`;
+    if(resolve(outPath)===resolve(args.in))throw new Error('input_output_same_file');
+    if(existsSync(outPath))throw new Error('output_already_exists');
+    const session=await prepareVisualReview(readFileSync(args.in),{format:reviewFormat==='.pdf'?'pdf':'image'});
+    const engine=createEngine({mode:args.mode,...(args.noNer?{ner:false}:{}),...(args.modelDir!==undefined?{ner:{modelDir:args.modelDir}}:{}),...customRulesOption(args)});
+    let server:Awaited<ReturnType<typeof startVisualReviewServer>>|undefined;
+    const interrupted=()=>server?.close();
+    try{
+      await session.detect(engine);server=await startVisualReviewServer({session,vaultRoot,matterId:matter,outPath,...(args.port!==undefined?{port:args.port}:{})});
+      process.on('SIGINT',interrupted);process.on('SIGTERM',interrupted);
+      process.stdout.write(`review panel: ${server.url}\nmatter: ${matter}\nin: ${args.in}\nout: ${outPath}\n`);
+      await server.closed;
+    }finally{process.off('SIGINT',interrupted);process.off('SIGTERM',interrupted);await session.dispose();await engine.dispose();}
+    return;
+  }
   const ledgerPath = matterPathOrUnauthorized(vaultRoot, matter);
   const lockPath = acquireMatterLock(vaultRoot, matter); // busy -> exit 4
   const ledger = CodeLedger.loadOrCreate(ledgerPath, matter);
@@ -1195,9 +1212,11 @@ function publicFailureCode(error: unknown): string {
     'docx_main_namespace_unsupported', 'docx_package_namespace_unsupported', 'docx_package_nonempty_element',
     'review_cross_part_span', 'review_document_parser_drift', 'review_document_writeback_failed',
     'vault_root_not_exclusive', 'vault_security_marker_invalid', 'vault_security_initialization_failed',
+    'ocr_model_unavailable','ocr_model_mismatch','face_model_unavailable','face_model_mismatch',
+    'seal_model_unavailable','seal_model_mismatch','signature_model_unavailable','signature_model_mismatch',
   ]);
   if (allowed.has(code)) return code;
-  if (/^xls97_[a-z0-9_]{1,100}$/.test(code)) return code;
+  if (/^(?:xls97|visual)_[a-z0-9_]{1,100}$/.test(code)) return code;
   const systemCode = (error as NodeJS.ErrnoException | null)?.code;
   if (typeof systemCode === 'string' && ['ENOENT', 'EACCES', 'EPERM', 'EEXIST', 'ENOSPC', 'EBUSY'].includes(systemCode)) return systemCode;
   return 'operation_failed';
