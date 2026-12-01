@@ -38,8 +38,8 @@ export const POSITIVES: FixturePositive[] = [
   // attributes
   { ruleId: "gender.word", text: "性别：男", expect: "男" },
   { ruleId: "age.guide", text: "当事人年龄：34", expect: "34" },
-  { ruleId: "ethnicity.list", text: "被告系回族，住本市", expect: "回" },
-  { ruleId: "nationality.guide", text: "国籍：中国", expect: "中国" },
+  { ruleId: "ethnicity.list", text: "被告系回族，住本市", expect: "回族" },
+  { ruleId: "nationality.guide", text: "国籍：加拿大", expect: "加拿大" },
   { ruleId: "birth.date", text: "出生日期1990年3月7日", expect: "1990年3月7日" },
   // address / postal
   { ruleId: "addr.label.colon", text: "住所地：上海市浦东新区世纪大道100号", expect: "上海市浦东新区世纪大道100号" },

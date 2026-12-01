@@ -1,0 +1,33 @@
+{
+  "status": "partial",
+  "productionApproved": false,
+  "productionDecision": "NOT_RELEASABLE",
+  "baseline": "1bc9285",
+  "acceptedRuns": {
+    "affectedRegression": { "passed": 77, "total": 77, "log": "workspace/施工门禁/prod-checkpoint-targeted.log", "notFinalFrozenWholeSuite": true },
+    "build": { "exit": 0, "log": "workspace/施工门禁/prod-checkpoint-build.log" },
+    "brands": { "files": 491, "hits": 0, "log": "workspace/施工门禁/prod-brands-checkpoint.log" },
+    "reviewedMcp": { "realBrowser": true, "officialSdkChild": true, "unapprovedAndChangedAndTamperedRejected": true, "log": "workspace/施工门禁/prod-reviewed-sdk-ui.log" },
+    "reviewedDocx": { "compiledCli": true, "realBrowser": true, "binaryApprovalVerified": true, "actualCompatibleOfficeReopened": true, "sourceUnchanged": true, "log": "workspace/施工门禁/prod-docx-reviewed-browser.log" },
+    "reviewConcurrency": { "realNer": true, "realNativeDocx": true, "actualHttpPipelining": true, "inFlightEditRefused": true, "closeDuringRenderNoPublication": true, "log": "workspace/施工门禁/prod-review-races.log" },
+    "mcpConcurrency": { "before": "two concurrent reviews wrongly succeeded", "after": "one success and one matter_busy", "log": "workspace/施工门禁/prod-independent-mcp-concurrency-after.log" },
+    "docxHiddenCounterexamples": { "cases": 4, "casesWithoutOriginalResidual": 4, "realOfficeSourceAndOutputOpened": true, "log": "workspace/施工门禁/prod-docx-four-output-office.log" },
+    "pdfHidden": { "passed": 5, "total": 5, "decodedObjectsAndOriginalCompressedBytesChecked": true, "preservedTextAndEmbeddedFontPageRaster": true, "log": "workspace/施工门禁/prod-pdf-hidden-accepted.log" },
+    "legacy": { "mechanismTests": 26, "realCompatibleOfficeDocCases": 8, "realCompatibleOfficeXlsHiddenCase": 1, "evidence": "workspace/施工门禁/prod-legacy-freeze-evidence.json", "fullFormatContractComplete": false },
+    "priority": { "actualCases": 9, "actualPrimaryAndIndependentModels": true, "modelQualityQualified": false, "actualConfidentBranch": "not_run", "evidence": "workspace/施工门禁/priority-engine-integration/summary.json" },
+    "lapxExportSeparateRerun": { "passed": 1, "total": 1, "successfulExports": 2, "concurrentWriterUpdates": 294, "busyWhileExport": 11, "inconsistentSnapshots": 0, "log": "workspace/施工门禁/prod-lapx-export-isolated-after.log" }
+  },
+  "failedOrIncompleteRuns": [
+    { "log": "workspace/施工门禁/prod-full-contract-round1.log", "status": "partial", "reason": "Old unsafe direct-delivery contracts fail; unfinished test handles and LAPX test waiting for an already-exited child prevented completion. Controller terminated only this diagnostic process tree. No whole-suite denominator or pass inferred." },
+    { "log": "workspace/施工门禁/prod-docx-hidden-office.log", "status": "fail", "reason": "Compatible Office property setter timed out; replaced fixture construction with real application output plus registered OOXML metadata." },
+    { "evidence": "workspace/施工门禁/priority-engine-integration/strict-failed-receipt.json", "status": "fail", "reason": "An independent short compound-surname sentence was missed by both actual models; no residual alarm is not a privacy success." }
+  ],
+  "evidenceCorrections": [
+    "COM reports Application.Name=Microsoft Word but actual Application.Path is Kingsoft office6; no Microsoft-native compatibility claim.",
+    "v3 blind set has invalid gold; stopped after 86 documents, not a 1000-document acceptance.",
+    "v4b is a frozen 1000-text field-coverage evaluation, not the required full multiformat realistic-document endurance acceptance.",
+    "Kept watermark attributes now undergo actual scanning; old input-ignore privacy policy revoked after actual residual counterexample.",
+    "77 regression assertions, 9 real-priority cases, and other separate runs must not be added into a fictitious single acceptance denominator."
+  ],
+  "unclosed": ["recognition and independent verifier quality", "complete format payloads and native reviewed delivery", "qualified calibration", "clean offline Windows installation", "1000 realistic multiformat documents and 8-hour endurance", "final frozen full regression"]
+}

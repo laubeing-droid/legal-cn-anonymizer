@@ -39,6 +39,8 @@ export interface NerContext {
   id2label: Record<string, string>;
   modelSource: "vault" | "master";
   modelReleaseTag: string;
+  /** Actual manifest pin after the source files passed integrity verification. */
+  modelSha256?: string;
 }
 
 export interface NerPipelineOptions {
@@ -53,6 +55,7 @@ export interface NerPipelineOptions {
 export interface NerPipelineMeta {
   modelSource: "vault" | "master";
   modelReleaseTag: string;
+  modelSha256?: string;
   pass1: { segments: number; batches: number; spans: number; inferMs: number };
   pass2: { windows: number; batches: number; spans: number; inferMs: number } | null;
   purityRejected: number;
@@ -235,6 +238,7 @@ export async function runNerPipeline(
   const meta: NerPipelineMeta = {
     modelSource: ctx.modelSource,
     modelReleaseTag: ctx.modelReleaseTag,
+    ...(ctx.modelSha256 ? { modelSha256: ctx.modelSha256 } : {}),
     pass1: {
       segments: segments.length,
       batches: pass1.batches,

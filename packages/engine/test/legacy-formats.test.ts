@@ -201,29 +201,33 @@ test("xls97: encrypted workbook (FilePass) is a named error to human review", as
   }
 });
 
-test("xls97: SST spanning CONTINUE records fails closed (named)", async () => {
+test("xls97: malformed trailing SST continuation bytes fail closed", async () => {
   const engine = createEngine({ ner: false });
   try {
     const xls = buildXls97Sample(defaultXlsSheets(), { sstContinue: true });
     await assert.rejects(
       () => scrubXls97Buffer(xls, engine, {}),
-      /xls97_sst_continue_unsupported/,
+      /xls97_sst_trailing_bytes/,
     );
   } finally {
     await engine.dispose();
   }
 });
 
-test("xls97: rich SST strings are left untouched and counted — residual check holds", async () => {
+test("xls97: rich SST strings are scrubbed, runs retained, and aliases restore", async () => {
   const engine = createEngine({ ner: false, mode: "alias" });
   try {
     // Sheet name strings ride SST index 0/1 in the globals; make the phone
     // string (index 3) rich.
     const xls = buildXls97Sample(defaultXlsSheets(), { richStringIndexes: [3] });
     const result = await scrubXls97Buffer(xls, engine, {});
-    assert.equal(result.writeback.richStringsLeft, 1);
-    assert.ok(result.text.includes(PHONE), "rich string left untouched");
-    assert.ok(result.writeback.residualHits >= 1, "residual check sees it");
+    assert.equal(result.writeback.richStringsLeft, 0);
+    assert.equal(result.writeback.richStringsRewritten, 1);
+    assert.ok(!result.text.includes(PHONE));
+    assert.equal(result.writeback.residualHits, 0);
+    assert.ok(result.ledger.restore(result.text).text.includes(PHONE));
+    const outStream = rootStream(parseCfb(result.xls).root, "Workbook", "Book")!;
+    assert.equal(parseBiffGlobals(outStream).sst!.strings[3]!.rich, true);
   } finally {
     await engine.dispose();
   }
@@ -232,7 +236,7 @@ test("xls97: rich SST strings are left untouched and counted — residual check 
 test("xls97: real office-produced workbook parses, scrubs, restores", async () => {
   const engine = createEngine({ ner: false, mode: "alias" });
   try {
-    const bytes = readFileSync("test/fixtures/legacy/office-probe.xls");
+    const bytes = readFileSync(new URL("./fixtures/legacy/office-probe.xls",import.meta.url));
     const wb = rootStream(parseCfb(bytes).root, "Workbook", "Book");
     assert.ok(wb, "Workbook stream found in a real container");
     const globals = parseBiffGlobals(wb);
@@ -443,7 +447,7 @@ test("word97: WordDocument-resident formatting structures refuse writeback (name
 test("word97: real office-produced document parses, scrubs, restores", async () => {
   const engine = createEngine({ ner: false, mode: "alias" });
   try {
-    const bytes = readFileSync("test/fixtures/legacy/office-probe.doc");
+    const bytes = readFileSync(new URL("./fixtures/legacy/office-probe.doc",import.meta.url));
     const cfb = parseCfb(bytes);
     const wd = rootStream(cfb.root, "WordDocument")!;
     assert.ok(wd, "WordDocument stream found in a real container");

@@ -21,6 +21,7 @@
 | Cantoo-Srl/fontkit (@cantoo/fontkit) | MIT | Font parsing/subsetting for CJK embedding |
 | napi-rs/canvas (@napi-rs/canvas) | MIT | Node canvas backing the PDF page rasterization (烧黑 jpeg 0.85) |
 | lovell/sharp | Apache-2.0 | TS engine: JPG/PNG decode/encode for pixel-level shape masks (station 5, ledger B4) |
+| huggingface/tokenizers.js (@huggingface/tokenizers 0.2.0) | Apache-2.0 | Offline tokenizer for the TS independent span-verifier candidate; no Hub fetch or runtime downloads |
 | exceljs/exceljs | MIT | TS engine: xlsx workbook model read/edit for the Excel native writeback (station 5, ledger B6); the zip-level sharedStrings fallback runs on jszip and keeps every other package part byte-identical |
 | Noto Sans CJK SC (Google) | SIL Open Font License 1.1 | CJK font `models/pdf-font-noto-sans-sc/NotoSansSC-Regular.otf`, distributed through the model-release channel (ticket F7 — never inside the npm package), embedded (subset) for page markers/classification stamps/invisible text layer; unmodified upstream file |
 | OpenCV Zoo (opencv/opencv_zoo, models/face_detection_yunet) | MIT (upstream directory LICENSE, Copyright (c) 2020 Shiqi Yu; repository overall Apache-2.0; model source ShiqiYu/libfacedetection.train) | TS engine: YuNet face detection models `models/face_detection_yunet_2026may.onnx` / `models/face_detection_yunet_2023mar.onnx` / `models/face_detection_yunet_2023mar_int8bq.onnx` (station 2 path C, ledger A4), unmodified upstream files hash-locked in `models/manifest.json → face.files`; official-channel copies re-verified against the upstream Git-LFS pointer OIDs at intake |
@@ -37,7 +38,7 @@ below cover the weights this project redistributes in its offline model pack:
 | Model / asset | License | Usage |
 |---|---|---|
 | uer/roberta-base-finetuned-cluener2020-chinese @ `cddd8fc2` (CLUENER-finetuned RoBERTa) | MIT (model weights by ydli-bgoc/UnionLab; verified on the HF model card) | Production Chinese NER (transformers token-classification engine) |
-| urchade/gliner_medium-v2.1 @ `40ec4193` | Apache-2.0 | Heterogeneous independent verifier (zero-shot counterexample check) |
+| urchade/gliner_medium-v2.1 @ `40ec4193` | Apache-2.0 | Heterogeneous independent verifier candidate (zero-shot counterexample check); local ONNX derivation uses the official exporter and a Chinese-character word splitter. The TS candidate is available but explicitly unqualified: current diagnostic recall/false positives do not permit automatic delivery. Derived assets remain outside npm/git, with their local manifest recording source and derived fingerprints. |
 | fastino/gliner2-base-v1 @ `79c3a777` | Apache-2.0 | NER race candidate only (lost the race; kept hash-locked for reproduction, not loaded by production) |
 | zh_core_web_sm 3.8.0 (spaCy Chinese pipeline) | MIT | Chinese tokenization for the transformers NER engine (via presidio `zh_core_web_sm` tokenizers) |
 

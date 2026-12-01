@@ -281,8 +281,8 @@ export function buildXls97Sample(sheets: Xls97SheetSpec[], options: Xls97SampleO
         w16(body, 0, cell.row);
         w16(body, 2, cell.col);
         w16(body, 4, 0);
-        body.set([0xff, 0xff, 0xff, 0xff, 0xff, 0xff], 6);
-        w16(body, 12, cachedHigh ? 0x0001 : 0x0000); // cached fHighByte
+        // FormulaValue string tag is byte1=0 with fExprO=FFFF at bytes6..7.
+        w16(body, 12, 0xffff);
         // chn (4 bytes) stay zero; cce=5; rgce = ptgRefV row col.
         w16(body, 20, 5);
         body[22] = 0x44; // ptgRefV

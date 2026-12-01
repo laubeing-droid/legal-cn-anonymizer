@@ -11,8 +11,10 @@
 // cannot drive decisions. No CORS headers are sent anywhere.
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { writeFileSync } from "node:fs";
-import { assessDelivery, type Engine } from "../engine.ts";
+import { publishNewFileSync } from "../storage.ts";
+import { defaultVaultRoot } from "../dist/vault.ts";
+import { saveReviewApproval, verifyReviewApproval } from "./approval.ts";
+import { assessDelivery, type Engine, type RenderPlan } from "../engine.ts";
 import type { Action } from "../modes.ts";
 import { PANEL_HTML } from "./panel.ts";
 import type { ReviewSession } from "./session.ts";
@@ -22,6 +24,9 @@ const WRITE_GUARD_HEADER = "x-lca-review";
 const MAX_BODY_BYTES = 1_000_000;
 
 export interface ReviewServerOptions {
+  inputBytes?: Uint8Array;
+  renderDocument?: (plan:RenderPlan)=>Promise<{bytes:Uint8Array;writeback:unknown}>;
+  vaultRoot?: string;
   session: ReviewSession;
   engine: Engine;
   /** Where the sanitized output is written at apply. */
@@ -74,6 +79,7 @@ async function readBody(req: IncomingMessage): Promise<string> {
 
 export async function startReviewServer(options: ReviewServerOptions): Promise<ReviewServerHandle> {
   const host = options.host ?? "127.0.0.1";
+  if (!["127.0.0.1", "localhost", "::1"].includes(host)) throw new Error("review_loopback_required");
   const { session, engine } = options;
 
   const server: Server = createServer((req, res) => {
@@ -123,15 +129,29 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
     }
   };
 
+  let applying = false;
+  let sessionClosed = false;
   const apply = async (): Promise<unknown> => {
+    if (applying) throw new Error("review_apply_busy");
     if (session.applied) throw new Error("review_already_applied");
+    session.assertReviewComplete();
+    applying = true;
+    try {
     const plan = session.buildPlan();
     const result = await engine.scrubText(session.text, { plan });
     const delivery = assessDelivery(result.receipt);
-    if (delivery.status !== "ready") throw new Error(`delivery_${delivery.status}: ${delivery.reasons.join(",")}`);
-    session.markApplied(result.receipt.counts, options.outPath);
+    if (delivery.status === "blocked") throw new Error(`delivery_blocked: ${delivery.reasons.join(",")}`);
+    if ((result.receipt.verify.semantic?.residualCount ?? 0) > 0) throw new Error("review_semantic_findings_require_resolution");
+    const vaultRoot = options.vaultRoot ?? defaultVaultRoot();
+    const document = await options.renderDocument?.(plan);
+    if (sessionClosed) throw new Error("review_session_closed");
+    const approvalInput = options.inputBytes ?? session.text;
+    const approvalOutput = document?.bytes ?? result.text;
     if (options.ledgerPath !== undefined) session.saveLedger(options.ledgerPath);
-    writeFileSync(options.outPath, result.text, "utf8");
+    saveReviewApproval(vaultRoot, approvalInput, approvalOutput, plan, session.matterId, result.receipt.verify);
+    verifyReviewApproval(vaultRoot, approvalInput, approvalOutput, plan, session.matterId);
+    publishNewFileSync(options.outPath, approvalOutput);
+    session.markApplied(result.receipt.counts, options.outPath);
     return {
       schemaVersion: REVIEW_APPLY_SCHEMA,
       counts: result.receipt.counts,
@@ -140,10 +160,19 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
       verify: result.receipt.verify,
       output: options.outPath,
       text: result.text,
+      ...(document ? { writeback: document.writeback } : {}),
+      reviewState: { applied: session.applied, eventCount: session.snapshot().eventCount, events: session.snapshot().events },
     };
+    } finally { applying = false; }
   };
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const requestHost = req.headers.host ?? "";
+    const name = new URL(`http://${requestHost}`).hostname;
+    if (!["127.0.0.1", "localhost", "[::1]"].includes(name) || (req.headers.origin !== undefined && req.headers.origin !== `http://${requestHost}`)) {
+      sendJson(res, 403, { error: "review_origin_rejected" });
+      return;
+    }
     const url = req.url ?? "/";
     if (req.method === "GET" && (url === "/" || url === "/index.html")) {
       res.writeHead(200, {
@@ -163,15 +192,18 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
         return;
       }
       if (url === "/api/shutdown") {
+        if (applying) { sendJson(res, 422, { error: "review_apply_busy" }); return; }
+        sessionClosed = true;
         sendJson(res, 200, { ok: true });
         server.close();
         return;
       }
-      const body = JSON.parse(await readBody(req)) as DecodedBody;
       try {
+        const body = JSON.parse(await readBody(req)) as DecodedBody;
         if (url === "/api/apply") {
           sendJson(res, 200, await apply());
         } else {
+          if (applying) throw new Error("review_apply_busy");
           dispatchDecision(body);
           sendJson(res, 200, session.snapshot());
         }
@@ -198,6 +230,7 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
     server.once("close", () => resolve());
   });
   const close = () => {
+    sessionClosed = true;
     // Session close persists the code table so panel code edits survive even
     // without an apply (the decision archive is write-through already).
     if (options.ledgerPath !== undefined) session.saveLedger(options.ledgerPath);

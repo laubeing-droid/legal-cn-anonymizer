@@ -46,11 +46,14 @@ export interface VerifyCoverage {
   independentRuleRescan: boolean;
   /** A second model family re-scanned the output (false in engine v1). */
   heterogeneousNerVerifier: boolean;
+  /** Separate from availability: independent quality evaluation must pass. */
+  semanticVerifierQualified?: boolean;
   /** Named limitations — never a silent full-coverage claim. */
   reasons: string[];
 }
 
 export interface VerifyReport {
+  semantic?: { residualCount: number; spans: readonly { start: number; end: number; type: string; score: number }[]; modelId: string; sourceSha256: string };
   status: "pass" | "blocked";
   gates: { privacy: GateResult; integrity: GateResult; utility: GateResult };
   residuals: VerifyResiduals;
@@ -72,6 +75,7 @@ export interface VerifySpan {
 const MONEY_RE =
   /(?:人民币|￥|¥)\s*[0-9][0-9,，]*(?:\.[0-9]+)?\s*(?:万元|亿元|元)|[0-9][0-9,，]*(?:\.[0-9]+)?\s*(?:万元|亿元|元整|元)|[零一二三四五六七八九十百千万亿]+(?:元整|元)/g;
 const DATE_RE = /[0-9]{4}\s*年\s*[0-9]{1,2}\s*月\s*[0-9]{1,2}\s*日/g;
+const BIRTH_DATE_RE = /(?:出生日期|出生年月日|出生时间|出生于|生于|生日)\s*[:：为]?\s*([0-9]{4}\s*年\s*[0-9]{1,2}\s*月\s*[0-9]{1,2}\s*日)|([0-9]{4}\s*年\s*[0-9]{1,2}\s*月\s*[0-9]{1,2}\s*日)\s*出生/g;
 
 function canonNumber(surface: string): string {
   return surface.replace(/[,， ]/g, "");
@@ -79,6 +83,11 @@ function canonNumber(surface: string): string {
 
 function multiset(text: string, re: RegExp): string[] {
   return [...text.matchAll(re)].map((m) => canonNumber(m[0])).sort();
+}
+
+function legalDates(text: string): string[] {
+  const identityRanges = [...text.matchAll(BIRTH_DATE_RE)].map(match => ({ start: match.index!, end: match.index! + match[0].length }));
+  return [...text.matchAll(DATE_RE)].filter(match => !identityRanges.some(range => match.index! >= range.start && match.index! + match[0].length <= range.end)).map(match => canonNumber(match[0])).sort();
 }
 
 function multisetDifference(input: string[], output: string[]): number {
@@ -128,6 +137,7 @@ export function scanSurfaceResiduals(
   ledger: CodeLedger,
   extraMaskRenderings: readonly string[] = [],
   whitelist: ReadonlySet<string> = new Set(),
+  reviewedRanges: readonly { start: number; end: number }[] = [],
 ): { ruleResidual: number; ledgerSurfaceResidual: number; whitelistResidual: number } {
   let ruleResidual = 0;
   let whitelistResidual = 0;
@@ -145,6 +155,10 @@ export function scanSurfaceResiduals(
     const category = canon.categories.get(hit.type);
     if (category?.track === "keep") continue; // a fact that stays, by disposition
     const hitSurface = outputText.slice(hit.start, hit.end);
+    if (reviewedRanges.some(range => hit.start >= range.start && hit.end <= range.end)) {
+      whitelistResidual += 1;
+      continue;
+    }
     if (keepSurfaces.has(hitSurface)) continue; // booked keep
     // The partial mask style keeps head/tail fragments BY DESIGN (台账-named
     // 138****5678 style): a hit that is a substring of a mask rendering this
@@ -161,13 +175,19 @@ export function scanSurfaceResiduals(
 
   // ledger-known replace/mask-track writings must be absent.
   let ledgerSurfaceResidual = 0;
+  const unreviewedOccurrence = (surface: string): boolean => {
+    for (let start = outputText.indexOf(surface); start >= 0; start = outputText.indexOf(surface, start + 1)) {
+      if (!reviewedRanges.some(range => start >= range.start && start + surface.length <= range.end) && !whitelist.has(surface)) return true;
+    }
+    return false;
+  };
   for (const entry of ledger.entriesView()) {
-    if (entry.surface.length > 0 && outputText.includes(entry.surface)) {
+    if (entry.surface.length > 0 && unreviewedOccurrence(entry.surface)) {
       ledgerSurfaceResidual += 1;
     }
   }
   for (const record of ledger.recordsView()) {
-    if (record.track === "mask" && record.surface.length > 0 && outputText.includes(record.surface)) {
+    if (record.track === "mask" && record.surface.length > 0 && unreviewedOccurrence(record.surface)) {
       ledgerSurfaceResidual += 1;
     }
   }
@@ -182,6 +202,7 @@ export function verifyDelivery(input: {
   /** Whitelist literals (ticket 23): exact-surface rule hits stay out of the
    *  leak count and are reported in residuals.whitelistResidual instead. */
   whitelist?: ReadonlySet<string>;
+  reviewedRanges?: readonly { start: number; end: number }[];
 }): VerifyReport {
   const { inputText, outputText, spans, ledger } = input;
 
@@ -193,6 +214,7 @@ export function verifyDelivery(input: {
     ledger,
     [],
     input.whitelist,
+    input.reviewedRanges,
   );
 
   // integrity gate — byte-identical deterministic re-render.
@@ -209,8 +231,8 @@ export function verifyDelivery(input: {
     multiset(outputText, MONEY_RE),
   );
   const legalDateInvariantFailures = multisetDifference(
-    multiset(inputText, DATE_RE),
-    multiset(outputText, DATE_RE),
+    legalDates(inputText),
+    legalDates(outputText),
   );
 
   const privacy: GateResult =

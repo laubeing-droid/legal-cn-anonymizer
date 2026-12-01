@@ -1,5 +1,7 @@
 # S0–S12 construction status
 
+2026-12-01 生产返工总态：**NOT_RELEASABLE**。业主已撤销历史局部 PASS 的生产含义；下表历史记录保留，不作为当前生产证书。实际浏览器/编译 CLI/MCP/原格式重开/并发取消证据与未闭项见工作区 `20261201_生产返工总账-Codex.md` 和本目录 JSON 的 `production_rework_20261201`。识别与末检质量、完整格式、干净机、千份多格式/8小时、最终冻结全量仍未闭合。
+
 Status values: `PENDING`, `IN_PROGRESS`, `COMPLETED_LOCAL`, `CLOSED_BLOCK_EXTERNAL`,
 `FAILED`, `SUPERSEDED`. Machine-readable state lives in `S0-S12-STATUS.json`.
 

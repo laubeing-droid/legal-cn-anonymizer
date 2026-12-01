@@ -15,10 +15,9 @@
 // leak, so kept parts are sanitized in place with the same engine/mode/ledger
 // as the body (header/footer text and comment text join the scrub flow; kept
 // comment w:author/w:initials metadata is full-masked and booked). Text-type
-// watermarks (VML w:textpath strings) are ignored on the recognition input
-// side by construction — attribute text never enters any scrub flow, is never
-// codified into the ledger, and the receipt reports how many were left and
-// ignored. Watermark shape removal strips the canonical Word VML forms
+// watermarks (VML textpath attributes) now join the same scrub flow. The
+// production rework removed the old ignore policy after an actual residual
+// counterexample. Watermark shape removal strips the canonical Word VML forms
 // (w:pict carrying w:textpath or a PowerPlusWaterMarkObject shape) from kept
 // header parts; header/footer removal deletes the parts outright (references,
 // content-type overrides, rels and part rels included).
@@ -130,14 +129,17 @@ export interface DocxCommentsReceipt {
 }
 
 export interface DocxWatermarkReceipt {
+  textWatermarksScanned?: number;
+  textWatermarksSanitized?: number;
   /** Watermark w:pict blocks stripped from kept header parts. */
   removedShapes: number;
-  /** Text-type watermarks (w:textpath) left in place and ignored on the
-   *  recognition input side — never a scrub-flow surface, never codified. */
+  /** Compatibility counter; production paths now scan kept targets, so 0. */
   textWatermarksIgnored: number;
 }
 
 export interface DocxWritebackReceipt {
+  packageSurfaces?: { metadataPartsRemoved: number; customXmlPartsRemoved: number; revisionAuthorsMasked: number; externalTargetsScanned: number; externalTargetsChanged: number };
+  additionalStories?: { parts: number; replacements: number; textRoundTrip: boolean; residualHits: number };
   fieldInstructions?: { scanned: number; structurePreserved: boolean; hyperlinkClickability: "not_verified" };
   strategy: "in_place" | "rebuilt";
   fallbackReason?: string;
@@ -194,8 +196,7 @@ export interface ScrubDocxOptions {
   removeHeaderFooter?: boolean;
   /** Strip watermark shapes (canonical Word VML: w:pict carrying w:textpath
    *  or a PowerPlusWaterMarkObject shape) from kept header parts. Default
-   *  false (keep-state: text-type watermark strings stay and are ignored on
-   *  the recognition input side). */
+   *  false (keep-state: text-type watermark strings are sanitized). */
   removeWatermark?: boolean;
   /** Remove comment parts + markers + overrides + rels (the ticket-4
    *  cleanup, now switch-gated). Default false (keep-state: comment parts
@@ -519,7 +520,7 @@ export function stripWatermarkShapes(raw: string): {
     if (close === -1) throw new Error("docx_watermark_unclosed_pict");
     const block = raw.slice(open, close + "</w:pict>".length);
     i = close + "</w:pict>".length;
-    if (/v:textpath|PowerPlusWaterMarkObject/.test(block)) {
+    if (/(?:[\w.-]+:)?textpath|PowerPlusWaterMarkObject/.test(block)) {
       out += raw.slice(cursor, open);
       cursor = i;
       removedPicts += 1;
@@ -543,10 +544,10 @@ export interface CommentAuthorSurface {
 
 export function collectCommentAuthorSurfaces(raw: string): CommentAuthorSurface[] {
   const out: CommentAuthorSurface[] = [];
-  const re = /\b(w:author|w:initials)="([^"]*)"/g;
+  const re = /\b(w:author|w:initials)\s*=\s*(["'])([\s\S]*?)\2/g;
   for (const match of raw.matchAll(re)) {
     const attr = match[1] as "w:author" | "w:initials";
-    const rawValue = match[2];
+    const rawValue = match[3];
     if (rawValue.length === 0) continue;
     let surface = "";
     let ok = true;
@@ -564,8 +565,9 @@ export function collectCommentAuthorSurfaces(raw: string): CommentAuthorSurface[
         i += 1;
       }
     }
-    if (!ok || surface.length === 0) continue;
-    const valueStart = match.index! + match[0].indexOf(`="${rawValue}"`) + 2;
+    if (!ok) throw new Error("docx_metadata_entity_invalid");
+    if (surface.length === 0) continue;
+    const valueStart = match.index! + match[0].indexOf(match[2]!) + 1;
     out.push({ attr, rawStart: valueStart, rawEnd: valueStart + rawValue.length, surface });
   }
   return out;
@@ -859,7 +861,7 @@ const COMMENT_PARTS = [
   "word/people.xml",
 ];
 
-function stripOverrides(contentTypes: string, removeComments: boolean): string {
+function stripOverrides(contentTypes: string, removeComments: boolean, removeHeaderFooter: boolean): string {
   let out = contentTypes.replace(/<Override\b[^>]*PartName="\/word\/people\.xml"[^>]*\/>/g, "");
   if (removeComments) {
     out = out.replace(
@@ -868,14 +870,14 @@ function stripOverrides(contentTypes: string, removeComments: boolean): string {
     );
   }
   // Ticket 13: removed header/footer parts lose their content-type overrides.
-  out = out.replace(
+  if (removeHeaderFooter) out = out.replace(
     /<Override\b[^>]*PartName="\/word\/(?:header|footer)\d*\.xml"[^>]*\/>/g,
     "",
   );
   return out;
 }
 
-function stripCommentRelationships(rels: string, removeComments: boolean): string {
+function stripCommentRelationships(rels: string, removeComments: boolean, removeHeaderFooter: boolean): string {
   let out = rels.replace(/<Relationship\b[^>]*Target="[^"]*people\.xml"[^>]*\/>/g, "");
   if (removeComments) {
     out = out.replace(
@@ -884,7 +886,7 @@ function stripCommentRelationships(rels: string, removeComments: boolean): strin
     );
   }
   // Ticket 13: removed header/footer parts lose their relationship entries.
-  out = out.replace(
+  if (removeHeaderFooter) out = out.replace(
     /<Relationship\b[^>]*Target="[^"]*(?:header|footer)\d*\.xml"[^>]*\/>/g,
     "",
   );
@@ -892,6 +894,9 @@ function stripCommentRelationships(rels: string, removeComments: boolean): strin
 }
 
 interface RepackRemovals {
+  removeWatermark: boolean;
+  engine: SpanSource;
+  ledger: CodeLedger;
   /** Strip comment parts, markers-adjacent overrides and rels entries. */
   removeComments: boolean;
   /** Header/footer part names to drop (with their part rels + overrides). */
@@ -909,6 +914,12 @@ async function repackDocx(
   removedCommentParts: number;
   removedHeaderFooterParts: number;
   trackChangesFlagRemoved: boolean;
+  metadataPartsRemoved: number;
+  customXmlPartsRemoved: number;
+  watermarkTargetsScanned: number;
+  watermarkTargetsChanged: number;
+  revisionAuthorsMasked: number;
+  additionalWatermarksRemoved: number;
 }> {
   const zip = await JSZip.loadAsync(input);
   const documentEntry = zip.file("word/document.xml");
@@ -918,6 +929,14 @@ async function repackDocx(
   // either overridden or removed, never both).
   for (const [name, xml] of removals.partOverrides) {
     zip.file(name, xml);
+  }
+  const metadataParts = Object.keys(zip.files).filter(name => !zip.files[name]!.dir && name.startsWith("docProps/"));
+  for (const name of metadataParts) zip.remove(name);
+  const customXmlParts = Object.keys(zip.files).filter(name => !zip.files[name]!.dir && name.startsWith("customXml/"));
+  for (const name of customXmlParts) zip.remove(name);
+  for (const name of Object.keys(zip.files).filter(name => /\.rels$/.test(name))) {
+    const raw = await zip.file(name)!.async("string");
+    zip.file(name, raw.replace(/<Relationship\b[^>]*\/>/g, tag => /Type=["'][^"']*\/(?:metadata\/core-properties|extended-properties|custom-properties|thumbnail|customXml|customXmlProps)["']/.test(tag) ? "" : tag));
   }
   let removedCommentParts = 0;
   {
@@ -942,14 +961,14 @@ async function repackDocx(
   if (contentTypesEntry !== null) {
     zip.file(
       "[Content_Types].xml",
-      stripOverrides(await contentTypesEntry.async("string"), removals.removeComments),
+      stripOverrides(await contentTypesEntry.async("string"), removals.removeComments, removals.headerFooterParts.length > 0).replace(/<Override\b[^>]*PartName=["']\/(?:docProps|customXml)\/[^"']*["'][^>]*\/>/g, ""),
     );
   }
   const relsEntry = zip.file("word/_rels/document.xml.rels");
   if (relsEntry !== null) {
     zip.file(
       "word/_rels/document.xml.rels",
-      stripCommentRelationships(await relsEntry.async("string"), removals.removeComments),
+      stripCommentRelationships(await relsEntry.async("string"), removals.removeComments, removals.headerFooterParts.length > 0),
     );
   }
   let trackChangesFlagRemoved = false;
@@ -962,8 +981,37 @@ async function repackDocx(
       trackChangesFlagRemoved = true;
     }
   }
+  let watermarkTargetsScanned = 0;
+  let watermarkTargetsChanged = 0;
+  let revisionAuthorsMasked = 0;
+  let additionalWatermarksRemoved = 0;
+  for (const name of Object.keys(zip.files).filter(path => /^word\/.*\.xml$/.test(path))) {
+    let xml = await zip.file(name)!.async("string");
+    if (removals.removeWatermark) { const stripped=stripWatermarkShapes(xml); xml=stripped.xml; additionalWatermarksRemoved+=stripped.removedPicts; }
+    if (customXmlParts.length > 0) xml = xml.replace(/<w:dataBinding\b[^>]*\/>/g, "");
+    if (name !== "word/comments.xml") for (const author of collectCommentAuthorSurfaces(xml).reverse()) {
+      if (/^\*+$/.test(author.surface)) continue;
+      const masked = renderMask("fullMask", "name", author.surface);
+      xml = xml.slice(0, author.rawStart) + escapeXml(masked) + xml.slice(author.rawEnd);
+      removals.ledger.recordMask({ surface: author.surface, splitTag: null }, "fullMask", masked);
+      revisionAuthorsMasked += 1;
+    }
+    const replacements: {start:number;end:number;replacement:string}[] = [];
+    for (const shape of xml.matchAll(/<(?:[\w.-]+:)?textpath\b[^>]*>/g)) {
+      const attr = /\bstring\s*=\s*(["'])([\s\S]*?)\1/.exec(shape[0]);
+      if (!attr) continue;
+      const value = attr[2]!.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&apos;/g, "'");
+      const scrub = await removals.engine.scrubText(value, { ledger: removals.ledger });
+      watermarkTargetsScanned += 1;
+      if (value !== scrub.text) watermarkTargetsChanged += 1;
+      const start = shape.index! + attr.index + attr[0].indexOf(attr[1]!) + 1;
+      replacements.push({start,end:start+attr[2]!.length,replacement:escapeXml(scrub.text)});
+    }
+    for (const replacement of replacements.reverse()) xml = xml.slice(0,replacement.start) + replacement.replacement + xml.slice(replacement.end);
+    zip.file(name, xml);
+  }
   const docx = await zip.generateAsync({ type: "uint8array" });
-  return { docx, removedCommentParts, removedHeaderFooterParts, trackChangesFlagRemoved };
+  return { docx, removedCommentParts, removedHeaderFooterParts, trackChangesFlagRemoved, metadataPartsRemoved: metadataParts.length, customXmlPartsRemoved: customXmlParts.length, watermarkTargetsScanned, watermarkTargetsChanged, revisionAuthorsMasked, additionalWatermarksRemoved };
 }
 
 // ─── rebuilt fallback (fresh document.xml from sanitized text) ─────────────
@@ -1109,6 +1157,57 @@ async function verifyOutput(
 
 // ─── orchestration ──────────────────────────────────────────────────────────
 
+const WORD_NAMESPACE = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+
+/** Canonicalize names, not text or attribute values. XML prefixes are aliases;
+ * the offset writer consumes w: names after this namespace-aware lexical pass. */
+function normalizeWordXml(raw: string): string {
+  const frames: { namespaces: Map<string, string>; name: string; emittedW: boolean }[] = [{ namespaces: new Map(), name: "", emittedW: false }];
+  const attribute = /([^\s=<>/]+)(\s*=\s*)(["'])([\s\S]*?)\3/g;
+  let cursor = 0;
+  let output = "";
+  for (let start = raw.indexOf("<"); start >= 0; start = raw.indexOf("<", cursor)) {
+    output += raw.slice(cursor, start);
+    let end: number;
+    if (raw.startsWith("<!--", start)) { end = raw.indexOf("-->", start + 4); if (end < 0) throw new Error("docx_xml_comment_unclosed"); end += 2; }
+    else if (raw.startsWith("<![CDATA[", start)) { end = raw.indexOf("]]>", start + 9); if (end < 0) throw new Error("docx_xml_cdata_unclosed"); end += 2; }
+    else end = findTagEnd(raw, start);
+    if (end < 0) throw new Error("docx_xml_tag_unclosed");
+    let tag = raw.slice(start, end + 1);
+    const element = /^<(\/?)([^\s/>!?]+)/.exec(tag);
+    if (element) {
+      const closing = element[1] === "/";
+      const parent = frames.at(-1)!;
+      const namespaces = new Map(parent.namespaces);
+      if (!closing) for (const attr of tag.matchAll(attribute)) {
+        if (attr[1] === "xmlns") namespaces.set("", attr[4]!);
+        else if (attr[1]!.startsWith("xmlns:")) namespaces.set(attr[1]!.slice(6), attr[4]!);
+      }
+      const wordName = (name: string, isAttribute = false): boolean => {
+        const colon = name.indexOf(":");
+        return colon >= 0 ? namespaces.get(name.slice(0, colon)) === WORD_NAMESPACE : !isAttribute && namespaces.get("") === WORD_NAMESPACE;
+      };
+      if (closing && parent.name !== element[2]) throw new Error("docx_xml_nesting_mismatch");
+      let needsW = wordName(element[2]!);
+      if (needsW) tag = tag.replace(/^<(\/?)[^\s/>]+/, `<$1w:${element[2]!.split(":").at(-1)}`);
+      if (!closing) tag = tag.replace(attribute, (whole, name: string, equals: string, quote: string, value: string) => {
+        if (name === "xmlns" || name.startsWith("xmlns:") || !wordName(name, true)) return whole;
+        needsW = true;
+        return `w:${name.split(":").at(-1)}${equals}${quote}${value}${quote}`;
+      });
+      if (needsW && namespaces.has("w") && namespaces.get("w") !== WORD_NAMESPACE) throw new Error("docx_word_namespace_conflict");
+      const emittedW = parent.emittedW || namespaces.get("w") === WORD_NAMESPACE;
+      if (!closing && needsW && !emittedW) tag = tag.replace(/(\/?>)$/, ` xmlns:w="${WORD_NAMESPACE}"$1`);
+      if (closing) frames.pop();
+      else if (!/\/>$/.test(tag)) frames.push({ namespaces, name: element[2]!, emittedW: emittedW || needsW });
+    }
+    output += tag;
+    cursor = end + 1;
+  }
+  if (frames.length !== 1) throw new Error("docx_xml_elements_unclosed");
+  return output + raw.slice(cursor);
+}
+
 export async function scrubDocxBuffer(
   input: Uint8Array,
   engine: SpanSource,
@@ -1119,6 +1218,13 @@ export async function scrubDocxBuffer(
   const removeWatermark = options.removeWatermark ?? false;
   const removeComments = options.removeComments ?? false;
   const zip = await JSZip.loadAsync(input);
+  let namesNormalized = false;
+  for (const name of Object.keys(zip.files).filter(path => /^word\/.*\.xml$/.test(path))) {
+    const raw = await zip.file(name)!.async("string");
+    const normalized = normalizeWordXml(raw);
+    if (normalized !== raw) { zip.file(name, normalized); namesNormalized = true; }
+  }
+  if (namesNormalized) input = await zip.generateAsync({ type: "uint8array" });
   const documentEntry = zip.file("word/document.xml");
   if (documentEntry === null) throw new Error("docx_missing_document_xml");
   const rawDoc = await documentEntry.async("string");
@@ -1126,7 +1232,8 @@ export async function scrubDocxBuffer(
   // Tracked-deletion purge always (B1 hygiene); comment markers only when the
   // comments themselves are removed (ticket 13 switch — kept comments keep
   // the anchors that make them work in Word).
-  const cleaned = cleanDocumentXml(rawDoc, { stripCommentMarkers: removeComments });
+  const bodyWatermark = removeWatermark ? stripWatermarkShapes(rawDoc) : { xml: rawDoc, removedPicts: 0 };
+  const cleaned = cleanDocumentXml(bodyWatermark.xml, { stripCommentMarkers: removeComments });
   const refStrip = removeHeaderFooter
     ? stripHeaderFooterReferences(cleaned.xml)
     : { xml: cleaned.xml, removed: 0 };
@@ -1164,6 +1271,46 @@ export async function scrubDocxBuffer(
   // dedupes by SurfaceKey). OFF states must not leak, so nothing here is
   // optional hygiene: every kept part text goes through the scrub flow.
   const partOverrides = new Map<string, string>();
+  let externalTargetsScanned = 0;
+  let externalTargetsChanged = 0;
+  for (const name of Object.keys(zip.files).filter(path => /\.rels$/.test(path)).sort()) {
+    const raw = await zip.file(name)!.async("string");
+    let rewritten = raw;
+    const changes: { start: number; end: number; replacement: string }[] = [];
+    for (const match of raw.matchAll(/<Relationship\b[^>]*\/>/g)) {
+      if (!/TargetMode=["']External["']/.test(match[0])) continue;
+      const target = /\bTarget=(["'])(.*?)\1/.exec(match[0]);
+      if (!target) throw new Error("docx_external_target_missing");
+      const value = target[2]!.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&apos;/g, "'");
+      if (!/^(?:https?:\/\/|mailto:)/i.test(value)) throw new Error("docx_external_resource_review_required");
+      const result = await engine.scrubText(value, { ledger: scrub.ledger });
+      externalTargetsScanned += 1;
+      if (result.text !== value) externalTargetsChanged += 1;
+      const start = match.index! + target.index + target[0].indexOf(target[1]!) + 1;
+      changes.push({ start, end: start + target[2]!.length, replacement: escapeXml(result.text) });
+    }
+    for (const change of changes.reverse()) rewritten = rewritten.slice(0, change.start) + change.replacement + rewritten.slice(change.end);
+    partOverrides.set(name, rewritten);
+  }
+  let additionalParts = 0;
+  let additionalReplacements = 0;
+  let additionalResiduals = 0;
+  for (const name of Object.keys(zip.files).filter((path) => /^word\/(?:footnotes|endnotes)\.xml$/.test(path)).sort()) {
+    const raw = await zip.file(name)!.async("string");
+    const cleanedPart = cleanDocumentXml(raw, { stripCommentMarkers: removeComments });
+    const extractedPart = extractDocxText(cleanedPart.xml);
+    const result = await engine.scrubText(extractedPart.text, { ledger: scrub.ledger });
+    const replacements = spansToChanges(extractedPart.text, result.receipt.spans);
+    const rewritten = applyInPlace(cleanedPart.xml, extractedPart, replacements);
+    const finalText = extractDocxText(rewritten).text;
+    if (finalText !== result.text) throw new Error(`docx_part_apply_failed:${name}:text_roundtrip`);
+    additionalParts += 1;
+    additionalReplacements += replacements.length;
+    for (const span of result.receipt.spans) {
+      if (span.action !== "keep" && finalText.includes(extractedPart.text.slice(span.start, span.end))) additionalResiduals += 1;
+    }
+    partOverrides.set(name, rewritten);
+  }
   const headerFooterParts: string[] = [];
   zip.forEach((path, entry) => {
     if (!entry.dir && /^word\/(?:header|footer)\d*\.xml$/.test(path)) {
@@ -1175,8 +1322,7 @@ export async function scrubDocxBuffer(
   let rebuiltParts = 0;
   let partSanitizedSurfaces = 0;
   let partResidualHits = 0;
-  let removedWatermarkPicts = 0;
-  let textWatermarksIgnored = 0;
+  let removedWatermarkPicts = bodyWatermark.removedPicts;
   if (!removeHeaderFooter) {
     for (const name of headerFooterParts) {
       keptHeaderFooterParts += 1;
@@ -1188,11 +1334,7 @@ export async function scrubDocxBuffer(
         working = stripped.xml;
         removedWatermarkPicts += stripped.removedPicts;
       }
-      // Text-type watermarks that remain are ignored on the recognition
-      // input side (the donor strategy): their strings live in v:textpath
-      // attributes, which no scrub flow ever reads — by construction they
-      // never become spans and never enter the code table.
-      textWatermarksIgnored += (working.match(/<v:textpath\b/g) ?? []).length;
+      // Kept textpath attributes are scrubbed during package assembly.
       const partCleaned = cleanDocumentXml(working, { stripCommentMarkers: false });
       const partExtract = extractDocxText(partCleaned.xml);
       if (partExtract.text.trim().length === 0) {
@@ -1288,6 +1430,9 @@ export async function scrubDocxBuffer(
   }
 
   const removals: RepackRemovals = {
+    removeWatermark,
+    engine,
+    ledger: scrub.ledger,
     removeComments,
     headerFooterParts: removeHeaderFooter ? headerFooterParts : [],
     partOverrides,
@@ -1355,6 +1500,8 @@ export async function scrubDocxBuffer(
     receipt: scrub.receipt,
     ledger: scrub.ledger,
     writeback: {
+      packageSurfaces: { metadataPartsRemoved: packed.metadataPartsRemoved, customXmlPartsRemoved: packed.customXmlPartsRemoved, revisionAuthorsMasked: packed.revisionAuthorsMasked, externalTargetsScanned, externalTargetsChanged },
+      ...(additionalParts > 0 ? { additionalStories: { parts: additionalParts, replacements: additionalReplacements, textRoundTrip: true, residualHits: additionalResiduals } } : {}),
       strategy,
       ...(fallbackReason !== undefined ? { fallbackReason } : {}),
       structure: { before: countsBefore, after: verify.counts },
@@ -1399,11 +1546,13 @@ export async function scrubDocxBuffer(
         : {}),
       ...(removeWatermark ||
       removedWatermarkPicts > 0 ||
-      textWatermarksIgnored > 0
+      packed.watermarkTargetsScanned > 0
         ? {
             watermark: {
-              removedShapes: removedWatermarkPicts,
-              textWatermarksIgnored,
+              removedShapes: removedWatermarkPicts + packed.additionalWatermarksRemoved,
+              textWatermarksIgnored: 0,
+              textWatermarksScanned: packed.watermarkTargetsScanned,
+              textWatermarksSanitized: packed.watermarkTargetsChanged,
             },
           }
         : {}),

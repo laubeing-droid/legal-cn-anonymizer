@@ -10,6 +10,8 @@
 // length lookbehind constructs.
 
 import { existsSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { isIP } from "node:net";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
@@ -72,6 +74,8 @@ export interface Canon {
   universe: CanonUniverseEntry[];
   matrix: { principle: string; referenceOn: string[]; referenceOff: string[] };
   sourcePath: string;
+  /** Hash of the exact source bytes parsed into this cached canon, not a later file read. */
+  sourceSha256: string;
 }
 
 export interface CanonLoadOptions {
@@ -204,6 +208,7 @@ const ID_WEIGHTS = [7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2];
 const ID_CODES = "10X98765432";
 
 export function idCardChecksumValid(value: string): boolean {
+  value = value.replace(/[\s\u200b\ufeff]/g, "");
   if (value.length !== 18) return false;
   let total = 0;
   for (let i = 0; i < 17; i += 1) {
@@ -251,11 +256,28 @@ export function ipv4Valid(value: string): boolean {
   });
 }
 
+export function birthDateValid(value: string): boolean {
+  const digits = value.replace(/\D/g, "");
+  if (digits.length === 8 && /^\d{8}$/.test(value)) {
+    value = `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6)}`;
+  }
+  const parts = value.match(/^(\d{4})[年./-](\d{1,2})[月./-](\d{1,2})日?$/);
+  if (!parts) return false;
+  const [, y, m, d] = parts;
+  const date = new Date(0);
+  date.setUTCFullYear(Number(y), Number(m) - 1, Number(d));
+  return date.getUTCFullYear() === Number(y) && date.getUTCMonth() + 1 === Number(m) && date.getUTCDate() === Number(d);
+}
+
+export const ipv6Valid = (value: string): boolean => isIP(value) === 6;
+
 const CHECKSUMS: Record<string, (v: string) => boolean> = {
   id_card: idCardChecksumValid,
   uscc: usccChecksumValid,
   luhn: luhnValid,
   ipv4: ipv4Valid,
+  ipv6: ipv6Valid,
+  birth_date: birthDateValid,
 };
 
 // --- loading -------------------------------------------------------------------
@@ -410,7 +432,7 @@ export function perceptionPresent(slot: string): boolean {
   return present;
 }
 
-function parseCanon(raw: RawCanon, sourcePath: string, options: CanonLoadOptions): Canon {
+function parseCanon(raw: RawCanon, sourcePath: string, options: CanonLoadOptions, sourceSha256: string): Canon {
   if (raw.schema !== "rules-canon-v1") {
     throw new Error(`rules canon: unexpected schema "${raw.schema}" in ${sourcePath}`);
   }
@@ -552,6 +574,7 @@ function parseCanon(raw: RawCanon, sourcePath: string, options: CanonLoadOptions
       referenceOff: raw.switch_matrix.reference_off,
     },
     sourcePath,
+    sourceSha256,
   };
 }
 
@@ -571,8 +594,9 @@ export function loadCanon(options: CanonLoadOptions = {}): Canon {
   const hit = cache.get(key);
   if (hit) return hit;
   const sourcePath = canonRulesPath();
-  const raw = parse(readFileSync(sourcePath, "utf8")) as RawCanon;
-  const canon = parseCanon(raw, sourcePath, options);
+  const bytes = readFileSync(sourcePath);
+  const raw = parse(bytes.toString("utf8")) as RawCanon;
+  const canon = parseCanon(raw, sourcePath, options, createHash("sha256").update(bytes).digest("hex"));
   cache.set(key, canon);
   return canon;
 }

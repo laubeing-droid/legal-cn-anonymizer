@@ -749,13 +749,18 @@ rules:
     pattern: '(?<!\d)[1-9]\d{5}(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{3}[0-9Xx](?!\d)'
     checksum: id_card
     note: GB 11643 checksum enforced per field universe.
+  - id: id.card.folded.guide
+    category: id_card
+    pattern: '(?:身份证(?:号码|号)?|公民身份号码)\s*[:：为是]?\s*([1-9](?:[\s\u200b\ufeff]{0,2}\d){16}[\s\u200b\ufeff]{0,2}[0-9Xx])(?!\d)'
+    group: 1
+    checksum: id_card
   - id: passport.guide
     category: passport
     pattern: '(?:护照(?:号码|号)?|passport(?:\s*(?:no\.?|number))?)[\s:：]{0,3}([A-Z]{1,2}\d{6,9})(?![0-9A-Z])'
     group: 1
   - id: permit.hm
     category: hk_macau_permit
-    pattern: '(?:港澳(?:居民)?来往(?:内地|大陆)通行证|台湾居民来往(?:大陆|内地)通行证|往来港澳(?:通行证)?|往来台湾(?:通行证)?|港澳通行证|台胞证|居住证)[\s:：为是]{0,4}([A-Z0-9]{8,18})(?![0-9A-Z])'
+    pattern: '(?:港澳(?:居民)?来往(?:内地|大陆)通行证|台湾居民来往(?:大陆|内地)通行证|往来港澳(?:通行证)?|往来台湾(?:通行证)?|港澳通行证|台胞证|居住证)(?:号码|号)?[\s:：为是]{0,4}([A-Z0-9]{8,18})(?![0-9A-Z])'
     group: 1
   - id: cert.lawyer
     category: other_cert
@@ -780,16 +785,18 @@ rules:
     group: 1
   - id: ethnicity.list
     category: ethnicity
-    pattern: '(汉|蒙古|回|藏|维吾尔|苗|彝|壮|布依|朝鲜|满|侗|瑶|白|土家|哈尼|哈萨克|傣|黎|傈僳|佤|畲|高山|拉祜|水|东乡|纳西|景颇|柯尔克孜|土|达斡尔|仫佬|羌|布朗|撒拉|毛南|仡佬|锡伯|阿昌|普米|塔吉克|怒|乌孜别克|俄罗斯|鄂温克|德昂|保安|裕固|京|塔塔尔|独龙|鄂伦春|赫哲|门巴|珞巴|基诺)族(?![\u4e00-\u9fa5])'
+    pattern: '((?:汉|蒙古|回|藏|维吾尔|苗|彝|壮|布依|朝鲜|满|侗|瑶|白|土家|哈尼|哈萨克|傣|黎|傈僳|佤|畲|高山|拉祜|水|东乡|纳西|景颇|柯尔克孜|土|达斡尔|仫佬|羌|布朗|撒拉|毛南|仡佬|锡伯|阿昌|普米|塔吉克|怒|乌孜别克|俄罗斯|鄂温克|德昂|保安|裕固|京|塔塔尔|独龙|鄂伦春|赫哲|门巴|珞巴|基诺)族)(?![\u4e00-\u9fa5])'
     group: 1
   - id: nationality.guide
     category: nationality
     pattern: '(?:国籍|国别)\s*[:：为是]?\s*([\u4e00-\u9fa5]{2,10})(?![\u4e00-\u9fa5])'
     group: 1
+    reject_within: '^(?:国籍|国别)\s*[:：为是]?\s*(?:中国|外国)$'
   - id: birth.date
     category: birth_date
     pattern: '(?:出生日期|出生年月|出生|生于)\s*[:：为是]?\s*(\d{4}[年./-]\d{1,2}[月./-]\d{1,2}日?|\d{8})(?!\d)'
     group: 1
+    checksum: birth_date
   # --- address / postal ----------------------------------------------------
   - id: addr.label.colon
     category: address_label
@@ -889,6 +896,10 @@ rules:
   - id: phone.mobile
     category: phone
     pattern: '(?<!\d)1[3-9]\d{9}(?!\d)'
+  - id: phone.mobile.folded.guide
+    category: phone
+    pattern: '(?:手机号(?:码)?|手机|联系电话|联系电话号码)\s*[:：为是]?\s*(1[\s\u200b\ufeff]{0,2}[3-9](?:[\s\u200b\ufeff]{0,2}\d){9})(?!\d)'
+    group: 1
   - id: phone.landline
     category: landline
     pattern: '(?<!\d)0\d{2,3}\s?-\s?\d{7,8}(?:转\s*\d{1,6})?(?!\d)'
@@ -1023,8 +1034,9 @@ rules:
     checksum: ipv4
   - id: ip.v6
     category: ip_v6
-    pattern: '(?<![0-9A-Fa-f:])(?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}(?![0-9A-Fa-f:])'
-    note: full-form only; compressed forms left to the model layer.
+    pattern: '(?<![0-9A-Za-z:])[0-9A-Fa-f]*:[0-9A-Fa-f:]*:[0-9A-Fa-f:]*(?![0-9A-Za-z:])'
+    checksum: ipv6
+    note: Candidate extraction includes compressed IPv6; node:net validates its actual syntax.
   - id: mac.addr
     category: mac
     pattern: '(?<![0-9A-Fa-f:-])(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}(?![0-9A-Fa-f:-])'

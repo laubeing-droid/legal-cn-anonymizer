@@ -18,7 +18,7 @@
 //   - batch jobs on one matter share one restorable project mapping
 //     (derived reports reuse the original pseudonym table).
 
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import sharp from "sharp";
@@ -35,8 +35,10 @@ import { renderMask } from "../writeback/text.ts";
 import { loadCanon } from "../rules/canon.ts";
 import { ReviewSession } from "../review/session.ts";
 import { ReviewArchive, reviewEventsPath } from "../review/archive.ts";
+import { verifyReviewApproval } from "../review/approval.ts";
 import { startReviewServer, type ReviewServerHandle } from "../review/server.ts";
 import { defaultVaultRoot } from "../dist/vault.ts";
+import { atomicWriteFileSync } from "../storage.ts";
 import {
   McpToolError,
   MCP_JOB_SCHEMA,
@@ -204,6 +206,8 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
   const reviews = new Map<string, ReviewContext>(); // jobId -> live review
   const reviewsByMatter = new Map<string, string>(); // matterId -> jobId
   const heldLocks = new Map<string, string>(); // matterId -> lock path
+  const reviewClosures = new Set<Promise<void>>();
+  const closeFailures: unknown[] = [];
   const perception = new PerceptionPool(); // image-entry sessions, disposed at close
 
   const releaseLock = (matterId: string): void => {
@@ -220,7 +224,7 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
     if (reviewsByMatter.has(matterId)) {
       throw new McpToolError("matter_busy", `${matterId} has a review job in progress in this process`);
     }
-    if (heldLocks.has(matterId)) return fn();
+    if (heldLocks.has(matterId)) throw new McpToolError("matter_busy", matterId);
     let lockPath: string;
     try {
       lockPath = acquireMatterLock(vaultRoot, matterId);
@@ -238,18 +242,29 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
     }
   };
 
-  function newEngine(mode: Mode, ledger: CodeLedger, file: string): Engine {
-    return createEngine({ mode, ledger, ...(nerEnabled ? {} : { ner: false }), file });
+  function reviewPlanPath(matterId:string,jobId:string):string {
+    return join(mcpJobDir(vaultRoot,matterId),`${jobId}.review-plan.json`);
+  }
+
+  function newEngine(mode: Mode, ledger: CodeLedger, file: string, reviewJobId?:string): Engine {
+    const engine=createEngine({ mode, ledger, ...(nerEnabled ? {} : { ner: false }), file });
+    if(reviewJobId!==undefined){
+      const scrub=engine.scrubText;
+      engine.scrubText=(text,options)=>{
+        // Persist the actual reviewed plan before the real apply. Its hash is
+        // later authenticated by the local approval signature during recovery.
+        if(options?.plan!==undefined)atomicWriteFileSync(reviewPlanPath(ledger.matterId,reviewJobId),JSON.stringify(options.plan));
+        return scrub(text,options);
+      };
+    }
+    return engine;
   }
 
   function closeReview(context: ReviewContext): void {
     context.server.close(); // persists the code table through the session
-    void context.server.closed.then(
-      () => {
-        context.engine.dispose().catch(() => {});
-      },
-      () => {},
-    );
+    const closing=context.server.closed.then(()=>context.engine.dispose()).catch(error=>{closeFailures.push(error);});
+    reviewClosures.add(closing);
+    void closing.then(()=>reviewClosures.delete(closing));
   }
 
   function releaseReview(matterId: string): void {
@@ -267,7 +282,11 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
     const { record, session } = context;
     if (record.state !== "reviewing" || !session.applied) return false;
     const output = readVaultFile(vaultRoot, vaultRelative(vaultRoot, context.outPath));
-    writeJobFile(vaultRoot, record.matterId, record.jobId, "sanitized", output);
+    const approval = verifyReviewApproval(vaultRoot, session.text, output, session.buildPlan(), record.matterId);
+    if (approval.body.verification === undefined || approval.body.verification.status !== "pass") throw new McpToolError("review_verification_required", "signed review has no passing verification");
+    record.verify = approval.body.verification;
+    // The review server already atomically published this exact job file.
+    // Rewriting it here would expose a partial file if the process died.
     record.sanitizedFile = jobFileRelative(record.matterId, record.jobId, "sanitized");
     record.outputSha256 = sha256Hex(output);
     record.state = "sanitized";
@@ -275,6 +294,21 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
     saveJobRecord(vaultRoot, record);
     closeReview(context);
     releaseReview(record.matterId);
+    return true;
+  }
+
+  function recoverSignedReview(record:McpJobRecord,input:{content:string;sha256:string}):boolean {
+    const relative=jobFileRelative(record.matterId,record.jobId,"sanitized"),outPath=join(vaultRoot,...relative.split("/"));
+    if(!existsSync(outPath))return false;
+    if(!record.reviewPath||input.sha256!==record.docSha256)throw new McpToolError("review_recovery_input_mismatch");
+    if(!existsSync(reviewPlanPath(record.matterId,record.jobId)))throw new McpToolError("review_recovery_plan_missing");
+    const output=readVaultFile(vaultRoot,relative);let plan:unknown;
+    try{plan=JSON.parse(readFileSync(reviewPlanPath(record.matterId,record.jobId),"utf8"));}catch{throw new McpToolError("review_recovery_plan_corrupt");}
+    let approval:ReturnType<typeof verifyReviewApproval>;
+    try{approval=verifyReviewApproval(vaultRoot,input.content,output,plan,record.matterId);}catch{throw new McpToolError("review_recovery_approval_invalid");}
+    if(approval.body.verification?.status!=="pass")throw new McpToolError("review_verification_required");
+    record.verify=approval.body.verification;record.sanitizedFile=relative;record.outputSha256=sha256Hex(output);record.state="sanitized";record.reviewUrl=null;
+    appendJobEvent(record,"signed_review_recovered",{outputSha256:record.outputSha256});saveJobRecord(vaultRoot,record);
     return true;
   }
 
@@ -592,7 +626,7 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
       const ledgerPath = matterLedgerPath(vaultRoot, matterId);
       const ledger = CodeLedger.loadOrCreate(ledgerPath, matterId);
       const jobId = newJobId();
-      const engine = newEngine(mode, ledger, doc.handle);
+      const engine = newEngine(mode, ledger, doc.handle, forReview ? jobId : undefined);
       try {
         if (!forReview) {
           const result = await engine.scrubText(doc.content);
@@ -665,6 +699,7 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
         });
         const outPath = join(vaultRoot, "matters", matterId, "jobs", `${jobId}.sanitized.txt`);
         const server = await startReviewServer({
+          vaultRoot,
           session,
           engine,
           outPath,
@@ -764,97 +799,39 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
   async function submitReviewedDocument(args: Record<string, unknown> | undefined): Promise<Record<string, unknown>> {
     const jobId = requireString(args, "jobId");
     const roundId = optionalRound(args);
-    const sanitizedText = requireString(args, "sanitizedText");
+    if (typeof args?.sanitizedText !== "string") throw new McpToolError("bad_argument", "sanitizedText must be a string");
+    const sanitizedText = args.sanitizedText;
     const contentSha256 = requireString(args, "contentSha256").toLowerCase();
-    if (!/^[0-9a-f]{64}$/.test(contentSha256)) {
-      throw new McpToolError("bad_argument", "contentSha256 must be 64 lowercase hex chars");
-    }
-    // Record-level guards first (persisted, session-independent): the
-    // anti-double-backfill answer does not depend on the session being live.
+    if (!/^[0-9a-f]{64}$/.test(contentSha256)) throw new McpToolError("bad_argument", "contentSha256 must be a SHA256 hex digest");
     const live = reviews.get(jobId);
-    if (live === undefined) {
-      const { record } = findJobRecord(vaultRoot, jobId);
-      if (record.submittedRound !== null) {
-        throw new McpToolError("round_already_submitted", `round ${record.submittedRound} already answered`);
-      }
-      if (record.state !== "reviewing") {
-        throw new McpToolError("job_not_ready", `job state is ${record.state}`);
-      }
-      throw new McpToolError("job_session_closed_use_resume", jobId);
+    if (live !== undefined) {
+      if (!live.session.applied) throw new McpToolError("review_approval_required", "complete the local review before submission");
+      settleReview(live);
     }
-    const context = live;
-    settleReview(context);
-    const { record, session, ledger, ledgerPath } = context;
-    if (!session.applied) throw new McpToolError("review_approval_required", "the local review must be applied before submission");
-    if (record.state !== "reviewing") throw new McpToolError("review_already_applied", jobId);
-    if (record.round !== roundId) {
-      throw new McpToolError("round_mismatch", `job is at round ${record.round}, got ${roundId}`);
+    const { record } = findJobRecord(vaultRoot, jobId);
+    if (!record.reviewPath || record.state !== "sanitized" || record.sanitizedFile === null) throw new McpToolError("review_approval_required", "no approved local review output");
+    if (record.round !== roundId) throw new McpToolError("round_mismatch", "review round changed");
+    if (record.submittedRound !== null) throw new McpToolError("round_already_submitted", "the approved round was already submitted");
+    const approved = readVaultFile(vaultRoot, record.sanitizedFile);
+    if (sha256Hex(sanitizedText) !== contentSha256 || contentSha256 !== record.outputSha256 || sanitizedText !== approved) {
+      throw new McpToolError("submission_approval_mismatch", "submitted bytes differ from the signed local review output");
     }
-    if (record.submittedRound === roundId) {
-      throw new McpToolError("round_already_submitted", `round ${roundId} already answered`);
-    }
-    const actual = sha256Hex(sanitizedText);
-    if (actual !== contentSha256) {
-      // Anti-tamper: the hash is the submission's identity.
-      throw new McpToolError("submission_hash_mismatch", `expected ${contentSha256.slice(0, 12)}…, computed ${actual.slice(0, 12)}…`);
-    }
-    // The reviewed document must not carry original surfaces — a tampered or
-    // under-sanitized submission is rejected NAMED, never silently accepted.
-    // Fragments of the plan's own mask renderings are the declared partial
-    // style, not leaks (the same semantic as the delivery check).
-    const masks = expectedMaskRenderings(session);
-    const residuals = scanSurfaceResiduals(sanitizedText, ledger, masks);
-    if (residuals.ruleResidual > 0 || residuals.ledgerSurfaceResidual > 0) {
-      throw new McpToolError(
-        "submit_residual_detected",
-        `ruleResidual=${residuals.ruleResidual} ledgerSurfaceResidual=${residuals.ledgerSurfaceResidual}`,
-      );
-    }
-    // Facts are never silently altered: money and legal-event-date multisets
-    // must be conserved between the original and the submission.
-    const invariants = verifyDelivery({
-      inputText: session.text,
-      outputText: sanitizedText,
-      spans: [],
-      ledger,
-    });
-    if (
-      invariants.residuals.moneyInvariantFailures > 0 ||
-      invariants.residuals.legalDateInvariantFailures > 0
-    ) {
-      throw new McpToolError(
-        "submission_utility_invariant_failed",
-        `moneyInvariantFailures=${invariants.residuals.moneyInvariantFailures} legalDateInvariantFailures=${invariants.residuals.legalDateInvariantFailures}`,
-      );
-    }
-    writeJobFile(vaultRoot, record.matterId, jobId, "sanitized", sanitizedText);
-    record.outputSha256 = actual;
-    record.maskRenderings = masks;
-    record.state = "sanitized";
+    const input = resolveWorkspaceDoc(vaultRoot, record.docRef).content;
+    verifyReviewApproval(vaultRoot, input, approved, undefined, record.matterId);
     record.submittedRound = roundId;
-    appendJobEvent(record, "submission_accepted", { round: roundId, outputSha256: actual });
+    appendJobEvent(record, "approved_submission_acknowledged", { round: roundId, outputSha256: contentSha256 });
     saveJobRecord(vaultRoot, record);
-    session.markApplied(
-      { ruleResidual: residuals.ruleResidual, ledgerSurfaceResidual: residuals.ledgerSurfaceResidual },
-      "submitted_via_mcp",
-    );
-    closeReview(context);
-    releaseReview(record.matterId);
-    return {
-      jobId,
-      roundId,
-      state: "sanitized",
-      outputSha256: actual,
-      residualScan: residuals,
-      deliveryAvailable: true,
-      nextActions: nextActionsFor("sanitized"),
-    };
+    return { ...jobSummary(record), deliveryAvailable: true };
   }
 
   /** Submission-path delivery check: privacy rescan + utility conservation
    *  over the stored sanitized output; integrity is honestly reported as
    *  skipped (the reviewed submission has no render plan to re-derive). */
   function deliveryCheck(record: McpJobRecord): { status: string; gates: Record<string, string>; residuals: Record<string, unknown>; note?: string } {
+    if (record.reviewPath && record.state !== "reviewing" && record.sanitizedFile !== null) {
+      const input = resolveWorkspaceDoc(vaultRoot, record.docRef).content;
+      verifyReviewApproval(vaultRoot, input, readVaultFile(vaultRoot, record.sanitizedFile), undefined, record.matterId);
+    }
     if (record.verify !== null) {
       return {
         status: record.verify.status,
@@ -1033,7 +1010,8 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
       const ledgerPath = matterLedgerPath(vaultRoot, matterId);
       const ledger = CodeLedger.loadOrCreate(ledgerPath, matterId);
       const doc = resolveWorkspaceDoc(vaultRoot, record.docRef);
-      const engine = newEngine(record.mode, ledger, doc.handle);
+      if(recoverSignedReview(record,doc))return{...jobSummary(record),recovered:true};
+      const engine = newEngine(record.mode, ledger, doc.handle, jobId);
       try {
         const detection = await engine.detectText(doc.content);
         const archive = ReviewArchive.loadOrCreate(reviewEventsPath(vaultRoot, matterId), matterId);
@@ -1046,7 +1024,7 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
           file: doc.handle,
         });
         const outPath = join(vaultRoot, "matters", matterId, "jobs", `${jobId}.sanitized.txt`);
-        const server = await startReviewServer({ session, engine, outPath, ledgerPath });
+        const server = await startReviewServer({ session, engine, outPath, ledgerPath, vaultRoot });
         const lockPath = heldLocks.get(matterId);
         if (lockPath === undefined) throw new McpToolError("matter_busy", matterId);
         reviews.set(jobId, { record, ledgerPath, ledger, engine, session, server, lockPath, outPath, docFileName: doc.fileName });
@@ -1127,6 +1105,9 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
         ledger.save(ledgerPath);
         return {
           schemaVersion: "pii-scrub-image-v1",
+          state: "review_required",
+          deliveryAvailable: false,
+          reviewReasons: ["image_human_review_required", "independent_pixel_verification_unavailable"],
           matterId,
           mode,
           input: {
@@ -1138,7 +1119,6 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
             sha256: outcome.outputSha256,
             format: outcome.format,
             bytes: outcome.image.byteLength,
-            imageBase64: Buffer.from(outcome.image).toString("base64"),
           },
           passes: outcome.passes,
           maskedPixelsTotal: outcome.maskedPixelsTotal,
@@ -1225,9 +1205,11 @@ export function createMcpCore(options: McpCoreOptions = {}): McpCore {
       }
       reviews.clear();
       reviewsByMatter.clear();
+      await Promise.all(reviewClosures);
       for (const lockPath of heldLocks.values()) releaseMatterLock(lockPath);
       heldLocks.clear();
       await perception.release();
+      if(closeFailures.length)throw closeFailures.shift();
     },
   };
 }

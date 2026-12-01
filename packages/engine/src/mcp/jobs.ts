@@ -16,6 +16,7 @@ import { join } from "node:path";
 import type { Action, Mode } from "../modes.ts";
 import { CodeLedger } from "../ledger/ledger.ts";
 import type { VerifyReport } from "../verify/verify.ts";
+import { atomicWriteFileSync } from "../storage.ts";
 
 export const MCP_JOB_SCHEMA = "mcp-job-v1";
 
@@ -250,7 +251,7 @@ export function appendJobEvent(record: McpJobRecord, kind: string, detail?: Reco
 export function saveJobRecord(vaultRoot: string, record: McpJobRecord): void {
   const path = jobRecordPath(vaultRoot, record.matterId, record.jobId);
   mkdirSync(mcpJobDir(vaultRoot, record.matterId), { recursive: true });
-  writeFileSync(path, `${JSON.stringify(record, null, 2)}\n`, "utf8");
+  atomicWriteFileSync(path, `${JSON.stringify(record, null, 2)}\n`);
 }
 
 export function loadJobRecord(vaultRoot: string, matterId: string, jobId: string): McpJobRecord {

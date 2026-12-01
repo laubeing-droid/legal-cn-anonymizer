@@ -14,9 +14,9 @@
 // The session is engine-free (unit-testable without a model): apply goes
 // through the server layer, which calls engine.scrubText(text, {plan}).
 
-import { actionFor, type Action, type Mode } from "../modes.ts";
+import { type Action, type Mode } from "../modes.ts";
 import { loadCanon, type Canon } from "../rules/canon.ts";
-import { roleTagFor, type DetectResult, type DetectedSpan, type RenderPlan, type RenderPlanSpan, type SpanProvenance } from "../engine.ts";
+import { actionForDetection, roleTagFor, type DetectResult, type DetectedSpan, type RenderPlan, type RenderPlanSpan, type SpanProvenance } from "../engine.ts";
 import { CodeLedger, type SurfaceKey } from "../ledger/ledger.ts";
 import { ReviewArchive } from "./archive.ts";
 import { REVIEW_STATE_SCHEMA } from "./types.ts";
@@ -52,6 +52,10 @@ interface DecisionState {
 }
 
 export interface ReviewSpanView {
+  sourceSpans?: DetectedSpan["sourceSpans"];
+  reviewRequired?: boolean;
+  score?: number;
+  entropy?: number;
   index: number;
   start: number;
   end: number;
@@ -227,6 +231,18 @@ export class ReviewSession {
 
   // ── views ────────────────────────────────────────────────────────────────
 
+  /** A completed local review must explicitly address every remaining hit.
+   * Any later edit invalidates previous confirmations, including undo/redo. */
+  assertReviewComplete(): void {
+    const events = this.archive.eventsView();
+    const changed = events.findLast(event => event.kind !== "confirm")?.seq ?? 0;
+    for (const view of this.spansView().filter(view => view.status === "active")) {
+      if (!events.some(event => event.seq > changed && event.actor === "human" && event.kind === "confirm" && event.target?.index === view.index && event.target.start === view.start && event.target.end === view.end)) {
+        throw new Error(`review_confirmation_required: ${view.index}`);
+      }
+    }
+  }
+
   private statusOf(index: number, surface: string): SpanStatus {
     if (this.state.whitelist.includes(surface)) return "exempt";
     if (this.state.drop.has(index)) return "dropped";
@@ -279,9 +295,9 @@ export class ReviewSession {
         span.provenance,
         span.ruleId,
         span.role,
-        actionFor(this.mode, span.track),
+        actionForDetection(this.mode, span),
       );
-      views.push(span.reason !== undefined ? { ...view, reason: span.reason } : view);
+      views.push({ ...view, ...(span.reason !== undefined ? { reason: span.reason } : {}), sourceSpans: span.sourceSpans, reviewRequired: span.reviewRequired, score: span.score, entropy: span.entropy });
     });
     this.state.patches.forEach((patch, j) => {
       const index = this.detected.length + j;
@@ -461,7 +477,7 @@ export class ReviewSession {
 
   private defaultActionFor(index: number): Action {
     if (index < this.detected.length) {
-      return actionFor(this.mode, this.detected[index]!.track);
+      return actionForDetection(this.mode, this.detected[index]!);
     }
     return this.state.patches[index - this.detected.length]!.action;
   }
@@ -558,6 +574,10 @@ export class ReviewSession {
       type: view.type,
       action: view.action,
       provenance: view.provenance,
+      sourceSpans: view.sourceSpans,
+      reviewRequired: view.reviewRequired,
+      score: view.score,
+      entropy: view.entropy,
       ...(view.ruleId !== undefined ? { ruleId: view.ruleId } : {}),
       ...(view.reason !== undefined ? { reason: view.reason } : {}),
       codeLabel: view.typeLabel,
@@ -575,6 +595,7 @@ export class ReviewSession {
     }
     return {
       spans: sorted,
+      exemptions: this.spansView().filter(view => view.status !== "active").map(view => ({ start: view.start, end: view.end })),
       ner: this.detection.ner,
       ...(this.detection.nerMeta !== undefined ? { nerMeta: this.detection.nerMeta } : {}),
     };

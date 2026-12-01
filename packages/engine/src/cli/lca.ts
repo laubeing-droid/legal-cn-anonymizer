@@ -28,9 +28,8 @@
 
 import { spawn } from "node:child_process";
 import { basename, dirname, extname, join, resolve } from "node:path";
-import { randomUUID } from "node:crypto";
-import { closeSync, existsSync, fsyncSync, linkSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
-import { atomicWriteFileSync } from "../storage.ts";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { atomicWriteFileSync, publishNewFileSync as writeNewOutput } from "../storage.ts";
 import { fileURLToPath } from "node:url";
 import {
   CodeLedger,
@@ -74,6 +73,7 @@ import { defaultVaultRoot, latestInstalledTag } from "../dist/vault.ts";
 import { PDF_FONT_ASSET_ID } from "../dist/font.ts";
 import { readClipboard, writeClipboard } from "./clipboard.ts";
 import { assessDelivery, type ScrubReceipt } from "../engine.ts";
+import { prepareDocumentReview } from "../review/document.ts";
 
 const HELP = `legal-cn-anonymizer engine CLI
 
@@ -398,27 +398,14 @@ function writeOutput(args: CliArgs, text: string): void {
   }
 }
 
-/** Publish complete bytes without ever replacing an existing user file. */
-function writeNewOutput(path: string, data: string | Uint8Array): void {
-  const temporary = join(dirname(resolve(path)), `.lca-${randomUUID()}.tmp`);
-  const fd = openSync(temporary, "wx", 0o600);
-  try {
-    writeFileSync(fd, data);
-    fsyncSync(fd);
-  } catch (error) {
-    closeSync(fd);
-    unlinkSync(temporary);
-    throw error;
-  }
-  closeSync(fd);
-  try { linkSync(temporary, path); } finally { unlinkSync(temporary); }
-}
-
 class DeliveryError extends Error {
   readonly exitCode: number;
   constructor(receipt: ScrubReceipt) {
     const decision = assessDelivery(receipt);
-    super(`delivery_${decision.status}: ${decision.reasons.join(",")}`);
+    const help = !receipt.ner.available && receipt.ner.reason === "model_unavailable"
+      ? "；请安装离线整包或从项目模型发布渠道安装资产，再用 lca doctor 检查。"
+      : decision.status === "review_required" ? "；请完成本地复核后导出。" : "";
+    super(`delivery_${decision.status}: ${decision.reasons.join(",")}${help}`);
     this.exitCode = receipt.ner.available ? 1 : 5;
   }
 }
@@ -568,7 +555,8 @@ async function review(args: CliArgs): Promise<void> {
   if (args.in === undefined) {
     usageError("review requires --in <file> (the document to review)");
   }
-  if (!["", ".txt", ".text", ".json", ".md", ".markdown"].includes(extname(args.in).toLowerCase())) {
+  const reviewFormat = extname(args.in).toLowerCase();
+  if (!["", ".txt", ".text", ".json", ".md", ".markdown", ".docx", ".doc"].includes(reviewFormat)) {
     throw new Error("review_format_unsupported: binary documents require a format-aware review session");
   }
   if (!isMode(args.mode)) {
@@ -584,7 +572,8 @@ async function review(args: CliArgs): Promise<void> {
   const ledger = CodeLedger.loadOrCreate(ledgerPath, matter);
   const archive = ReviewArchive.loadOrCreate(reviewEventsPath(vaultRoot, matter), matter);
   const fileLabel = basename(args.in);
-  const input = readInput(args);
+  const inputBytes = [".docx", ".doc"].includes(reviewFormat) ? readFileSync(args.in) : undefined;
+  let input = inputBytes === undefined ? readInput(args) : "";
 
   const engine = createEngine({
     mode: args.mode,
@@ -595,6 +584,8 @@ async function review(args: CliArgs): Promise<void> {
     ...customRulesOption(args),
   });
   try {
+    const document = inputBytes === undefined ? undefined : await prepareDocumentReview(inputBytes, engine, ledger, reviewFormat === ".doc" ? "doc" : "docx");
+    if (document !== undefined) input = document.text;
     // Detection runs once; the panel edits the detected span set and apply
     // renders exactly the reviewed plan (no second detection pass).
     const detection = await engine.detectText(input);
@@ -606,10 +597,12 @@ async function review(args: CliArgs): Promise<void> {
       archive,
       file: fileLabel,
     });
-    const outPath = args.out ?? `${args.in}.sanitized`;
+    const outPath = args.out ?? (inputBytes !== undefined ? `${args.in.slice(0, -reviewFormat.length)}.sanitized${reviewFormat}` : `${args.in}.sanitized`);
     let server;
     try {
       server = await startReviewServer({
+        ...(document !== undefined ? { inputBytes, renderDocument: document.render } : {}),
+        vaultRoot,
         session,
         engine,
         outPath,
@@ -1033,7 +1026,7 @@ async function lapxImport(args: CliArgs): Promise<void> {
   const vaultRoot = defaultVaultRoot();
   const ledgerPath = matterPathOrUnauthorized(vaultRoot, matterId);
   const migrated = migrateLapxPrivateToCodeTable(state);
-  if (migrated.matterId !== matterId) {
+  if (migrated.matterId !== matterId || migrated.matterId !== envelopeMatterId) {
     throw new Error(
       `portable_project_matter_mismatch: envelope is ${migrated.matterId}, --matter said ${matterId}`,
     );

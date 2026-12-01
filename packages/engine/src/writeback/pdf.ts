@@ -38,7 +38,10 @@ import {
   PDFHexString,
   PDFName,
   PDFPage,
+  PDFRef,
+  PDFStream,
   PDFString,
+  type PDFObject,
   degrees,
   rgb,
 } from "@cantoo/pdf-lib";
@@ -205,11 +208,31 @@ function inspectDocumentHidden(doc: PDFDocument): PdfHiddenInfo {
   }
   const embeddedTree = namesTreeOf(doc, "EmbeddedFiles");
   const jsTree = namesTreeOf(doc, "JavaScript");
+  let embeddedStreams = 0;
+  let scriptActions = 0;
+  let metadataStreams = 0;
+  const objects = doc.context.enumerateIndirectObjects().map(([, object]) => object);
+  const seen = new Set<PDFObject>();
+  while (objects.length) {
+    const object = objects.pop()!;
+    if (seen.has(object)) continue;
+    seen.add(object);
+    if (object instanceof PDFDict) {
+      if (doc.context.lookup(object.get(PDFName.of("S")))?.toString() === "/JavaScript") scriptActions++;
+      objects.push(...object.entries().map(([, value]) => value));
+    } else if (object instanceof PDFArray) objects.push(...object.asArray());
+    else if (object instanceof PDFStream) {
+      const type = doc.context.lookup(object.dict.get(PDFName.of("Type")))?.toString();
+      if (type === "/EmbeddedFile") embeddedStreams++;
+      if (type === "/Metadata") metadataStreams++;
+      objects.push(object.dict);
+    }
+  }
   return {
     metadataFields,
-    xmp: doc.catalog.has(PDFName.of("Metadata")),
-    attachments: embeddedTree === undefined ? 0 : nameTreeEntryCount(embeddedTree),
-    javascript: (jsTree === undefined ? 0 : nameTreeEntryCount(jsTree)) + (openActionIsJs(doc) ? 1 : 0),
+    xmp: doc.catalog.has(PDFName.of("Metadata")) || metadataStreams > 0,
+    attachments: Math.max(embeddedStreams, embeddedTree === undefined ? 0 : nameTreeEntryCount(embeddedTree)),
+    javascript: Math.max(scriptActions, (jsTree === undefined ? 0 : nameTreeEntryCount(jsTree)) + (openActionIsJs(doc) ? 1 : 0)),
   };
 }
 
@@ -230,6 +253,7 @@ export async function cleanPdfHiddenInfo(
   } catch (error) {
     throw new Error(`pdf_parse_failed:${error instanceof Error ? error.message : String(error)}`);
   }
+  if (doc.isEncrypted) throw new Error("pdf_hidden_clean_encrypted_manual_review");
   const before = inspectDocumentHidden(doc);
   const infoRef = doc.context.trailerInfo.Info;
   const info = infoRef === undefined ? undefined : doc.context.lookup(infoRef, PDFDict);
@@ -237,7 +261,7 @@ export async function cleanPdfHiddenInfo(
     for (const key of info.keys()) info.delete(key);
   }
   const catalog = doc.catalog;
-  const xmp = catalog.delete(PDFName.of("Metadata"));
+  catalog.delete(PDFName.of("Metadata"));
   const namesDict = lookupMaybeDict(catalog, "Names");
   let attachmentsRemoved = 0;
   let javascriptRemoved = 0;
@@ -259,14 +283,76 @@ export async function cleanPdfHiddenInfo(
   }
   doc.setCreator("legal-cn-anonymizer");
   doc.setProducer("legal-cn-anonymizer");
-  const pdf = await doc.save({ useObjectStreams: false });
+  await doc.flush();
+  // Associated files can also be attached to pages/structure objects via AF
+  // or file-attachment annotations; JavaScript actions may be nested in AA.
+  const containers = doc.context.enumerateIndirectObjects().map(([, object]) => object);
+  const cleaned = new Set<PDFObject>();
+  const removedPayload = (value: PDFObject): boolean => {
+    const target = doc.context.lookup(value);
+    return target instanceof PDFDict &&
+      (doc.context.lookup(target.get(PDFName.of("S")))?.toString() === "/JavaScript" ||
+       doc.context.lookup(target.get(PDFName.of("Subtype")))?.toString() === "/FileAttachment");
+  };
+  while (containers.length) {
+    const object = containers.pop()!;
+    if (cleaned.has(object)) continue;
+    cleaned.add(object);
+    if (object instanceof PDFDict) {
+      object.delete(PDFName.of("AF"));
+      object.delete(PDFName.of("Metadata"));
+      for (const [key, value] of object.entries()) {
+        if (removedPayload(value)) object.delete(key);
+        else containers.push(value);
+      }
+    } else if (object instanceof PDFArray) {
+      for (let i = object.size() - 1; i >= 0; i--) {
+        const value = object.get(i);
+        if (removedPayload(value)) object.remove(i);
+        else containers.push(value);
+      }
+    } else if (object instanceof PDFStream) containers.push(object.dict);
+  }
+  // Saving serializes all indirect objects, including deleted name-tree
+  // payloads. Keep only objects reachable from the surviving PDF trailer;
+  // page resources, forms, outlines and ordinary links retain their objects.
+  const reachable = new Set<string>();
+  const pending = Object.values(doc.context.trailerInfo).filter((value): value is PDFObject => value !== undefined);
+  while (pending.length) {
+    const object = pending.pop()!;
+    if (object instanceof PDFRef) {
+      const key = object.toString();
+      if (reachable.has(key)) continue;
+      reachable.add(key);
+      const target = doc.context.lookup(object);
+      if (target === undefined) throw new Error("pdf_hidden_clean_dangling_reference");
+      pending.push(target);
+    } else if (object instanceof PDFDict) {
+      pending.push(...object.entries().map(([, value]) => value));
+    } else if (object instanceof PDFArray) {
+      pending.push(...object.asArray());
+    } else if (object instanceof PDFStream) {
+      pending.push(object.dict);
+    }
+  }
+  for (const [ref] of doc.context.enumerateIndirectObjects()) {
+    if (!reachable.has(ref.toString())) doc.context.delete(ref);
+  }
+  // Rich-media and other unhandled attachment references must not leave a
+  // recoverable payload while the public receipt reports no attachments.
+  for (const [, object] of doc.context.enumerateIndirectObjects()) {
+    if (object instanceof PDFStream && doc.context.lookup(object.dict.get(PDFName.of("Type")))?.toString() === "/EmbeddedFile") {
+      throw new Error("pdf_hidden_clean_embedded_payload_remaining");
+    }
+  }
+  const pdf = await doc.save({ useObjectStreams: false, rewrite: true, updateFieldAppearances: false });
   return {
     pdf,
     removed: {
       metadataFields: before.metadataFields,
-      xmp,
-      attachments: attachmentsRemoved,
-      javascript: javascriptRemoved,
+      xmp: before.xmp,
+      attachments: Math.max(before.attachments, attachmentsRemoved),
+      javascript: Math.max(before.javascript, javascriptRemoved),
     },
   };
 }

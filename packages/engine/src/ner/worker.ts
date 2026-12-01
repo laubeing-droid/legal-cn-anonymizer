@@ -69,6 +69,7 @@ export type WorkerResponse =
       meta: {
         modelSource: "vault" | "master";
         modelReleaseTag: string;
+        modelSha256?: string;
         pass1: { segments: number; batches: number; spans: number; inferMs: number };
         pass2: { windows: number; batches: number; spans: number; inferMs: number } | null;
         purityRejected: number;
@@ -100,6 +101,7 @@ async function ensureContext(modelOptions: WorkerModelOptions): Promise<NerConte
     id2label: manifest.labels.id2label,
     modelSource: source.origin,
     modelReleaseTag: source.modelReleaseTag,
+    modelSha256: manifest.files["model_int8pc.onnx"].sha256,
   };
   return context;
 }

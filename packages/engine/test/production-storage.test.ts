@@ -85,3 +85,13 @@ test('production model transaction: actual installer killed on first asset publi
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
 
+
+test('production model installer: another real process holds install transaction, contender refuses without changing active assets',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'lca-prod-install-busy-')),vault=join(dir,'vault');let holder:ReturnType<typeof spawn>|undefined;
+ try{
+  await commitStagedRelease(stage(dir,'ner','1','old').stagingDir,vault,'ner','1');
+  holder=spawn(process.execPath,['--input-type=module','-e',`import{DatabaseSync}from'node:sqlite';const d=new DatabaseSync(process.argv[1]);d.exec('BEGIN IMMEDIATE');console.log('held');setInterval(()=>{},1000);`,join(vault,'models','.install-lock.sqlite')],{stdio:['ignore','pipe','pipe']});await ready(holder);
+  const next=stage(dir,'ner','2','new');await assert.rejects(commitStagedRelease(next.stagingDir,vault,'ner','2'),/model_install_busy/);assert.equal(latestInstalledTag(vault,'ner'),'1');await verifyInstalledRelease(vault,'ner','1');
+  await stop(holder);await commitStagedRelease(next.stagingDir,vault,'ner','2');assert.equal(latestInstalledTag(vault,'ner'),'2');
+ }finally{if(holder)await stop(holder);rmSync(dir,{recursive:true,force:true})}
+});

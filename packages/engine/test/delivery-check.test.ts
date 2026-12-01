@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 
@@ -17,6 +17,7 @@ import {
   createEngine,
   MatterBusyError,
   matterLockPath,
+  matterLedgerPath,
   modelSpanTier,
   releaseMatterLock,
   verifyDelivery,
@@ -64,6 +65,8 @@ test("receipt: sanitization-report-v1 with the honest three-tier provenance clos
     assert.equal(receipt.schemaVersion, "sanitization-report-v1");
     assert.ok(receipt.spans.length >= 3, `spans=${receipt.spans.length}`);
     const CLOSED = new Set(["ruleOverride", "modelConfirmed", "defaultMasked", "manual"]);
+    assert.equal(receipt.spans.some(span=>span.provenance==='modelConfirmed'),false,'actual model without qualified identity-bound calibration cannot claim confidence');
+    assert.ok(receipt.spans.some(span=>span.provenance==='defaultMasked'),'real model candidates remain protected');
     for (const span of receipt.spans) {
       assert.ok(CLOSED.has(span.provenance), `provenance ${span.provenance} outside the closed set`);
       if (span.provenance === "ruleOverride") {
@@ -75,7 +78,9 @@ test("receipt: sanitization-report-v1 with the honest three-tier provenance clos
         assert.ok(span.entropy < CONFIDENT_ENTROPY_MAX, "modelConfirmed entropy inside the confident band");
       }
       if (span.provenance === "defaultMasked" && span.entropy !== undefined) {
-        assert.ok(span.entropy >= CONFIDENT_ENTROPY_MAX, "defaultMasked entropy outside the confident band");
+        assert.ok(Number.isFinite(span.entropy) && span.entropy >= 0 && span.entropy <= 1, "uncalibrated entropy is reported without inventing confidence");
+        assert.equal(span.action,'fullMask','alias hesitation produces actual irreversible masking');
+        assert.ok((span.sourceSpans?.length??0)>0,'actual source offsets are retained');
       }
       // 遮=不可逆 / 换=可逆 type-level declaration, per action.
       if (span.action === "code") assert.equal(span.reversible, true);
@@ -104,7 +109,7 @@ test("receipt: sanitization-report-v1 with the honest three-tier provenance clos
   }
 });
 
-test("tier: modelSpanTier bands fail safe (missing confidence -> defaultMasked)", () => {
+test("legacy raw-entropy helper is not a production calibration certificate", () => {
   assert.equal(modelSpanTier(0), "modelConfirmed");
   assert.equal(modelSpanTier(0.24), "modelConfirmed");
   assert.equal(modelSpanTier(CONFIDENT_ENTROPY_MAX), "defaultMasked");
@@ -241,21 +246,23 @@ test("matter lock: busy on a live holder, takeover of a stale lock, clean releas
 
 // ── CLI exit-code contract ───────────────────────────────────────────────────
 
-test("cli: default mode is the light tier (partial masks before send)", () => {
+test("cli: disabled NER withholds a correctly masked private draft before sending", async () => {
   const run = runCli(["scrub", "--no-ner"], CLEAN_TEXT);
-  assert.equal(run.status, 0, `stderr: ${run.stderr}`);
-  assert.ok(run.stdout!.includes("138****5678"), "phone partially masked by default");
-  assert.ok(!run.stdout!.includes(PHONE), "original phone absent");
-  const receipt = JSON.parse(run.stderr!.trim()) as ScrubReceipt;
+  assert.equal(run.status, 5, `stderr: ${run.stderr}`);
+  assert.equal(run.stdout, "");assert.match(run.stderr,/ner_disabled/);
+  const engine=createEngine({ner:false,mode:'partial'});
+  const draft=await engine.scrubText(CLEAN_TEXT);await engine.dispose();
+  assert.ok(draft.text.includes("138****5678"));
+  const receipt = draft.receipt;
   assert.equal(receipt.schemaVersion, "sanitization-report-v1");
   assert.ok(receipt.counts.partialMask >= 2, `counts=${JSON.stringify(receipt.counts)}`);
-  assert.ok(!run.stdout!.includes("<"), "default light tier masks, it does not alias");
+  assert.ok(!draft.text.includes("<"), "default light tier masks, it does not alias");
 });
 
-test("cli: --mode alias still switches the mask style to codes", () => {
+test("cli: alias draft remains reversible while an unreviewed public output is withheld", async () => {
   const run = runCli(["scrub", "--mode", "alias", "--no-ner"], CLEAN_TEXT);
-  assert.equal(run.status, 0, `stderr: ${run.stderr}`);
-  assert.ok(run.stdout!.includes("<"), "alias mode renders codes");
+  assert.equal(run.status, 5, `stderr: ${run.stderr}`);assert.equal(run.stdout, "");
+  const engine=createEngine({ner:false,mode:'alias'});try{const draft=await engine.scrubText(CLEAN_TEXT);assert.ok(draft.text.includes('<'));assert.equal(draft.ledger.restore(draft.text).text===CLEAN_TEXT,true);}finally{await engine.dispose();}
 });
 
 test("cli: restore without a matter record exits 3 (unauthorized)", () => {
@@ -285,6 +292,7 @@ test("cli: scrub --matter exits 4 while another live process holds the record", 
   try {
     mkdirSync(join(vault, "matters", "busy-m1"), { recursive: true });
     const lockPath = matterLockPath(vault, "busy-m1");
+    mkdirSync(dirname(lockPath), { recursive: true });
     // This test process is alive -> the holder pid is live -> busy.
     writeFileSync(lockPath, `${JSON.stringify({ schemaVersion: "matter-lock-v1", matterId: "busy-m1", pid: process.pid, acquiredAt: "2020-01-01T00:00:00Z" })}\n`, "utf8");
     const run = runCli(["scrub", "--matter", "busy-m1", "--no-ner"], CLEAN_TEXT, { LCA_VAULT_ROOT: vault });
@@ -295,21 +303,22 @@ test("cli: scrub --matter exits 4 while another live process holds the record", 
   }
 });
 
-test("cli: a stale lock does not block (takeover, scrub succeeds, lock released)", () => {
+test("cli: stale lock is taken over and released even when model prerequisites block delivery", () => {
   const vault = tempDir();
   try {
     mkdirSync(join(vault, "matters", "stale-m1"), { recursive: true });
     const lockPath = matterLockPath(vault, "stale-m1");
+    mkdirSync(dirname(lockPath), { recursive: true });
     writeFileSync(lockPath, `${JSON.stringify({ schemaVersion: "matter-lock-v1", matterId: "stale-m1", pid: 999_999_999, acquiredAt: "2020-01-01T00:00:00Z" })}\n`, "utf8");
     const run = runCli(["scrub", "--matter", "stale-m1", "--no-ner"], CLEAN_TEXT, { LCA_VAULT_ROOT: vault });
-    assert.equal(run.status, 0, `stderr: ${run.stderr}`);
+    assert.equal(run.status, 5, `stderr: ${run.stderr}`);assert.equal(run.stdout, "");
     assert.equal(existsSync(lockPath), false, "lock released after the run");
   } finally {
     rmSync(vault, { recursive: true, force: true });
   }
 });
 
-test("cli: ner backend failure exits 5 (backend unavailable; rules-only output still delivered, flagged)", () => {
+test("cli: ner backend failure exits 5 and withholds all result text", () => {
   const vault = tempDir();
   const brokenModel = tempDir();
   try {
@@ -322,7 +331,7 @@ test("cli: ner backend failure exits 5 (backend unavailable; rules-only output s
       { LCA_VAULT_ROOT: vault },
     );
     assert.equal(run.status, 5, `stderr: ${run.stderr}`);
-    assert.ok(run.stderr!.includes("backend unavailable"), `stderr: ${run.stderr}`);
+    assert.match(run.stderr!, /ner_inference_failed|runtime_dependency_absent/);assert.equal(run.stdout, "");
   } finally {
     rmSync(vault, { recursive: true, force: true });
     rmSync(brokenModel, { recursive: true, force: true });
@@ -333,10 +342,8 @@ test("cli: model files missing is a hard failure (exit 5, named model_unavailabl
   const vault = tempDir();
   try {
     // No vault release and no local model copy: a run prerequisite not met.
-    // Owner ruling (ticket F11): hard-fail on the backend/unavailable tier —
-    // the rules-only output is still delivered (same tier as a worker
-    // failure) but the exit code is 5 with the offline-bundle / release-
-    // channel pointer, never the soft exit 0.
+    // The production rework requires the unavailable model and all public
+    // output channels to fail closed, with the offline installation pointer.
     const run = runCli(
       ["scrub", "--model-dir", join(vault, "no-such-model")],
       "联系电话13812345678。",
@@ -346,17 +353,13 @@ test("cli: model files missing is a hard failure (exit 5, named model_unavailabl
     assert.ok(run.stderr!.includes("model_unavailable"), `stderr: ${run.stderr}`);
     assert.ok(run.stderr!.includes("离线整包"), `offline-bundle pointer: ${run.stderr}`);
     assert.ok(run.stderr!.includes("渠道"), `release-channel pointer: ${run.stderr}`);
-    assert.ok(run.stdout!.includes("138****5678"), "rules-only path still delivers");
-    // The receipt still names the reason (the exit-5 flag is stderr's last line).
-    const receipt = JSON.parse(run.stderr!.trim().split("\n").at(-2)!) as ScrubReceipt;
-    assert.deepEqual(receipt.ner, { available: false, reason: "model_unavailable" });
-    assert.equal(receipt.verify.status, "pass");
+    assert.equal(run.stdout, "", "missing model never publishes the private rules-only draft");
   } finally {
     rmSync(vault, { recursive: true, force: true });
   }
 });
 
-test("cli: a detector downgrade is caught by the residual net (exit 1, no output)", () => {
+test("cli: a detector downgrade is caught by the residual net and model prerequisite (no output)", async () => {
   const vault = tempDir();
   const matter = "block-m1";
   try {
@@ -364,29 +367,27 @@ test("cli: a detector downgrade is caught by the residual net (exit 1, no output
     // ledger. Run 2 (--no-ner, a detector downgrade): the rules layer cannot
     // see the name, the deliverable would carry it — the ledger-surface
     // residual check must catch the leak and block the delivery.
-    const first = runCli(["scrub", "--matter", matter, "--out", join(vault, "out1.txt")], CLEAN_TEXT, { LCA_VAULT_ROOT: vault });
-    assert.equal(first.status, 0, `first stderr: ${first.stderr}`);
-    assert.ok(existsSync(join(vault, "out1.txt")), "run 1 delivers");
+    const ledger=new CodeLedger(matter),engine=createEngine({mode:'alias',ledger});
+    try{const first=await engine.scrubText(CLEAN_TEXT);assert.equal(first.receipt.ner.available,true);ledger.save(matterLedgerPath(vault,matter));}finally{await engine.dispose();}
     const second = runCli(
       ["scrub", "--matter", matter, "--no-ner", "--out", join(vault, "out2.txt")],
       CLEAN_TEXT,
       { LCA_VAULT_ROOT: vault },
     );
-    assert.equal(second.status, 1, `second stderr: ${second.stderr}`);
-    assert.ok(second.stderr!.includes("delivery check blocked"), `stderr: ${second.stderr}`);
-    assert.ok(second.stderr!.includes("privacy"), `stderr: ${second.stderr}`);
+    assert.equal(second.status, 5, `second stderr: ${second.stderr}`);
+    assert.match(second.stderr!, /ner_disabled/);assert.match(second.stderr!, /verification_failed/);
     assert.equal(existsSync(join(vault, "out2.txt")), false, "a blocked deliverable is never written");
   } finally {
     rmSync(vault, { recursive: true, force: true });
   }
 });
 
-test("cli: --seams produces page markers in the receipt (页码标识)", () => {
+test("cli: page markers remain in private receipts while unreviewed stdout stays empty", async () => {
   const page1 = "第一页电话13812345678。".repeat(4);
   const text = page1 + "第二页证件号110105199003074210。";
   const run = runCli(["scrub", "--no-ner", "--seams", String(page1.length)], text);
-  assert.equal(run.status, 0, `stderr: ${run.stderr}`);
-  const receipt = JSON.parse(run.stderr!.trim()) as ScrubReceipt;
+  assert.equal(run.status, 5, `stderr: ${run.stderr}`);assert.equal(run.stdout, "");
+  const engine=createEngine({ner:false,mode:'partial'});const draft=await engine.scrubText(text,{pageSeams:[page1.length]});await engine.dispose();const receipt=draft.receipt;
   assert.deepEqual(receipt.pageMap, { seams: [page1.length], pages: 2 });
   const phoneSpan = receipt.spans.find((s) => s.action === "partialMask" && s.start < page1.length);
   const idSpan = receipt.spans.find((s) => s.action === "partialMask" && s.start >= page1.length);

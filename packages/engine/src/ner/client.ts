@@ -29,6 +29,7 @@ export type WorkerRequestInput = DistributiveOmit<WorkerRequest, "id">;
 export interface InferMeta {
   modelSource: "vault" | "master";
   modelReleaseTag: string;
+  modelSha256?: string;
   pass1: { segments: number; batches: number; spans: number; inferMs: number };
   pass2: { windows: number; batches: number; spans: number; inferMs: number } | null;
   purityRejected: number;

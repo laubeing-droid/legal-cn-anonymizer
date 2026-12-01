@@ -1,4 +1,17 @@
 {
+  "production_rework_20261201": {
+    "status": "NOT_RELEASABLE",
+    "historical_scoped_pass_is_not_production_acceptance": true,
+    "ledger": "workspace/20261201_生产返工总账-Codex.md",
+    "actual_evidence": {
+      "reviewed_mcp_browser": "workspace/施工门禁/prod-reviewed-sdk-ui.log",
+      "reviewed_native_docx_browser_and_office": "workspace/施工门禁/prod-docx-reviewed-browser.log",
+      "native_render_concurrent_edit_and_cancel": "workspace/施工门禁/prod-review-races.log",
+      "independent_docx_four_actual_counterexamples_rechecked": "workspace/施工门禁/prod-independent-docx-after.log",
+      "legacy_format_freeze_and_limits": "workspace/施工门禁/prod-legacy-freeze-evidence.json"
+    },
+    "unclosed": ["recognition_and_verifier_quality", "all_format_payloads_and_review_delivery", "priority_calibration_and_integration", "clean_offline_Windows", "1000_multiformat_and_8h_endurance", "final_frozen_full_regression"]
+  },
   "construction": "S0-S12",
   "plan_document": "20260828_法律材料本地脱敏系统_S0-S12一次性全量施工总方案_v2.1_脱离Harness生产改造.md",
   "plan_version": "v2.1",

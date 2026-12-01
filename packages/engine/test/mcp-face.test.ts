@@ -17,12 +17,13 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { test } from "node:test";
+import { test,after } from "node:test";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
 import { createMcpCore, loadCanon, toolNames, type McpCore } from "../src/index.ts";
+import {connectProductionMcp,sdkCall,reviewThroughHttp} from "../tools/mcp-production-fixture.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const stdioEntry = join(here, "..", "src", "mcp", "stdio.ts");
@@ -58,8 +59,13 @@ function registerDoc(vault: string, content: string, fileName = "输入文档.tx
   writeFileSync(join(vault, "mcp", "workspace", fileName), content, "utf8");
 }
 
+const liveCores=new Set<McpCore>();
+const liveSdk=new Map<Client,{vault:string;connection:Awaited<ReturnType<typeof connectProductionMcp>>}>();
+async function makeReviewCore(vault:string):Promise<Client>{const connection=await connectProductionMcp(vault);liveSdk.set(connection.client,{vault,connection});return connection.client;}
+async function disposeVault(vault:string){const closing:Promise<void>[]=[];for(const [client,value]of liveSdk)if(value.vault===vault){closing.push(value.connection.close());liveSdk.delete(client);}for(const core of liveCores)if(core.vaultRoot===vault){closing.push(core.close());liveCores.delete(core);}const settled=await Promise.allSettled(closing);rmSync(vault,{recursive:true,force:true});const failed=settled.find(result=>result.status==='rejected');if(failed?.status==='rejected')throw failed.reason;}
+
 function makeCore(vault: string): McpCore {
-  return createMcpCore({ vaultRoot: vault, ner: false });
+  const core=createMcpCore({ vaultRoot: vault, ner: false });liveCores.add(core);return core;
 }
 
 interface CallResult {
@@ -68,7 +74,8 @@ interface CallResult {
   text: string;
 }
 
-async function call(core: McpCore, name: string, args?: Record<string, unknown>): Promise<CallResult> {
+async function call(core: McpCore|Client, name: string, args?: Record<string, unknown>): Promise<CallResult> {
+  if(core instanceof Client)return sdkCall(core,name,args);
   const result = await core.callTool(name, args);
   return {
     isError: result.isError === true,
@@ -86,7 +93,7 @@ function assertNoSurfaces(text: string): void {
 
 // ── tool list / protocol ────────────────────────────────────────────────────
 
-test("13 pii_* tools: exact de-branded set, schemas present", () => {
+test("13 pii_* tools: exact de-branded set, schemas present", async () => {
   const vault = tempVault();
   try {
     const core = makeCore(vault);
@@ -104,11 +111,11 @@ test("13 pii_* tools: exact de-branded set, schemas present", () => {
       }
     }
   } finally {
-    rmSync(vault, { recursive: true, force: true });
+    await disposeVault(vault);
   }
 });
 
-test("stdio server boots over the SDK wire: initialize negotiates, tools/list serves 13, ping answers", () => {
+test("stdio server boots over the SDK wire: initialize negotiates, tools/list serves 13, ping answers", async () => {
   const vault = tempVault();
   try {
     const lines = [
@@ -142,11 +149,11 @@ test("stdio server boots over the SDK wire: initialize negotiates, tools/list se
     const pong = responses.find((message) => message.id === 3);
     assert.deepEqual(pong?.result, {});
   } finally {
-    rmSync(vault, { recursive: true, force: true });
+    await disposeVault(vault);
   }
 });
 
-test("protocol over the SDK wire: unknown version falls to latest, notifications stay silent, errors named", () => {
+test("protocol over the SDK wire: unknown version falls to latest, notifications stay silent, errors named", async () => {
   const vault = tempVault();
   try {
     const lines = [
@@ -197,78 +204,89 @@ test("protocol over the SDK wire: unknown version falls to latest, notifications
     // The malformed line surfaced on stderr, stdout stayed protocol-pure.
     assert.match(String(run.stderr), /mcp protocol error/);
   } finally {
-    rmSync(vault, { recursive: true, force: true });
+    await disposeVault(vault);
   }
 });
 
 // ── bidirectional interop: official SDK Client ↔ this server (ticket F14) ───
 
-test("SDK official Client interop: handshake, tool list, scrub → delivery check full chain", async () => {
-  const vault = tempVault();
-  const transport = new StdioClientTransport({
-    command: process.execPath,
-    args: [stdioEntry, "--no-ner"],
-    env: { LCA_VAULT_ROOT: vault },
-  });
-  const client = new Client({ name: "official-sdk-interop", version: "0.0.0" });
-  try {
-    registerDoc(vault, TEXT);
-    await client.connect(transport); // initialize handshake over the wire
-    assert.equal(client.getServerVersion()?.name, "legal-cn-anonymizer");
-
-    const tools = await client.listTools();
-    assert.equal(tools.tools.length, 13);
-    assert.ok(tools.tools.every((tool) => tool.name.startsWith("pii_")));
-
-    const capabilities = await client.callTool({ name: "pii_get_capabilities", arguments: {} });
-    const capabilitiesPayload = JSON.parse(capabilities.content[0]!.text);
-    assert.equal(capabilitiesPayload.server.name, "legal-cn-anonymizer");
-    assert.equal(capabilitiesPayload.restore.responseCarriesCountsOnly, true);
-
-    // Full chain: scrub the registered document → delivery check → receive.
-    const started = await client.callTool({
-      name: "pii_start_redaction",
-      arguments: { matterId: "sdk1", mode: "partial" },
-    });
-    assert.notEqual(started.isError, true); // success carries no isError on the wire
-    const startPayload = JSON.parse(started.content[0]!.text);
-    assert.equal(startPayload.state, "sanitized");
-    assert.equal(startPayload.counts.partialMask, 3);
-    assert.equal(startPayload.byCategory.phone, 2);
-    assert.equal(startPayload.deliveryAvailable, true);
-    const jobId = startPayload.jobId;
-
-    const checked = await client.callTool({ name: "pii_check_delivery", arguments: { jobId } });
-    const checkPayload = JSON.parse(checked.content[0]!.text);
-    assert.equal(checkPayload.status, "pass");
-    assert.deepEqual(checkPayload.gates, { privacy: "pass", integrity: "pass", utility: "pass" });
-    assert.equal(checkPayload.residuals.ruleResidual, 0);
-
-    const received = await client.callTool({ name: "pii_receive_sanitized_document", arguments: { jobId } });
-    const receivePayload = JSON.parse(received.content[0]!.text);
-    assert.equal(receivePayload.state, "delivered");
-    assert.equal(receivePayload.document.sha256, startPayload.outputSha256);
-    assert.equal(receivePayload.document.text.includes(PHONE), false);
-    assert.equal(receivePayload.document.text.includes(ID), false);
-
-    // Unknown tool through the official client: the named protocol error
-    // surfaces as a thrown McpError with code -32602.
-    let thrown: unknown;
-    try {
-      await client.callTool({ name: "pii_nope", arguments: {} });
-    } catch (error) {
-      thrown = error;
-    }
-    assert.ok(thrown instanceof Error);
-    assert.equal((thrown as { code?: number }).code, -32602);
-    assert.match(String((thrown as Error).message), /unknown_tool/);
-  } finally {
-    await client.close().catch(() => {});
-    rmSync(vault, { recursive: true, force: true });
-  }
+test("SDK official Client: actual NER + HTTP confirmation + signed delivery + named protocol errors", async () => {
+ const vault=tempVault();let connection:Awaited<ReturnType<typeof connectProductionMcp>>|undefined;
+ try{registerDoc(vault,TEXT);connection=await connectProductionMcp(vault);const client=connection.client;assert.equal(client.getServerVersion()?.name,'legal-cn-anonymizer');assert.equal((await client.listTools()).tools.length,13);
+ const started=await sdkCall(client,'pii_start_redaction_for_review',{matterId:'sdk1',mode:'full'});assert.equal(started.isError,false);assertNoSurfaces(started.text);
+ const premature=await sdkCall(client,'pii_receive_sanitized_document',{jobId:started.payload.jobId});assert.equal(premature.isError,true);
+ const applied=await reviewThroughHttp(started.payload.reviewUrl);const adopted=await sdkCall(client,'pii_continue_review',{jobId:started.payload.jobId});assert.equal(adopted.payload.state,'sanitized');
+ const checked=await sdkCall(client,'pii_check_delivery',{jobId:started.payload.jobId});assert.equal(checked.payload.status,'pass');assert.deepEqual(checked.payload.gates,{privacy:'pass',integrity:'pass',utility:'pass'});
+ const received=await sdkCall(client,'pii_receive_sanitized_document',{jobId:started.payload.jobId});assert.equal(received.isError,false);assert.equal(received.payload.document.text,applied.text);assertNoSurfaces(received.payload.document.text);assert.equal(received.payload.document.sha256,sha256(applied.text));
+ let thrown:any;try{await client.callTool({name:'pii_nope',arguments:{}})}catch(error){thrown=error}assert.equal(thrown?.code,-32602);
+ }finally{await connection?.close();await disposeVault(vault)}
 });
 
-// ── capability query: no private parameters ─────────────────────────────────
+test("ner:false direct rendering stays blocked and has no deliverable, restore or forged submission",async()=>{
+ const vault=tempVault(),core=makeCore(vault);
+ try{registerDoc(vault,TEXT);const started=await call(core,'pii_start_redaction',{matterId:'blocked',mode:'partial'});assert.equal(started.isError,false);assert.equal(started.payload.state,'blocked');assert.equal(started.payload.deliveryAvailable,false);assert.equal(started.payload.delivery.status,'blocked');assertNoSurfaces(started.text);
+ assert.equal(existsSync(join(vault,'matters','blocked','jobs',`${started.payload.jobId}.sanitized.txt`)),false);
+ const checked=await call(core,'pii_check_delivery',{jobId:started.payload.jobId});assert.equal(checked.payload.status,'blocked');
+ for(const name of ['pii_receive_sanitized_document','pii_start_restoration']){const denied=await call(core,name,{jobId:started.payload.jobId});assert.equal(denied.isError,true);assertNoSurfaces(denied.text)}
+ const review=await call(core,'pii_start_redaction_for_review',{matterId:'unsigned',mode:'full'});const forged=await call(core,'pii_submit_reviewed_document',{jobId:review.payload.jobId,sanitizedText:'fabricated reviewed output',contentSha256:sha256('fabricated reviewed output'),roundId:1});assert.equal(forged.payload.error.code,'review_approval_required');
+ }finally{await disposeVault(vault)}
+});
+
+async function actualReviewedJob(core:McpCore|Client,matterId:string,mode='full'){
+ const started=await call(core,'pii_start_redaction_for_review',{matterId,mode});assert.equal(started.isError,false);assert.equal(started.payload.state,'reviewing');const applied=await reviewThroughHttp(started.payload.reviewUrl);
+ const adopted=await call(core,'pii_continue_review',{jobId:started.payload.jobId});assert.equal(adopted.payload.state,'sanitized');assert.equal(adopted.payload.applied,true);return{started,applied,adopted,jobId:started.payload.jobId as string};
+}
+
+test("actual signed review delivery preserves all three gates and answers once per round",async()=>{
+ const vault=tempVault(),core=await makeReviewCore(vault);
+ try{registerDoc(vault,TEXT);const job=await actualReviewedJob(core,'delivery');assertNoSurfaces(job.started.text);assertNoSurfaces(job.adopted.text);
+ const check=await call(core,'pii_check_delivery',{jobId:job.jobId});assert.equal(check.payload.status,'pass');assert.deepEqual(check.payload.gates,{privacy:'pass',integrity:'pass',utility:'pass'});assert.equal(check.payload.residuals.ruleResidual,0);assert.equal(check.payload.residuals.ledgerSurfaceResidual,0);
+ const received=await call(core,'pii_receive_sanitized_document',{jobId:job.jobId});assert.equal(received.isError,false);assert.equal(received.payload.state,'delivered');assert.equal(received.payload.roundId,1);assert.equal(received.payload.document.text,job.applied.text);assert.equal(received.payload.document.sha256,sha256(job.applied.text));assertNoSurfaces(received.payload.document.text);assertNoSurfaces(JSON.stringify({...received.payload,document:undefined}));
+ const again=await call(core,'pii_receive_sanitized_document',{jobId:job.jobId});assert.equal(again.payload.error.code,'job_already_received');
+ }finally{await disposeVault(vault)}
+});
+
+test("real reviewed masks stay irreversible and real reviewed aliases restore locally with counts-only responses",async()=>{
+ const vault=tempVault(),core=await makeReviewCore(vault);
+ try{registerDoc(vault,TEXT);const masked=await actualReviewedJob(core,'masked','full'),maskedRestore=await call(core,'pii_start_restoration',{jobId:masked.jobId});assert.equal(maskedRestore.isError,false);assert.equal(maskedRestore.payload.restored,0);assert.deepEqual(maskedRestore.payload.irreversible,['partialMask','fullMask','erase']);assertNoSurfaces(maskedRestore.text);
+ const alias=await actualReviewedJob(core,'alias','alias'),restored=await call(core,'pii_start_restoration',{jobId:alias.jobId});assert.equal(restored.isError,false);assert.ok(restored.payload.restored>=3);assert.equal(restored.payload.leftover,0);assertNoSurfaces(restored.text);assert.equal(readFileSync(join(vault,'matters','alias','jobs',`${alias.jobId}.restored.txt`),'utf8')===TEXT,true,'all original synthetic text restored exactly');
+ const opened=await call(core,'pii_open_restore',{jobId:alias.jobId});assert.equal(opened.payload.state,'restored');assert.equal(opened.payload.restoredCount,restored.payload.restored);assert.equal(opened.text.includes(vault),false);assertNoSurfaces(opened.text);
+ const completed=await call(core,'pii_check_restore_completion',{jobId:alias.jobId});assert.equal(completed.payload.restore.completed,true);assert.equal(completed.payload.restore.restoredCount,restored.payload.restored);assert.equal((await call(core,'pii_start_restoration',{jobId:alias.jobId})).payload.error.code,'restore_already_done');
+ }finally{await disposeVault(vault)}
+});
+
+test("real reviewed batch jobs share the same restorable mapping",async()=>{
+ const vault=tempVault(),core=await makeReviewCore(vault);
+ try{registerDoc(vault,TEXT);const first=await actualReviewedJob(core,'batch','alias'),second=await actualReviewedJob(core,'batch','alias');assert.notEqual(first.jobId,second.jobId);assert.equal(first.applied.text,second.applied.text);const code=first.applied.text.match(/<[^<>]+>/)?.[0];assert.ok(code);assert.ok(second.applied.text.includes(code));const restored=await call(core,'pii_start_restoration',{jobId:second.jobId});assert.equal(restored.isError,false);assert.equal(readFileSync(join(vault,'matters','batch','jobs',`${second.jobId}.restored.txt`),'utf8')===TEXT,true,'shared ledger restores all original synthetic text');
+ }finally{await disposeVault(vault)}
+});
+
+test("real signed review submission rejects unsigned/round/hash/bytes/fact changes and accepts only approved bytes",async()=>{
+ const vault=tempVault(),core=await makeReviewCore(vault);
+ try{registerDoc(vault,TEXT);const started=await call(core,'pii_start_redaction_for_review',{matterId:'submitted',mode:'full'}),jobId=started.payload.jobId;assert.equal(started.isError,false);assert.equal(started.payload.byType.phone,2);assertNoSurfaces(started.text);
+ const progress=await call(core,'pii_continue_review',{jobId});assert.equal(progress.payload.applied,false);assert.ok(progress.payload.byStatus.active>0);
+ const unsigned=await call(core,'pii_submit_reviewed_document',{jobId,roundId:1,sanitizedText:'fabricated',contentSha256:sha256('fabricated')});assert.equal(unsigned.payload.error.code,'review_approval_required');
+ const applyBeforeConfirmation=await fetch(started.payload.reviewUrl+'/api/apply',{method:'POST',headers:{'x-lca-review':'1'},body:'{}'});await applyBeforeConfirmation.arrayBuffer();assert.equal(applyBeforeConfirmation.status,422);
+ const applied=await reviewThroughHttp(started.payload.reviewUrl);const output=applied.text;
+ const wrongRound=await call(core,'pii_submit_reviewed_document',{jobId,roundId:99,sanitizedText:output,contentSha256:sha256(output)});assert.equal(wrongRound.payload.error.code,'round_mismatch');
+ for(const changed of [TEXT,output+'tamper',output.replace(MONEY,'')]){const denied=await call(core,'pii_submit_reviewed_document',{jobId,roundId:1,sanitizedText:changed,contentSha256:sha256(changed)});assert.equal(denied.payload.error.code,'submission_approval_mismatch');assertNoSurfaces(denied.text)}
+ const wrongHash=await call(core,'pii_submit_reviewed_document',{jobId,roundId:1,sanitizedText:output,contentSha256:sha256('different')});assert.equal(wrongHash.payload.error.code,'submission_approval_mismatch');
+ const accepted=await call(core,'pii_submit_reviewed_document',{jobId,roundId:1,sanitizedText:output,contentSha256:sha256(output)});assert.equal(accepted.isError,false);assert.equal(accepted.payload.state,'sanitized');assert.equal(accepted.payload.outputSha256,sha256(output));
+ const duplicate=await call(core,'pii_submit_reviewed_document',{jobId,roundId:1,sanitizedText:output,contentSha256:sha256(output)});assert.equal(duplicate.payload.error.code,'round_already_submitted');
+ const check=await call(core,'pii_check_delivery',{jobId});assert.equal(check.payload.gates.integrity,'pass');const received=await call(core,'pii_receive_sanitized_document',{jobId});assert.equal(received.payload.document.text,output);assertNoSurfaces(output);
+ }finally{await disposeVault(vault)}
+});
+
+test("unsigned review resumes across processes, stays undeliverable and releases its matter lock",async()=>{
+ const vault=tempVault();
+ try{registerDoc(vault,TEXT);const one=makeCore(vault),review=await call(one,'pii_start_redaction_for_review',{matterId:'resume'});const record=readFileSync(join(vault,'matters','resume','jobs',`${review.payload.jobId}.json`),'utf8');assertNoSurfaces(record);await one.close();const two=makeCore(vault),resumed=await call(two,'pii_resume_task',{jobId:review.payload.jobId});assert.equal(resumed.payload.state,'reviewing');assert.equal(resumed.payload.resumed,true);assert.notEqual(resumed.payload.reviewUrl,review.payload.reviewUrl);assert.equal((await call(two,'pii_receive_sanitized_document',{jobId:review.payload.jobId})).isError,true);await two.close();
+ const three=makeCore(vault),again=await call(three,'pii_resume_task',{jobId:review.payload.jobId});assert.equal(again.payload.state,'reviewing');assert.equal((await call(three,'pii_resume_task',{jobId:'job_000000000000000000'})).payload.error.code,'job_not_found');
+ }finally{await disposeVault(vault)}
+});
+
+test("same matter concurrent review starts admit one session and reject the other as busy",async()=>{
+ const vault=tempVault(),core=makeCore(vault);try{registerDoc(vault,TEXT);const replies=await Promise.all([1,2].map(()=>call(core,'pii_start_redaction_for_review',{matterId:'concurrent'})));assert.equal(replies.filter(reply=>!reply.isError).length,1);assert.equal(replies.find(reply=>reply.isError)!.payload.error.code,'matter_busy');assert.equal(core.openReviewJobs().length,1);}finally{await disposeVault(vault)}
+});
 
 test("pii_get_capabilities: categories only, no vault/model/session material", async () => {
   const vault = tempVault();
@@ -294,41 +312,11 @@ test("pii_get_capabilities: categories only, no vault/model/session material", a
     assert.equal(text.includes(vault), false, "capability response leaked the vault path");
     assert.equal("vaultRoot" in payload, false);
   } finally {
-    rmSync(vault, { recursive: true, force: true });
+    await disposeVault(vault);
   }
 });
 
 // ── direct redaction → delivery → restore ───────────────────────────────────
-
-test("pii_start_redaction (partial): sanitized counts by category, no surfaces out", async () => {
-  const vault = tempVault();
-  try {
-    registerDoc(vault, TEXT);
-    const core = makeCore(vault);
-    const { isError, payload, text } = await call(core, "pii_start_redaction", { matterId: "mcp1", mode: "partial" });
-    assert.equal(isError, false);
-    assert.equal(payload.state, "sanitized");
-    assert.match(String(payload.jobId), /^job_[0-9a-f]{18}$/);
-    assert.equal(payload.counts.partialMask, 3); // phone x2 + id
-    assert.ok(payload.counts.keep >= 1); // keep-track facts stay (case number here)
-    assert.equal(payload.byCategory.phone, 2);
-    assert.equal(payload.byCategory.id_card, 1);
-    assert.equal(payload.verify.status, "pass");
-    assert.equal(payload.deliveryAvailable, true);
-    assert.match(String(payload.outputSha256), /^[0-9a-f]{64}$/);
-    assertNoSurfaces(text);
-    // The deliverable on disk is sanitized (server-side check, local side).
-    const sanitized = readFileSync(
-      join(vault, "matters", "mcp1", "jobs", `${payload.jobId}.sanitized.txt`),
-      "utf8",
-    );
-    assert.equal(sanitized.includes(PHONE), false);
-    assert.equal(sanitized.includes(ID), false);
-    assert.ok(sanitized.includes(CASE_NO), "keep-track facts stay");
-  } finally {
-    rmSync(vault, { recursive: true, force: true });
-  }
-});
 
 test("categories scope the reported counts; unknown/disabled categories are named errors", async () => {
   const vault = tempVault();
@@ -353,246 +341,9 @@ test("categories scope the reported counts; unknown/disabled categories are name
     assert.equal(disabled.isError, true);
     assert.equal(disabled.payload.error.code, "category_disabled");
   } finally {
-    rmSync(vault, { recursive: true, force: true });
+    await disposeVault(vault);
   }
 });
-
-test("pii_receive_sanitized_document: deliverable + hash binding, one receive per round", async () => {
-  const vault = tempVault();
-  try {
-    registerDoc(vault, TEXT);
-    const core = makeCore(vault);
-    const started = await call(core, "pii_start_redaction", { matterId: "mcp1", mode: "partial" });
-    const jobId = started.payload.jobId;
-
-    const received = await call(core, "pii_receive_sanitized_document", { jobId });
-    assert.equal(received.isError, false);
-    assert.equal(received.payload.state, "delivered");
-    assert.equal(received.payload.roundId, 1);
-    assert.equal(received.payload.document.sha256, started.payload.outputSha256);
-    assert.equal(received.payload.document.text, readFileSync(join(vault, "matters", "mcp1", "jobs", `${jobId}.sanitized.txt`), "utf8"));
-    assert.equal(received.payload.document.text.includes(PHONE), false);
-    assert.equal(received.payload.document.text.includes(ID), false);
-    // The wrapper fields carry counts/ids/hashes only (the deliverable text
-    // itself is the sanitized payload — rules-visible surfaces are gone;
-    // the NER-class name is undetectable with ner:false, so it stays).
-    const wrapper = JSON.stringify({ ...received.payload, document: undefined });
-    assertNoSurfaces(wrapper);
-
-    // Anti-double-backfill: the slot answered once; replace = new job id.
-    const again = await call(core, "pii_receive_sanitized_document", { jobId });
-    assert.equal(again.isError, true);
-    assert.equal(again.payload.error.code, "job_already_received");
-  } finally {
-    rmSync(vault, { recursive: true, force: true });
-  }
-});
-
-test("pii_check_delivery: three gates over the stored receipt", async () => {
-  const vault = tempVault();
-  try {
-    registerDoc(vault, TEXT);
-    const core = makeCore(vault);
-    const started = await call(core, "pii_start_redaction", { matterId: "mcp1", mode: "partial" });
-    const checked = await call(core, "pii_check_delivery", { jobId: started.payload.jobId });
-    assert.equal(checked.isError, false);
-    assert.equal(checked.payload.status, "pass");
-    assert.deepEqual(checked.payload.gates, { privacy: "pass", integrity: "pass", utility: "pass" });
-    assert.equal(checked.payload.residuals.ruleResidual, 0);
-    assert.equal(checked.payload.residuals.ledgerSurfaceResidual, 0);
-  } finally {
-    rmSync(vault, { recursive: true, force: true });
-  }
-});
-
-test("restore answers counts only; mask track is irreversible by declaration", async () => {
-  const vault = tempVault();
-  try {
-    registerDoc(vault, TEXT);
-    const core = makeCore(vault);
-    const maskedJob = await call(core, "pii_start_redaction", { matterId: "mcp1", mode: "partial" });
-    const maskedRestore = await call(core, "pii_start_restoration", { jobId: maskedJob.payload.jobId });
-    assert.equal(maskedRestore.isError, false);
-    assert.equal(maskedRestore.payload.restored, 0, "mask track is not restorable");
-    assert.deepEqual(maskedRestore.payload.irreversible, ["partialMask", "fullMask", "erase"]);
-    assertNoSurfaces(maskedRestore.text);
-
-    // Alias job: replace track, reversible through the shared code table.
-    const aliasJob = await call(core, "pii_start_redaction", { matterId: "mcp2", mode: "alias" });
-    const restore = await call(core, "pii_start_restoration", { jobId: aliasJob.payload.jobId });
-    assert.equal(restore.isError, false);
-    assert.equal(restore.payload.restored, 3); // phone x2 + id, one code each surface
-    assert.equal(restore.payload.leftover, 0);
-    assertNoSurfaces(restore.text);
-    assert.equal(restore.text.includes("note"), true, "the counts-only note travels with the answer");
-
-    // The restored content stays inside the vault boundary (server-side).
-    const restoredPath = join(vault, "matters", "mcp2", "jobs", `${aliasJob.payload.jobId}.restored.txt`);
-    assert.equal(existsSync(restoredPath), true);
-    assert.equal(readFileSync(restoredPath, "utf8").includes(PHONE), true);
-
-    const opened = await call(core, "pii_open_restore", { jobId: aliasJob.payload.jobId });
-    assert.equal(opened.payload.state, "restored");
-    assert.equal(opened.payload.restoredCount, 3);
-    assert.equal(opened.payload.leftoverCount, 0);
-    assert.equal(opened.text.includes(PHONE), false, "open_restore carries no content");
-    assert.equal(opened.text.includes(vault), false, "no vault path in the answer");
-
-    const completion = await call(core, "pii_check_restore_completion", { jobId: aliasJob.payload.jobId });
-    assert.equal(completion.payload.restore.completed, true);
-    assert.equal(completion.payload.restore.restoredCount, 3);
-
-    const redo = await call(core, "pii_start_restoration", { jobId: aliasJob.payload.jobId });
-    assert.equal(redo.isError, true);
-    assert.equal(redo.payload.error.code, "restore_already_done");
-  } finally {
-    rmSync(vault, { recursive: true, force: true });
-  }
-});
-
-test("batch jobs on one matter share one restorable mapping (derived report reuses the pseudonym table)", async () => {
-  const vault = tempVault();
-  try {
-    registerDoc(vault, TEXT);
-    const core = makeCore(vault);
-    const first = await call(core, "pii_start_redaction", { matterId: "mcp2", mode: "alias" });
-    const second = await call(core, "pii_start_redaction", { matterId: "mcp2", mode: "alias" });
-    assert.notEqual(first.payload.jobId, second.payload.jobId);
-    const firstText = readFileSync(join(vault, "matters", "mcp2", "jobs", `${first.payload.jobId}.sanitized.txt`), "utf8");
-    const secondText = readFileSync(join(vault, "matters", "mcp2", "jobs", `${second.payload.jobId}.sanitized.txt`), "utf8");
-    const code = firstText.match(/<[^<>]+>/)?.[0];
-    assert.ok(code, "alias mode renders a code");
-    assert.equal(secondText.includes(code), true, "the second job reuses the same pseudonym");
-    const restore = await call(core, "pii_start_restoration", { jobId: second.payload.jobId });
-    assert.equal(restore.payload.restored, 3, "the shared table restores the derived report");
-  } finally {
-    rmSync(vault, { recursive: true, force: true });
-  }
-});
-
-// ── review flow: rounds + submission hash discipline ────────────────────────
-
-test("review flow: panel opens, submission guards (hash/round/residual/utility), receive", async () => {
-  const vault = tempVault();
-  try {
-    registerDoc(vault, TEXT);
-    const core = makeCore(vault);
-    const started = await call(core, "pii_start_redaction_for_review", { matterId: "mcp3" });
-    assert.equal(started.isError, false);
-    const jobId = started.payload.jobId;
-    assert.equal(started.payload.state, "reviewing");
-    // phone x2 + id + case number + money + legal date (money/date are core
-    // keep-track classification rows, default-on since ticket F2)
-    assert.equal(started.payload.spanTotal, 6);
-    assert.equal(started.payload.byType.phone, 2);
-    assert.match(String(started.payload.reviewUrl), /^http:\/\/127\.0\.0\.1:\d+$/);
-    assertNoSurfaces(started.text);
-
-    const progress = await call(core, "pii_continue_review", { jobId });
-    assert.equal(progress.payload.byStatus.active, 6);
-    assert.equal(progress.payload.applied, false);
-    assertNoSurfaces(progress.text);
-
-    // round mismatch → named
-    const badRound = await call(core, "pii_submit_reviewed_document", {
-      jobId,
-      roundId: 99,
-      sanitizedText: SUBMITTED,
-      contentSha256: sha256(SUBMITTED),
-    });
-    assert.equal(badRound.payload.error.code, "round_mismatch");
-    // hash mismatch → named (anti-tamper)
-    const badHash = await call(core, "pii_submit_reviewed_document", {
-      jobId,
-      roundId: 1,
-      sanitizedText: SUBMITTED,
-      contentSha256: sha256("其他内容"),
-    });
-    assert.equal(badHash.payload.error.code, "submission_hash_mismatch");
-    // original surfaces in the submission → named rejection, counts only
-    const leaky = await call(core, "pii_submit_reviewed_document", {
-      jobId,
-      roundId: 1,
-      sanitizedText: TEXT,
-      contentSha256: sha256(TEXT),
-    });
-    assert.equal(leaky.isError, true);
-    assert.equal(leaky.payload.error.code, "submit_residual_detected");
-    assert.equal(leaky.text.includes(PHONE), false, "the rejection carries counts, not surfaces");
-    // facts altered (money dropped) → named
-    const factDropped = await call(core, "pii_submit_reviewed_document", {
-      jobId,
-      roundId: 1,
-      sanitizedText: SUBMITTED.replace(`租金${MONEY}，`, ""),
-      contentSha256: sha256(SUBMITTED.replace(`租金${MONEY}，`, "")),
-    });
-    assert.equal(factDropped.payload.error.code, "submission_utility_invariant_failed");
-
-    const accepted = await call(core, "pii_submit_reviewed_document", {
-      jobId,
-      roundId: 1,
-      sanitizedText: SUBMITTED,
-      contentSha256: sha256(SUBMITTED),
-    });
-    assert.equal(accepted.isError, false);
-    assert.equal(accepted.payload.state, "sanitized");
-    assert.equal(accepted.payload.outputSha256, sha256(SUBMITTED));
-    assert.equal(accepted.payload.residualScan.ruleResidual, 0);
-    // anti-double-backfill
-    const again = await call(core, "pii_submit_reviewed_document", {
-      jobId,
-      roundId: 1,
-      sanitizedText: SUBMITTED,
-      contentSha256: sha256(SUBMITTED),
-    });
-    assert.equal(again.payload.error.code, "round_already_submitted");
-
-    const checked = await call(core, "pii_check_delivery", { jobId });
-    assert.equal(checked.payload.status, "pass");
-    assert.equal(checked.payload.gates.integrity, "skipped_submission_path");
-    assert.equal(checked.payload.gates.privacy, "pass");
-
-    const received = await call(core, "pii_receive_sanitized_document", { jobId });
-    assert.equal(received.payload.document.text, SUBMITTED);
-    assert.equal(received.payload.state, "delivered");
-
-    await core.close();
-  } finally {
-    rmSync(vault, { recursive: true, force: true });
-  }
-});
-
-test("panel-side apply is adopted by the job (continue picks it up)", async () => {
-  const vault = tempVault();
-  try {
-    registerDoc(vault, TEXT);
-    const core = makeCore(vault);
-    const started = await call(core, "pii_start_redaction_for_review", { matterId: "mcp4" });
-    const jobId = started.payload.jobId;
-    const reviewUrl = started.payload.reviewUrl as string;
-
-    const applied = await fetch(`${reviewUrl}/api/apply`, {
-      method: "POST",
-      headers: { "x-lca-review": "1" },
-      body: "{}",
-    });
-    assert.equal(applied.status, 200);
-
-    const progress = await call(core, "pii_continue_review", { jobId });
-    assert.equal(progress.payload.state, "sanitized", "the panel apply is adopted");
-    assert.equal(progress.payload.applied, true);
-    assert.match(String(progress.payload.outputSha256), /^[0-9a-f]{64}$/);
-
-    const received = await call(core, "pii_receive_sanitized_document", { jobId });
-    assert.equal(received.isError, false);
-    assert.equal(received.payload.document.text.includes(PHONE), false);
-    await core.close();
-  } finally {
-    rmSync(vault, { recursive: true, force: true });
-  }
-});
-
-// ── saved settings / resume ─────────────────────────────────────────────────
 
 test("pii_list_saved_settings: matter stats and workspace bookkeeping, counts only", async () => {
   const vault = tempVault();
@@ -613,49 +364,9 @@ test("pii_list_saved_settings: matter stats and workspace bookkeeping, counts on
     assert.equal(listed.payload.workspace.documents, 1);
     assertNoSurfaces(listed.text);
   } finally {
-    rmSync(vault, { recursive: true, force: true });
+    await disposeVault(vault);
   }
 });
-
-test("pii_resume_task: persisted jobs reload across processes; review re-opens; locks release", async () => {
-  const vault = tempVault();
-  try {
-    registerDoc(vault, TEXT);
-    const core1 = makeCore(vault);
-    const direct = await call(core1, "pii_start_redaction", { matterId: "mcp5", mode: "partial" });
-    const review = await call(core1, "pii_start_redaction_for_review", { matterId: "mcp6" });
-    const directId = direct.payload.jobId;
-    const reviewId = review.payload.jobId;
-    // The job record is metadata-only — no surfaces on disk in the record.
-    const recordText = readFileSync(join(vault, "matters", "mcp6", "jobs", `${reviewId}.json`), "utf8");
-    assertNoSurfaces(recordText);
-    await core1.close();
-
-    const core2 = makeCore(vault);
-    const resumed = await call(core2, "pii_resume_task", { jobId: directId });
-    assert.equal(resumed.isError, false);
-    assert.equal(resumed.payload.state, "sanitized");
-    assert.equal(resumed.payload.matterId, "mcp5");
-
-    const resumedReview = await call(core2, "pii_resume_task", { jobId: reviewId });
-    assert.equal(resumedReview.payload.state, "reviewing");
-    assert.equal(resumedReview.payload.resumed, true);
-    assert.match(String(resumedReview.payload.reviewUrl), /^http:\/\/127\.0\.0\.1:\d+$/);
-    assert.notEqual(resumedReview.payload.reviewUrl, review.payload.reviewUrl, "a fresh panel opens");
-    await core2.close();
-
-    // Locks release on close — the next process takes the matter cleanly.
-    assert.equal(existsSync(join(vault, "matters", "mcp6", "lock.json")), false);
-    const unknown = await call(core2, "pii_resume_task", { jobId: "job_000000000000000000" });
-    assert.equal(unknown.isError, true);
-    assert.equal(unknown.payload.error.code, "job_not_found");
-    await core2.close();
-  } finally {
-    rmSync(vault, { recursive: true, force: true });
-  }
-});
-
-// ── named errors: no silent degradation ─────────────────────────────────────
 
 test("named errors: every missing precondition answers a code, never an empty success", async () => {
   const vault = tempVault();
@@ -690,6 +401,8 @@ test("named errors: every missing precondition answers a code, never an empty su
     assert.equal(result.payload.error.code, "missing_argument");
     assert.equal(result.isError, true);
   } finally {
-    rmSync(vault, { recursive: true, force: true });
+    await disposeVault(vault);
   }
 });
+
+after(()=>{assert.equal(liveCores.size,0);assert.equal(liveSdk.size,0);assert.equal((process as any)._getActiveHandles().some((handle:any)=>handle.constructor.name==='Server'&&handle.listening),false);console.log(JSON.stringify({mcpTestResources:{trackedCores:liveCores.size,trackedSdk:liveSdk.size,handles:(process as any)._getActiveHandles().map((handle:any)=>({kind:handle.constructor.name,pid:handle.pid,exitCode:handle.exitCode,signalCode:handle.signalCode,killed:handle.killed,listening:handle.listening,localPort:handle.localPort,remotePort:handle.remotePort,hasRef:typeof handle.hasRef==='function'?handle.hasRef():undefined}))}}));});

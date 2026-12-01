@@ -39,12 +39,12 @@ function tempVault(): string {
 }
 
 /** Rules-only engine + matter record handles over a temp vault. */
-function makeSession(vault: string, matterId: string) {
+function makeSession(vault: string, matterId: string, ner = false) {
   const ledgerPath = matterLedgerPath(vault, matterId);
   const ledger = CodeLedger.loadOrCreate(ledgerPath, matterId);
   const archivePath = reviewEventsPath(vault, matterId);
   const archive = ReviewArchive.loadOrCreate(archivePath, matterId);
-  const engine = createEngine({ mode: "alias", ledger, ner: false, file: "合成.txt" });
+  const engine = createEngine({ mode: "alias", ledger, ner, file: "合成.txt" });
   return { engine, ledger, ledgerPath, archive, archivePath };
 }
 
@@ -381,13 +381,15 @@ test("review server: full human-review walkthrough over HTTP", async () => {
   const outFile = join(vault, "合同-合成.sanitized.txt");
   writeFileSync(inFile, TEXT, "utf8");
   let serverHandle: Awaited<ReturnType<typeof startReviewServer>> | null = null;
+  let reviewEngine: ReturnType<typeof createEngine> | undefined;
   try {
-    const { engine, ledger, ledgerPath, archive } = makeSession(vault, "m10");
+    const { engine, ledger, ledgerPath, archive } = makeSession(vault, "m10", true);
+    reviewEngine = engine;
     const detection = await detectWith(engine, TEXT);
     const session = new ReviewSession({
       text: TEXT, detection, mode: "alias", ledger, archive, file: "合同-合成.txt",
     });
-    serverHandle = await startReviewServer({ session, engine, outPath: outFile, ledgerPath, port: 0 });
+    serverHandle = await startReviewServer({ session, engine, outPath: outFile, ledgerPath, vaultRoot: vault, port: 0 });
     const base = serverHandle.url;
 
     // panel page served
@@ -422,6 +424,9 @@ test("review server: full human-review walkthrough over HTTP", async () => {
     const idIndex = spans.find((s) => s.type === "id_card")!.index;
     const idCode = spans.find((s) => s.type === "id_card")!.code!;
     const nameStart = TEXT.indexOf(NAME);
+
+    const detectedName = session.spansView().find((s) => s.start === nameStart && s.end === nameStart + NAME.length);
+    if (detectedName) assert.equal((await post("/api/decision", { op: "drop", index: detectedName.index })).status, 200);
 
     const confirmRes = await post("/api/decision", { op: "confirm", index: phoneIndex });
     assert.equal(confirmRes.status, 200);
@@ -464,9 +469,12 @@ test("review server: full human-review walkthrough over HTTP", async () => {
     assert.equal(badPatch.status, 422);
     assert.match(badPatch.data.error as string, /review_patch_overlap/);
 
+    // Every edit invalidates prior confirmations. Confirm the final active plan.
+    const confirmed = session.spansView().filter((s) => s.status === "active");
+    for (const span of confirmed) assert.equal((await post("/api/decision", { op: "confirm", index: span.index })).status, 200);
     // apply: the reviewed plan is rendered and written out
     const applyRes = await post("/api/apply", {});
-    assert.equal(applyRes.status, 200);
+    assert.equal(applyRes.status, 200, JSON.stringify(applyRes.data));
     const applyData = applyRes.data as { counts: Record<string, number>; output: string; text: string };
     assert.equal(applyData.counts.code, 1);
     assert.ok(applyData.text.includes("原告<原告A>"));
@@ -490,7 +498,7 @@ test("review server: full human-review walkthrough over HTTP", async () => {
     };
     const kinds = raw.events.map((e) => e.kind);
     assert.deepEqual(kinds, [
-      "session_open", "confirm", "exempt", "patch_add", "annotate", "rename_code", "undo", "redo", "apply",
+      "session_open", ...(detectedName ? ["drop"] : []), "confirm", "exempt", "patch_add", "annotate", "rename_code", "undo", "redo", ...confirmed.map(() => "confirm"), "apply",
     ]);
     assert.ok(raw.events.every((e, i) => e.seq === i + 1));
     assert.deepEqual(raw.whitelist.map((w) => w.surface), [PHONE]);
@@ -503,6 +511,7 @@ test("review server: full human-review walkthrough over HTTP", async () => {
   } finally {
     serverHandle?.close();
     await serverHandle?.closed;
+    await reviewEngine?.dispose();
     rmSync(vault, { recursive: true, force: true });
   }
 });
@@ -518,7 +527,6 @@ test("cli: lca review serves the panel, archives decisions, exits 0 on shutdown"
     "--matter", "cli-m1",
     "--in", inFile,
     "--out", outFile,
-    "--no-ner",
   ], {
     env: { ...process.env, LCA_VAULT_ROOT: vault },
     stdio: ["ignore", "pipe", "pipe"],
@@ -548,14 +556,18 @@ test("cli: lca review serves the panel, archives decisions, exits 0 on shutdown"
       }).then(async (r) => ({ status: r.status, data: (await r.json()) as Record<string, unknown> }));
 
     const state = await fetch(`${base}/api/state`).then((r) => r.json()) as {
-      spans: { index: number; type: string }[];
+      spans: { index: number; type: string; start: number; end: number; status: string }[];
     };
     const idIndex = state.spans.find((s) => s.type === "id_card")!.index;
+    const detectedName = state.spans.find((s) => s.start === TEXT.indexOf(NAME) && s.end === TEXT.indexOf(NAME) + NAME.length);
+    if (detectedName) assert.equal((await post("/api/decision", { op: "drop", index: detectedName.index })).status, 200);
     const patchRes = await post("/api/decision", {
       op: "patch_add", start: TEXT.indexOf(NAME), end: TEXT.indexOf(NAME) + NAME.length,
       type: "name", action: "code",
     });
     assert.equal(patchRes.status, 200);
+    const finalState = await fetch(`${base}/api/state`).then((r) => r.json()) as typeof state;
+    for (const span of finalState.spans.filter((s) => s.status === "active")) assert.equal((await post("/api/decision", { op: "confirm", index: span.index })).status, 200);
     const applyRes = await post("/api/apply", {});
     assert.equal(applyRes.status, 200, `apply: ${JSON.stringify(applyRes.data)}`);
     assert.ok(applyDataIncludes(applyRes.data, "原告<原告A>"));

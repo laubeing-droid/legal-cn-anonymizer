@@ -66,10 +66,10 @@ export function parseCfb(input: Uint8Array): CfbFile {
   if (sectorShift !== expectedShift) throw new Error(`cfb_bad_sector_shift:${sectorShift}`);
   if (u16(input, 0x20) !== 6) throw new Error("cfb_bad_mini_sector_shift");
   const sectorSize = 1 << sectorShift;
-  if (input.length < 512 + sectorSize) throw new Error("cfb_too_short");
+  if (input.length < sectorSize * 2) throw new Error("cfb_too_short");
 
   const sector = (n: number): Uint8Array => {
-    const start = 512 + n * sectorSize;
+    const start = sectorSize + n * sectorSize;
     const out = input.subarray(start, start + sectorSize);
     if (out.length !== sectorSize) throw new Error(`cfb_sector_short:${n}`);
     return out;
@@ -121,11 +121,19 @@ export function parseCfb(input: Uint8Array): CfbFile {
     const guard = fat.length + 8;
     while (!isSpecialSector(s)) {
       if (s >= fat.length) throw new Error(`cfb_chain_bad_sector:${s}`);
-      parts.push(sector(s));
+      const startOffset=sectorSize+s*sectorSize;
+      const available=input.subarray(startOffset,startOffset+sectorSize);
+      // Word can omit unused EOF padding of its last data sector. Declared
+      // stream bytes must all exist, and metadata/unterminated chains stay strict.
+      if(available.length!==sectorSize && (size===undefined || fat[s]!==ENDOFCHAIN || seen*sectorSize+available.length<size)) {
+        throw new Error(`cfb_sector_short:${s}`);
+      }
+      parts.push(available);
       s = fat[s]!;
       seen += 1;
       if (seen > guard) throw new Error("cfb_fat_cycle");
     }
+    if (s !== ENDOFCHAIN) throw new Error("cfb_chain_unterminated");
     const all = concat(parts);
     if (size !== undefined) {
       if (all.length < size) throw new Error("cfb_chain_short");
@@ -182,6 +190,7 @@ export function parseCfb(input: Uint8Array): CfbFile {
       seen += 1;
       if (seen > guard) throw new Error("cfb_minifat_cycle");
     }
+    if (m !== ENDOFCHAIN) throw new Error("cfb_minichain_unterminated");
     const all = concat(parts);
     if (all.length < size) throw new Error("cfb_minichain_short");
     return all.subarray(0, size);

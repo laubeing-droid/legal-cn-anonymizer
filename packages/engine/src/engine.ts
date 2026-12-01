@@ -37,6 +37,7 @@
 // output hash binding.
 
 import { createHash } from "node:crypto";
+import { arbitratePrioritySpans, calibratedTier, ruleSignal, type EntropyCalibration, type PriorityResult, type PrioritySpan } from "./priority.ts";
 import { actionFor, type Action, type Mode, type Track } from "./modes.ts";
 import {
   dedupeConfirmedFirst,
@@ -50,7 +51,7 @@ import {
   scanCustomRules,
   type CompiledCustomRules,
 } from "./rules/custom.ts";
-import { loadCanon, type Canon } from "./rules/canon.ts";
+import { loadCanon, type Canon, type CanonLoadOptions } from "./rules/canon.ts";
 import { CodeLedger, type LedgerStats, type SurfaceKey } from "./ledger/ledger.ts";
 import { creatorTag } from "./identity.ts";
 import { nullReviewSink, type ReviewSink } from "./review/hook.ts";
@@ -94,6 +95,8 @@ export function modelSpanTier(entropy: number | undefined): "modelConfirmed" | "
 }
 
 export interface ReceiptSpan {
+  sourceSpans?: PriorityResult["sourceSpans"];
+  reviewRequired?: boolean;
   start: number;
   end: number;
   type: string;
@@ -181,7 +184,9 @@ export function assessDelivery(receipt: ScrubReceipt): {
   if (receipt.verify.status !== "pass") reasons.push("verification_failed");
   if (reasons.length) return { status: "blocked", reasons };
   if (!receipt.verify.coverage.heterogeneousNerVerifier) reasons.push("independent_semantic_verifier_unavailable");
-  if (receipt.spans.some(span => span.provenance === "checksumCandidate" || span.provenance === "defaultMasked")) {
+  else if (receipt.verify.coverage.semanticVerifierQualified !== true) reasons.push("independent_semantic_verifier_unqualified");
+  if ((receipt.verify.semantic?.residualCount ?? 0) > 0) reasons.push("semantic_residual_candidates");
+  if (receipt.spans.some(span => span.reviewRequired || span.provenance === "checksumCandidate" || span.provenance === "defaultMasked")) {
     reasons.push("unresolved_review_candidates");
   }
   return { status: reasons.length ? "review_required" : "ready", reasons };
@@ -204,6 +209,8 @@ export interface NerEngineOptions {
 // so the reviewed view and the rendered output always agree) and the honest
 // three-tier provenance of the station-3 arbitration.
 export interface DetectedSpan {
+  sourceSpans?: PriorityResult["sourceSpans"];
+  reviewRequired?: boolean;
   start: number;
   end: number;
   type: string;
@@ -229,6 +236,8 @@ export interface DetectResult {
 /** One span in a review render plan: an explicit action per span (the global
  *  mode is already baked in by the session, per-span overrides applied). */
 export interface RenderPlanSpan {
+  sourceSpans?: PriorityResult["sourceSpans"];
+  reviewRequired?: boolean;
   start: number;
   end: number;
   type: string;
@@ -244,6 +253,8 @@ export interface RenderPlanSpan {
 }
 
 export interface RenderPlan {
+  /** Explicit human dispositions; vault-only original offsets, never surfaces. */
+  exemptions?: readonly { start: number; end: number }[];
   spans: readonly RenderPlanSpan[];
   ner: NerReceipt;
   nerMeta?: InferMeta;
@@ -265,6 +276,12 @@ export interface ScrubTextOptions {
 }
 
 export interface EngineOptions {
+  calibration?: EntropyCalibration;
+  strictReview?: boolean;
+  /** Explicit category switches; omitted preserves the owner-approved defaults. */
+  rules?: CanonLoadOptions;
+  /** Explicit offline independent-verifier asset; never downloaded at runtime. */
+  semanticVerifierDir?: string;
   mode?: Mode;
   reviewSink?: ReviewSink;
   /** NER wiring: false disables; omitted/true uses default model resolution. */
@@ -322,6 +339,8 @@ function nerCategory(canon: Canon, nerType: string): { type: string; label: stri
 }
 
 interface MergedSpan {
+  sourceSpans?: PriorityResult["sourceSpans"];
+  reviewRequired?: boolean;
   start: number;
   end: number;
   type: string;
@@ -380,11 +399,9 @@ export function mergeRuleAndNerSpans(
   ruleSpans: readonly RuleSpan[],
   nerSpans: readonly NerSpan[],
   canon: Canon,
+  options: { calibration?: EntropyCalibration; modelSha256?: string; strictReview?: boolean } = {},
 ): MergedSpan[] {
-  interface Candidate extends MergedSpan {
-    rank: number;
-  }
-  const candidates: Candidate[] = [
+  const candidates: PrioritySpan[] = [
     ...ruleSpans.map((span) => {
       const checksumCandidate = isChecksumCandidate(span);
       return {
@@ -398,45 +415,40 @@ export function mergeRuleAndNerSpans(
         ruleId: span.ruleId,
         ...(checksumCandidate ? { reason: span.reason } : {}),
         codeLabel: span.codeLabel,
-        rank: checksumCandidate ? 2 : 0,
+        signal: ruleSignal(span),
       };
     }),
     ...nerSpans.flatMap((span) => {
       const category = nerCategory(canon, span.type);
       if (category === null) return [];
+      const provenance = calibratedTier(span.type, span.entropy, options.calibration, { modelSha256: options.modelSha256 ?? "", rulesSha256: canon.sourceSha256 });
       return [
         {
           start: span.start,
           end: span.end,
           type: category.type,
           track: category.track,
-          provenance: modelSpanTier(span.entropy),
+          provenance,
           ...(span.score !== undefined ? { score: span.score } : {}),
           ...(span.entropy !== undefined ? { entropy: span.entropy } : {}),
           codeLabel: category.label,
-          rank: 1,
+          signal: provenance === "modelConfirmed" ? "model-confident" as const : "model-hesitant" as const,
         },
       ];
     }),
   ];
-  candidates.sort(
-    (a, b) =>
-      a.start - b.start ||
-      b.end - b.start - (a.end - a.start) ||
-      a.rank - b.rank,
-  );
-  const out: Candidate[] = [];
-  let lastEnd = -1;
-  for (const candidate of candidates) {
-    if (candidate.start >= lastEnd) {
-      out.push(candidate);
-      lastEnd = candidate.end;
-    }
-  }
-  return out;
+  return arbitratePrioritySpans(candidates, options.strictReview);
+}
+
+export function actionForDetection(mode: Mode, span: { provenance: SpanProvenance; track: Track }): Action {
+  return span.provenance === "defaultMasked" && mode === "alias" ? "fullMask" : actionFor(mode, span.track);
 }
 
 export function createEngine(options: EngineOptions = {}): Engine {
+  const rules = options.rules;
+  const semanticVerifierDir = options.semanticVerifierDir;
+  let semanticVerifier: Promise<Awaited<ReturnType<typeof import("./verify/semantic.ts").createSemanticVerifier>>> | null = null;
+  let semanticVerifierInstance: Awaited<ReturnType<typeof import("./verify/semantic.ts").createSemanticVerifier>> | null = null;
   const mode: Mode = options.mode ?? "alias";
   const reviewSink: ReviewSink = options.reviewSink ?? nullReviewSink;
   const sharedLedger = options.ledger ?? null;
@@ -490,24 +502,21 @@ export function createEngine(options: EngineOptions = {}): Engine {
     // Ticket F3: the engine scan emits GB11643 checksum mismatches as named
     // keep-track candidates — never silently rejected, the review loop decides.
     const ner = await runNer(text);
-    let ruleSpans = runRules(text, undefined, { checksumCandidates: true, personSpans: ner.spans.filter(span => span.type === "PER") });
+    let ruleSpans = runRules(text, rules, { retainOverlaps: true, checksumCandidates: true, personSpans: ner.spans.filter(span => span.type === "PER"), organizationSpans: ner.spans.filter(span => span.type === "ORG") });
     if (customRules !== undefined) {
       // Ticket 23: custom regex rules and blacklist literals join the
       // deterministic scan (same disjoint-span discipline as the canon);
       // candidates still only fill the gaps (dedupeConfirmedFirst).
-      ruleSpans = dedupeConfirmedFirst(
-        [
+      ruleSpans = [
           ...ruleSpans,
           ...scanCustomRules(text, customRules),
           ...scanBlacklist(text, customRules),
-        ],
-        isChecksumCandidate,
-      );
+        ];
     }
     reviewSink.onSpans(ruleSpans);
 
-    const canon = loadCanon();
-    const merged = mergeRuleAndNerSpans(ruleSpans, ner.spans, canon);
+    const canon = loadCanon(rules);
+    const merged = mergeRuleAndNerSpans(ruleSpans, ner.spans, canon, { calibration: options.calibration, modelSha256: ner.meta?.modelSha256, strictReview: options.strictReview });
     const roleWords = roleTagWords(canon);
     const spans: DetectedSpan[] = merged.map((span) => ({
       start: span.start,
@@ -515,6 +524,8 @@ export function createEngine(options: EngineOptions = {}): Engine {
       type: span.type,
       track: span.track,
       provenance: span.provenance,
+      sourceSpans: span.sourceSpans,
+      reviewRequired: span.reviewRequired,
       ...(span.ruleId !== undefined ? { ruleId: span.ruleId } : {}),
       ...(span.score !== undefined ? { score: span.score } : {}),
       ...(span.entropy !== undefined ? { entropy: span.entropy } : {}),
@@ -531,20 +542,6 @@ export function createEngine(options: EngineOptions = {}): Engine {
     };
   };
 
-  interface RenderInputSpan {
-    start: number;
-    end: number;
-    type: string;
-    action: Action;
-    provenance: SpanProvenance;
-    ruleId?: string;
-    score?: number;
-    entropy?: number;
-    reason?: string;
-    codeLabel: string;
-    role: string | null;
-  }
-
   // 页码标识: 1-based page number from the declared seam offsets (seam s =
   // first character index after the break, so a span starting at s is on the
   // next page).
@@ -558,7 +555,7 @@ export function createEngine(options: EngineOptions = {}): Engine {
       const ledger = options?.ledger ?? sharedLedger ?? new CodeLedger();
       const seams = options?.pageSeams ?? pageSeams ?? [];
       const sortedSeams = [...seams].sort((a, b) => a - b);
-      let inputs: RenderInputSpan[];
+      let inputs: RenderPlanSpan[];
       let nerReceipt: NerReceipt;
       let nerMeta: InferMeta | undefined;
       if (options?.plan !== undefined) {
@@ -573,8 +570,10 @@ export function createEngine(options: EngineOptions = {}): Engine {
           start: span.start,
           end: span.end,
           type: span.type,
-          action: actionFor(mode, span.track),
+          action: actionForDetection(mode, span),
           provenance: span.provenance,
+          sourceSpans: span.sourceSpans,
+          reviewRequired: span.reviewRequired,
           ...(span.ruleId !== undefined ? { ruleId: span.ruleId } : {}),
           ...(span.score !== undefined ? { score: span.score } : {}),
           ...(span.entropy !== undefined ? { entropy: span.entropy } : {}),
@@ -639,6 +638,8 @@ export function createEngine(options: EngineOptions = {}): Engine {
           type: span.type,
           action,
           provenance: span.provenance,
+          sourceSpans: span.sourceSpans,
+          reviewRequired: span.reviewRequired,
           reversible,
           ...(span.ruleId !== undefined ? { ruleId: span.ruleId } : {}),
           ...(span.score !== undefined ? { score: span.score } : {}),
@@ -656,6 +657,8 @@ export function createEngine(options: EngineOptions = {}): Engine {
         text,
         rendered.map((r) => r.out),
       );
+      const reviewedRanges = [...(options?.plan?.exemptions ?? []), ...receiptSpans.filter(span => span.action === "keep")];
+      const outputOffset = (offset: number) => offset + rendered.filter(item => item.out.end <= offset).reduce((shift, item) => shift + item.out.replacement.length - (item.out.end - item.out.start), 0);
 
       // Delivery check (ticket 7): independent pass over the sanitized output
       // — the receipt carries the report; the CLI blocks a blocked delivery.
@@ -666,8 +669,24 @@ export function createEngine(options: EngineOptions = {}): Engine {
         outputText: output,
         spans: receiptSpans,
         ledger,
+        reviewedRanges: reviewedRanges.map(range => ({ start: outputOffset(range.start), end: outputOffset(range.end) })),
         ...(customRules !== undefined ? { whitelist: customRules.whitelist } : {}),
       });
+      if (semanticVerifierDir !== undefined) {
+        try {
+          semanticVerifier ??= import("./verify/semantic.ts").then(module => module.createSemanticVerifier(semanticVerifierDir));
+          semanticVerifierInstance = await semanticVerifier;
+          const semantic = await semanticVerifierInstance.scan(output);
+          verify.semantic = { residualCount: semantic.residualCount, spans: semantic.spans, modelId: semantic.modelId, sourceSha256: semantic.sourceSha256 };
+          verify.coverage.heterogeneousNerVerifier = semantic.available;
+          verify.coverage.semanticVerifierQualified = semantic.qualified;
+          verify.coverage.reasons = semantic.qualified ? [] : ["independent_semantic_verifier_unqualified"];
+        } catch {
+          verify.coverage.heterogeneousNerVerifier = false;
+          verify.coverage.semanticVerifierQualified = false;
+          verify.coverage.reasons = ["independent_semantic_verifier_failed"];
+        }
+      }
 
       return {
         text: output,
@@ -691,7 +710,8 @@ export function createEngine(options: EngineOptions = {}): Engine {
       };
     },
     async dispose(): Promise<void> {
-      if (nerClient !== null) await nerClient.dispose();
+      try { if (nerClient !== null) await nerClient.dispose(); }
+      finally { if (semanticVerifierInstance !== null) await semanticVerifierInstance.dispose(); }
     },
   };
 }

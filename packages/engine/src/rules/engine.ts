@@ -19,6 +19,8 @@ import type { Track } from "../modes.ts";
 import {
   idCardChecksumValid,
   ipv4Valid,
+  ipv6Valid,
+  birthDateValid,
   loadCanon,
   luhnValid,
   usccChecksumValid,
@@ -34,8 +36,7 @@ export interface RuleSpan {
   provenance: "rule";
   ruleId: string;
   codeLabel: string; // label used to build alias codes, e.g. "电话号码"
-  /** Ticket F3: set only on checksum-mismatch candidates ("id_checksum_mismatch")
-   *  — the named low-confidence keep-track review candidate. */
+  /** Named low-confidence keep-track review candidate (identifier checksum or invalid birthday). */
   reason?: string;
 }
 
@@ -48,6 +49,8 @@ const CHECKSUMS: Record<string, (v: string) => boolean> = {
   uscc: usccChecksumValid,
   luhn: luhnValid,
   ipv4: ipv4Valid,
+  ipv6: ipv6Valid,
+  birth_date: birthDateValid,
 };
 
 // Keep the longest span per position; later overlapping hits are dropped so
@@ -75,18 +78,22 @@ export function dedupeLongest<T extends { start: number; end: number }>(
 export const CHECKSUM_CANDIDATE_REASON = "id_checksum_mismatch";
 
 export function isChecksumCandidate(span: { reason?: string }): boolean {
-  return span.reason === CHECKSUM_CANDIDATE_REASON;
+  return span.reason === CHECKSUM_CANDIDATE_REASON || span.reason === "birth_date_invalid_calendar";
 }
 
 /** Longest-non-overlapping dedupe where confirmed spans win overlaps;
  *  checksum candidates (F3, low confidence) only fill the gaps — a candidate
  *  never suppresses a confirmed hit, and two candidates still dedupe to the
  *  longest. Returned list is sorted by start. */
-export function dedupeConfirmedFirst<T extends { start: number; end: number }>(
+export function dedupeConfirmedFirst<T extends { start: number; end: number; reason?: string; type?: string }>(
   spans: readonly T[],
   isCandidate: (s: T) => boolean,
 ): T[] {
-  const confirmed = dedupeLongest(spans.filter((s) => !isCandidate(s)));
+  // A generic legal-date keep match must not suppress an explicitly invalid birthday review.
+  const invalidBirthdays = spans.filter((s) => s.reason === "birth_date_invalid_calendar");
+  const confirmed = dedupeLongest(spans.filter((s) => !isCandidate(s) && !(
+    s.type === "date" && invalidBirthdays.some(c => c.start < s.end && s.start < c.end)
+  )));
   const candidates = dedupeLongest(spans.filter(isCandidate)).filter(
     (c) => !confirmed.some((h) => c.start < h.end && h.start < c.end),
   );
@@ -94,13 +101,15 @@ export function dedupeConfirmedFirst<T extends { start: number; end: number }>(
 }
 
 export interface ScanCanonOptions {
-  /** Ticket F3: emit a GB11643 checksum failure as a named keep-track
-   *  candidate (id_checksum_mismatch) instead of silently rejecting it.
-   *  Other checksum families (GB 32100 / Luhn / IPv4) keep the silent
-   *  reject — the ruling is scoped to 身份证校验位. */
+  /** Priority-chain producer needs every real signal before interval arbitration. Default keeps legacy dedupe. */
+  retainOverlaps?: boolean;
+  /** Emit GB11643 checksum failures or impossible birthday calendar values as named review candidates.
+   *  Other checksum families retain their existing confirmed-only behavior. */
   checksumCandidates?: boolean;
   /** Existing NER PER candidates: evidence for an unlabelled person/clause boundary. */
   personSpans?: readonly { start: number; end: number }[];
+  /** Real ORG boundaries allow a KEEP institutional suffix to identify its full name. */
+  organizationSpans?: readonly { start: number; end: number }[];
 }
 
 /** Scan with an explicitly loaded canon (test/audit entry). */
@@ -137,6 +146,17 @@ export function scanCanon(
           if (person) start = person.end + 1;
         }
       }
+      if (["org.court", "org.procuratorate", "org.police", "org.public_authority", "org.law_firm"].includes(rule.id)) {
+        const org = options?.organizationSpans?.find(span => span.start <= start && span.end === end);
+        if (org) {
+          const prefix = text.slice(org.start, start);
+          if (/^[\p{Script=Han}A-Za-z·（）()\s]{0,40}$/u.test(prefix) && !/(?:原告|被告|申请人|代理人|有限公司|股份公司|[与及，。；：:\n])/.test(prefix)) start = org.start;
+        }
+      }
+      if (rule.id === "court.actor.label") {
+        const person = options?.personSpans?.find(span => span.start === start && span.end <= end);
+        if (person) end = person.end;
+      }
       if (end > start) {
         let checksumFailed = false;
         if (rule.checksum && !CHECKSUMS[rule.checksum]!(text.slice(start, end))) {
@@ -152,11 +172,8 @@ export function scanCanon(
         if (guardsPass) {
           const category = canon.categories.get(rule.category)!;
           if (checksumFailed) {
-            // Ticket F3: GB11643 checksum mismatch on a pattern-passing,
-            // guard-passing match = named candidate (keep track, human
-            // review); guards still veto — only the checksum itself may
-            // demote a match to a candidate, nothing else.
-            if (options?.checksumCandidates === true && rule.checksum === "id_card") {
+            // Invalid identifier checksum / impossible birthday remains a review candidate.
+            if (options?.checksumCandidates === true && (rule.checksum === "id_card" || rule.checksum === "birth_date")) {
               hits.push({
                 start,
                 end,
@@ -165,7 +182,7 @@ export function scanCanon(
                 provenance: "rule",
                 ruleId: rule.id,
                 codeLabel: category.label,
-                reason: CHECKSUM_CANDIDATE_REASON,
+                reason: rule.checksum === "id_card" ? CHECKSUM_CANDIDATE_REASON : "birth_date_invalid_calendar",
               });
             }
           } else {
@@ -184,7 +201,15 @@ export function scanCanon(
       if (m[0].length === 0) rule.re.lastIndex += 1; // zero-width guard
     }
   }
-  return dedupeConfirmedFirst(hits, isChecksumCandidate);
+  // Labels without colons and suffix-style lawyer declarations use real PER boundaries.
+  for (const person of options?.personSpans ?? []) {
+    const prefix = text.slice(Math.max(0, person.start - 30), person.start);
+    const judicial = /(?:审判长|审判员|代理审判员|助理审判员|人民陪审员|书记员|检察员|公诉人|承办检察员|主审法官|执行员|律师)\s*[:：]?\s*$/.test(prefix);
+    const lawyer = /(?:委托诉讼代理人|诉讼代理人|委托代理人)\s*[:：]?\s*$/.test(prefix) && /^[，,（(]\s*[^，。；\n]{0,50}律师(?:[，。；\s）)]|$)/.test(text.slice(person.end, person.end + 70));
+    const category = canon.categories.get("court_actor");
+    if ((judicial || lawyer) && category?.enabled && category.track === "keep") hits.push({start:person.start,end:person.end,type:"court_actor",track:"keep",provenance:"rule",ruleId:"court.actor.ner-role",codeLabel:category.label});
+  }
+  return options?.retainOverlaps ? hits : dedupeConfirmedFirst(hits, isChecksumCandidate);
 }
 
 /** Default entry: scan with the memoized default-matrix canon. */

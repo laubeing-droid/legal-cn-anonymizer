@@ -184,6 +184,12 @@ test("matrix default OFF: kept header/footer/comments sanitized in place, waterm
     assert.ok(wb.headerFooter, "kept header/footer parts must be reported");
     assert.equal(wb.headerFooter.removedParts, 0);
     assert.equal(wb.headerFooter.keptParts, 2);
+    const retainedRels = await partText(result.docx, "word/_rels/document.xml.rels");
+    const retainedTypes = await partText(result.docx, "[Content_Types].xml");
+    for (const part of ["header1.xml", "footer1.xml"]) {
+      assert.ok(retainedRels.includes(`Target="${part}"`), "kept parts retain their application relationship");
+      assert.ok(retainedTypes.includes(`PartName="/word/${part}"`), "kept parts retain their content type");
+    }
     assert.ok(wb.headerFooter.sanitizedSurfaces >= 2, "header phone + footer email must be scrubbed");
     assert.equal(wb.headerFooter.keptResidualHits, 0);
     assert.ok(wb.comments, "kept comments must be reported");
@@ -193,7 +199,8 @@ test("matrix default OFF: kept header/footer/comments sanitized in place, waterm
     assert.equal(wb.comments.keptResidualHits, 0);
     assert.ok(wb.watermark, "the text watermark must be reported");
     assert.equal(wb.watermark.removedShapes, 0);
-    assert.equal(wb.watermark.textWatermarksIgnored, 1);
+    assert.equal(wb.watermark.textWatermarksIgnored, 0);
+    assert.equal(wb.watermark.textWatermarksScanned, 1);
 
     // body sanitized (body flow unchanged by the keep-state parts)
     assert.ok(!result.text.includes(PHONE));

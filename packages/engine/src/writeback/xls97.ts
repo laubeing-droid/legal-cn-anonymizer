@@ -12,12 +12,10 @@
 // byte-exact.
 //
 // Scope honesty (V1):
-//   - shared strings (SST) in a single record; SST split across CONTINUE
-//     records fails closed (named); a rebuilt SST larger than the 8224-byte
-//     record limit fails closed (named) — no CONTINUE synthesis.
-//   - rich-text / extended strings in the SST are left untouched and counted
-//     (the residual check then holds the delivery, like the xlsx fallback's
-//     inline-strings-left honesty).
+//   - shared strings span SST/CONTINUE with per-segment encoding flags;
+//     rebuilt records stay within 8224 bytes at UTF16 code-unit boundaries.
+//   - rich-text run positions are remapped; phonetic payloads are removed
+//     and counted so hidden old pronunciations cannot survive a rewrite.
 //   - BIFF8 only (BOF version 0x0600); encrypted workbooks (FilePass) are a
 //     named error straight to human review — there is no password handling
 //     here by construction, ever.
@@ -122,6 +120,7 @@ interface SstString {
   highByte: boolean;
   rich: boolean;
   ext: boolean;
+  bytes: Uint8Array;
 }
 
 function decodeSstString(body: Uint8Array, o: number): SstString {
@@ -149,7 +148,40 @@ function decodeSstString(body: Uint8Array, o: number): SstString {
   if (rich) p += cRun * 4;
   if (ext) p += cbExtRst;
   if (p > body.length) throw new Error("xls97_sst_string_truncated");
-  return { text, offset: o, byteLen: p - o, highByte, rich, ext };
+  return { text, offset: o, byteLen: p - o, highByte, rich, ext, bytes: body.slice(o,p) };
+}
+
+// SST continuation flags occur only while character data continues. Headers and
+// formatting/phonetic payloads cross raw record boundaries without a flag.
+function decodeSstRecords(bodies: Uint8Array[], unique: number): SstString[] {
+  let segment=0,offset=8;
+  const advance=():void=>{while(segment<bodies.length && offset===bodies[segment]!.length){segment++;offset=0;}if(segment>=bodies.length)throw new Error("xls97_sst_string_truncated");};
+  const raw=(count:number):Uint8Array=>{const out=new Uint8Array(count);let done=0;while(done<count){advance();const n=Math.min(count-done,bodies[segment]!.length-offset);out.set(bodies[segment]!.subarray(offset,offset+n),done);offset+=n;done+=n;}return out;};
+  const result:SstString[]=[];
+  for(let index=0;index<unique;index++){
+    advance();const available=bodies[segment]!.length-offset;
+    if(available<3)throw new Error("xls97_sst_header_split");
+    const head=raw(3),cch=r16(head,0),flags=head[2]!,rich=(flags&8)!==0,ext=(flags&4)!==0;
+    const headerLength=3+(rich?2:0)+(ext?4:0);
+    if(available<headerLength)throw new Error("xls97_sst_header_split");
+    const extra=raw(headerLength-3),runCount=rich?r16(extra,0):0,extSize=ext?r32(extra,rich?2:0):0;
+    if(extSize>0x7fffffff)throw new Error("xls97_sst_ext_size");
+    let wide=(flags&1)!==0,text="",remaining=cch;
+    while(remaining>0){
+      if(offset===bodies[segment]!.length){segment++;offset=0;if(segment>=bodies.length||bodies[segment]!.length<1)throw new Error("xls97_sst_string_truncated");const option=bodies[segment]![offset++]!;if(option>1)throw new Error("xls97_sst_continue_flag");wide=option===1;}
+      const width=wide?2:1,n=Math.min(remaining,Math.floor((bodies[segment]!.length-offset)/width));
+      if(n===0)throw new Error("xls97_sst_utf16_boundary");
+      const bytes=raw(n*width);text+=wide?Buffer.from(bytes).toString("utf16le"):latin1(bytes);remaining-=n;
+    }
+    const tails=raw(runCount*4+extSize),highByte=(flags&1)!==0||hasHighByte(text);
+    const chars=highByte?Buffer.from(text,"utf16le"):Uint8Array.from(text,ch=>ch.charCodeAt(0));
+    const header=concatBytes([head,extra]);header[2]=(flags&0xfe)|(highByte?1:0);
+    const bytes=concatBytes([header,chars,tails]);
+    result.push({text,offset:0,byteLen:bytes.length,highByte,rich,ext,bytes});
+  }
+  while(segment<bodies.length && offset===bodies[segment]!.length){segment++;offset=0;}
+  if(segment!==bodies.length)throw new Error("xls97_sst_trailing_bytes");
+  return result;
 }
 
 function latin1(bytes: Uint8Array): string {
@@ -178,6 +210,26 @@ function encodeSstString(text: string, wasHighByte: boolean): Uint8Array {
     for (let i = 0; i < text.length; i += 1) out[3 + i] = text.charCodeAt(i) & 0xff;
   }
   return out;
+}
+
+function rewriteSstString(source:SstString,text:string,changes:TextChange[]):Uint8Array {
+  const original=source.bytes,flags=original[2]!,headerLength=3+((flags&8)?2:0)+((flags&4)?4:0);
+  const runs:Uint8Array[]=[];
+  if(source.rich){
+    const count=r16(original,3),base=headerLength+source.text.length*(source.highByte?2:1);
+    for(let i=0;i<count;i++){
+      const run=original.slice(base+i*4,base+i*4+4),position=r16(run,0);
+      if(position>source.text.length)throw new Error("xls97_rich_run_bounds");
+      if(changes.some(change=>position>change.start&&position<change.end))continue;
+      let mapped=position;for(const change of changes){if(change.end<=position)mapped+=change.replacement.length-(change.end-change.start);}
+      if(mapped>=text.length && text.length===0)continue;
+      w16(run,0,mapped);runs.push(run);
+    }
+  }
+  const plain=encodeSstString(text,source.highByte);
+  if(runs.length===0)return plain;
+  const header=new Uint8Array(5);header.set(plain.subarray(0,3));header[2]=header[2]!|8;w16(header,3,runs.length);
+  return concatBytes([header,plain.subarray(3),...runs]);
 }
 
 function decodeShortString(body: Uint8Array, o: number): { text: string; byteLen: number } {
@@ -232,7 +284,7 @@ export interface BiffGlobals {
   /** Original record indexes of the BOUNDSHEET records (sheet order). */
   boundsheetIndexes: number[];
   /** SST record (undefined when the workbook carries no shared strings). */
-  sst?: { recordIndex: number; total: number; strings: SstString[] };
+  sst?: { recordIndex: number; continueIndexes: number[]; total: number; strings: SstString[] };
   hasFilePass: boolean;
   extsstCount: number;
 }
@@ -275,21 +327,13 @@ export function parseBiffGlobals(stream: Uint8Array): BiffGlobals {
       case SST: {
         if (sstRecordIndex !== -1) throw new Error("xls97_multiple_sst");
         sstRecordIndex = i;
-        const next = records[i + 1];
-        if (next !== undefined && next.id === CONTINUE) {
-          throw new Error("xls97_sst_continue_unsupported");
-        }
-        const total = r32(rec.body, 0);
-        const unique = r32(rec.body, 4);
-        const strings: SstString[] = [];
-        let p = 8;
-        for (let k = 0; k < unique; k += 1) {
-          const s = decodeSstString(rec.body, p);
-          strings.push(s);
-          p += s.byteLen;
-        }
-        if (p !== rec.body.length) throw new Error("xls97_sst_trailing_bytes");
-        globals.sst = { recordIndex: i, total, strings };
+        const bodies=[rec.body],continueIndexes:number[]=[];
+        for(let next=i+1;records[next]?.id===CONTINUE;next++){bodies.push(records[next]!.body);continueIndexes.push(next);}
+        if(rec.body.length<8)throw new Error("xls97_sst_header_truncated");
+        const total=r32(rec.body,0),unique=r32(rec.body,4);
+        if(unique>total)throw new Error("xls97_sst_count_invalid");
+        const strings=decodeSstRecords(bodies,unique);
+        globals.sst = { recordIndex: i, continueIndexes, total, strings };
         break;
       }
       case EXTSST:
@@ -316,6 +360,8 @@ export interface Xls97WritebackReceipt {
   sharedStringsReplaced: number;
   /** Rich/extended SST strings left untouched (counted, never claimed). */
   richStringsLeft: number;
+  richStringsRewritten: number;
+  phoneticDataRemoved: number;
   inlineLabelsEdited: number;
   cachedStringsSanitized: number;
   changesApplied: number;
@@ -326,6 +372,7 @@ export interface Xls97WritebackReceipt {
   /** Detected surfaces still present in the output cell texts. */
   residualHits: number;
   coverage: string;
+  hiddenText: {propertyStreamsRemoved:number;headersFooters:number;commentAuthors:number;textObjects:number;definedNames:number;externalLinks:number;formulaLiterals:number};
 }
 
 export interface ScrubXls97Result {
@@ -367,10 +414,17 @@ export async function scrubXls97Buffer(
   const globals = parseBiffGlobals(stream);
   if (globals.hasFilePass) throw new Error("xls97_encrypted_manual_review");
   const { records } = walkRecords(stream);
+  const hiddenText={propertyStreamsRemoved:0,headersFooters:0,commentAuthors:0,textObjects:0,definedNames:0,externalLinks:0,formulaLiterals:0};
+  const outputRoot={...cfb.root,children:(cfb.root.children??[]).filter(node=>{
+    if(node.kind!=="stream")throw new Error("xls97_embedded_storage_manual_review");
+    if(node.name==="\u0005SummaryInformation"||node.name==="\u0005DocumentSummaryInformation"||node.name.endsWith("CustomData")||node.name.endsWith("ExtData")){hiddenText.propertyStreamsRemoved++;return false;}
+    if(node.data!==stream)throw new Error("xls97_unknown_stream_manual_review");return true;
+  })};
 
   const ledger = options.ledger ?? new CodeLedger();
   const surfaces: string[] = [];
   const edits = new Map<number, CellEdit>(); // records index -> edit
+  const extraDropped=new Set<number>();
 
   const scrubOne = async (text: string): Promise<TextChange[]> => {
     const result = await engine.scrubText(text, { ledger });
@@ -390,47 +444,84 @@ export async function scrubXls97Buffer(
     }
     return changes;
   };
+  const patch=(index:number,body:Uint8Array):void=>{const rec=records[index]!;edits.set(index,{recordOffset:rec.offset,newRecord:withHeader(rec.id,body),surfaces:[],changes:0});};
+  const scrubValue=async(text:string):Promise<string>=>spliceChanges(text,await scrubOne(text));
+  const formula=async(bytes:Uint8Array):Promise<Uint8Array>=>{
+    const out=bytes.slice();let p=0;
+    const widths=new Map([[1,5],[2,5],[0x1c,2],[0x1d,2],[0x1e,3],[0x1f,9],[0x20,8],[0x21,3],[0x22,4],[0x23,5],[0x24,5],[0x25,9],[0x26,7],[0x27,7],[0x28,7],[0x29,3],[0x2a,5],[0x2b,9],[0x2c,5],[0x2d,9],[0x39,7],[0x3a,7],[0x3b,11],[0x3c,7],[0x3d,11]]);
+    while(p<bytes.length){const raw=bytes[p]!,token=raw>=0x20?(raw&31)|0x20:raw;let size:number;
+      if(token===0x17){if(p+3>bytes.length)throw new Error("xls97_formula_string_truncated");const count=bytes[p+1]!,wide=bytes[p+2]!;if(wide>1)throw new Error("xls97_formula_string_flags");size=3+count*(wide?2:1);if(p+size>bytes.length)throw new Error("xls97_formula_string_truncated");const value=wide?Buffer.from(bytes.subarray(p+3,p+size)).toString("utf16le"):Array.from(bytes.subarray(p+3,p+size),c=>String.fromCharCode(c)).join("");const changes=await scrubOne(value);if(changes.length){const masked=spliceChanges(value,changes.map(c=>({...c,replacement:"*".repeat(c.end-c.start)})));out.set(Buffer.from(masked,wide?"utf16le":"latin1"),p+3);hiddenText.formulaLiterals++;}}
+      else if(token===0x19){if(p+4>bytes.length)throw new Error("xls97_formula_token_truncated");size=4+((bytes[p+1]!&4)?(r16(bytes,p+2)+1)*2:0);}
+      else size=token>=3&&token<=0x16?1:widths.get(token)??0;
+      if(!size)throw new Error("xls97_formula_token_unsupported:"+token);if(p+size>bytes.length)throw new Error("xls97_formula_token_truncated");p+=size;
+    }return out;
+  };
+  for(let i=0;i<records.length;i++){
+    const rec=records[i]!,body=rec.body;
+    if((rec.id===0x14||rec.id===0x15)&&body.length){const value=decodeXlUnicodeString(body,0);const clean=(await scrubValue(value.text)).replace(/&[ZF]/g,"");if(clean.length>255)throw new Error("xls97_header_footer_too_long");if(clean!==value.text){patch(i,encodeXlUnicodeString(clean));hiddenText.headersFooters++;}}
+    if(rec.id===0x1c){const author=decodeXlUnicodeString(body,8);if(author.text.length<1||author.text.length>54)throw new Error("xls97_comment_author_invalid");const end=8+3+author.text.length*(body[10]!&1?2:1);patch(i,concatBytes([body.subarray(0,8),encodeXlUnicodeString("Reviewer"),body.subarray(end)]));hiddenText.commentAuthors++;}
+    if(rec.id===0x5d){if(body.length<6||r16(body,0)!==0x15)throw new Error("xls97_object_invalid");const type=r16(body,4);if(type!==25&&type!==6)throw new Error("xls97_embedded_object_manual_review");}
+    if(rec.id===0x1b6){
+      if(body.length<18)throw new Error("xls97_text_object_invalid");const chars=r16(body,10),runsSize=r16(body,12);if(!chars){if(runsSize)throw new Error("xls97_text_object_invalid");continue;}
+      let at=i+1,left=chars;const texts:string[]=[];
+      while(left){const chunk=records[at];if(chunk?.id!==CONTINUE||chunk.body.length<1||chunk.body[0]!>1)throw new Error("xls97_text_object_continue_invalid");const width=chunk.body[0]!?2:1,count=(chunk.body.length-1)/width;if(!Number.isInteger(count)||count>left||count===0)throw new Error("xls97_text_object_continue_invalid");texts.push(width===2?Buffer.from(chunk.body.subarray(1)).toString("utf16le"):Array.from(chunk.body.subarray(1),c=>String.fromCharCode(c)).join(""));left-=count;extraDropped.add(at++);}
+      const runParts:Uint8Array[]=[];let available=0;while(available<runsSize){const chunk=records[at];if(chunk?.id!==CONTINUE||available+chunk.body.length>runsSize)throw new Error("xls97_text_object_runs_invalid");runParts.push(chunk.body);available+=chunk.body.length;extraDropped.add(at++);}
+      if(runsSize<16||runsSize%8)throw new Error("xls97_text_object_runs_invalid");
+      const original=texts.join(""),changes=await scrubOne(original),clean=spliceChanges(original,changes);if(clean.length>65535)throw new Error("xls97_text_object_too_long");
+      const cp=(position:number)=>{let delta=0;for(const change of changes){if(position>=change.end)delta+=change.replacement.length-(change.end-change.start);else if(position>change.start)return change.start+delta;else break;}return position+delta;};
+      const runs=concatBytes(runParts).slice();for(let p=0;p<runs.length;p+=8){const old=r16(runs,p);if(old>chars)throw new Error("xls97_text_object_run_out_of_range");w16(runs,p,cp(old));}
+      const txo=body.slice();w16(txo,10,clean.length);w16(txo,12,clean.length?runs.length:0);const parts=[withHeader(rec.id,txo)],encoded=Buffer.from(clean,"utf16le");
+      for(let p=0;p<encoded.length;p+=8222)parts.push(withHeader(CONTINUE,concatBytes([Uint8Array.of(1),encoded.subarray(p,p+8222)])));
+      if(clean.length)for(let p=0;p<runs.length;p+=8224)parts.push(withHeader(CONTINUE,runs.subarray(p,p+8224)));
+      edits.set(i,{recordOffset:rec.offset,newRecord:concatBytes(parts),surfaces:[],changes:changes.length});hiddenText.textObjects+=changes.length>0?1:0;
+    }
+    if(rec.id===0x18){
+      if(body.length<15)throw new Error("xls97_defined_name_invalid");const count=body[3]!,width=(body[14]!&1)?2:1,end=15+count*width,cce=r16(body,4);if(end+cce>body.length)throw new Error("xls97_defined_name_invalid");
+      const name=width===2?Buffer.from(body.subarray(15,end)).toString("utf16le"):Array.from(body.subarray(15,end),c=>String.fromCharCode(c)).join("");
+      const clean=(r16(body,0)&0x20)?name:(await scrubValue(name)).replace(/[<>*?\\/: \[\]]/g,"_");if(clean.length>255)throw new Error("xls97_defined_name_too_long");const header=body.slice(0,14);header[3]=clean.length;const encoded=encodeXlUnicodeString(clean).subarray(2),tokens=await formula(body.subarray(end,end+cce));
+      if(clean!==name||!bytesEqual(tokens,body.subarray(end,end+cce))){patch(i,concatBytes([header,encoded,tokens,body.subarray(end+cce)]));hiddenText.definedNames++;}
+    }
+    if(rec.id===0x1ae){
+      if(body.length<4)throw new Error("xls97_external_link_invalid");const count=r16(body,2);if(count===0x401||count===0x3a01)continue;if(count<1||count>255||body.length<5)throw new Error("xls97_external_link_invalid");const width=(body[4]!&1)?2:1,end=5+count*width;if(end>body.length)throw new Error("xls97_external_link_invalid");const value=width===2?Buffer.from(body.subarray(5,end)).toString("utf16le"):Array.from(body.subarray(5,end),c=>String.fromCharCode(c)).join("");const clean=(await scrubValue(value)).replace(/[<>]/g,"_");if(clean.length>255)throw new Error("xls97_external_link_too_long");
+      const parts:Uint8Array[]=[body.subarray(0,2),encodeXlUnicodeString(clean.replace(/[<>*?]/g,"_"))];let at=end;for(let j=0;j<r16(body,0)&&at<body.length;j++){const old=decodeXlUnicodeString(body,at),next=at+3+old.text.length*(body[at+2]!&1?2:1),text=(await scrubValue(old.text)).replace(/[<>*?\\/: \[\]]/g,"_");parts.push(encodeXlUnicodeString(text));at=next;}if(at!==body.length)throw new Error("xls97_external_link_trailing");const rebuilt=concatBytes(parts);if(!bytesEqual(body,rebuilt)){patch(i,rebuilt);hiddenText.externalLinks++;}
+    }
+  }
 
   // Shared strings: one engine pass per distinct string under the workbook
   // ledger (unified mapping — same surface, same code, every sheet). Untouched
   // strings keep their original bytes exactly.
   let sharedStringsReplaced = 0;
   let richStringsLeft = 0;
+  let richStringsRewritten = 0;
+  let phoneticDataRemoved = 0;
   let changesApplied = 0;
   interface SstPiece {
     bytes: Uint8Array;
     text: string;
   }
   let sstPieces: SstPiece[] | null = null;
+  const sstRemap:number[]=[];
   if (globals.sst !== undefined) {
     const sstRecord = records[globals.sst.recordIndex]!;
     sstPieces = [];
     for (const s of globals.sst.strings) {
-      if (s.rich || s.ext) {
-        richStringsLeft += 1;
-        sstPieces.push({ bytes: sstRecord.body.subarray(s.offset, s.offset + s.byteLen), text: s.text });
-        // Detection-only: the string is refused for rewrite, but its detected
-        // surfaces still count toward the residual check (no silent pass).
-        if (engine.detectText !== undefined) {
-          const detected = await engine.detectText(s.text);
-          for (const span of detected.spans) {
-            surfaces.push(s.text.slice(span.start, span.end));
-          }
-        }
-        continue;
-      }
       const changes = await scrubOne(s.text);
-      if (changes.length > 0) {
+      if (changes.length > 0 || s.ext) {
         const sanitized = spliceChanges(s.text, changes);
-        sstPieces.push({ bytes: encodeSstString(sanitized, s.highByte), text: sanitized });
-        sharedStringsReplaced += 1;
+        sstPieces.push({ bytes: rewriteSstString(s, sanitized, changes), text: sanitized });
+        if(changes.length>0)sharedStringsReplaced += 1;
+        if(s.rich)richStringsRewritten += 1;
+        if(s.ext)phoneticDataRemoved += 1;
         changesApplied += changes.length;
       } else {
-        sstPieces.push({ bytes: sstRecord.body.subarray(s.offset, s.offset + s.byteLen), text: s.text });
+        sstPieces.push({ bytes: s.bytes, text: s.text });
       }
     }
+    const unique:SstPiece[]=[],seen=new Map<string,number>();
+    for(const piece of sstPieces){const key=Buffer.from(piece.bytes).toString("base64");let index=seen.get(key);if(index===undefined){index=unique.length;seen.set(key,index);unique.push(piece)}sstRemap.push(index)}
+    sstPieces=unique;
     const rebuilt = buildSstRecord(globals.sst.total, sstPieces.map((p) => p.bytes));
-    if (!bytesEqual(rebuilt.body, sstRecord.body)) {
+    if (!bytesEqual(rebuilt.full, concatBytes([withHeader(SST,sstRecord.body), ...globals.sst.continueIndexes.map(index=>withHeader(CONTINUE,records[index]!.body))]))) {
       edits.set(globals.sst.recordIndex, {
         recordOffset: sstRecord.offset,
         newRecord: rebuilt.full,
@@ -449,13 +540,16 @@ export async function scrubXls97Buffer(
   let stringAfterFormula = false;
   for (let i = 0; i < records.length; i += 1) {
     const rec = records[i]!;
+    if(rec.id===LABELSST && globals.sst){
+      const oldIndex=r32(rec.body,6),mapped=sstRemap[oldIndex];if(mapped===undefined)throw new Error("xls97_sst_reference_out_of_range");
+      if(mapped!==oldIndex){const body=rec.body.slice();w32(body,6,mapped);edits.set(i,{recordOffset:rec.offset,newRecord:withHeader(rec.id,body),surfaces:[],changes:0})}
+    }
     if (rec.id === FORMULA) {
-      // String-result formulas: bytes 6..11 = FF marker, byte 12..13 = the
-      // STRING record's fHighByte flag slot.
+      if(rec.body.length<22)throw new Error("xls97_formula_record_invalid");const cce=r16(rec.body,20);if(22+cce>rec.body.length)throw new Error("xls97_formula_record_invalid");const tokens=await formula(rec.body.subarray(22,22+cce));if(!bytesEqual(tokens,rec.body.subarray(22,22+cce)))patch(i,concatBytes([rec.body.subarray(0,22),tokens,rec.body.subarray(22+cce)]));
+      // FormulaValue: byte1=string and fExprO=FFFF in the final two bytes.
       stringAfterFormula =
         rec.body.length >= 14 &&
-        rec.body[6] === 0xff && rec.body[7] === 0xff && rec.body[8] === 0xff &&
-        rec.body[9] === 0xff && rec.body[10] === 0xff && rec.body[11] === 0xff;
+        rec.body[6] === 0 && rec.body[12] === 0xff && rec.body[13] === 0xff;
       continue;
     }
     if (rec.id === LABEL) {
@@ -500,7 +594,7 @@ export async function scrubXls97Buffer(
 
   if (edits.size === 0 && surfaces.length === 0) {
     return {
-      xls: input,
+      xls: hiddenText.propertyStreamsRemoved ? writeCfb(outputRoot) : input,
       text: extractCellText(stream, globals),
       writeback: {
         strategy: "unchanged",
@@ -510,6 +604,8 @@ export async function scrubXls97Buffer(
         sharedStringsTotal: globals.sst?.strings.length ?? 0,
         sharedStringsReplaced: 0,
         richStringsLeft,
+        richStringsRewritten,
+        phoneticDataRemoved,
         inlineLabelsEdited: 0,
         cachedStringsSanitized: 0,
         changesApplied: 0,
@@ -518,8 +614,9 @@ export async function scrubXls97Buffer(
         recordsPatched: 0,
         structurePreserved: true,
         residualHits: 0,
+        hiddenText,
         coverage:
-          "no detected surfaces in any cell string; stream passed through byte-exact",
+          "cell strings and supported hidden text scanned; identity property streams removed where present",
       },
       ledger,
     };
@@ -532,7 +629,7 @@ export async function scrubXls97Buffer(
   const newRecords: Array<{ id: number; body: Uint8Array } | null> = [];
   for (let i = 0; i < records.length; i += 1) {
     const rec = records[i]!;
-    if (rec.id === EXTSST) {
+    if (extraDropped.has(i) || rec.id === EXTSST || (globals.sst?.continueIndexes.includes(i) && edits.has(globals.sst.recordIndex))) {
       dropped.push(i);
       newRecords.push(null);
       continue;
@@ -605,7 +702,7 @@ export async function scrubXls97Buffer(
     if (surface.length > 0 && outText.includes(surface)) residualHits += 1;
   }
 
-  const outCfb = replaceStream(cfb.root, stream, outStream);
+  const outCfb = replaceStream(outputRoot, stream, outStream);
   const xls = writeCfb(outCfb.root);
   const reparsed = parseCfb(xls);
   const outStreamCheck = rootStream(reparsed.root, "Workbook", "Book");
@@ -624,16 +721,19 @@ export async function scrubXls97Buffer(
       sharedStringsTotal: globals.sst?.strings.length ?? 0,
       sharedStringsReplaced,
       richStringsLeft,
+      richStringsRewritten,
+      phoneticDataRemoved,
       inlineLabelsEdited,
       cachedStringsSanitized,
       changesApplied,
-      extsstDropped: dropped.length,
+      extsstDropped: globals.extsstCount,
       recordsTotal: records.length,
       recordsPatched: edits.size,
       structurePreserved: true,
       residualHits,
+      hiddenText,
       coverage:
-        "shared strings (SST) + inline LABEL strings + cached FORMULA string results; rich/extended SST strings left and counted; formula rgce internals untouched; header-column semantics not applied (BIFF8 V1)",
+        "SST/CONTINUE, LABEL, formula cached strings, headers/footers, text objects, comment authors, defined names and external workbook paths; numeric formulas retained; formula string literals use irreversible equal-length masks to preserve token offsets; identity property streams and phonetic payloads removed",
     },
     ledger,
   };
@@ -652,20 +752,19 @@ function replaceStream(root: CfbNode, target: Uint8Array, data: Uint8Array): Cfb
   return { root: walk(root), version: 3 };
 }
 
-function buildSstRecord(total: number, pieces: readonly Uint8Array[]): { body: Uint8Array; full: Uint8Array } {
-  const bodyLen = 8 + pieces.reduce((a, b) => a + b.length, 0);
-  if (bodyLen > RECORD_BODY_MAX) {
-    throw new Error("xls97_sst_overflow");
+function buildSstRecord(total: number, pieces: readonly Uint8Array[]): { full: Uint8Array } {
+  const records:Uint8Array[]=[];let body:number[]=[];
+  const flush=():void=>{records.push(withHeader(records.length===0?SST:CONTINUE,Uint8Array.from(body)));body=[];};
+  const append=(bytes:Uint8Array):void=>{let p=0;while(p<bytes.length){if(body.length===RECORD_BODY_MAX)flush();const n=Math.min(bytes.length-p,RECORD_BODY_MAX-body.length);body.push(...bytes.subarray(p,p+n));p+=n;}};
+  const counts=new Uint8Array(8);w32(counts,0,total);w32(counts,4,pieces.length);append(counts);
+  for(const piece of pieces){
+    const flags=piece[2]!,headerLength=3+((flags&8)?2:0)+((flags&4)?4:0),width=(flags&1)?2:1;
+    if(RECORD_BODY_MAX-body.length<headerLength)flush();
+    append(piece.subarray(0,headerLength));let p=headerLength,charsEnd=headerLength+r16(piece,0)*width;
+    while(p<charsEnd){let n=Math.min(charsEnd-p,Math.floor((RECORD_BODY_MAX-body.length)/width)*width);if(n===0){flush();body.push(flags&1);continue;}append(piece.subarray(p,p+n));p+=n;if(p<charsEnd && body.length===RECORD_BODY_MAX){flush();body.push(flags&1);}}
+    append(piece.subarray(charsEnd));
   }
-  const body = new Uint8Array(bodyLen);
-  w32(body, 0, total);
-  w32(body, 4, pieces.length);
-  let p = 8;
-  for (const e of pieces) {
-    body.set(e, p);
-    p += e.length;
-  }
-  return { body, full: withHeader(SST, body) };
+  if(body.length>0)flush();return {full:concatBytes(records)};
 }
 
 function withHeader(id: number, body: Uint8Array): Uint8Array {
@@ -686,7 +785,7 @@ function verifyRebuiltStream(
 ): void {
   const inWalk = walkRecords(inStream);
   const outWalk = walkRecords(outStream);
-  const keptExpected = inWalk.records.length - dropped.length;
+  const keptExpected = inWalk.records.length - dropped.length + [...edits.values()].reduce((n,edit)=>n+walkRecords(edit.newRecord).records.length-1,0);
   if (outWalk.records.length !== keptExpected) {
     throw new Error("xls97_verify_record_count");
   }
@@ -701,7 +800,10 @@ function verifyRebuiltStream(
     if (before.id !== after.id) throw new Error("xls97_verify_record_id");
     const edit = edits.get(i);
     if (edit !== undefined) {
-      if (!bytesEqual(withHeader(after.id, after.body), edit.newRecord)) {
+      const count=walkRecords(edit.newRecord).records.length;
+      const actual=concatBytes(outWalk.records.slice(oi-1,oi-1+count).map(rec=>withHeader(rec.id,rec.body)));
+      oi+=count-1;
+      if (!bytesEqual(actual, edit.newRecord)) {
         throw new Error("xls97_verify_patch_mismatch");
       }
     } else if (boundsheetSet.has(i)) {
@@ -761,7 +863,8 @@ export function extractCellText(stream: Uint8Array, globals?: BiffGlobals): stri
     if (currentSheet === 0) continue; // globals: no cell strings
     if (rec.id === LABELSST && g.sst !== undefined) {
       const isst = r32(rec.body, 6);
-      current.push(g.sst.strings[isst]?.text ?? "");
+      const value=g.sst.strings[isst];if(value===undefined)throw new Error("xls97_sst_reference_out_of_range");
+      current.push(value.text);
       stringAfterFormula = false;
       continue;
     }
@@ -773,8 +876,7 @@ export function extractCellText(stream: Uint8Array, globals?: BiffGlobals): stri
     if (rec.id === FORMULA) {
       stringAfterFormula =
         rec.body.length >= 14 &&
-        rec.body[6] === 0xff && rec.body[7] === 0xff && rec.body[8] === 0xff &&
-        rec.body[9] === 0xff && rec.body[10] === 0xff && rec.body[11] === 0xff;
+        rec.body[6] === 0 && rec.body[12] === 0xff && rec.body[13] === 0xff;
       continue;
     }
     if (rec.id === FORMULA_STRING && stringAfterFormula) {

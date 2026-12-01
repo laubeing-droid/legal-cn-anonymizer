@@ -66,6 +66,8 @@ export async function createNerSession(modelDir: string): Promise<OrtTypes.Infer
   const ort = await loadOrt();
   return ort.InferenceSession.create(join(modelDir, "model_int8pc.onnx"), {
     executionProviders: ["cpu"],
+    intraOpNumThreads: 2,
+    interOpNumThreads: 1,
     // Wave-1 memory remediation: the CPU arena accumulates shape-specific
     // allocations across pass-1 (short sentences) and pass-2 (512-token
     // windows) and never shrinks, driving worker RSS past the wave-end gate.

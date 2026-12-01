@@ -132,7 +132,7 @@ function post(path, body) {
 }
 
 function op(body) {
-  return post("/api/decision", body).then(render).catch((e) => alert("操作失败：" + e.message));
+  return post("/api/decision", body).then((next) => { if (!state || next.eventCount >= state.eventCount) { state = next; render(); } }).catch((e) => alert("操作失败：" + e.message));
 }
 
 function el(tag, attrs, ...children) {
@@ -348,6 +348,7 @@ document.getElementById("toggle-events").addEventListener("click", () => {
 document.getElementById("apply").addEventListener("click", () => {
   if (!confirm("完成复核并生成脱敏稿？")) return;
   post("/api/apply", {}).then((data) => {
+    Object.assign(state, data.reviewState);
     render();
     const host = document.getElementById("applyresult");
     host.hidden = false;
