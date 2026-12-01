@@ -1,0 +1,9 @@
+﻿{
+    "implementation":  "6b4a472",
+    "passed":  4,
+    "ticket":  "F15",
+    "ancestorExit":  0,
+    "command":  "node --test test/mcp-scrub-image.test.ts",
+    "failed":  0,
+    "log":  "workspace 施工门禁/codex-f15-tests.log"
+}
