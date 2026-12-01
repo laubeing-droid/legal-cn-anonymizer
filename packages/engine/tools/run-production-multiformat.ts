@@ -104,7 +104,7 @@ try{
   const matter=`endurance-${attempt}`,dir=join(root,`attempt-${attempt}`);mkdirSync(dir);const begin=Date.now();let output:Buffer,operator:any;
   if(doc.format==='txt'){
    writeFileSync(join(workspace,`synthetic-${attempt}.${doc.format}`),input);const documentRef='doc_'+hash(input).slice(0,16),job=await call('pii_start_redaction_for_review',{matterId:matter,mode:'full',documentRef});
-   operator=await reviewText(job.reviewUrl,gold);await call('pii_check_delivery',{jobId:job.jobId});const delivered=await call('pii_receive_sanitized_document',{jobId:job.jobId});output=Buffer.from(delivered.document.text);writeFileSync(join(dir,'sanitized.txt'),output);assert.equal(transport.pid,initialMcpPid);
+   operator=await reviewText(job.reviewUrl,gold);assert.equal((await call('pii_continue_review',{jobId:job.jobId})).state,'sanitized');await call('pii_check_delivery',{jobId:job.jobId});const delivered=await call('pii_receive_sanitized_document',{jobId:job.jobId});output=Buffer.from(delivered.document.text);writeFileSync(join(dir,'sanitized.txt'),output);assert.equal(transport.pid,initialMcpPid);
   }else{
    const out=join(dir,`sanitized.${['jpg','jpeg'].includes(doc.format)?'png':doc.format}`),log=join(dir,'cli.log');let stdout='';
    activeChild=spawn(node,[join(app,'dist/cli/lca.js'),'review','--matter',matter,'--in',join(corpus,doc.path),'--out',out,'--mode','full'],{env,stdio:['ignore','pipe','pipe'],windowsHide:true});const child=activeChild,exited=new Promise<number|null>(resolve=>child.once('exit',resolve));writeFileSync(livePath,JSON.stringify([initialMcpPid,child.pid]));
