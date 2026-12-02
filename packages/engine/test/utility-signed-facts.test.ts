@@ -95,10 +95,21 @@ test('pure utility applies a Han boundary only to Chinese numeric prefixes, keep
  ]){assert.equal(verifyUtilityConservation(signed,unsigned).moneyInvariantFailures,1);assert.equal(verifyUtilityConservation(unsigned,signed).moneyInvariantFailures,1);}
 });
 
-test('known scope boundary: embedded Chinese sign prose remains unrecognized rather than natural-language parsed',()=>{
- // These actual passes expose the remaining numeric-sign coverage limit;
- // they do not qualify this gate to check prose such as 金额为负.
- for(const [before,after] of [['金额为负100元','金额为100元'],['金额为正100元','金额为100元'],['𠀀负100元','𠀀100元']]){
+test('pure utility retains Han signs after explicit amount and balance fields without including labels in the multiset',()=>{
+ for(const [before,after] of [
+  ['余额负100元','余额100元'],['金额为正100元','金额为100元'],
+  ['金额为负100元','金额为100元'],['金额：负壹佰元','金额：壹佰元'],
+  ['余额 是 正100元','余额 是 100元'],['金额 \t为 \n负100元','金额 \t为 \n100元'],
+  ['余额\t：\n负壹佰元','余额\t：\n壹佰元'],
+ ]){assert.equal(verifyUtilityConservation(before,after).moneyInvariantFailures,1);assert.equal(verifyUtilityConservation(after,before).moneyInvariantFailures,1);}
+ for(const [before,after] of [['余额负100元','金额为负100元'],['余额正壹佰元','金额：正壹佰元']]){
+  assert.equal(verifyUtilityConservation(before,after).utility,'pass');assert.equal(verifyUtilityConservation(after,before).utility,'pass');
+ }
+});
+
+test('known scope boundary: other embedded Han sign prose is not natural-language parsed',()=>{
+ // This actual pass remains a recorded coverage limit, not qualification.
+ for(const [before,after] of [['𠀀负100元','𠀀100元']]){
   assert.equal(verifyUtilityConservation(before,after).utility,'pass');
   assert.equal(verifyUtilityConservation(after,before).utility,'pass');
  }

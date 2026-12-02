@@ -71,7 +71,20 @@ for(const kind of ['ocr','face','signature','seal']) {
 }
 writeFileSync(join(models,'manifest.json'),JSON.stringify(perception,null,2));
 writeFileSync(join(portable,'lca.cmd'),`@echo off\r\nsetlocal\r\nif not defined LCA_VAULT_ROOT set "LCA_VAULT_ROOT=%~dp0data\\vault"\r\nif not defined LCA_RELEASE_CHANNEL set "LCA_RELEASE_CHANNEL=%~dp0models"\r\n"%~dp0node.exe" "%~dp0app\\dist\\cli\\lca.js" %*\r\nexit /b %errorlevel%\r\n`);
-writeFileSync(join(portable,'使用说明.txt'),'本目录是仅供 Windows x64 使用的离线施工候选包，尚未通过生产验收。识别质量、独立验证和整体验收仍未达门。\r\n无需系统Node或npm；在本目录 PowerShell 中运行 .\\lca.cmd --help 或 .\\lca.cmd doctor。\r\n本地复核：.\\lca.cmd review --matter 合成事项 --in 文件.docx（支持 TXT/MD/DOC/DOCX/XLS/XLSX/PDF/PNG/JPG；另支持 TEXT/JSON/MARKDOWN/JPEG 及无扩展名文本；图片输出 PNG）。\r\n复核命令会输出本机网址，请用浏览器打开。缺少模型或未通过的自动交付会被拦截，不能绕过。字体从本目录models离线安装，不联网。\r\ndata目录保存私有码表、复核档案和签名密钥，使用后不得作为分发包分享。\r\n测试纪律：浏览器测试使用测试环境的浏览器；剪贴板测试必须在独立非交互站，禁止操作正在使用的桌面剪贴板。此处仅说明测试纪律。\r\n');
+writeFileSync(join(portable,'使用说明.txt'),[
+ 'Windows x64 本地法律文书脱敏工具（人工复核流程）',
+ '本目录已包含 Node、模型和字体，无需安装系统 Node/npm，无需联网。',
+ '在本目录打开 PowerShell，运行：',
+ '.\\lca.cmd review --matter local-review --mode full --in "D:\\材料\\文件.docx"',
+ '把引号内路径换成待处理文件；原文件不会被覆盖。',
+ '打开命令输出的本机网址，逐项检查识别结果、补遮漏检、保留应保留内容，确认后签署导出。',
+ '输出保存在原文件旁，文件名增加 .sanitized；同名输出已存在时拒绝覆盖。',
+ '支持 TXT/MD/DOC/DOCX/XLS/XLSX/PDF/PNG/JPG；图片输出 PNG。',
+ '自动识别可能漏检。姓名、身份信息及其他敏感内容需要人工核对；金额、日期也须核对，不能把机器建议直接当作最终稿。',
+ '未完成复核、缺模型或处理失败时不交付；不支持的内容会明确拒绝。',
+ 'data 目录包含私有码表、复核记录和签名密钥。使用后的整个目录不可作为空白安装包分享。',
+ '查看命令：.\\lca.cmd --help；检查环境：.\\lca.cmd doctor。','',
+].join('\r\n'));
 writeFileSync(join(portable,'DEPENDENCIES.json'),JSON.stringify(dependencies,null,2));
 
 let files=0,bytes=0;

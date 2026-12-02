@@ -73,7 +73,7 @@ export interface VerifySpan {
 // Utility multisets (our own old-repo mechanism, ported): mechanical extraction
 // of money amounts and legal event dates, stripping commas and matched whitespace.
 const MONEY_RE =
-  /(?:(?:[+−－＋-]|(?<!\p{Script=Han})[负正])\s*)?(?:(?:(?:人民币|￥|¥|RMB)\s*(?:[+−－＋负正-]\s*)?)?(?:[0-9][0-9,，]*(?:\.[0-9]+)?\s*(?:万|亿)?元(?:整)?|[零〇一二三四五六七八九十百千万亿点壹贰叁肆伍陆柒捌玖拾佰仟]+(?:万元整|亿元整|元整|万元|亿元|元))|(?:USD|EUR|GBP|JPY|CNY)\s?(?:[+−－＋负正-]\s*)?[0-9][0-9,]*(?:\.[0-9]{1,2})?|[$€£]\s?(?:[+−－＋负正-]\s*)?[0-9][0-9,]*(?:\.[0-9]{1,2})?)/gu;
+  /(?:(?:[+−－＋-]|(?:(?<!\p{Script=Han})|(?<=(?:金额|余额)\s*[:：为是]?\s*))[负正])\s*)?(?:(?:(?:人民币|￥|¥|RMB)\s*(?:[+−－＋负正-]\s*)?)?(?:[0-9][0-9,，]*(?:\.[0-9]+)?\s*(?:万|亿)?元(?:整)?|[零〇一二三四五六七八九十百千万亿点壹贰叁肆伍陆柒捌玖拾佰仟]+(?:万元整|亿元整|元整|万元|亿元|元))|(?:USD|EUR|GBP|JPY|CNY)\s?(?:[+−－＋负正-]\s*)?[0-9][0-9,]*(?:\.[0-9]{1,2})?|[$€£]\s?(?:[+−－＋负正-]\s*)?[0-9][0-9,]*(?:\.[0-9]{1,2})?)/gu;
 const DATE_VALUE = String.raw`[0-9]{4}\s*年\s*[0-9]{1,2}\s*月\s*[0-9]{1,2}\s*日?|(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t|tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+[0-9]{1,2}(?:st|nd|rd|th)?,?\s+[0-9]{4}`;
 const DATE_RE = new RegExp(DATE_VALUE, "g");
 const BIRTH_DATE_RE = new RegExp(String.raw`(?:出生日期|出生年月日|出生年月|出生时间|出生于|出生|生于|生日)\s*[:：为是]?\s*(?:${DATE_VALUE})|(?:${DATE_VALUE})\s*出生`, "g");
