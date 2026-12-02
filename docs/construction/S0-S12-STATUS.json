@@ -1,4 +1,13 @@
 {
+  "local_manual_review_delivery_20261202": {
+    "status":"pass",
+    "product_revision":"e524ba0d1b4085dd5458afa8289a959515b1ffe6",
+    "directory":"workspace/交付/legal-cn-anonymizer-Windows-x64-e524ba0",
+    "evidence":"packages/engine/eval/results/local-manual-review-delivery-20261202.json",
+    "workflow":"Import, operator corrections and confirmation, signed export",
+    "automatic_recognition_quality_qualified":false,
+    "historical_unrun_and_failed_results_preserved":true
+  },
   "production_rework_20261201": {
     "status": "NOT_RELEASABLE",
     "historical_scoped_pass_is_not_production_acceptance": true,

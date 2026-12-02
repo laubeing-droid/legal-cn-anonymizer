@@ -233,9 +233,9 @@ async function main(): Promise<void> {
     assertOk("A1.manifest.engines", manifest.engines?.node === ">=26", `node ${manifest.engines?.node}`);
     assertOk(
       "A1.manifest.optional-ort",
-      manifest.optionalDependencies?.["onnxruntime-node"] === "1.31.1" &&
+      manifest.optionalDependencies?.["onnxruntime-node"] === "1.24.3" &&
         manifest.dependencies?.["onnxruntime-node"] === undefined,
-      "onnxruntime-node 1.31.1 in optionalDependencies only",
+      "onnxruntime-node 1.24.3 in optionalDependencies only",
     );
     assertOk(
       "A1.manifest.peer-dsh-tools",
