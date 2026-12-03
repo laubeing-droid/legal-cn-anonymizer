@@ -505,83 +505,96 @@ describe("ticket 24 · 旧仓 token 面（VaultMap）", () => {
   });
 });
 
-// ── in-process DSH service (probe-b10 S2 face) ──────────────────────────────
+// ── in-process DSH service ──────────────────────────────────────────────────
+// Since the F-wave delivery hardening (12-01/12-02) the service routes scrub
+// through the persistent signed local review flow and rehydrate only exposes
+// a local restore view — surfaces never enter the tool return. The tests
+// below pin that face. Every service is closed in finally: the review path
+// keeps its engine + panel server alive by design, and an unclosed service
+// leaves the test process hanging on open handles.
 
-describe("ticket 24 · DSH 同进程直调（旧契约服务面）", () => {
+describe("ticket 24 · DSH 同进程直调（签署复核服务面）", () => {
   const SECRET_EMAIL = "bingqi-claimer@example.invalid";
   const TEXT = `举证材料联系邮箱 ${SECRET_EMAIL}（合成探针材料）。`;
 
-  it("scrub: old tokens, vault-contained map+report, honest notice", async () => {
+  it("scrub routes to the signed local review flow and leaks no surfaces", async () => {
     const dir = mkdirTmp();
+    const service = createLocalAnonymizerService({ vaultDir: join(dir, "vault") });
     try {
-      const service = createLocalAnonymizerService({ vaultDir: join(dir, "vault") });
       assert.equal(service.status().configured, true);
       assert.equal(service.status().engine, "local");
       const run = await service.scrub({ text: TEXT });
-      assert.equal(run.status, "done");
-      assert.equal(run.exitCode, 0);
-      assert.match(run.sanitizedText, /EMAIL_\d+/);
-      assert.ok(!run.sanitizedText.includes(SECRET_EMAIL));
-      assert.match(run.mapHandle, /^[A-Za-z0-9_-]+\.map\.json$/);
-      assert.match(run.reportHandle, /^[A-Za-z0-9_-]+\.report\.md$/);
-      const mapRaw = readFileSync(join(dir, "vault", run.mapHandle), "utf8");
-      const mapDoc = JSON.parse(mapRaw) as { vaultengine_map_version: number; tokens: Record<string, { surface: string }> };
-      assert.equal(mapDoc.vaultengine_map_version, 1);
-      const token = Object.keys(mapDoc.tokens)[0];
-      assert.match(token, /^EMAIL_\d+$/);
-      assert.ok(mapRaw.includes(SECRET_EMAIL)); // the mapping stays inside the vault
-      const report = readFileSync(join(dir, "vault", run.reportHandle), "utf8");
-      assert.ok(report.startsWith("# vault-engine 脱敏报告"));
-      assert.ok(report.includes("regex-only"));
-      assert.ok(!report.includes(SECRET_EMAIL)); // report carries no surfaces
+      assert.equal(run.status, "review_required");
+      if (run.status !== "review_required") throw new Error("scrub must route to review");
+      assert.match(run.jobId, /^job_[A-Za-z0-9_-]+$/);
+      assert.match(run.reviewUrl, /^http:\/\/127\.0\.0\.1:\d+$/);
+      assert.equal(run.deliveryAvailable, false);
+      assert.ok(run.notice.length > 0);
+      // 原值不进入工具返回：整个返回体不含原文
+      assert.ok(!JSON.stringify(run).includes(SECRET_EMAIL));
     } finally {
+      await service.close();
       rmSync(dir, { recursive: true, force: true });
     }
   });
 
-  it("rehydrate roundtrip: done / partial-6 / containment refusal", async () => {
+  it("rehydrate roundtrip: local restore view / partial-6 / containment refusal", async () => {
     const dir = mkdirTmp();
+    const service = createLocalAnonymizerService({ vaultDir: join(dir, "vault") });
     try {
-      const service = createLocalAnonymizerService({ vaultDir: join(dir, "vault") });
-      const run = await service.scrub({ text: TEXT });
-      const back = await service.rehydrate({ text: run.sanitizedText, mapHandle: run.mapHandle });
+      // The plain-file mapHandle face: a vault-contained *.map.json.
+      const vault = new VaultMap("balanced");
+      const pairs = vault.assign([
+        { surface: SECRET_EMAIL, category: "contact", kind: "email" },
+      ]);
+      const sanitized = vault.apply(TEXT, pairs);
+      const mapHandle = "local.map.json"; // plain-file face; job_* handles are job-scoped
+      vault.save(join(dir, "vault", mapHandle));
+      const back = await service.rehydrate({ text: sanitized, mapHandle });
       assert.equal(back.status, "done");
       assert.equal(back.exitCode, 0);
-      assert.equal(back.restoredText, TEXT);
-      // structured reply rehydrates in place (old contract)
-      const backJson = await service.rehydrate({
-        text: JSON.stringify({ reply: run.sanitizedText }),
-        mapHandle: run.mapHandle,
-      });
-      const parsed = JSON.parse(backJson.restoredText) as { reply: string };
-      assert.equal(parsed.reply, TEXT);
+      assert.equal(back.leftoverCount, 0);
+      // Raw restoration is local-only: the value comes from the local view,
+      // never in the tool return.
+      assert.ok(!JSON.stringify(back).includes(SECRET_EMAIL));
+      const restored = await (await fetch(back.restoreUrl)).text();
+      assert.equal(restored, TEXT);
       // unmatched token → 6/partial (the documented exit-code contract)
-      const partial = await service.rehydrate({ text: "EMAIL_99 未在映射中", mapHandle: run.mapHandle });
+      const partial = await service.rehydrate({ text: "EMAIL_99 未在映射中", mapHandle });
       assert.equal(partial.status, "partial");
       assert.equal(partial.exitCode, 6);
-      // containment: traversal refused
+      // containment: traversal and non-map handles refused
       await assert.rejects(
         () => service.rehydrate({ text: "x", mapHandle: "../escape.map.json" }),
-        (error: unknown) => error instanceof DshServiceError && /mapHandle/.test(error.message),
+        (error: unknown) => error instanceof DshServiceError && /map_handle_invalid/.test(error.message),
       );
       await assert.rejects(
         () => service.rehydrate({ text: "x", mapHandle: "not-a-handle.txt" }),
         DshServiceError,
       );
     } finally {
+      await service.close();
       rmSync(dir, { recursive: true, force: true });
     }
   });
 
-  it("scrub rejects empty/oversized input with the old error face", async () => {
+  it("scrub rejects empty/oversized input with named errors", async () => {
     const dir = mkdirTmp();
+    const service = createLocalAnonymizerService({ vaultDir: join(dir, "vault") });
     try {
-      const service = createLocalAnonymizerService({ vaultDir: join(dir, "vault") });
       await assert.rejects(() => service.scrub({ text: "" }), DshServiceError);
       await assert.rejects(() => service.scrub({ text: undefined }), DshServiceError);
       const small = createLocalAnonymizerService({ vaultDir: join(dir, "v2"), maxChars: 10 });
-      await assert.rejects(() => small.scrub({ text: "x".repeat(11) }), /上限/);
+      try {
+        await assert.rejects(
+          () => small.scrub({ text: "x".repeat(11) }),
+          (error: unknown) => error instanceof DshServiceError && error.message === "text_too_long",
+        );
+      } finally {
+        await small.close();
+      }
     } finally {
+      await service.close();
       rmSync(dir, { recursive: true, force: true });
     }
   });
