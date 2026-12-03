@@ -540,3 +540,97 @@ numbers come from the first run on the pre-wasm binary; a post-fix S07
 re-run was not executed (C05-04 proves the wasm wiring changes what scan
 pages decode to), and that catch-up belongs to the regression track's
 consolidated pass — recorded here so no stale number reads as verified.
+
+## 票35 (post-race ticket 35: 扫描件出文本稿) — 2026-12-04
+
+Branch `w2a-postrace` on top of the committed ticket-34 state; five gates run
+by the pipeline, ledger and local commit recorded here.
+
+**Change scope.** After the visual review applies, the same process now opens
+the recognized-text transcript (识别文本脱敏稿) beside the image deliverable:
+the initial-scan OCR text is assembled per page (a ticket-34 未解 page
+contributes only the verbatim placeholder 「第 N 页未能识别，见图像稿」 — never
+blank, never guessed) and runs the SAME text review chain as every document —
+ticket-29 same-writing propagation with per-entity confirmation, ticket-30
+structured interception detail, and the standing delivery check whose utility
+gate conserves money and legal-event dates against the original OCR text with
+zero difference before the docx is written. The transcript shares ONE matter
+code table with the image deliverable (same writing → same code) and its own
+review panel; default on, `--no-transcript` turns it off. Two wiring-lifecycle
+fixes landed with the feature: the transcript source pages are captured right
+after detection (the visual server disposes the session's perception on
+close), and the applied signal is the published image output's existence (a
+shutdown always cancels the session object; a cancelled or gate-blocked
+visual review never opens the text chain — fail-closed). actionForDetection
+and the non-review scrub path are untouched; no existing gate removed.
+
+**Five gates (pipeline round, exit codes):** build=0; test=1 (the gate
+round's concurrent run hit 9 ledger-known reds, 0 new; the construction
+agent re-verified with the serial full run — all 16 failure names inside the
+20-entry baseline ledger, 0 new); bench=0 (all five numbers within gates);
+brands=0; `git diff --check`=0.
+
+**Test denominator:** 580 pass / 596 total, 16 fail (2026-12-04 serial
+re-run: `npm run test:serial` = `node --test --test-concurrency=1
+--test-timeout=180000 --test-force-exit test/`; all 16 failure names verified
+inside the 20-entry baseline ledger, 0 new). Compared with ticket 34's serial
+denominator (575/591): +5 tests = this ticket's new transcript test file, all
+passing. Rounds are never summed.
+
+**Bench (final on-disk numbers, withinAllGates=true, overGates=[]):** docx
+single file 7.473 s; memory RSS p95 392.098 MB; kilo-char p95 952.124 ms;
+PDF dual p95 2.06326 s; xlsx p95 3.906563 s. The on-disk perf.json agrees
+digit-for-digit with the close-out message; every gate has margin (memory 730
+stays compare-only per owner ruling).
+
+**Targeted checks:** all three ticket acceptance items pass on synthetic
+fixtures (new test file 5/5, `node --test --test-timeout=420000
+test/transcript-review.test.ts`). 35-1: a synthetic scanned PDF (two name
+writings × two occurrences each, 38500 元 + 1200 元, legal dates 2024-3-15 +
+2024-6-20, phone, red seal ring) runs the full visual review (gates pass,
+residuals 0), then the transcript docx is produced (1440 bytes); the standing
+utility gate against the original OCR text reports zero difference both ways
+(money 0 / legal dates 0), the pre-seeded matter-ledger code <原告A> is
+reused for both occurrences of the same writing, and the independent residual
+scan is 0/0/0. 35-2: an ink-with-zero-OCR-lines page refuses confirmation
+with the named gate and blocks the export; after the ruled 整页涂黑 disposition
+it passes (dispositionRequired=true, dispositioned=true) and the transcript
+carries the verbatim placeholder at page 2's position with page 1 intact and
+zero conservation difference. 35-3: ledger.restore(docx text) === the initial
+OCR text byte-for-byte (restored 5, leftover []). CLI end-to-end smoke: the
+default run opens the transcript panel in the same process after the visual
+apply (9 active spans confirmed, apply ok, docx 1440 bytes, exit 0) and
+`--no-transcript` prints the named disabled line, writes no docx and exits 0;
+the CLI-produced artifact round-trips through the matter ledger identically.
+Affected existing suites: visual-review + visual-page-assessment + cli-full
+= 36 tests, 31 pass, 5 fail — all 5 are the ledger-known cli-clip
+window-station entries, 0 new.
+
+**Real-document regression:** 12 real files carry complete driver records
+(10 scanned PDFs + 2 images; driver paths pointed at this worktree, and
+ours.mjs gained an additive transcript-panel driver section that only runs
+for visual-panel-ok rounds). Every one is blocked by the standing gates with
+named reasons — 0 image deliverables published this round, so the ticket's
+「出成品的那几份」set is empty and 0 transcripts were required; each CLI printed
+its transcript gate line and exited 0. Per file: C01-01 confirm gate refused
+4/4 pages (211 boxes), C01-05 residual gate (0 confirm fails, 163 boxes/9
+pages), C03-04 confirm gate ×9 (227 boxes/12 pages), C04-03 confirm gate ×1
+(36 boxes/2 pages), C05-01 confirm gate ×4 (153 boxes/6 pages), C05-04
+residual gate (confirm ok — consistent with the ticket-34 round; the ticket
+rules C05-04 stays blocked), C06-01 confirm gate ×4 (210 boxes/9 pages),
+C08-03 confirm gate ×2 (87 boxes/6 pages), C08-04 confirm gate ×2 (54
+boxes/6 pages), C08-05 confirm gate ×1 (134 boxes/13 pages), S09 (image)
+confirm gate ×1 (72 boxes), S10 (image) confirm gate ×1 (46 boxes). The
+human-remedy path was additionally exercised on the real file C04-03
+(hand-driven, record at the race workspace 我方/hand-C04-03/run.json): the
+full-page-blacken disposition landed, 2/2 pages confirmed, and the apply was
+blocked by the standing money/date conservation gate with its named reason
+(the page's money shares a line with a masked entity) — the remedy path and
+the named interception both hold on real input. Honest gaps: S08 (47 pages)
+lost its output directory mid-run (suspected external cleanup; this session
+deleted nothing in the race workspace) and S06 (125 pages) was stopped while
+its OCR was still running (the driver's 90-minute ready window could not be
+bridged inside the session) — its run.json is left as-is with status running;
+both need a catch-up run at ticket-37 close-out and neither outcome would
+change this ticket's conclusion. The previous round's C05-04 run.json was
+backed up as run-prev.json before this round's overwrite.

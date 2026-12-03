@@ -75,7 +75,9 @@ import { readClipboard, writeClipboard } from "./clipboard.ts";
 import { assessDelivery, type ScrubReceipt } from "../engine.ts";
 import { prepareDocumentReview } from "../review/document.ts";
 import { prepareVisualReview,startVisualReviewServer } from '../review/visual.ts';
+import { buildTranscriptDocx, buildTranscriptText } from "../review/transcript.ts";
 import { verifyTextReviewApproval } from "../review/approval.ts";
+import type { Mode } from "../modes.ts";
 
 const HELP = `legal-cn-anonymizer engine CLI
 
@@ -89,7 +91,11 @@ Commands:
   restore         restore sanitized text via the matter code table
                   (mask/erase classes are irreversible at type level)
   review          review text/DOCX/DOC/XLSX/XLS/PDF/images locally for a matter
-                  (panel on 127.0.0.1; decisions archived in the matter)
+                  (panel on 127.0.0.1; decisions archived in the matter);
+                  scanned PDF/images also produce the recognized-text
+                  transcript (识别文本脱敏稿 docx) through the same text
+                  review chain in the same run — same matter code table as the
+                  image deliverable, money/date conservation enforced (ticket 35)
   clip            clipboard / paste-text entry: reads the clipboard (or
                   --text), sanitizes through the same engine, writes the
                   sanitized text back to the clipboard; --restore runs the
@@ -171,6 +177,10 @@ Options:
   --model-dir <d> use this model directory instead of the vault/master
                   resolution (offline runs / custom installs)
   --no-ner        disable the NER worker (blocks unreviewed delivery)
+  --no-transcript review on scanned PDF/images: skip the recognized-text
+                  transcript docx (default on: after the visual review
+                  applies, the OCR text plane opens its own review panel and
+                  writes <out>.transcript.docx on apply)
   --version       print version
   -h, --help      show this help
 
@@ -240,6 +250,7 @@ interface CliArgs {
   maskBoxes: ImageMaskBox[];
   passwordStdin: boolean;
   noNer: boolean;
+  noTranscript: boolean;
   noStoreRules: boolean;
   print: boolean;
   restore: boolean;
@@ -257,6 +268,7 @@ function parseArgs(argv: readonly string[]): { command: string; subCommand: stri
     maskBoxes: [],
     passwordStdin: false,
     noNer: false,
+    noTranscript: false,
     noStoreRules: false,
     print: false,
     restore: false,
@@ -363,6 +375,8 @@ function parseArgs(argv: readonly string[]): { command: string; subCommand: stri
       args.passwordStdin = true;
     } else if (token === "--no-ner") {
       args.noNer = true;
+    } else if (token === "--no-transcript") {
+      args.noTranscript = true;
     } else if (token === "--version") {
       // Release-face identity triple (ticket 25 机制 #1): one version source
       // (package.json), two faces (CLI / plugin status()), no drift.
@@ -558,6 +572,80 @@ function restore(args: CliArgs): void {
   writeOutput(args, result.text);
 }
 
+// ── ticket 35: the recognized-text transcript (识别文本脱敏稿) ──────────────
+// After the visual review applied, the initial-scan OCR text plane goes
+// through the SAME text review chain as every document — ReviewSession with
+// the ticket-29 same-writing propagation and per-entity confirmation, the
+// ticket-30 interception detail, and the standing delivery check whose
+// utility gate conserves money and legal-event dates against the original
+// OCR text (zero difference or the docx is never written). It shares ONE
+// matter code table with the image deliverable (same writing -> same code),
+// confirmed in this same review run.
+
+async function runTranscriptReview(options: {
+  pages: readonly { page: number; state: "blank" | "clean" | "unsolved" | "abnormal" | "overmask"; text: string }[];
+  vaultRoot: string;
+  matter: string;
+  mode: Mode;
+  args: CliArgs;
+  transcriptPath: string;
+  /** Exposes the panel handle so the caller's signal handling reaches it. */
+  onServer?: (server: Awaited<ReturnType<typeof startReviewServer>>) => void;
+}): Promise<void> {
+  const transcriptText = buildTranscriptText(options.pages);
+  const fileLabel = basename(options.transcriptPath);
+  const ledgerPath = matterPathOrUnauthorized(options.vaultRoot, options.matter);
+  const lockPath = acquireMatterLock(options.vaultRoot, options.matter); // busy -> exit 4
+  let engine: ReturnType<typeof createEngine> | undefined;
+  let server: Awaited<ReturnType<typeof startReviewServer>> | undefined;
+  try {
+    const ledger = CodeLedger.loadOrCreate(ledgerPath, options.matter);
+    const archive = ReviewArchive.loadOrCreate(reviewEventsPath(options.vaultRoot, options.matter), options.matter);
+    engine = createEngine({
+      mode: options.mode,
+      ledger,
+      file: fileLabel,
+      ...(options.args.noNer ? { ner: false } : {}),
+      ...(options.args.modelDir !== undefined ? { ner: { modelDir: options.args.modelDir } } : {}),
+      ...customRulesOption(options.args),
+    });
+    // Detection runs once over the transcript; the panel edits the detected
+    // span set and apply renders exactly the reviewed plan (no second pass).
+    const detection = await engine.detectText(transcriptText);
+    const session = new ReviewSession({
+      text: transcriptText,
+      detection,
+      mode: options.mode,
+      ledger,
+      archive,
+      file: fileLabel,
+    });
+    server = await startReviewServer({
+      inputBytes: new TextEncoder().encode(transcriptText),
+      renderDocument: async (plan) => {
+        const rendered = await engine!.scrubText(transcriptText, { plan });
+        if (rendered.receipt.verify.status !== "pass") throw new Error("review_document_part_verification_failed");
+        return {
+          bytes: await buildTranscriptDocx(rendered.text),
+          writeback: { schemaVersion: "transcript-docx-writeback-v1", chars: rendered.text.length },
+        };
+      },
+      vaultRoot: options.vaultRoot,
+      session,
+      engine,
+      outPath: options.transcriptPath,
+      ledgerPath,
+    });
+    process.stdout.write(`transcript panel: ${server.url}\ntranscript out: ${options.transcriptPath}\n`);
+    options.onServer?.(server);
+    await server.closed;
+  } finally {
+    if (server !== undefined && !server.isClosed) server.close();
+    await engine?.dispose();
+    if (lockPath !== undefined) releaseMatterLock(lockPath);
+  }
+}
+
 async function review(args: CliArgs): Promise<void> {
   if (args.matter === undefined) {
     usageError("review requires --matter <id> (the matter record scope)");
@@ -581,15 +669,37 @@ async function review(args: CliArgs): Promise<void> {
     const outPath=args.out??`${args.in.slice(0,-reviewFormat.length)}.sanitized${reviewFormat==='.pdf'?'.pdf':'.png'}`;
     if(resolve(outPath)===resolve(args.in))throw new Error('input_output_same_file');
     if(existsSync(outPath))throw new Error('output_already_exists');
+    // Ticket 35: the recognized-text transcript is a docx beside the image
+    // deliverable (<out stem>.transcript.docx).
+    const transcriptOut=`${outPath.replace(/\.(?:pdf|png)$/i,"")}.transcript.docx`;
     const session=await prepareVisualReview(readFileSync(args.in),{format:reviewFormat==='.pdf'?'pdf':'image'});
     const engine=createEngine({mode:args.mode,...(args.noNer?{ner:false}:{}),...(args.modelDir!==undefined?{ner:{modelDir:args.modelDir}}:{}),...customRulesOption(args)});
     let server:Awaited<ReturnType<typeof startVisualReviewServer>>|undefined;
-    const interrupted=()=>server?.close();
+    let transcriptServer:Awaited<ReturnType<typeof startReviewServer>>|undefined;
+    const interrupted=()=>{server?.close();transcriptServer?.close();};
     try{
-      await session.detect(engine,{vaultRoot});server=await startVisualReviewServer({session,vaultRoot,matterId:matter,outPath,...(args.port!==undefined?{port:args.port}:{})});
+      await session.detect(engine,{vaultRoot});
+      // Ticket 35: the transcript source (initial-scan OCR text + 票34 verdicts)
+      // is fixed once detection ran; the visual server disposes the session's
+      // perception on close, so the pages must be captured before that.
+      const transcriptPages=args.noTranscript?null:session.transcriptPages();
+      server=await startVisualReviewServer({session,vaultRoot,matterId:matter,outPath,...(args.port!==undefined?{port:args.port}:{})});
       process.on('SIGINT',interrupted);process.on('SIGTERM',interrupted);
       process.stdout.write(`review panel: ${server.url}\nmatter: ${matter}\nin: ${args.in}\nout: ${outPath}\n`);
       await server.closed;
+      // Ticket 35 (default on, --no-transcript to skip): only a visual review
+      // that actually PUBLISHED its deliverable opens the text chain — the
+      // published image output at outPath is the applied signal (this CLI
+      // refuses a pre-existing outPath, and a cancelled/blocked review never
+      // publishes; 票34 pages must be dispositioned inside the visual gates
+      // before that can happen — fail-closed).
+      if(args.noTranscript){
+        process.stdout.write("transcript: disabled (--no-transcript)\n");
+      }else if(!existsSync(outPath)){
+        process.stdout.write("transcript: not produced (visual review did not publish an output)\n");
+      }else{
+        await runTranscriptReview({pages:transcriptPages!,vaultRoot,matter,mode:args.mode,args,transcriptPath:transcriptOut,onServer:s=>{transcriptServer=s;}});
+      }
     }finally{process.off('SIGINT',interrupted);process.off('SIGTERM',interrupted);await session.dispose();await engine.dispose();}
     return;
   }

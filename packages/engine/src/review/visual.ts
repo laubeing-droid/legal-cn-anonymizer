@@ -143,6 +143,13 @@ export class VisualReviewSession {
   return new VisualReviewSession(input,format,pages);
  }
  snapshot(){return{schemaVersion:'visual-review-state-v1',format:this.format,inputSha256:this.inputSha256,phase:this.#phase,perceptionReady:this.#perception!==null,productionQualification:false,pages:this.#pages.map((page,index)=>({index,width:page.width,height:page.height,pdfWidth:page.pdfWidth,pdfHeight:page.pdfHeight,revision:page.revision,confirmed:page.confirmed===page.revision,previewed:page.previewed===page.revision,boxes:page.boxes.map(box=>({...box})),assessment:page.assessment,dispositions:page.dispositions.map(item=>({...item}))}))};}
+ /** Ticket 35: the transcript source — the FIRST scan's OCR text per page with
+  * the ticket-34 verdict. Rescan passes never overwrite #analyses, so this is
+  * the initial recognition the ticket names. Fails closed without perception. */
+ transcriptPages():readonly{page:number;state:VisualPageState;text:string}[]{
+  if(this.#perception===null||this.#analyses.length!==this.#pages.length)throw new Error('visual_perception_models_required');
+  return this.#pages.map((page,index)=>({page:index+1,state:page.assessment?.state??'clean',text:this.#analyses[index]!.ocr.text}));
+ }
  draft():VisualReviewDraft{return{schemaVersion:'visual-review-draft-v1',inputSha256:this.inputSha256,format:this.format,pages:this.#pages.map((page,index)=>({page:index,sourcePageSha256:hash(page.image),width:page.width,height:page.height,revision:page.revision,boxes:page.boxes.map(box=>({...box}))}))};}
  /** A restored decision is not a restored observation or human confirmation. */
  restoreDraft(value:unknown):void{

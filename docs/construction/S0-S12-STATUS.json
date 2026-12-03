@@ -851,6 +851,50 @@
     },
     "targeted": "票面四条全过（合成夹具，新测试文件 11/11 支）：34-1 有墨迹零识别合成页（2% 种子噪点、墨迹 2.77%、OCR 0 行）判未解，确认被具名门拒，整页涂黑后处置留痕 kind=blacken，导出通过且签署状态由门结果推导为 pass（残留 0、守恒过、处置 true）——真模型端到端 7.1s；34-2 纯白页判空白不拦，直接确认导出成功——端到端 5.1s；34-3 整页行框（100%×100%）、27% 面积框、16% 页高行框判异常，恰 25% 面积/15% 高不判，无任何自动全黑路径；34-4 每框≤25% 两框并集恰 50% 判过遮，重叠 25%×2 框并集仍 25% 不双计（面积直加会误报），单框≥50% 按票面顺序判异常。阈值参数化与越界校验断言在位。受影响既有测试：视觉四文件 22/22（visual-review、mcp-visual、mcp-scrub-image、mcp-cancel-resume，含 MCP 对签署计划 verification 消费断言）；pdf-read 接线后 pdf-font 8/8 单独复跑过，pdf-replace/pdf-family/pdf-hidden-production 三文件在串行全量轮内零失败名。",
     "regression": "C05-04（扫描 PDF 1 页，R14 原样交付案）与 S07（扫描 PDF 97 页，R15 全黑案）经我方面板驱动实跑（驱动三路径已指本工作树）。C05-04：修复前跑出 status=ok 但输出仅 6.4KB 全白页（栅格化 46080 采样像素 min=max=255）——真根因 JBIG2 解码失败静默白页，非阈值可拦；接线本地 wasm 后重跑：页解码成功（墨迹 43.7%、OCR 41 行、36 框：name 15/org_suffix 12/address_label 4/id_card 1/ethnicity 1/低置信 2/signature 1），判定 clean，机测道确认后导出被 visual_perception_residual_requires_review 具名拦下（ready 29s、全程 36s、out.pdf 未产出）——「被拦而不再成功」满足；复扫残留明细归票30 视觉半先量后修。S07：97/97 页判 abnormal（每页 4 自动框：OCR 行框 100%×100%、印章框 88.7%×82.8%、签名框 29.3%×22% 等），97/97 页确认全被具名门拒，apply 被拦 status=blocked:visual_all_pages_must_be_confirmed，ready 229s、全程 239s，out.pdf 未产出——「明确拦下并说明页码」满足（页码+判定随 state.json 落档）。注明：S07 数字取自 wasm 接线前二进制首跑，接线后重跑未执行（C05-04 证明接线会改变扫描页解码内容，S07 补跑归回归道收口统一口径）——如实留痕，不带病记「已复核」。"
+   },
+   "35": {
+    "title": "扫描件出文本稿",
+    "status": "COMPLETED_LOCAL",
+    "engine_version": "0.0.0",
+    "scope": "视觉复核应用后同一进程以初扫 OCR 文本拼文本面，走票29/30 同一条文本复核链（同写法传播、按实体确认、拦截带明细、现有 verifyDelivery utility 门金额日期零差异才出），与图像稿共用同一 matter 账本；未解页在文本稿对应位置放占位「第 N 页未能识别，见图像稿」（不留空不猜），该页仍须票34 门内处置后才能导出；默认开，--no-transcript 可关。面板关闭即释放感知的生命周期下，文本稿源页在 detect 完成即捕获；applied 信号取已发布图像产物存在性（视觉稿未发布绝不打开文本链）。actionForDetection 与非复核 scrub 先遮再发未动，现有安全门一个未删。",
+    "gates": {
+     "build": {
+      "command": "npm run build（engine 包）",
+      "exitCode": 0
+     },
+     "test": {
+      "command": "npm test（node --test --test-timeout=180000 --test-force-exit test/）",
+      "exitCode": 1,
+      "verdict": "exit 1 = 门禁轮并发跑命中 9 支台账红、无新增失败；施工代理另以串行全量复跑独立验证，16 支失败名逐条比对全部在 BASELINE-REDS.json 20 支名单内、新增 0"
+     },
+     "bench": {
+      "command": "npm run bench",
+      "exitCode": 0,
+      "withinAllGates": true,
+      "overGates": []
+     },
+     "brands": {
+      "command": "施工门禁/gate.mjs brands <worktree>",
+      "exitCode": 0,
+      "hits": 0
+     },
+     "diffCheck": {
+      "command": "git diff --check",
+      "exitCode": 0
+     }
+    },
+    "test_denominator": "580 pass / 596 total，16 fail（2026-12-04 施工代理串行复跑实测：npm run test:serial，即 node --test --test-concurrency=1 --test-timeout=180000 --test-force-exit test/；16 支失败名逐条比对全部在 BASELINE-REDS.json 20 支名单内、新增 0。较票34 串行分母 575/591 +5 支=本票新增文本稿测试文件五支、全过。分轮不相加，只记本轮最终数）",
+    "bench_five": {
+     "source": "落盘 eval/results/perf.json 终态（门禁 bench 轮写），withinAllGates=true、overGates=[]，与收口贴数逐位一致",
+     "docxSingleFileSeconds": 7.473,
+     "memoryP95Mb": 392.098,
+     "kiloCharsP95Ms": 952.124,
+     "pdfDualP95Seconds": 2.06326,
+     "xlsxP95Seconds": 3.9065630000000002,
+     "note": "五数全门内（docx≤10、内存 730 只留数比较不阻断、千字≤2000、PDF≤20、xlsx≤30）。分轮不相加，记本轮终数。"
+    },
+    "targeted": "票面三条全过（合成夹具，新测试文件 5/5 支，node --test --test-timeout=420000 test/transcript-review.test.ts）：35-1 合成扫描 PDF（人名两种写法各 2 处、金额 38500 元+1200 元、法律日期 2024-3-15+2024-6-20、电话、红印章）走完整视觉复核（门 pass、残留 0）后文本稿 docx 出成品 1440B，对原件 OCR 文本跑现有 utility 门零差异（moneyInvariantFailures=0、legalDateInvariantFailures=0），同一 matter 账本预置代号 <原告A> 被复用（两处同名同码），查漏 0（规则残留/账本面残留/白名单残留全 0）；35-2 有墨 0 行页确认被 visual_unresolved_page_requires_disposition 具名拦、未处置导出被拦，整页涂黑处置后通过（dispositionRequired=true、dispositioned=true），文本稿第 2 页位置为占位原文、第 1 页文本完整、守恒零差异；35-3 ledger.restore(文本稿全文)===初扫 OCR 全文恒等（restored=5、leftover=[]）。另以 CLI 端到端 smoke 复验：默认开（视觉 apply ok→同进程文本稿面板→9 活跃跨全确认→apply ok→docx 1440B、exit 0）、--no-transcript 关（stdout 具名 disabled、无 docx、exit 0）、CLI 产物同验账本往返恒等。受影响既有测试：visual-review、visual-page-assessment、cli-full 三文件 36 测试 31 过 5 失败，5 支全为 BASELINE-REDS 既有 cli-clip 窗口站条目、新增 0。",
+    "regression": "12 份真件完整记录（10 扫描 PDF + 2 图片，驱动三路径指本工作树，ours.mjs 增补文本稿面板驱动段——仅视觉稿 ok 的运行生效）：全部被现有安全门具名拦截，0 份视觉稿出成品 → 票面「出成品的那几份」本轮为空集、文本稿需求 0 份，每份 CLI 均正确打印 transcript 门行且 exit 0。逐份：C01-01 confirm 门 4/4 页拒、C01-05 复扫残留门、C03-04 confirm 门 9 处、C04-03 confirm 门 1 处、C05-01 confirm 门 4 处、C05-04 复扫残留门（与票34 轮一致——按票面 C05-04 应拦）、C06-01 confirm 门 4 处、C08-03 confirm 门 2 处、C08-04 confirm 门 2 处、C08-05 confirm 门 1 处、S09（图片）confirm 门 1 处、S10（图片）confirm 门 1 处。真件补救道实测（hand-drive C04-03，记录在竞赛工作区 我方/hand-C04-03/run.json）：整页涂黑处置生效、2/2 页确认过，apply 被现有金额日期守恒门具名拦（页面金额与被遮实体同行）——补救路径与拦截明细在真件成立。S08（47 页）与 S06（125 页）本轮无完整记录：S08 输出目录运行中丢失（疑似外部清理，本会话未删竞赛工作区任何文件）、S06 OCR 进行中被停止（驱动 90 分钟就绪窗会话内无法等待完毕），run.json 保留原样——票37 收口需补跑，不改变本票结论。C05-04 上轮 run.json 备份为 run-prev.json。"
    }
   }
  }
