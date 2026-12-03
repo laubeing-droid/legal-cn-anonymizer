@@ -852,6 +852,51 @@
     "targeted": "票面验收三条（合成夹具，新测试文件 5/5 支，node --test test/doc97-feature-triage.test.ts）：31-1 分类与裁并表一致——① 60/73/74 进门且载荷跨重建逐字节保留（strategy=text_region_rebuild、changes>0）、② 72/91 进门并按同长掩清洗、③ pair61/92 具名拒绝 legacy_doc_feature_unsupported:61/92、91 坏结构仍具名拒绝 doc97_metadata_sttb_invalid:91；31-2 清洗项输出不含原字串（合成文件名/条目 0 命中，Sttb 头与串长字段逐字节不变，回执 strings=1）；31-3 真件 S01 往返输出经本机 Word 12.0 COM 静默打开无修复提示（原件基线亦打开）——73/74 ① 实证门过；合成输出挂死但素夹具（不含裁并项）同挂死，判明为夹具构造器既有局限（最小 FIB 缺样式表/DOP/节表，票 26 工程量），31-3 合成 Word 半条如实记卡点；非目标结构逐字节不变由回执验证+定向断言承载。CLI 公共码实测：pair61 夹具 → runtime failure: legacy_doc_feature_unsupported（exit 1）、加密夹具 → doc97_encrypted_manual_review（doc97_* 具名放行）。受影响既有测试：legacy-formats 18/18、word-production 4/4（其 9 号断言按票面改名）。brands 门本票改动文件 0 命中。",
     "regression": "真件 16 份 .doc（驱动三路径指本工作树）：进门 12/16，票面「≥12」达标且与裁并表预测逐份一致——C01-04(5s)/C02-01(16s)/C02-03(8s)/C02-05(6s)/C03-02(28s)/C03-03(7s)/C03-05(4s)/C04-01(9s)/C04-04(8s)/C05-03(7s)/C06-05(4s)/S01(35s)，confirmFail 全 0。具名拦 4/16（安全门保留，各 2s）：S02/S05 doc97_embedded_storage_manual_review（ObjectPool）、S03/S04 doc97_binary_payload_manual_review（Data 非空）。出成品 4/12：C01-04(7 spans)、C03-03(8)、C04-04(8)、S01(102 spans，60/73/74/91 全裁并存档件全链路导出)。apply 期 delivery_blocked 7 份（privacy 门 ruleResidual 1–4：C02-01=4、C02-05=1、C03-05=1、C04-01=2、C05-03=1、C06-05=1）——面板与确认全过、卡交付期独立校验，归票 37 收口数据。apply 期 review_request_failed 2 份：C02-03(16 spans)、C03-02(253 spans)——模块级复现内部错误为 overlapping span write（票 29 同片区域 span 几何重叠），被 apply 面折叠成通用码（票 30 同族问题），归票 37。apply 未过 8 份 cancel 后子进程 90s 不退由驱动清理（面板退出卫生），归票 36/37。S01 真件 Word 打开实证见 targeted。"
    },
+   "32": {
+    "title": "嵌图 docx 进复核，堵 scrub 漏口",
+    "status": "COMPLETED_LOCAL",
+    "engine_version": "0.0.0",
+    "scope": "复核路径不再拒绝带图 docx：word/media 下可解码且可回写的四类光栅格式（jpeg/png/webp/tiff）在面板打开前与视觉轨共用同一感知栈逐图 observe；面板 state 增 images 区（原图/预览/框/确认，/api/image 提供原图与修订版预览），决定接口（修订门/增删框/移除=保留/恢复=遮盖/确认失效规则）逐字照搬视觉轨；apply 把每张遮过的图按原格式重编码（有损容器 quality=100）替换部件，缺目标部件 fail-closed；无观测的图字节原样保留但仍须显式确认（仓规13）；交付页过视觉轨重扫验收（每个新观测必须落在显式 keep 区内——按初扫几何+同写法批准、整像素比对兜底——且两次 OCR 文本间金额/法律日期 utility 门须零差异，否则具名 visual_perception_residual_requires_review / visual_ocr_legal_facts_changed）。已知边界（不扩）：WMF/EMF/GIF/AVIF/BMP/SVG、多页媒体、word/embeddings、activeX、vbaProject 走原具名拒绝 docx_payload_visual_review_required。堵漏半：非复核 scrub 路径以同名检查施行与复核路径同一条载荷门，嵌图不再躲在纯文本签名后出走；写出器无条件整部件移除的 docProps/* 缩略图豁免（字节不可能进任何输出）。既有格式断言按新行为收窄：docx standard 嵌图从「拒绝」改为「进复核」，坏载荷（头完好数据损坏）仍具名 fail-closed。actionForDetection 与非复核文本先遮再发未动，现有安全门一个未删。",
+    "gates": {
+     "build": {
+      "command": "npm run build（engine 包）",
+      "exitCode": 0,
+      "verdict": "门禁轮 0；收尾代理复跑 tsc 干净 0"
+     },
+     "test": {
+      "command": "npm test（node --test --test-timeout=180000 --test-force-exit test/）",
+      "exitCode": 1,
+      "verdict": "exit 1 = 门禁轮并发跑命中 9 支台账红（BASELINE-REDS.json）、无新增失败；收尾代理另以串行全量复跑独立验证，16 支失败名逐条比对全部在 20 支台账名单内、新增 0（其中 4 支台账红串行下直接通过属负载偶发已知形态）"
+     },
+     "bench": {
+      "command": "npm run bench",
+      "exitCode": 0,
+      "withinAllGates": true,
+      "overGates": []
+     },
+     "brands": {
+      "command": "施工门禁/gate.mjs brands <worktree>",
+      "exitCode": 0,
+      "hits": 0
+     },
+     "diffCheck": {
+      "command": "git diff --check",
+      "exitCode": 0
+     }
+    },
+    "test_denominator": "593 pass / 609 total，16 fail（2026-12-04 收尾施工代理串行复跑实测：npm run test:serial，即 node --test --test-concurrency=1 --test-timeout=180000 --test-force-exit test/；16 支失败名逐条比对全部在 BASELINE-REDS.json 20 支名单内、新增 0，其中 4 支台账红串行下直接通过属负载偶发已知形态。较票31 串行分母 585/601 +8 支=本票新增定向测试文件八支、全过；既有格式断言文件 +1 支同过（docx standard 一支按新行为有意让位、由新支接替）。分轮不相加，只记本轮最终数）",
+    "bench_five": {
+     "source": "收尾代理本会话复跑 npm run bench 的落盘 eval/results/perf.json 终态（mtime 2026-12-04 06:53:21 +0800），withinAllGates=true、overGates=[]，与复跑 stdout 逐位一致",
+     "docxSingleFileSeconds": 6.836,
+     "memoryP95Mb": 420.918,
+     "kiloCharsP95Ms": 1101.037,
+     "pdfDualP95Seconds": 2.0796669999999997,
+     "xlsxP95Seconds": 3.515682,
+     "note": "审计留痕：收口贴数（8.681/407.867/1186.357/2.4682890000000004/8.894343000000001）与票34 门禁轮落盘数逐位相同、与本轮门禁 bench 写盘（6.924/399.223/887.276/2.167192/3.71713，mtime 06:28:54）不一致，判为旧轮输出误贴（票28 同型先例：分轮不相加、记落盘终态）；收尾代理遂自行复跑 bench 并以复跑落盘终态为本节记录，三种读数均 withinAllGates=true、overGates=[]。五数全门内（docx≤10、内存 730 只留数比较不阻断、千字≤2000、PDF≤20、xlsx≤30）。"
+    },
+    "targeted": "本票定向测试文件八支全过（串行全量轮内实测，合成材料）：32-1 水印图 docx 进复核、图上出框、确认后导出——图已涂黑（遮框内逐像素纯黑）、文本已换（原文名/电话零残留）、重扫 residuals=0、输入只读；32-2 无观测图字节原样保留但仍须显式确认，未确认导出被 visual_all_pages_must_be_confirmed 具名拦（渲染内部门与提前具名检查同规则）；32-2b jpeg 按原格式重编码替换部件、遮框中心黑；32-3 scrub 路径遇嵌图/WMF 具名拒绝 docx_payload_visual_review_required（函数级+CLI 级 exit 1、无产物、输入不变），纯文本 docx 不被堵漏误伤；决定接口测试（visual_page_invalid/visual_revision_stale/visual_box_invalid/visual_operation_invalid/visual_box_missing，手工加框修订+1 且确认清空，移除=保留、恢复=遮盖）；HTTP 测试（state.images、/api/image 原图与 stale 422、未确认 apply 422 不产出、确认后 200 且收执含图片计划、定稿后图片决定封 review_applied）；真件形态测试（docProps 缩略图不挡门且成品整部件移除、word/media 的 wmf 仍具名拒绝）；面板测试（图片区 UI 元素齐备）。",
+    "regression": "本收尾单未附本票真件回归结果记录，收尾会话未复跑真件回归（不在收尾范围）——如实留缺，后续票如需票32 真件数据由该票补跑。施工轮 scratch 驱动在施工门禁可见（读竞赛工作区原件副本 C01-03 只读拷贝走嵌图 detect 与 dist CLI 面板烟测、查 C06-04 回写子门各一），均无落盘结果文件，其运行结论本节不引用不代填。另：票32 定向测试文件头声明的 32-4 Word COM 打开探针（施工门禁/t32-word-open.mjs）该文件不存在（仅同名 .txt 草稿），本会话未复验此半条，如实留缺。"
+   },
    "34": {
     "title": "扫描页零识别必须拦，整页框必须拦，校验状态不许写死",
     "status": "COMPLETED_LOCAL",

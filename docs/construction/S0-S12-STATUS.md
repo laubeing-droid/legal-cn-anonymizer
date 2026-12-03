@@ -733,3 +733,104 @@ C03-02 253 spans) — reproduced at module level as an overlapping span write
 generic code, same family as the ticket-30 named-detail work; ticket-37
 data. The 8 apply-blocked children also hang 90 s at exit after cancel and
 are killed by the driver (panel exit hygiene; ticket-36/37 data).
+
+## 票32 (post-race ticket 32: 嵌图 docx 进复核，堵 scrub 漏口) — 2026-12-04
+
+Branch `w2a-postrace` on top of the committed ticket-31 state; five gates run
+by the pipeline, ledger and local commit recorded here. This section was
+written by the closing agent; the change scope below is read first-hand from
+the working-tree diff, not transcribed from a construction narrative.
+
+**Change scope.** Review path: an image-bearing docx is no longer rejected —
+word/media rasters whose format is BOTH decodable for perception AND
+re-encodable for delivery (jpeg/png/webp/tiff) run the visual track's shared
+perception stack per image before the panel opens; the panel state gains an
+images section (original / preview / boxes / confirm, with an /api/image
+endpoint serving the original and revision-pinned previews) and the decision
+interface (revision gating, add/remove box, remove=keep, restore=mask,
+confirm-invalidation rules) is copied verbatim from the visual track. Apply
+re-encodes every masked image in its original format (quality 100 for lossy
+containers) and REPLACES the part (a missing target fails the writeback
+closed); images with no observations are preserved byte-identical but still
+require explicit confirmation (repo rule 13); every delivered page passes the
+visual track's rescan approval — each fresh observation must sit inside an
+explicitly kept region (approved by initial geometry + same surface, with an
+exact-pixel proof as fallback) and the money / legal-date utility gates must
+hold between the two OCR passes, otherwise the named codes
+visual_perception_residual_requires_review / visual_ocr_legal_facts_changed
+fire. Known boundary, deliberately not widened: WMF/EMF/GIF/AVIF/BMP/SVG,
+multi-page media, word/embeddings, activeX and vbaProject keep the named
+rejection docx_payload_visual_review_required. Plug half: the non-review
+scrub path now enforces the same payload bar, so embedded images can no
+longer ride out behind a text-only signature; the writer-unconditionally-
+stripped docProps/* thumbnails are exempt (their bytes can never reach an
+output). The existing document-image-parts assertions were narrowed
+accordingly: the docx+standard "rejects" case is superseded by a new test
+(decodable raster enters review; a valid-header corrupt-payload PNG still
+fails closed by name). actionForDetection and the non-review text mask-first
+path untouched; no existing gate removed.
+
+**Five gates (exit codes; pipeline round plus closing-agent re-runs):**
+build=0 (re-run clean); test=1 — the pipeline round's concurrent run hit 9
+ledger-known reds, 0 new, and the closing agent's serial full run below
+re-verified every failure name against the 20-entry ledger; bench=0 (re-run
+by the closing agent, all five numbers within gates); brands=0 (gate.mjs
+brands on this worktree: 1170 files, 0 hits); `git diff --check`=0.
+
+**Test denominator:** 593 pass / 609 total, 16 fail (2026-12-04 closing
+serial re-run: `npm run test:serial` = `node --test --test-concurrency=1
+--test-timeout=180000 --test-force-exit test/`; all 16 failure names verified
+inside the 20-entry baseline ledger, 0 new; 4 ledger reds pass under serial
+low load — the known pattern recorded since ticket 29). Compared with ticket
+31's serial denominator (585/601): +8 tests = this ticket's new targeted
+test file, all 8 passing (the existing document-image-parts file also gained
+1 test, passing; its docx+standard case is intentionally skipped as the
+behavior changed by design). Rounds are never summed.
+
+**Bench (final on-disk numbers, withinAllGates=true, overGates=[], closing
+agent's own run):** docx single file 6.836 s; memory RSS p95 420.918 MB;
+kilo-char p95 1101.037 ms; PDF dual p95 2.0796669999999997 s; xlsx p95
+3.515682 s; the on-disk perf.json written by this run agrees digit-for-digit
+with its stdout. Audit note: the close-out message's bench tail (8.681 /
+407.867 / 1186.357 / 2.4682890000000004 / 8.894343000000001) is
+digit-for-digit the ticket-34 gate round's recorded numbers and did NOT
+match the perf.json this round's gate bench had left on disk (6.924 /
+399.223 / 887.276 / 2.167192 / 3.71713, mtime 06:28:54) — a stale paste of
+another round's output, the ticket-28 precedent type; per that precedent
+(rounds are never summed, the on-disk final state is the record) the closing
+agent re-ran the bench and records that run. All three readings are
+withinAllGates=true with overGates=[] (memory 730 stays compare-only per
+owner ruling).
+
+**Targeted checks (this session, inside the serial run, synthetic only):**
+the ticket's new test file 8/8. 32-1: a watermark-image docx enters review,
+machine boxes land on the image itself, confirm-then-export delivers the
+image blacked out (every mask-box pixel pure black), text replaced (name /
+phone surfaces absent), rescan residuals 0, input read-only. 32-2: an image
+with no observations is preserved byte-identical yet still requires explicit
+confirmation — export is blocked named visual_all_pages_must_be_confirmed
+(the render-time gate and the early named check share one rule) until
+original + preview + confirm. 32-2b: a jpeg embed re-encodes in its original
+format with the mask center black. 32-3: the scrub path rejects image and
+WMF docx named docx_payload_visual_review_required at function AND CLI level
+(exit 1, no output file, input unchanged) while a text-only docx is not
+caught by the plug. Decision-interface test: visual_page_invalid /
+visual_revision_stale / visual_box_invalid / visual_operation_invalid /
+visual_box_missing, a manual box bumps revision and clears confirmation,
+remove=keep, restore=mask. HTTP test: state.images, /api/image original +
+stale-422, apply 422 named while unconfirmed (no output file), 200 after
+confirmation with the image plan in the receipt, post-apply image decisions
+sealed review_applied. Real-form test: docProps thumbnails do not block the
+gate and are stripped whole from the output; a WMF under word/media still
+rejects named. Panel test: images-section UI markers present.
+
+**Honest gaps.** No real-document regression was run or recorded for this
+ticket in this closing round (not in the closing scope); the construction
+round's scratch drivers (read-only C01-03 media-detect and dist CLI panel
+smoke, C06-04 writeback sub-gate probes) exist under the construction-gate
+directory but left no result files, so their outcomes are not cited or
+filled in here. The ticket's declared 32-4 Word COM open probe is not
+present as a runnable script (only a scratch .txt), so that half was not
+re-verified this session either.
+
+**Engine version:** 0.0.0.

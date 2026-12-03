@@ -8,6 +8,9 @@ import { imagePartFixture } from '../tools/probe-format-image-parts.ts';
 
 for(const format of ['docx','xlsx'] as const) {
  for(const kind of ['standard','relocated','relationship-only','override-only','prefixed'] as const) {
+  // 票32: a decodable word/media raster in a docx no longer rejects — it
+  // enters the embedded-image review (covered by ticket32-docx-images.test).
+  if(format==='docx'&&kind==='standard') continue;
   test(`${format}: ${kind} image part requires visual review before any engine call`,async()=>{
    const input=await imagePartFixture(format,kind),original=Buffer.from(input);
    const noEngine=new Proxy({} as Engine,{get(){throw new Error('engine_must_not_be_called');}});
@@ -62,3 +65,22 @@ for(const format of ['docx','xlsx'] as const) {
   });
  }
 }
+
+test('docx: 票32 — a decodable word/media raster enters the embedded-image review instead of rejecting',async()=>{
+ const engine=createEngine({mode:'full',ner:false});
+ try{
+  const zip=await JSZip.loadAsync(await imagePartFixture('docx','standard'));
+  // The old fixture PNG carries a valid header but corrupt data — it must
+  // keep failing closed by name, so swap in a genuinely decodable raster.
+  const valid=await (await import('sharp')).default({create:{width:2,height:2,channels:3,background:'#ffffff'}}).png().toBuffer();
+  zip.file('word/media/image1.png',valid);
+  const corrupt=await imagePartFixture('docx','standard');
+  await assert.rejects(prepareDocumentReview(corrupt,engine,new CodeLedger('synthetic-corrupt'),'docx'),/^Error: docx_payload_visual_review_required$/);
+  const input=await zip.generateAsync({type:'nodebuffer'}),original=Buffer.from(input);
+  const prepared=await prepareDocumentReview(input,engine,new CodeLedger('synthetic-media'),'docx');
+  assert.equal(prepared.images?.count,1);
+  assert.deepEqual(prepared.images!.snapshot().images.map(image=>image.part),['word/media/image1.png']);
+  assert.ok(prepared.text.includes('合成格式回归正文'));
+  assert.deepEqual(input,original);
+ }finally{await engine.dispose();}
+});

@@ -16,9 +16,11 @@ import { defaultVaultRoot } from "../dist/vault.ts";
 import { saveReviewApproval, verifyReviewApproval } from "./approval.ts";
 import { assessDelivery, type Engine, type ReceiptSpan, type RenderPlan } from "../engine.ts";
 import type { Action } from "../modes.ts";
+import type { ImageMaskBox } from "../writeback/image.ts";
 import { renderMask } from "../writeback/text.ts";
 import { PANEL_HTML } from "./panel.ts";
-import type { ReviewSession } from "./session.ts";
+import type { ReviewSession, ReviewSnapshot } from "./session.ts";
+import type { DocxImageReview } from "./docx-images.ts";
 import { REVIEW_APPLY_SCHEMA } from "./types.ts";
 
 const WRITE_GUARD_HEADER = "x-lca-review";
@@ -26,9 +28,10 @@ const MAX_BODY_BYTES = 1_000_000;
 
 // HTTP errors may contain submitted values or parser excerpts. Expose only
 // these stable codes; the local panel receives the original through state.
+// 票32: the embedded-image flow reuses the visual track's codes verbatim.
 function publicReviewError(error:unknown):string {
  const code=error instanceof Error?error.message.split(':',1)[0]!:'';
- return new Set(['review_unknown_op','review_bad_action','review_unknown_type','review_bad_span_index','review_bad_patch_range','review_unknown_group','review_confirmation_required','review_applied','review_already_exempt','review_not_exempt','review_already_dropped','review_undo_empty','review_redo_empty','review_apply_busy','review_already_applied','review_session_closed','review_body_too_large','review_semantic_findings_require_resolution','delivery_blocked']).has(code)?code:'review_request_failed';
+ return new Set(['review_unknown_op','review_bad_action','review_unknown_type','review_bad_span_index','review_bad_patch_range','review_unknown_group','review_confirmation_required','review_applied','review_already_exempt','review_not_exempt','review_already_dropped','review_undo_empty','review_redo_empty','review_apply_busy','review_already_applied','review_session_closed','review_body_too_large','review_semantic_findings_require_resolution','delivery_blocked','review_cross_part_span','review_document_parser_drift','review_document_part_verification_failed','review_document_writeback_failed','visual_page_invalid','visual_revision_stale','visual_preview_stale','visual_actual_preview_required','visual_box_invalid','visual_box_missing','visual_operation_invalid','visual_all_pages_must_be_confirmed','visual_perception_models_required','visual_perception_residual_requires_review','visual_ocr_legal_facts_changed','visual_pixel_dimensions_changed','visual_perception_already_ready','docx_image_review_empty','docx_image_encode_unsupported','docx_image_part_undecodable']).has(code)?code:'review_request_failed';
 }
 
 // 票30 (拦截必须带可操作明细，文本半): the structured interception detail.
@@ -87,7 +90,9 @@ function mapResidualCandidates(text: string, receiptSpans: readonly ReceiptSpan[
 
 export interface ReviewServerOptions {
   inputBytes?: Uint8Array;
-  renderDocument?: (plan:RenderPlan)=>Promise<{bytes:Uint8Array;writeback:unknown}>;
+  renderDocument?: (plan:RenderPlan)=>Promise<{bytes:Uint8Array;writeback:unknown;imagePlan?:unknown}>;
+  /** 票32: embedded-image review for image-bearing docx (absent = text-only). */
+  images?: DocxImageReview;
   vaultRoot?: string;
   session: ReviewSession;
   engine: Engine;
@@ -120,6 +125,11 @@ interface DecodedBody {
   /** Ticket 29 confirm_group: the entity identity (writing + role). */
   surface?: unknown;
   role?: unknown;
+  /** 票32 embedded-image decisions target `image` (index) + `revision`. */
+  image?: unknown;
+  revision?: unknown;
+  id?: unknown;
+  box?: unknown;
 }
 
 function sendJson(res: ServerResponse, status: number, payload: unknown): void {
@@ -202,6 +212,12 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
 
   let applying = false;
   let sessionClosed = false;
+  // 票32: the panel state carries the embedded-image section when the
+  // document has one (reviewed-original text state is unchanged).
+  const stateView = (): ReviewSnapshot & { images?: ReturnType<DocxImageReview["snapshot"]>["images"] } => {
+    const snapshot = session.snapshot();
+    return options.images === undefined ? snapshot : { ...snapshot, images: options.images.snapshot().images };
+  };
   const apply = async (): Promise<unknown> => {
     if (applying) throw new Error("review_apply_busy");
     if (session.applied) throw new Error("review_already_applied");
@@ -216,6 +232,9 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
         candidates: pendingFrames,
       });
     }
+    // 票32: untouched images need an explicit confirmation too (repo rule 13);
+    // the named error surfaces before the heavy render pass.
+    options.images?.assertAllConfirmed();
     applying = true;
     try {
     const plan = session.buildPlan();
@@ -248,11 +267,13 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
     const vaultRoot = options.vaultRoot ?? defaultVaultRoot();
     const document = await options.renderDocument?.(plan);
     if (sessionClosed) throw new Error("review_session_closed");
+    // 票32: the signed receipt also covers the embedded-image decisions.
+    const approvalPlan = document?.imagePlan !== undefined ? { ...plan, imagePlan: document.imagePlan } : plan;
     const approvalInput = options.inputBytes ?? session.text;
     const approvalOutput = document?.bytes ?? result.text;
     if (options.ledgerPath !== undefined) session.saveLedger(options.ledgerPath);
-    saveReviewApproval(vaultRoot, approvalInput, approvalOutput, plan, session.matterId, result.receipt.verify);
-    verifyReviewApproval(vaultRoot, approvalInput, approvalOutput, plan, session.matterId);
+    saveReviewApproval(vaultRoot, approvalInput, approvalOutput, approvalPlan, session.matterId, result.receipt.verify);
+    verifyReviewApproval(vaultRoot, approvalInput, approvalOutput, approvalPlan, session.matterId);
     publishNewFileSync(options.outPath, approvalOutput);
     session.markApplied(result.receipt.counts, options.outPath);
     return {
@@ -264,6 +285,7 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
       output: options.outPath,
       text: result.text,
       ...(document ? { writeback: document.writeback } : {}),
+      ...(document?.imagePlan !== undefined ? { imagePlan: document.imagePlan } : {}),
       reviewState: { applied: session.applied, eventCount: session.snapshot().eventCount, events: session.snapshot().events },
     };
     } finally { applying = false; }
@@ -286,7 +308,22 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
       return;
     }
     if (req.method === "GET" && url === "/api/state") {
-      sendJson(res, 200, session.snapshot());
+      sendJson(res, 200, stateView());
+      return;
+    }
+    // 票32: embedded-image originals and actual mask previews (PNG bytes).
+    if (req.method === "GET" && (url === "/api/image" || url.startsWith("/api/image?"))) {
+      if (options.images === undefined) { sendJson(res, 404, { error: "review_not_found" }); return; }
+      const query = new URL(url, "http://127.0.0.1").searchParams;
+      try {
+        const bytes = query.get("view") === "original"
+          ? await options.images.original(Number(query.get("image")))
+          : (await options.images.preview(Number(query.get("image")), Number(query.get("revision")))).image;
+        res.writeHead(200, { "content-type": "image/png", "cache-control": "no-store", "x-content-type-options": "nosniff" });
+        res.end(bytes);
+      } catch (error) {
+        sendJson(res, 422, { error: publicReviewError(error) });
+      }
       return;
     }
     if (req.method === "POST" && (url === "/api/decision" || url === "/api/apply" || url === "/api/shutdown")) {
@@ -305,10 +342,25 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
         const body = JSON.parse(await readBody(req)) as DecodedBody;
         if (url === "/api/apply") {
           sendJson(res, 200, await apply());
+        } else if (body.image !== undefined) {
+          // 票32: embedded-image decision ops (confirm/add/remove/restore),
+          // revision-gated exactly like the visual track.
+          if (options.images === undefined) throw new Error("review_unknown_op");
+          if (applying) throw new Error("review_apply_busy");
+          if (session.applied) throw new Error("review_applied");
+          const decision: { op: string; image: number; revision: number; id?: number; box?: ImageMaskBox } = {
+            op: String(body.op),
+            image: Number(body.image),
+            revision: Number(body.revision),
+          };
+          if (body.id !== undefined) decision.id = Number(body.id);
+          if (body.box !== undefined && body.box !== null && typeof body.box === "object") decision.box = body.box as ImageMaskBox;
+          options.images.decision(decision);
+          sendJson(res, 200, stateView());
         } else {
           if (applying) throw new Error("review_apply_busy");
           dispatchDecision(body);
-          sendJson(res, 200, session.snapshot());
+          sendJson(res, 200, stateView());
         }
       } catch (error) {
         // Decision/apply failures are named, not silent (fail-closed seam).

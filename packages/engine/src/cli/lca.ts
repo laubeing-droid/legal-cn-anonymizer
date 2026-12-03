@@ -73,7 +73,8 @@ import { defaultVaultRoot, latestInstalledTag } from "../dist/vault.ts";
 import { PDF_FONT_ASSET_ID } from "../dist/font.ts";
 import { readClipboard, writeClipboard } from "./clipboard.ts";
 import { assessDelivery, type ScrubReceipt } from "../engine.ts";
-import { prepareDocumentReview } from "../review/document.ts";
+import { assertDocxScrubPayloadBlocked, prepareDocumentReview } from "../review/document.ts";
+import type { DocxImageReview } from "../review/docx-images.ts";
 import { prepareVisualReview,startVisualReviewServer } from '../review/visual.ts';
 import { buildTranscriptDocx, buildTranscriptText } from "../review/transcript.ts";
 import { verifyTextReviewApproval } from "../review/approval.ts";
@@ -526,6 +527,10 @@ async function scrubDocument(args: CliArgs, format: string): Promise<void> {
       const result = await scrubPdfBuffer(input, source, { output: outputMode as "burn" | "dual" | "replace" });
       output = result.pdf; engineReceipt = result.receipt; receipt = result.writeback;
     } else if (format === ".docx") {
+      // 票32堵漏: embedded images / OLE embeddings / macros must never ride out
+      // of the non-review scrub path behind a text-only signature — the same
+      // named rejection the review path has always raised.
+      await assertDocxScrubPayloadBlocked(input);
       const result = await scrubDocxBuffer(input, source, { removeWatermark: true, removeComments: true });
       if (!result.writeback.textRoundTrip || result.writeback.residualHits !== 0) throw new Error("docx_delivery_blocked");
       output = result.docx; engineReceipt = result.receipt; receipt = result.writeback; usedLedger = result.ledger;
@@ -723,9 +728,15 @@ async function review(args: CliArgs): Promise<void> {
     ...(args.modelDir !== undefined ? { ner: { modelDir: args.modelDir } } : {}),
     ...customRulesOption(args),
   });
+  let docxImages: DocxImageReview | undefined;
   try {
     const document = inputBytes === undefined ? undefined : await prepareDocumentReview(inputBytes, engine, ledger, reviewFormat === ".doc" ? "doc" : reviewFormat === ".xlsx" ? "xlsx" : reviewFormat === ".xls" ? "xls" : "docx");
     if (document !== undefined) input = document.text;
+    // 票32: image-bearing docx runs the shared perception stack over every
+    // embedded word/media part before the panel opens — the same place the
+    // visual path detects scanned pages.
+    docxImages = document?.images;
+    if (docxImages !== undefined) await docxImages.detect(engine, { vaultRoot });
     // Detection runs once; the panel edits the detected span set and apply
     // renders exactly the reviewed plan (no second detection pass).
     const detection = await engine.detectText(input);
@@ -742,6 +753,7 @@ async function review(args: CliArgs): Promise<void> {
     try {
       server = await startReviewServer({
         ...(document !== undefined ? { inputBytes, renderDocument: document.render } : {}),
+        ...(docxImages !== undefined ? { images: docxImages } : {}),
         vaultRoot,
         session,
         engine,
@@ -771,6 +783,7 @@ async function review(args: CliArgs): Promise<void> {
     process.off("SIGTERM", onSignal);
     if (interrupted) process.stdout.write("review interrupted; decisions archived\n");
   } finally {
+    await docxImages?.dispose();
     await engine.dispose();
     if (lockPath !== undefined) releaseMatterLock(lockPath);
   }

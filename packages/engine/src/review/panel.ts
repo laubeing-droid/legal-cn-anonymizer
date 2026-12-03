@@ -54,6 +54,10 @@ export const PANEL_HTML = `<!doctype html>
   .hitrow.exempt { background:#fef9c3; }
   .hitrow .ops { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
   .hitrow input { font:inherit; border:1px solid var(--line); border-radius:4px; padding:2px 6px; width:120px; }
+  #images .imgblock { border:1px solid var(--line); border-radius:6px; padding:8px; margin-bottom:10px; background:#fafafa; }
+  #images canvas { width:100%; height:auto; display:block; border:1px solid var(--line); background:#fff; touch-action:none; cursor:crosshair; }
+  #images img.cand { width:100%; height:auto; display:block; border:1px solid var(--line); background:#fff; margin-top:6px; }
+  #images .imgmeta { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:6px 0; }
   table { border-collapse:collapse; width:100%; font-size:13px; }
   th, td { border-bottom:1px solid var(--line); padding:4px 6px; text-align:left; }
   td input { font:inherit; border:1px solid var(--line); border-radius:4px; padding:2px 6px; width:130px; }
@@ -97,6 +101,10 @@ export const PANEL_HTML = `<!doctype html>
     <div class="panel" id="hits-panel">
       <h3>命中项 <span class="n" id="hits-count"></span></h3>
       <div class="body" id="hits"></div>
+    </div>
+    <div class="panel" id="images-panel" hidden>
+      <h3>图片 <span class="n" id="images-count"></span></h3>
+      <div class="body" id="images"></div>
     </div>
     <div class="panel" id="codes-panel" hidden>
       <h3>代号表 <span class="n" id="codes-count"></span></h3>
@@ -320,6 +328,122 @@ function renderEvents() {
   }
 }
 
+// ── 票32 嵌图复核（图片区） ─────────────────────────────────────────────
+// 每张嵌入图都要看原图、看实际遮盖预览，才能确认；拖框补遮，移除候选框
+// 表示明确保留该区域。未确认任何一张图都不能定稿。规则与逐页视觉轨一致。
+const blobs = new Map();
+
+function imgOp(body) {
+  return post("/api/decision", body).then((next) => { if (!state || next.eventCount >= state.eventCount) { state = next; render(); } }).catch((e) => alert("图片操作失败：" + e.message));
+}
+
+async function blobUrl(key, path) {
+  let u = blobs.get(key);
+  if (!u) {
+    const r = await fetch(path);
+    if (!r.ok) { const data = await r.json().catch(() => ({})); throw new Error(data.error || ("HTTP " + r.status)); }
+    u = URL.createObjectURL(await r.blob());
+    blobs.set(key, u);
+  }
+  return u;
+}
+
+function dropStaleBlobUrls() {
+  for (const [key, u] of blobs) {
+    const i = Number(key.split(":")[0]), rev = Number(key.split(":")[1]);
+    const img = (state.images || []).find((x) => x.index === i);
+    if (!img || img.revision !== rev) { URL.revokeObjectURL(u); blobs.delete(key); }
+  }
+}
+
+function paintImage(canvas, image, boxes, drag) {
+  canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(image, 0, 0);
+  ctx.lineWidth = Math.max(2, canvas.width / 400);
+  ctx.font = Math.max(12, canvas.width / 70) + "px system-ui";
+  for (const box of boxes) {
+    ctx.strokeStyle = box.decision === "mask" ? "#c45d0b" : "#148245";
+    ctx.strokeRect(box.x, box.y, box.width, box.height);
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.fillText("#" + box.id, box.x + 3, Math.max(16, box.y - 3));
+  }
+  if (drag) { ctx.strokeStyle = "#185b9a"; ctx.strokeRect(drag.x, drag.y, drag.ex - drag.x, drag.ey - drag.y); }
+}
+
+async function viewOriginal(img, canvas, quiet) {
+  try {
+    const url = await blobUrl(img.index + ":" + img.revision + ":original", "/api/image?image=" + img.index + "&view=original");
+    const image = await new Promise((resolve, reject) => { const im = new Image(); im.onload = () => resolve(im); im.onerror = () => reject(new Error("image_load_failed")); im.src = url; });
+    canvas.__image = image;
+    paintImage(canvas, image, img.boxes, null);
+  } catch (e) { if (!quiet) alert("原图加载失败：" + e.message); }
+}
+
+async function viewPreview(img, cand, canvas, quiet) {
+  try {
+    const url = await blobUrl(img.index + ":" + img.revision + ":preview", "/api/image?image=" + img.index + "&revision=" + img.revision);
+    await new Promise((resolve, reject) => { cand.onload = () => resolve(); cand.onerror = () => reject(new Error("preview_load_failed")); cand.src = url; });
+    const cur = (state.images || []).find((x) => x.index === img.index);
+    if (cur && canvas.__image) paintImage(canvas, canvas.__image, cur.boxes, null);
+  } catch (e) { if (!quiet) alert("预览加载失败：" + e.message); }
+}
+
+function attachImageDrag(canvas, img) {
+  let drag = null;
+  const point = (event) => {
+    if (!canvas.__image) return null;
+    const rect = canvas.getBoundingClientRect();
+    return { x: Math.max(0, Math.min(canvas.width, (event.clientX - rect.left) * canvas.width / rect.width)), y: Math.max(0, Math.min(canvas.height, (event.clientY - rect.top) * canvas.height / rect.height)) };
+  };
+  canvas.addEventListener("pointerdown", (event) => { const p = point(event); if (!p) return; drag = { x: p.x, y: p.y, ex: p.x, ey: p.y }; canvas.setPointerCapture(event.pointerId); });
+  canvas.addEventListener("pointermove", (event) => { if (!drag) return; const p = point(event); if (!p) return; drag.ex = p.x; drag.ey = p.y; paintImage(canvas, canvas.__image, img.boxes, drag); });
+  canvas.addEventListener("pointerup", (event) => {
+    if (!drag) return;
+    const p = point(event); const start = drag; drag = null;
+    if (!p) { if (canvas.__image) paintImage(canvas, canvas.__image, img.boxes, null); return; }
+    const x = Math.floor(Math.min(start.x, p.x)), y = Math.floor(Math.min(start.y, p.y)),
+      width = Math.min(canvas.width, Math.ceil(Math.max(start.x, p.x))) - x, height = Math.min(canvas.height, Math.ceil(Math.max(start.y, p.y))) - y;
+    if (canvas.__image) paintImage(canvas, canvas.__image, img.boxes, null);
+    if (width > 0 && height > 0) imgOp({ op: "add", image: img.index, revision: img.revision, box: { x, y, width, height, shape: "rect" } });
+  });
+  canvas.addEventListener("pointercancel", () => { drag = null; if (canvas.__image) paintImage(canvas, canvas.__image, img.boxes, null); });
+}
+
+function renderImages() {
+  const panel = document.getElementById("images-panel");
+  const host = document.getElementById("images");
+  const images = state.images || [];
+  panel.hidden = images.length === 0;
+  document.getElementById("images-count").textContent = images.length + " 张（每张都要看原图、看预览并确认）";
+  host.textContent = "";
+  dropStaleBlobUrls();
+  for (const img of images) {
+    const canvas = el("canvas", {});
+    const cand = el("img", { class: "cand", alt: "遮盖候选预览" });
+    const block = el("div", { class: "imgblock" },
+      el("div", { class: "imgmeta" },
+        el("b", {}, "图 " + (img.index + 1)),
+        el("span", { class: "muted" }, img.width + "×" + img.height + " · " + img.part.split("/").pop()),
+        el("span", { class: "badge" }, img.confirmed ? "已确认" : "待确认")),
+      canvas,
+      cand,
+      el("div", { class: "imgmeta" },
+        el("button", { onclick: () => viewOriginal(img, canvas) }, "看原图"),
+        el("button", { onclick: () => viewPreview(img, cand, canvas) }, "看预览"),
+        el("button", { onclick: () => imgOp({ op: "confirm", image: img.index, revision: img.revision }) }, "确认本图")));
+    for (const box of img.boxes) {
+      block.append(el("div", { class: "imgmeta" },
+        el("span", { class: "muted" }, "#" + box.id + " " + (box.category === "ocr_low_confidence" ? "OCR识别不确定" : (box.category || box.kind)) + " · " + (box.decision === "mask" ? "遮盖" : "明确保留")),
+        el("button", { onclick: () => imgOp({ op: box.decision === "mask" ? "remove" : "restore", image: img.index, revision: img.revision, id: box.id }) }, box.decision === "mask" ? "移除框，保留区域" : "恢复遮盖")));
+    }
+    host.append(block);
+    attachImageDrag(canvas, img);
+    if (blobs.has(img.index + ":" + img.revision + ":original")) viewOriginal(img, canvas, true);
+    if (blobs.has(img.index + ":" + img.revision + ":preview")) viewPreview(img, cand, canvas, true);
+  }
+}
+
 function renderTypes() {
   const typeSel = document.getElementById("sel-type");
   typeSel.textContent = "";
@@ -340,6 +464,7 @@ function render() {
   document.getElementById("apply").disabled = state.applied;
   renderText();
   renderHits();
+  renderImages();
   renderCodes();
   renderEvents();
   renderTypes();

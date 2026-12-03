@@ -1,19 +1,30 @@
 import JSZip from 'jszip';
+import sharp from 'sharp';
 import type { Engine, RenderPlan } from '../engine.ts';
 import { CodeLedger } from '../ledger/ledger.ts';
 import { decodeXmlAttribute, normalizeXmlNames, scrubDocxBuffer } from '../writeback/docx.ts';
 import { scrubDoc97Buffer } from '../writeback/word97.ts';
 import { scrubXlsxBuffer } from '../writeback/spreadsheet.ts';
 import { prepareXlsReview } from './xls.ts';
+import { DocxImageReview, type DocxImagePlan, type DocxMediaImage } from './docx-images.ts';
 
-async function hasImageParts(zip:JSZip):Promise<boolean> {
- const files=Object.keys(zip.files).filter(name=>!zip.files[name]!.dir);
+const relResolve=(base:string,spec:string):string=>{const out=base?base.split('/'):[];for(const step of spec.split('/')){if(step===''||step==='.')continue;if(step==='..')out.pop();else out.push(step);}return out.join('/');};
+
+/** `excluded` lists the word/media parts that already entered the embedded-
+ * image review (票32); when empty the scan is byte-for-byte the old one. */
+async function hasImageParts(zip:JSZip,excluded:ReadonlySet<string>=new Set()):Promise<boolean> {
+ const files=Object.keys(zip.files).filter(name=>!zip.files[name]!.dir&&!excluded.has(name));
  for(const name of files.filter(name=>name.endsWith('.rels')||name==='[Content_Types].xml')) {
   const types=name==='[Content_Types].xml';
   const raw=normalizeXmlNames(await zip.file(name)!.async('string'),`http://schemas.openxmlformats.org/package/2006/${types?'content-types':'relationships'}`,'',types?'Types':'Relationships');
   for(const match of raw.matchAll(/<(Relationship|Default|Override)\b([^>]*)>/g)) {
    const attrs=Object.fromEntries([...match[2]!.matchAll(/\b([\w]+)="([^"]*)"/g)].map(attr=>[attr[1],decodeXmlAttribute(attr[2]!) ]));
-   if(!types&&/\/image$/.test(attrs.Type??'')) return true;
+   if(!types&&/\/image$/.test(attrs.Type??'')) {
+    if((attrs.TargetMode??'')==='External') return true;
+    const spec=attrs.Target??'',base=name.slice(0,Math.max(0,name.lastIndexOf('/_rels/')));
+    const target=spec.startsWith('/')?spec.slice(1):relResolve(base,spec);
+    if(!excluded.has(target)) return true;
+   }
    if(types&&/^image\//i.test(attrs.ContentType??'')) {
     if(match[1]==='Override'&&files.includes((attrs.PartName??'').replace(/^\//,''))) return true;
     if(match[1]==='Default'&&files.some(file=>file.split('/').at(-1)!.split('.').at(-1)!.toLowerCase()===attrs.Extension?.toLowerCase())) return true;
@@ -30,13 +41,69 @@ async function hasImageParts(zip:JSZip):Promise<boolean> {
  return false;
 }
 
+const DOCX_MEDIA_PART=/^word\/media\//;
+const IMAGE_MAGIC=/^(89504e470d0a1a0a|ffd8ff|474946383[79]61|424d|49492a00|4d4d002a|00000100)/;
+const IMAGE_MEDIA_EXTENSIONS=new Set(['png','jpg','jpeg','jpe','jfif','bmp','dib','gif','tif','tiff','wmf','emf','emz','wmz','svg','webp','avif','heic','heif','ico','pict']);
+// 票32 known boundary (不扩): only formats decodable for perception AND
+// re-encodable for delivery enter the embedded-image review. WMF/EMF and the
+// rest of the media zoo stay on the named-rejection path.
+const DOCX_REVIEWABLE_MEDIA_FORMATS=new Set(['jpeg','png','webp','tiff']);
+// repackDocx strips every docProps/* part unconditionally in both strategies,
+// so their bytes can never ride out behind any signature — the writer-removed
+// document-properties thumbnails (the real-race rejection driver) stay exempt
+// from the image bar in both paths.
+const DOCX_WRITER_REMOVED_PARTS=/^docProps\//;
+
+/** Collect the word/media parts that enter the embedded-image review; throws
+ * the same named rejection as before for anything image-like that cannot be
+ * reviewed and re-delivered (outside word/media, undecodable, multi-page). */
+export async function collectDocxMediaImages(zip:JSZip):Promise<DocxMediaImage[]>{
+ const files=Object.keys(zip.files).filter(name=>!zip.files[name]!.dir);
+ const excluded=new Set<string>();const images:DocxMediaImage[]=[];
+ for(const part of files.filter(name=>DOCX_MEDIA_PART.test(name))){
+  const bytes=await zip.file(part)!.async('nodebuffer');
+  const looksImage=IMAGE_MAGIC.test(bytes.subarray(0,12).toString('hex'))||IMAGE_MEDIA_EXTENSIONS.has(part.split('.').at(-1)!.toLowerCase());
+  if(!looksImage) continue; // not an image part: today's passthrough, unchanged
+  let format:string|undefined;let pages: number|undefined;
+  // A full decode is the entry proof: metadata alone parses corrupt payloads
+  // (valid header, broken IDAT) that must fail closed, not enter review.
+  try{const proof=await sharp(bytes).toBuffer({resolveWithObject:true});format=proof.info.format;pages=proof.info.pages;}catch{format=undefined;}
+  if(format===undefined||!DOCX_REVIEWABLE_MEDIA_FORMATS.has(format)||(pages??1)>1) throw new Error('docx_payload_visual_review_required');
+  excluded.add(part);images.push({part,format,bytes});
+ }
+ if(await hasImageParts(zip,new Set([...excluded,...files.filter(name=>DOCX_WRITER_REMOVED_PARTS.test(name))]))||files.some(name=>/^word\/(?:embeddings|activeX)\//.test(name)||/vbaProject\.bin$/i.test(name))) throw new Error('docx_payload_visual_review_required');
+ return images;
+}
+
+/** 票32 堵漏: the non-review scrub path now meets the same payload bar the
+ * review path always had — any image, embedding or macro is rejected by name
+ * instead of riding out behind a text-only signature. Writer-removed docProps
+ * thumbnails are exempt (their parts never reach any output). */
+export async function assertDocxScrubPayloadBlocked(input:Uint8Array):Promise<void>{
+ const zip=await JSZip.loadAsync(input);
+ const files=Object.keys(zip.files).filter(name=>!zip.files[name]!.dir);
+ if(await hasImageParts(zip,new Set(files.filter(name=>DOCX_WRITER_REMOVED_PARTS.test(name))))||files.some(name=>/^word\/(?:embeddings|activeX)\//.test(name)||/vbaProject\.bin$/i.test(name))) throw new Error('docx_payload_visual_review_required');
+}
+
+/** Masked-image parts must REPLACE existing output parts, never re-add a part
+ * the writer dropped — a missing target fails the writeback closed. */
+async function replaceDocxImageParts(docx:Uint8Array,parts:readonly {part:string;bytes:Uint8Array}[]):Promise<Uint8Array>{
+ if(!parts.length) return docx;
+ const zip=await JSZip.loadAsync(docx);
+ for(const item of parts){if(zip.file(item.part)===null) throw new Error('review_document_writeback_failed');zip.file(item.part,item.bytes);}
+ return await zip.generateAsync({type:'uint8array'});
+}
+
 /** Collect the same parser inputs that the native writer consumes. No output is
- * published here; apply replays the reviewed ranges through the native writer. */
-export async function prepareDocumentReview(input: Uint8Array, engine: Engine, ledger: CodeLedger, format:'docx'|'doc'|'xlsx'|'xls'='docx') {
+ * published here; apply replays the reviewed ranges through the native writer.
+ * 票32: docx media images ride along as an embedded-image review (images). */
+export async function prepareDocumentReview(input: Uint8Array, engine: Engine, ledger: CodeLedger, format:'docx'|'doc'|'xlsx'|'xls'='docx'): Promise<{text:string;images?:DocxImageReview;render(plan:RenderPlan):Promise<{bytes:Uint8Array;writeback:unknown;imagePlan?:DocxImagePlan}>}> {
  if(format==='xls') return prepareXlsReview(input,engine,ledger);
+ let images:DocxImageReview|undefined;
  if(format==='docx') {
   const zip=await JSZip.loadAsync(input);
-  if(await hasImageParts(zip)||Object.keys(zip.files).some(name=>/^word\/(?:embeddings|activeX)\//.test(name)||/vbaProject\.bin$/i.test(name))) throw new Error('docx_payload_visual_review_required');
+  const media=await collectDocxMediaImages(zip);
+  images=media.length>0?await DocxImageReview.open(media):undefined;
  }
  if(format==='xlsx') {
   const zip=await JSZip.loadAsync(input);
@@ -67,7 +134,7 @@ export async function prepareDocumentReview(input: Uint8Array, engine: Engine, l
   return {text:value,ledger,receipt:{spans:[],mode:engine.mode}};
  }});
  if(!fragments.some(fragment=>fragment.text.trim())) throw new Error('document_text_layer_empty_review_required');
- return {text,async render(plan:RenderPlan){
+ return {text,...(images!==undefined?{images}:{}),async render(plan:RenderPlan){
   for(const span of plan.spans) if(!fragments.some(fragment=>span.start>=fragment.start&&span.end<=fragment.end)) throw new Error('review_cross_part_span');
   let index=0;
   const result=await write({scrubText:async(value)=>{
@@ -79,7 +146,9 @@ export async function prepareDocumentReview(input: Uint8Array, engine: Engine, l
    return rendered;
   }});
   if(index!==fragments.length||!result.valid) throw new Error('review_document_writeback_failed');
-  return {bytes:result.bytes,writeback:result.writeback};
+  let bytes=result.bytes,imagePlan:DocxImagePlan|undefined;
+  if(images!==undefined){const applied=await images.renderApproved();bytes=await replaceDocxImageParts(result.bytes,applied.parts);imagePlan=applied.plan;}
+  return {bytes,writeback:result.writeback,...(imagePlan!==undefined?{imagePlan}:{})};
  }};
 }
 export { prepareDocumentReview as prepareDocxReview };
