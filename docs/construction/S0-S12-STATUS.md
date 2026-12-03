@@ -634,3 +634,102 @@ bridged inside the session) — its run.json is left as-is with status running;
 both need a catch-up run at ticket-37 close-out and neither outcome would
 change this ticket's conclusion. The previous round's C05-04 run.json was
 backed up as run-prev.json before this round's overwrite.
+
+## 票31 (post-race ticket 31: 老 doc 允许表逐项裁并，报错具名) — 2026-12-04
+
+Branch `w2a-postrace` on top of the committed ticket-35 state; five gates run
+by the pipeline, ledger and local commit recorded here.
+
+**Change scope.** The 16 real .doc files were measured first (read-only
+structure index: CFB stream list + FibRgFcLcb97 (fc,lcb) pairs). The
+out-of-allow-table non-zero union is {60×11, 73×4, 74×4, 91×4}, which
+reconciles with the retrospective's "14 fast errors / 2 passed": 11 files
+stuck on pair 60, S02/S05 on 73/74/91, S04 on the non-empty Data gate; the
+root-cause quote (word97.ts allow-table gate) matched verbatim, the lca.ts
+folding point had drifted ~110 lines under ticket-30 work and was located by
+content. The triage table (workspace root, outside this repo,
+《票31-老doc功能项裁并表.md》): pairs 60/73/74 → ① retained byte-exact
+(table-resident, disjoint from every relocated structure; the existing
+verify pass byte-compares every untouched table byte); pairs 72/91 → ②
+routed into the existing Sttb identity-string cleaning loop (same-length
+space filler, offsets and sizes stable, malformed tables still fail closed;
+91's entries measured all-empty strings so it is a no-op today); everything
+else out-of-table → ③ named reject with the new stable public code
+`legacy_doc_feature_unsupported:<pair>`. `publicFailureCode` gains `doc97`
+in its pass-through regex so every doc97_* code surfaces named instead of
+folding to `operation_failed`, and the CLI HELP states the way out: save as
+.docx in Word and process that. No converter introduced, LibreOffice
+untouched, `actionForDetection` and the non-review scrub mask-first path
+untouched, the Data/ObjectPool/bookmark-field/picture safety gates all
+kept. A conditional recorded in the triage table: 73/74 retention carried
+an empirical gate — the S01 round-trip must open in local Word without a
+repair prompt — which passed (details below).
+
+**Five gates (pipeline round, exit codes):** build=0; test=1 (the gate
+round's concurrent run hit 9 ledger-known reds, 0 new; the closing agent
+re-verified with the serial full run — all 16 failure names inside the
+20-entry baseline ledger, 0 new); bench=0 (all five numbers within gates);
+brands=0; `git diff --check`=0.
+
+**Test denominator:** 585 pass / 601 total, 16 fail (2026-12-04 closing
+serial re-run: `npm run test:serial` = `node --test --test-concurrency=1
+--test-timeout=180000 --test-force-exit test/`; all 16 failure names
+verified inside the 20-entry ledger, 0 new). Compared with ticket 35's
+serial denominator (580/596): +5 tests = this ticket's new
+doc97-feature-triage file, all passing. Rounds are never summed.
+
+**Bench (final on-disk numbers, withinAllGates=true, overGates=[]):** docx
+single file 6.869 s; memory RSS p95 417.586 MB; kilo-char p95 914.931 ms;
+PDF dual p95 2.034942 s; xlsx p95 3.454662 s. The on-disk perf.json agrees
+digit-for-digit with the close-out message; every gate has margin (memory
+730 stays compare-only per owner ruling).
+
+**Targeted checks:** all three ticket acceptance items on synthetic
+fixtures (new test file 5/5, `node --test test/doc97-feature-triage.test.ts`).
+31-1 classification matches the triage table: ① 60/73/74 pass the gate and
+their payloads survive the rebuild byte-exact (strategy
+text_region_rebuild, changes>0); ② 72/91 pass and are cleaned with the
+same-length filler; ③ planted pairs 61/92 are rejected named
+`legacy_doc_feature_unsupported:61/92`; a malformed 91 Sttb still fails
+closed with `doc97_metadata_sttb_invalid:91`. 31-2: the synthetic file name
+(72) and entry (91) are absent from the output table stream, the Sttb
+header and per-string length fields stay byte-identical, and the receipt
+counts the cleanings (strings=1). 31-3: the real-file S01 round-trip (60/
+73/74 retained + 91 cleaned + text scrubbed, changes=6, residual=0) opens
+in local Word 12.0 via COM silently with no repair prompt — the ①
+empirical gate for 73/74 holds — and the original S01 opens as the
+baseline. Honest gap recorded: synthetic-builder outputs hang Word's silent
+open, and the plain fixture (no triage items at all) hangs identically, so
+the hang is the fixture writer's pre-existing limitation (its minimal FIB
+carries no stylesheet/DOP/section table — Word-required structures), which
+is ticket-26's "opens without repair" engineering scope; the substance of
+31-3 for this ticket is carried by the real-file round-trip plus the
+byte-identity verify (any violation throws doc97_verify_*). CLI public-code
+spot checks: the pair-61 fixture prints `runtime failure:
+legacy_doc_feature_unsupported` (exit 1); the encrypted fixture prints
+`doc97_encrypted_manual_review` (doc97_* named pass-through live). Affected
+existing suites re-run: legacy-formats 18/18, word-production 4/4 (its
+pair-9 assertion renamed per this ticket). Brands gate on the changed
+package: 0 hits.
+
+**Real-document regression:** all 16 real .doc files driven through the
+local review panel (driver paths pointed at this worktree). 12/16 进门 —
+the ticket's ≥12 line is met and matches the triage table's per-file
+prediction: C01-04 (5 s), C02-01 (16 s), C02-03 (8 s), C02-05 (6 s),
+C03-02 (28 s), C03-03 (7 s), C03-05 (4 s), C04-01 (9 s), C04-04 (8 s),
+C05-03 (7 s), C06-05 (4 s), S01 (35 s), every panel with confirmFail=0.
+4/16 named rejects kept behind the standing safety gates (each ~2 s):
+S02/S05 `doc97_embedded_storage_manual_review` (ObjectPool storage),
+S03/S04 `doc97_binary_payload_manual_review` (non-empty Data). 4/12
+exported: C01-04 (7 spans), C03-03 (8), C04-04 (8), S01 (102 spans — the
+280 KB archive file with all four triage items, through the full chain).
+7 files reach apply and are blocked by the delivery privacy gate with
+ruleResidual 1–4 (C02-01=4, C02-05=1, C03-05=1, C04-01=2, C05-03=1,
+C06-05=1) — panel and per-span confirmation fully pass, the block is the
+delivery-stage independent verifier; recorded as ticket-37 closure data.
+2 files fail at apply with `review_request_failed` (C02-03 16 spans,
+C03-02 253 spans) — reproduced at module level as an overlapping span write
+(text.ts, the ticket-29 propagation area); the apply face folds it to the
+generic code, same family as the ticket-30 named-detail work; ticket-37
+data. The 8 apply-blocked children also hang 90 s at exit after cancel and
+are killed by the driver (panel exit hygiene; ticket-36/37 data).

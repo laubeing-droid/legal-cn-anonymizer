@@ -62,6 +62,24 @@ export function buildCfbSample(): Uint8Array {
 
 // ─── Word 97 binary document ─────────────────────────────────────────────────
 
+/** Sttb wire form ([MS-DOC] §2.5.12): cch=0xFFFF, count, flags=0, then
+ *  [len u16][UTF-16 chars] per string — the shape the engine's Sttb
+ *  cleaning loop accepts. */
+function sttbBytes(strings: string[]): Uint8Array {
+  const header = Buffer.alloc(6);
+  header.writeUInt16LE(0xffff, 0);
+  header.writeUInt16LE(strings.length, 2);
+  header.writeUInt16LE(0, 4);
+  return Buffer.concat([
+    header,
+    ...strings.flatMap((s) => {
+      const len = Buffer.alloc(2);
+      len.writeUInt16LE(s.length, 0);
+      return [len, Buffer.from(s, "utf16le")] as const;
+    }),
+  ]);
+}
+
 export interface Doc97SampleOptions {
   /** Paragraphs; joined with \r into the document text. */
   paragraphs: string[];
@@ -77,6 +95,11 @@ export interface Doc97SampleOptions {
   /** Pad the WordDocument stream past 4096 bytes (regular-sector path;
    *  without padding the stream rides the mini stream). */
   padWordDoc?: boolean;
+  /** Plant additional FibRgFcLcb97 pairs (ticket 31 裁并表 fixtures): an
+   *  Sttb string table (cch=0xFFFF, flags=0, UTF-16 strings) or an opaque
+   *  zero blob appended to the table stream; cbRgFcLcb grows to cover the
+   *  highest planted pair. */
+  tablePairs?: { pair: number; sttb?: string[]; blobLen?: number }[];
 }
 
 export function buildDoc97Sample(options: Doc97SampleOptions): Uint8Array {
@@ -98,7 +121,9 @@ export function buildDoc97Sample(options: Doc97SampleOptions): Uint8Array {
   const ccpText = textPieces.reduce((a, t) => a + t.length, 0);
 
   const FC_MIN = 2048;
-  const fibLen = 0x9a + 34 * 8; // csw/cslw standard layout through pair 33
+  const plantedPairs = options.tablePairs ?? [];
+  const cbRgFcLcb = Math.max(34, ...plantedPairs.map((p) => p.pair + 1));
+  const fibLen = 0x9a + cbRgFcLcb * 8; // csw/cslw standard layout through pair 33+
   const textEnd = FC_MIN + totalTextBytes;
   const wdLen = options.padWordDoc === true ? Math.max(4608, textEnd) : textEnd;
 
@@ -117,7 +142,7 @@ export function buildDoc97Sample(options: Doc97SampleOptions): Uint8Array {
   const lwOffset = 0x22 + 14 * 2 + 2; // 0x40
   w32(wd, lwOffset + 0 * 4, wdLen); // cbMac
   w32(wd, lwOffset + 3 * 4, ccpText); // ccpText
-  w16(wd, lwOffset + 22 * 4, 34); // cbRgFcLcb (pairs through fcClx)
+  w16(wd, lwOffset + 22 * 4, cbRgFcLcb); // cbRgFcLcb (pairs through fcClx + planted)
   const fcLcbOffset = lwOffset + 22 * 4 + 2; // 0x9a
   if (options.wordDocStructure === true) {
     // Plant an FKP-looking pair resolving inside the WordDocument stream
@@ -146,7 +171,7 @@ export function buildDoc97Sample(options: Doc97SampleOptions): Uint8Array {
   }
 
   // CLX in the table stream ("0Table").
-  const table = new Uint8Array(clxLen);
+  let table = new Uint8Array(clxLen);
   table[0] = 0x02;
   w32(table, 1, (textPieces.length + 1) * 4 + textPieces.length * 8);
   let cp = 0;
@@ -163,6 +188,22 @@ export function buildDoc97Sample(options: Doc97SampleOptions): Uint8Array {
     w32(table, o + 2, compressed ? 0x40000000 | byteCursor * 2 : byteCursor);
     w16(table, o + 6, 0); // prm
     byteCursor += pieceByteLens[k]!;
+  }
+
+  // Planted extra FibRgFcLcb97 pairs (ticket 31 fixtures): payloads appended
+  // after the CLX; the pair's fc/lcb point at the appended bytes.
+  for (const planted of plantedPairs) {
+    const payload =
+      planted.sttb !== undefined
+        ? sttbBytes(planted.sttb)
+        : new Uint8Array(planted.blobLen ?? 16);
+    const fc = table.length;
+    const merged = new Uint8Array(fc + payload.length);
+    merged.set(table, 0);
+    merged.set(payload, fc);
+    table = merged;
+    w32(wd, fcLcbOffset + planted.pair * 8, fc);
+    w32(wd, fcLcbOffset + planted.pair * 8 + 4, payload.length);
   }
 
   const root: CfbNode = {

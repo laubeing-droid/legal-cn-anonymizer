@@ -42,7 +42,7 @@ test('DOC rejects unknown storage, nonempty Data, and unknown table feature with
   }
   const cfb=parseCfb(buildDoc97Sample({paragraphs:['合成材料13812345678']})),wd=Buffer.from(rootStream(cfb.root,'WordDocument')!),table=rootStream(cfb.root,'0Table')!,fib=parseFib(wd,table.length);
   wd.writeUInt32LE(0,fib.fcLcbOffset+9*8);wd.writeUInt32LE(1,fib.fcLcbOffset+9*8+4);cfb.root.children!.find(n=>n.name==='WordDocument')!.data=wd;
-  await assert.rejects(scrubDoc97Buffer(writeCfb(cfb.root),engine),/doc97_table_feature_unsupported:9/);
+  await assert.rejects(scrubDoc97Buffer(writeCfb(cfb.root),engine),/legacy_doc_feature_unsupported:9/);
  }finally{await engine.dispose()}
 });
 

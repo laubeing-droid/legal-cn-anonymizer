@@ -87,7 +87,11 @@ Usage:
 Commands:
   scrub           sanitize text/DOCX/DOC/PDF/XLSX/XLS/Markdown; default is
                   the light tier: mask first, then send (--mode switches the
-                  style); the delivery check blocks a contaminated deliverable
+                  style); the delivery check blocks a contaminated deliverable;
+                  a legacy .doc carrying structures this writeback does not
+                  support is refused as legacy_doc_feature_unsupported —
+                  在 Word 里另存为 .docx 再处理 (save as .docx in Word and
+                  process that)
   restore         restore sanitized text via the matter code table
                   (mask/erase classes are irreversible at type level)
   review          review text/DOCX/DOC/XLSX/XLS/PDF/images locally for a matter
@@ -1324,9 +1328,10 @@ function publicFailureCode(error: unknown): string {
     'vault_path_outside_root', 'vault_reparsepoint_not_supported',
     'ocr_model_unavailable','ocr_model_mismatch','face_model_unavailable','face_model_mismatch',
     'seal_model_unavailable','seal_model_mismatch','signature_model_unavailable','signature_model_mismatch',
+    'legacy_doc_feature_unsupported',
   ]);
   if (allowed.has(code)) return code;
-  if (/^(?:xls97|visual)_[a-z0-9_]{1,100}$/.test(code)) return code;
+  if (/^(?:doc97|xls97|visual)_[a-z0-9_]{1,100}$/.test(code)) return code;
   const systemCode = (error as NodeJS.ErrnoException | null)?.code;
   if (typeof systemCode === 'string' && ['ENOENT', 'EACCES', 'EPERM', 'EEXIST', 'ENOSPC', 'EBUSY'].includes(systemCode)) return systemCode;
   return 'operation_failed';

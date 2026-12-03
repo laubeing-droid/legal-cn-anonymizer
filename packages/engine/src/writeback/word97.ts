@@ -535,8 +535,13 @@ export async function scrubDoc97Buffer(
  * opaque is accepted as an already-sanitized document payload. */
 function sanitizeDocMetadata(root:CfbNode,word:Uint8Array,table:Uint8Array,fib:FibLayout,tblName:string){
  const out=table.slice(),touched=new Set<number>(),receipt={propertyStreams:0,strings:0,commentInitials:0,bookmarkNames:0};
- const allowed=new Set([0,1,2,3,4,5,6,11,12,13,15,16,17,18,19,21,22,23,24,30,31,32,33,36,37,40,41,42,43,46,47,48,50,51,56,57,58,59,71,75,76,112,113]);
- for(let pair=0;pair<fib.cbRgFcLcb;pair++)if(u32(word,fib.fcLcbOffset+pair*8+4)>0&&!allowed.has(pair))throw new Error("doc97_table_feature_unsupported:"+pair);
+ // Allow table (票31 裁并表): 60/73/74 are position-independent table-resident
+ // items retained byte-exact (verified byte-by-byte outside the rebuilt CLX,
+ // relocated PLC/FKP ranges and the cleaning touches below); 72/91 pass the
+ // gate only to join the Sttb cleaning loop, which still fails closed on a
+ // malformed table.
+ const allowed=new Set([0,1,2,3,4,5,6,11,12,13,15,16,17,18,19,21,22,23,24,30,31,32,33,36,37,40,41,42,43,46,47,48,50,51,56,57,58,59,60,71,72,73,74,75,76,91,112,113]);
+ for(let pair=0;pair<fib.cbRgFcLcb;pair++)if(u32(word,fib.fcLcbOffset+pair*8+4)>0&&!allowed.has(pair))throw new Error("legacy_doc_feature_unsupported:"+pair);
  const children=(root.children??[]).filter(node=>{
   if(node.kind!=="stream")throw new Error("doc97_embedded_storage_manual_review");
   if(node.name==="\u0005SummaryInformation"||node.name==="\u0005DocumentSummaryInformation"||node.name.endsWith("CustomData")){receipt.propertyStreams++;return false;}
@@ -547,7 +552,10 @@ function sanitizeDocMetadata(root:CfbNode,word:Uint8Array,table:Uint8Array,fib:F
  const range=(pair:number):[number,number]=>pair<fib.cbRgFcLcb?[u32(word,fib.fcLcbOffset+pair*8),u32(word,fib.fcLcbOffset+pair*8+4)]:[0,0];
  if(range(21)[1]&&[16,17,18,19,48,57,59].some(pair=>range(pair)[1]>0))throw new Error("doc97_bookmark_field_reference_manual_review");
  const mark=(a:number,b:number)=>{for(let p=a;p<b;p++)touched.add(p);};
- for(const pair of [21,32,51,71]){
+ // 72 (external file names) and 91 join the identity-string cleaning loop
+ // (票31 裁并表 ②): same-length filler keeps every offset and the Sttb size
+ // stable; malformed tables fail closed below.
+ for(const pair of [21,32,51,71,72,91]){
   const [at,size]=range(pair);if(!size)continue;
   if(size<6||u16(table,at)!==0xffff||u16(table,at+4)!==0)throw new Error("doc97_metadata_sttb_invalid:"+pair);
   const count=u16(table,at+2);let p=at+6;
@@ -556,7 +564,7 @@ function sanitizeDocMetadata(root:CfbNode,word:Uint8Array,table:Uint8Array,fib:F
    if(p+len*2>at+size)throw new Error("doc97_metadata_sttb_invalid:"+pair);
    if(len){
     if(pair===51&&i===0){if(Buffer.from(table.subarray(p,p+len*2)).toString("utf16le")!=="Unknown")throw new Error("doc97_revision_author_table_invalid");}
-    else{let text:string;if(pair===21){if(len>40||i>0x3ffb)throw new Error("doc97_bookmark_name_invalid");const hidden=u16(table,p)===95;text=hidden&&len>1?"_"+String.fromCharCode(0x4e00+i)+"_".repeat(len-2):hidden?"_":String.fromCharCode(0x4e00+i)+"_".repeat(len-1);receipt.bookmarkNames++;}else{text=(pair===32?" ":"R").repeat(len);receipt.strings++;}out.set(Buffer.from(text,"utf16le"),p);mark(p,p+len*2);}
+    else{let text:string;if(pair===21){if(len>40||i>0x3ffb)throw new Error("doc97_bookmark_name_invalid");const hidden=u16(table,p)===95;text=hidden&&len>1?"_"+String.fromCharCode(0x4e00+i)+"_".repeat(len-2):hidden?"_":String.fromCharCode(0x4e00+i)+"_".repeat(len-1);receipt.bookmarkNames++;}else{text=(pair===32||pair===72||pair===91?" ":"R").repeat(len);receipt.strings++;}out.set(Buffer.from(text,"utf16le"),p);mark(p,p+len*2);}
    }
    p+=len*2;
   }
