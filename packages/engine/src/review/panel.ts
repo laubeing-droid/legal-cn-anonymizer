@@ -25,6 +25,10 @@ export const PANEL_HTML = `<!doctype html>
   button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
   main { display:grid; grid-template-columns: minmax(0,1fr) 420px; gap:0; height: calc(100vh - 45px); }
   #textwrap { overflow:auto; padding:16px; border-right:1px solid var(--line); position:relative; }
+  #block-banner { position:sticky; top:0; z-index:4; background:#fef2f2; border:1px solid #fca5a5; color:#991b1b; border-radius:8px; padding:8px 12px; margin-bottom:10px; display:flex; flex-direction:column; gap:4px; }
+  #block-banner .btitle { font-weight:600; }
+  #block-banner a.cand { color:var(--accent); cursor:pointer; text-decoration:underline; font-size:12px; width:fit-content; }
+  .rangemark { background:#fde68a; outline:2px solid var(--warn); }
   #text { white-space:pre-wrap; font: 15px/1.9 Georgia,"Songti SC",SimSun,serif; }
   .hit { border-radius:3px; padding:0 1px; cursor:pointer; outline:1px solid transparent; }
   .hit.code { background:#dbeafe; outline-color:#93c5fd; }
@@ -77,6 +81,7 @@ export const PANEL_HTML = `<!doctype html>
 </header>
 <main>
   <section id="textwrap">
+    <div id="block-banner" hidden></div>
     <div id="text"></div>
     <div id="selbar" hidden>
       <span>补标：</span>
@@ -126,7 +131,7 @@ function post(path, body) {
     body: JSON.stringify(body),
   }).then(async (res) => {
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+    if (!res.ok) throw Object.assign(new Error(data.error || ("HTTP " + res.status)), { detail: data });
     return data;
   });
 }
@@ -153,17 +158,77 @@ function renderText() {
   const host = document.getElementById("text");
   host.textContent = "";
   const active = state.spans.filter((s) => s.status !== "dropped").sort((a, b) => a.start - b.start);
+  const mark = window.__rangeMark;
+  const items = active.slice();
+  if (mark && !active.some((s) => s.start < mark.end && mark.start < s.end)) {
+    items.push({ start: mark.start, end: mark.end, mark: true });
+    items.sort((a, b) => a.start - b.start);
+  }
   let cursor = 0;
-  for (const span of active) {
+  for (const span of items) {
     if (span.start > cursor) host.append(state.text.slice(cursor, span.start));
-    host.append(el("span", {
-      class: "hit " + (span.status === "exempt" ? "exempt" : span.action) + (span.index === focused ? " focused" : ""),
-      "data-i": span.index,
-      onclick: () => focusHit(span.index),
-    }, state.text.slice(span.start, span.end)));
+    if (span.mark) {
+      host.append(el("span", { class: "rangemark", id: "rangemark" }, state.text.slice(span.start, span.end)));
+    } else {
+      host.append(el("span", {
+        class: "hit " + (span.status === "exempt" ? "exempt" : span.action) + (span.index === focused ? " focused" : ""),
+        "data-i": span.index,
+        onclick: () => focusHit(span.index),
+      }, state.text.slice(span.start, span.end)));
+    }
     cursor = span.end;
   }
   host.append(state.text.slice(cursor));
+}
+
+// 票30: jump to an unframed residual position — the delivery check reports
+// output-text leftovers the detection never framed, so there is no hit row
+// to focus; the range is highlighted in place instead.
+function focusRange(start, end) {
+  window.__rangeMark = { start, end };
+  renderText();
+  const mark = document.getElementById("rangemark");
+  if (mark) mark.scrollIntoView({ block: "center" });
+}
+
+// 票30: the in-page interception banner (replaces the alert) — reasons, gate
+// names, residual counts and jump links built from the structured detail
+// (counts and frame indices/offsets only, never a surface).
+function showBlock(detail) {
+  const banner = document.getElementById("block-banner");
+  banner.textContent = "";
+  banner.hidden = false;
+  const title = el("div", { class: "btitle" });
+  if (detail.error === "delivery_blocked") {
+    if ((detail.residuals?.ledgerSurfaceResidual ?? 0) > 0) {
+      const n = (detail.candidates && detail.candidates.length) || detail.residuals.ledgerSurfaceResidual;
+      title.textContent = "交付检查：同名漏处 " + n + " 处";
+    } else if ((detail.residuals?.ruleResidual ?? 0) > 0) {
+      title.textContent = "交付检查：规则残留 " + detail.residuals.ruleResidual + " 处";
+    } else {
+      title.textContent = "交付检查未通过";
+    }
+    if ((detail.residuals?.moneyInvariantFailures ?? 0) > 0) title.textContent += "，金额变动 " + detail.residuals.moneyInvariantFailures + " 处";
+    if ((detail.residuals?.legalDateInvariantFailures ?? 0) > 0) title.textContent += "，法律事件日期变动 " + detail.residuals.legalDateInvariantFailures + " 处";
+  } else if (detail.error === "review_confirmation_required") {
+    title.textContent = "复核未完成：还有 " + (detail.candidates ? detail.candidates.length : 0) + " 处未确认";
+  } else {
+    title.textContent = "拦截：" + (detail.error || "未知原因");
+    if (detail.reasons && detail.reasons.length) title.textContent += "（" + detail.reasons.join("；") + "）";
+  }
+  banner.append(title);
+  if (detail.gates && Object.keys(detail.gates).length) {
+    banner.append(el("div", { class: "cand" }, "门：" + Object.entries(detail.gates).map(([k, v]) => k + "=" + v).join("，")));
+  }
+  for (const cand of detail.candidates || []) {
+    const label = cand.index !== undefined
+      ? "定位第 " + cand.index + " 框 [" + cand.start + "," + cand.end + ")"
+      : "定位 [" + cand.start + "," + cand.end + ")";
+    banner.append(el("a", { class: "loc cand", onclick: () => {
+      if (cand.index !== undefined) focusHit(cand.index);
+      else focusRange(cand.start, cand.end);
+    } }, label));
+  }
 }
 
 function focusHit(index) {
@@ -349,6 +414,7 @@ document.getElementById("toggle-events").addEventListener("click", () => {
 document.getElementById("apply").addEventListener("click", () => {
   if (!confirm("完成复核并生成脱敏稿？")) return;
   post("/api/apply", {}).then((data) => {
+    document.getElementById("block-banner").hidden = true;
     Object.assign(state, data.reviewState);
     render();
     const host = document.getElementById("applyresult");
@@ -358,7 +424,7 @@ document.getElementById("apply").addEventListener("click", () => {
     const nums = el("div", { class: "nums" });
     for (const [k, v] of Object.entries(data.counts)) nums.append(el("span", {}, k + "：" + v));
     host.append(nums, el("p", { class: "muted" }, "输出：" + data.output), el("pre", {}, data.text));
-  }).catch((e) => alert("定稿失败：" + e.message));
+  }).catch((e) => showBlock(e.detail || { error: e.message }));
 });
 
 fetch("/api/state").then((res) => res.json()).then((data) => { state = data; render(); });

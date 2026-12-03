@@ -236,14 +236,23 @@ export class ReviewSession {
   // ── views ────────────────────────────────────────────────────────────────
 
   /** A completed local review must explicitly address every remaining hit.
-   * Any later edit invalidates previous confirmations, including undo/redo. */
-  assertReviewComplete(): void {
+   * Any later edit invalidates previous confirmations, including undo/redo.
+   * Ticket 30: the pending set is exposed as frames (index + offsets, never
+   * surfaces) for the structured interception detail; the gate itself keeps
+   * its exact contract. */
+  pendingConfirmationFrames(): { index: number; start: number; end: number }[] {
     const events = this.archive.eventsView();
     const changed = events.findLast(event => event.kind !== "confirm")?.seq ?? 0;
-    for (const view of this.spansView().filter(view => view.status === "active")) {
-      if (!events.some(event => event.seq > changed && event.actor === "human" && event.kind === "confirm" && event.target?.index === view.index && event.target.start === view.start && event.target.end === view.end)) {
-        throw new Error(`review_confirmation_required: ${view.index}`);
-      }
+    return this.spansView()
+      .filter(view => view.status === "active")
+      .filter(view => !events.some(event => event.seq > changed && event.actor === "human" && event.kind === "confirm" && event.target?.index === view.index && event.target.start === view.start && event.target.end === view.end))
+      .map(view => ({ index: view.index, start: view.start, end: view.end }));
+  }
+
+  assertReviewComplete(): void {
+    const pending = this.pendingConfirmationFrames();
+    if (pending.length > 0) {
+      throw new Error(`review_confirmation_required: ${pending[0]!.index}`);
     }
   }
 

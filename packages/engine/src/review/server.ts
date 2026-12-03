@@ -14,8 +14,9 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { publishNewFileSync } from "../storage.ts";
 import { defaultVaultRoot } from "../dist/vault.ts";
 import { saveReviewApproval, verifyReviewApproval } from "./approval.ts";
-import { assessDelivery, type Engine, type RenderPlan } from "../engine.ts";
+import { assessDelivery, type Engine, type ReceiptSpan, type RenderPlan } from "../engine.ts";
 import type { Action } from "../modes.ts";
+import { renderMask } from "../writeback/text.ts";
 import { PANEL_HTML } from "./panel.ts";
 import type { ReviewSession } from "./session.ts";
 import { REVIEW_APPLY_SCHEMA } from "./types.ts";
@@ -28,6 +29,60 @@ const MAX_BODY_BYTES = 1_000_000;
 function publicReviewError(error:unknown):string {
  const code=error instanceof Error?error.message.split(':',1)[0]!:'';
  return new Set(['review_unknown_op','review_bad_action','review_unknown_type','review_bad_span_index','review_bad_patch_range','review_unknown_group','review_confirmation_required','review_applied','review_already_exempt','review_not_exempt','review_already_dropped','review_undo_empty','review_redo_empty','review_apply_busy','review_already_applied','review_session_closed','review_body_too_large','review_semantic_findings_require_resolution','delivery_blocked']).has(code)?code:'review_request_failed';
+}
+
+// 票30 (拦截必须带可操作明细，文本半): the structured interception detail.
+// Counts, gate names and frame indices/offsets ONLY — never a surface (the
+// map itself lives in the vault; these numbers tell the reviewer what to do
+// and where to look, nothing else).
+interface GateBlockDetail {
+  reasons: string[];
+  gates: Record<string, string>;
+  residuals: Record<string, number | boolean>;
+  candidates: ReadonlyArray<{ start: number; end: number; index?: number }>;
+}
+
+class GateBlock extends Error {
+  readonly detail: GateBlockDetail;
+  constructor(code: string, detail: GateBlockDetail) {
+    super(code);
+    this.detail = detail;
+  }
+}
+
+// 票30: map output-text residual positions back to reviewed-original offsets
+// (the panel navigates the reviewed original). An intact occurrence sits in a
+// passthrough or keep segment; a position inside a replacement segment has no
+// original location and is dropped from candidates (it stays counted in
+// residuals regardless — the gate verdict is unaffected).
+function mapResidualCandidates(text: string, receiptSpans: readonly ReceiptSpan[], positions: readonly { start: number; end: number }[]): { start: number; end: number }[] {
+  const sorted = [...receiptSpans].sort((a, b) => a.start - b.start);
+  const locate = (outPos: number): number => {
+    let outIdx = 0;
+    let cursor = 0;
+    for (const span of sorted) {
+      const gap = span.start - cursor;
+      if (outPos < outIdx + gap) return cursor + (outPos - outIdx);
+      outIdx += gap;
+      const surface = text.slice(span.start, span.end);
+      const replacementLength = span.action === "code"
+        ? (span.code ?? "").length
+        : span.action === "keep"
+          ? surface.length
+          : renderMask(span.action, span.type, surface).length;
+      if (outPos < outIdx + replacementLength) return -1;
+      outIdx += replacementLength;
+      cursor = span.end;
+    }
+    return cursor + (outPos - outIdx);
+  };
+  const out: { start: number; end: number }[] = [];
+  for (const pos of positions) {
+    const start = locate(pos.start);
+    const end = locate(pos.end - 1);
+    if (start >= 0 && end >= 0) out.push({ start, end: end + 1 });
+  }
+  return out.sort((a, b) => a.start - b.start);
 }
 
 export interface ReviewServerOptions {
@@ -150,14 +205,46 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
   const apply = async (): Promise<unknown> => {
     if (applying) throw new Error("review_apply_busy");
     if (session.applied) throw new Error("review_already_applied");
-    session.assertReviewComplete();
+    // 票30: review_confirmation_required carries the unconfirmed frame list
+    // (indices + offsets, no surfaces); the gate contract itself is unchanged.
+    const pendingFrames = session.pendingConfirmationFrames();
+    if (pendingFrames.length > 0) {
+      throw new GateBlock("review_confirmation_required", {
+        reasons: ["review_confirmation_required"],
+        gates: {},
+        residuals: {},
+        candidates: pendingFrames,
+      });
+    }
     applying = true;
     try {
     const plan = session.buildPlan();
     const result = await engine.scrubText(session.text, { plan });
     const delivery = assessDelivery(result.receipt);
-    if (delivery.status === "blocked") throw new Error(`delivery_blocked: ${delivery.reasons.join(",")}`);
-    if ((result.receipt.verify.semantic?.residualCount ?? 0) > 0) throw new Error("review_semantic_findings_require_resolution");
+    if (delivery.status === "blocked") {
+      const verify = result.receipt.verify;
+      throw new GateBlock("delivery_blocked", {
+        reasons: delivery.reasons,
+        gates: { ...verify.gates },
+        residuals: {
+          ruleResidual: verify.residuals.ruleResidual,
+          ledgerSurfaceResidual: verify.residuals.ledgerSurfaceResidual,
+          whitelistResidual: verify.residuals.whitelistResidual,
+          renderDrift: verify.residuals.renderDrift,
+          moneyInvariantFailures: verify.residuals.moneyInvariantFailures,
+          legalDateInvariantFailures: verify.residuals.legalDateInvariantFailures,
+        },
+        candidates: mapResidualCandidates(session.text, result.receipt.spans, verify.residuals.ledgerSurfaceResidualSpans),
+      });
+    }
+    if ((result.receipt.verify.semantic?.residualCount ?? 0) > 0) {
+      throw new GateBlock("review_semantic_findings_require_resolution", {
+        reasons: ["review_semantic_findings_require_resolution"],
+        gates: { ...result.receipt.verify.gates },
+        residuals: { semanticResidualCount: result.receipt.verify.semantic?.residualCount ?? 0 },
+        candidates: [],
+      });
+    }
     const vaultRoot = options.vaultRoot ?? defaultVaultRoot();
     const document = await options.renderDocument?.(plan);
     if (sessionClosed) throw new Error("review_session_closed");
@@ -225,9 +312,13 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
         }
       } catch (error) {
         // Decision/apply failures are named, not silent (fail-closed seam).
-        sendJson(res, 422, {
-          error: publicReviewError(error),
-        });
+        // 票30: interception errors ride with their structured detail —
+        // reasons, gate names, residual counts and frame indices/offsets
+        // only; the surface never leaves the vault boundary.
+        const detail = (error as { detail?: GateBlockDetail }).detail;
+        sendJson(res, 422, detail
+          ? { error: publicReviewError(error), reasons: detail.reasons, gates: detail.gates, residuals: detail.residuals, candidates: detail.candidates }
+          : { error: publicReviewError(error) });
       }
       return;
     }

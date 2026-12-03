@@ -763,6 +763,50 @@
         "targeted": "票29定向测试 writing-propagation.test.ts 七支全过（29-1 34处同名34/34全有框、单一实体组、同一代号34处、成品0残留、星号0、导出不拦；29-2 原告/被告张伟两代号、无角色词归最近前一源；29-3 平安8候选同组、保留3撤5普通词原样、不处置导出被拦且5处逐处可列；29-4 裸写生日7候选标keep_rule_conflict、确认后全遮、法律事件日期3处不动、无回执遮法律日期utility=fail负例；29-5 一次confirm_group后不再报review_confirmation_required、档案34条逐处可查；29-6 账本四性质（往返恒等/单射不撞/同名拆号/键封闭）；29-7 传播增量worst 10.2ms≤300ms）；scrub路径契约（≥3字传播mask-first不给代号、2字不传播）；票28验收复跑 review-default-code.test.ts 5/5；受影响既有文件对照基线红线全同脸（delivery-check 18/18、oldrepo-compat 21/21、ner-orphan 2/2、review-loop 10/12、review-error-boundary 0/1、ledger-roundtrip 17/19、checksum-candidate 9/10，失败支stash对照与台账同名同因）；数学验证/ts 属性套件 18/18；改动文件品牌字样 grep 0 命中",
         "regression": "真件 8 份（R01 同名被拦：C02-01/C03-01/C03-02/C05-02/C07-04/C07-05/C08-01/C08-02）：≥2字同名残留 0/8 被拦——C07-05 ok 导出；C02-01/C03-01/C05-02 卡保留框内层 org_rep×2/org_rep×1/org_medical×1 规则残留（账本写法残留 ledgerSurfaceResidual 均 0，R01 成因清零）；C03-02/C07-04/C08-01 文本级三门全过、卡文档写出器自校验 review_document_writeback_failed；C08-02 卡 1 字模型误框写法残留 1 条（票面传播下限≥2字、机制范围外）。无回归对照：票28真件 3 份（C02-04/C04-05/C05-05）3/3 ok 导出（C02-04 outBytes=1237819 与票28一致）",
         "engine_version": "0.0.0"
+      },
+      "30": {
+        "title": "拦截必须带可操作明细（文本半）",
+        "status": "COMPLETED_LOCAL",
+        "engine_version": "0.0.0",
+        "scope": "文本路径拦截换结构化体 {error,reasons,gates,residuals,candidates}：仅原因串/门名/计数/布尔与框序号-偏移，绝不含原文（映射本身留 vault）。review_confirmation_required 带未确认框序号清单（session 新增 pendingConfirmationFrames，与 assertReviewComplete 同谓词、门契约不变）；delivery_blocked 带三门槛名+六项残留计数+候选偏移（新增 mapResidualCandidates：输出侧残留位置经回执跨度映射回复核原文坐标系，替换段内不可定位者剔除但仍计入残留）；语义残留带计数。面板 alert 换页内提示条（block-banner）：按 error 分支渲染「交付检查：同名漏处 N 处/规则残留 N 处」「复核未完成：还有 N 处未确认」+门名行+逐候选跳转（框序号定位命中行、偏移定位原文高亮 scrollIntoView）。视觉路径与 R11/R16 先量后修归票30视觉半未动；actionForDetection 与非复核先遮再发未动，现有安全门一个未删。",
+        "gates": {
+          "build": {
+            "command": "npm run build（engine 包）",
+            "exitCode": 0
+          },
+          "test": {
+            "command": "npm test（node --test --test-timeout=180000 --test-force-exit test/）",
+            "exitCode": 1,
+            "verdict": "exit 1 = 9 支台账红 + 3 支隔离复跑通过（并发偶发）；隔离复跑器 test:iso 同 pattern 低负载单跑、跳空钩子文件按判据不计"
+          },
+          "bench": {
+            "command": "npm run bench",
+            "exitCode": 0,
+            "withinAllGates": true,
+            "overGates": []
+          },
+          "brands": {
+            "command": "施工门禁/gate.mjs brands <worktree>",
+            "exitCode": 0,
+            "hits": 0
+          },
+          "diffCheck": {
+            "command": "git diff --check",
+            "exitCode": 0
+          }
+        },
+        "test_denominator": "564 pass / 580 total，16 fail（2026-12-03 施工代理串行复跑实测：node --test --test-concurrency=1 --test-timeout=180000 --test-force-exit test/；并发全量跑会与本机已记载的 NER 并发僵死病灶冲突冻结，串行避开之；16 支失败名逐条比对全部在 BASELINE-REDS.json 20 支名单内、新增 0，其中 4 支台账红串行下直接通过属负载偶发已知形态。较票29 复跑 +2 支=本票新增 block-detail.test.ts 两支、全过。分轮不相加，只记本轮最终数）",
+        "bench_five": {
+          "source": "落盘 eval/results/perf.json 终态（门禁 bench 轮写），withinAllGates=true、overGates=[]",
+          "docxSingleFileSeconds": 9.3,
+          "memoryP95Mb": 394.219,
+          "kiloCharsP95Ms": 1450.409,
+          "pdfDualP95Seconds": 2.767442,
+          "xlsxP95Seconds": 4.860936,
+          "note": "收口贴数与落盘 perf.json 逐位一致。数值较票29 轮（6.813/421.047/893.147/2.041383/3.409762）偏高：门禁轮机器上另有其他执行者套件并行，仍全部门内（docx≤10、kiloChars≤2000 等）。分轮不相加，记本轮终数。"
+        },
+        "targeted": "票30文本半定向测试 block-detail.test.ts 两支全过（30-1 合成件故意留一处同名→apply 422 结构化体 error=delivery_blocked、gates privacy=fail、residuals.ledgerSurfaceResidual=1、candidates 恰 1 条且偏移映射回原文残留处；30-1 review_confirmation_required 带两支未确认框序号+偏移、逐框确认后 apply 200 且残留 0；30-3 两类错误体 JSON、成功导出 verify 报告、引擎回执全量 JSON 三处均不含合成名、成品不含原文；panel 断言：交付检查同名漏处文案、页内提示条元素、focusRange 跳转在位、旧 alert 已移除）；受影响旧文件：review-error-boundary 1/1（基线红转绿，四案例 422/无私值反射/稳定码断言在结构化体下成立）、writing-propagation 7/7（票29 无回归）、checksum-candidate 9/10（余红=台账 F3 rank-2 tie）、review-loop 10/12 与 entry-lifecycle 10/10（stash 对照 pre-30 同脸）；改动文件品牌扫描 0 命中",
+        "regression": "真件回归未跑：回归语料工作区已被外部移除（D:/Codex/1.法律工作区/真实文书竞赛工作区 含 ours.mjs 驱动、原件副本 50 份、清单 manifest，2026-12-03 晚间发现整体缺失，全树 find 无 ours.mjs/原件副本/任何含「竞赛」「真实文书」目录，回收站亦无，属外部缺失 CLOSED_BLOCK_EXTERNAL 性质），语料恢复后补跑。流程所有者裁决：①本票回归按 CLOSED_BLOCK_EXTERNAL 记录、语料恢复后补跑；②实现与定向检查成果不受影响；③后续票 31-37 遇同样情况照此记录、不停票但台账如实标注真件验收缺位；④不自行恢复/伪造真件材料、不改驱动脚本——已遵照执行。真件影响面预判（供补跑对照）：票面 8 份 R01 文本件在票29 后的拦截形态应逐一给出结构化明细（3 份内层规则残留 org_rep 2/1/1、3 份 writer 自校验、1 份 1 字写法残留、1 份导出），C07-05 仍应导出。"
       }
     }
   }

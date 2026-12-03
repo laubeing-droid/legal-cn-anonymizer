@@ -368,3 +368,83 @@ the document writer's own validity check
 one-character model misframe (outside the ticket's ≥2 propagation floor).
 No-regression control: the ticket-28 deliverables C02-04/C04-05/C05-05 all
 export again (C02-04 output bytes 1237819 identical to ticket 28).
+
+## 票30 (post-race ticket 30: 拦截必须带可操作明细（文本半）) — 2026-12-03
+
+Text-half only (the visual path and the R11/R16 measure-first work stay with
+the ticket-30 visual half). Work on branch `w2a-postrace` on top of the
+committed ticket-29 state; five gates run by the pipeline, ledger and local
+commit recorded here.
+
+**Change scope.** Text-path interceptions now answer a structured body
+`{error, reasons, gates, residuals, candidates}` — reason strings, gate
+names, residual counts/booleans and frame indices/offsets only; a surface
+never leaves the vault boundary. `review_confirmation_required` carries the
+unconfirmed frame list (new `ReviewSession.pendingConfirmationFrames()`,
+same predicate as the untouched gate). `delivery_blocked` carries the three
+gate verdicts plus six residual counts, and the ledger-surface leftover
+positions are mapped from output coordinates back to the reviewed original
+(`mapResidualCandidates` — positions inside a replacement segment are
+uncountable and dropped from candidates but stay in the residual count).
+Semantic leftovers carry their count. The panel replaces the apply-failure
+alert with an in-page banner (`block-banner`): 「交付检查：同名漏处 N 处 /
+规则残留 N 处」「复核未完成：还有 N 处未确认」, gate names, and per-candidate
+jump links — frame indices focus the hit row, offsets highlight the leftover
+range in the original text (`focusRange`, `rangemark`). The visual path and
+R11/R16 measure-first work are untouched; `actionForDetection` and the
+non-review scrub mask-first path are untouched; no safety gate removed.
+
+**Five gates (pipeline round, exit codes):** build=0; test=1 (9 ledger-known
+reds + 3 concurrency flakes that passed their isolation rerun via
+`test:iso` — the runner the gate infrastructure added this round); bench=0
+(all five numbers within gates); brands=0 (zero hits); `git diff --check`=0.
+
+**Test denominator:** 564 pass / 580 total, 16 fail (2026-12-03,
+construction-agent serial re-run: `node --test --test-concurrency=1
+--test-timeout=180000 --test-force-exit test/` — the concurrent full run
+collides with this machine's documented NER-concurrency deadlock, serial
+avoids it). All 16 failure names verified inside the 20-entry baseline
+ledger, 0 new; 4 ledger reds passed outright under serial load (known
+load-flaky form). Compared with ticket 29's serial denominator (544/565):
++2 tests = this ticket's `block-detail.test.ts`, both passing. Rounds are
+never summed.
+
+**Bench (final on-disk numbers, withinAllGates=true, overGates=[]):** docx
+single file 9.3 s; memory RSS p95 394.219 MB; kilo-char p95 1450.409 ms;
+PDF dual p95 2.767442 s; xlsx p95 4.860936 s. The close-out message and the
+on-disk `eval/results/perf.json` agree digit-for-digit. The numbers are
+higher than ticket 29's round (6.813 / 421.047 / 893.147 / 2.041383 /
+3.409762) because other actors' suites ran concurrently with the gate round
+— still inside every gate.
+
+**Targeted checks:** `block-detail.test.ts` 2/2 — (30-1) a deliberately
+unframed same-name occurrence blocks the export with
+`error=delivery_blocked`, `gates.privacy=fail`,
+`residuals.ledgerSurfaceResidual=1` and exactly one candidate whose offset
+maps back to the leftover position in the reviewed original; panel wiring
+asserted (「交付检查：同名漏处 」banner line, in-page `block-banner`
+element, `focusRange` jump, the old alert removed); (30-1)
+`review_confirmation_required` lists both unconfirmed frame indices with
+offsets, and after confirming every frame the export passes with
+`ledgerSurfaceResidual=0`; (30-3) neither error body JSON nor the success
+verify report nor the full engine receipt contains the synthetic surface.
+Affected existing files: review-error-boundary 1/1 (a baseline red turned
+green — its four 422/no-reflection/stable-code cases hold under the
+structured body, and its scratch dir now exists thanks to the ticket-29
+vault-path fixture fix), writing-propagation 7/7, checksum-candidate 9/10
+(remainder = ledger F3 rank-2 tie), review-loop 10/12 and entry-lifecycle
+10/10 (stash comparison shows the same failure face before ticket 30).
+Changed-file brand grep: 0 hits.
+
+**Real-document regression:** not run — the regression corpus workspace
+(`真实文书竞赛工作区`, including the `ours.mjs` driver, the 50-file
+`原件副本` corpus and the manifest) was removed externally and discovered
+missing on 2026-12-03 evening; the full tree has no copy and the recycle bin
+is empty (external loss, CLOSED_BLOCK_EXTERNAL). Owner ruling: record the
+regression as deferred until the corpus is restored, keep implementing, mark
+the missing real-document acceptance honestly in every affected ticket, and
+never reconstruct or fabricate corpus material. Expected shape for the
+catch-up run: the 8 R01 text deliverables (ticket-29 intercept states) must
+each answer the structured body — 3 inner-rule-residual docs
+(org_rep 2/1/1), 3 writer-validity docs, 1 one-char-writing doc, 1 export —
+with C07-05 still exporting.
