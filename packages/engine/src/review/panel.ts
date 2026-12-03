@@ -198,7 +198,8 @@ function renderHits() {
               : span.provenance === "ruleOverride" ? "规则覆盖"
                 : span.provenance === "modelConfirmed" ? "模型确认"
                   : span.provenance === "checksumCandidate" ? "校验位待核"
-                    : "默认遮"),
+                    : span.provenance === "writingPropagation" ? "同写法传播"
+                      : "默认遮"),
           span.status === "exempt" ? el("span", { class: "badge" }, "已豁免") : null,
         ),
         el("div", { class: "ops" },

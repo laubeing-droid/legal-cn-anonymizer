@@ -13,6 +13,10 @@ import {installOfflineBundle,packOfflineBundle} from '../src/dist/offline.ts';
 import {pullRelease} from '../src/dist/pull.ts';
 import {latestInstalledTag,releaseDir,verifyInstalledRelease} from '../src/dist/vault.ts';
 
+// 宿主 cwd 漂移后相对的施工门禁/夹具目录可能不存在（票29 门禁隔离复跑 test:iso
+// 在 cwd=packages/engine 实测 ENOENT）：顶层 mkdtemp 直接整文件 not ok，test-iso
+// 按 badFiles 判 REAL FAILURE，把并发偶发的隔离复跑误拦。先确保夹具目录存在。
+mkdirSync(resolve('施工门禁'),{recursive:true});
 const base=mkdtempSync(resolve('施工门禁/vault-path-tests-'));
 const sandbox=(name:string)=>{const root=mkdtempSync(join(base,name+'-'));return{root,vault:join(root,'vault')};};
 const moveOwned=(root:string,from:string,to:string)=>{for(const path of[from,to]){const part=relative(root,path);assert.ok(part!==''&&part!=='..'&&!part.startsWith('..'+sep)&&!isAbsolute(part));}renameSync(from,to);};

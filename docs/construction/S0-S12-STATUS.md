@@ -281,3 +281,90 @@ C04-05 / C05-05 all exported (exit 0, confirmFail 0); fullMask actions 0 in
 panel and apply counts on all three; output star count equals each original's
 native star count (2/0/2) → zero ticket-28-produced stars; C05-05 org_court
 4 boxes all ruleOverride+keep.
+
+## 票29 (post-race ticket 29: 同写法传播，按实体确认) — 2026-12-03
+
+Work continued on branch `w2a-postrace` on top of the ticket-28 increments;
+five gates run by the pipeline, ledger and local commit recorded here.
+
+**Change scope.** The provenance closed set gains `writingPropagation` (the
+five-value source set: rule override / model confirmed / default masked /
+same-writing propagation / verification candidates). `propagateWritings`
+re-finds every recognized writing (replace/mask track) across the full text
+and turns uncovered occurrences into review candidates — review path ≥2
+chars, non-review scrub ≥3 chars mask-first without codes; occurrences
+crossing a non-keep frame are skipped; candidates collapse to the longest
+frame; role attribution is `scanRoleTag` at the occurrence, otherwise the
+nearest preceding source role (closest-first when nothing precedes).
+`unifyNameRoles` gives role-less name spans the nearest preceding explicit
+role of the same writing (homonyms under different roles stay split). The
+checklist groups by 写法+角色 (`ReviewGroup` gains surface/role — the ledger
+SurfaceKey split) and a new `confirm_group` decision archives one marker plus
+one confirm event per active span (`assertReviewComplete` untouched). Keep
+conflicts (R13) become candidates marked `keep_rule_conflict` defaulting to
+keep; a human flip supersedes intersecting keep-action spans in `buildPlan`
+(propagation never cuts a keep span on its own). The utility gate excludes
+receipt-declared birth-date ranges from the input legal-date multiset (R13:
+adjudicated bare birth dates no longer read as date drift; masking a legal
+event date without a birth_date receipt still fails). Verification candidates
+ride the receipt as `ledgerSurfaceResidualSpans` (offsets only — the data
+face for ticket 30's detail channel; gate math unchanged). `actionForDetection`
+and the non-review scrub mask-first contract are untouched; no safety gate
+removed.
+
+**Five gates (pipeline round, exit codes):** build=0; test=1 (13 ledger-known
+reds hit, 0 outside the ledger); bench=0 (all five numbers within gates);
+brands=0 (zero hits); `git diff --check`=0.
+
+**Test denominator:** 562 pass / 578 total, 16 fail (2026-12-03,
+construction-agent serial re-run: `node --test --test-concurrency=1
+--test-timeout=180000 --test-force-exit test/` — the concurrent full run
+collides with this machine's documented NER-concurrency deadlock
+(BASELINE-REDS note / commit 371809d), serial avoids it). All 16 failure
+names verified inside the 20-entry baseline ledger, 0 new; 4 ledger reds
+passed outright under serial load (known load-flaky form). Rounds are never
+summed.
+
+**Isolation-rerun fix (round 2 → 3).** Round 2 blocked on two entry/skeleton
+concurrency flakes whose isolation rerun (`test:iso`) passed the matched
+tests (`badTests=0`) but still exited 1: `vault-path.test.ts` ran its
+top-level fixture `mkdtemp` against the cwd-relative `施工门禁/` and ENOENT'd
+under the isolation runner's cwd (whole-file `testCodeFailure` counted as
+badFiles). Fixed with a recursive `mkdirSync` before the mkdtemp — fixture
+location and every assertion unchanged. After the fix the same-pattern rerun
+exits 0 (verdict PASS, badTests=0 badFiles=0).
+
+**Bench (final on-disk numbers, withinAllGates=true, overGates=[]):** docx
+single file 6.813 s; memory RSS p95 421.047 MB; kilo-char p95 893.147 ms;
+PDF dual p95 2.041383 s; xlsx p95 3.409762 s. The close-out message and the
+on-disk `eval/results/perf.json` agree digit-for-digit this round.
+
+**Targeted checks:** ticket-29 test file `writing-propagation.test.ts` 7/7
+(29-1: 34 same-writing occurrences all framed, one entity group, one code in
+all 34 places, zero residuals, zero stars, export unblocked; 29-2: 原告/被告
+张伟 split into two codes, role-less occurrences follow the nearest preceding
+source; 29-3: 8 candidates in one entity group, keep-3/drop-5 leaves the
+common word verbatim, undisposed export blocked naming the 5 places; 29-4:
+7 bare birth dates as keep-rule conflicts, all masked after confirmation, 3
+legal event dates untouched, no-receipt legal-date mask still fails the
+utility gate; 29-5: one confirm_group clears the gate with 34 archived
+per-occurrence events; 29-6: ledger four properties on a propagated run; 29-7:
+propagation increment worst 10.2 ms ≤ 300 ms on a 100k-char document). Scrub
+contract: ≥3-char propagation masks first (never codes), 2-char writings do
+not propagate. Ticket-28 acceptance re-run 5/5. Affected existing files
+against the baseline ledger, all same-face (stash-verified where red):
+delivery-check 18/18, oldrepo-compat 21/21, ner-orphan 2/2, review-loop
+10/12, review-error-boundary 0/1, ledger-roundtrip 17/19,
+checksum-candidate 9/10. `数学验证/ts` property suite 18/18. Changed-file
+brand grep: 0 hits.
+
+**Real-document regression (the 8 R01-blocked text deliverables):** ≥2-char
+same-writing residuals eliminated in 8/8 — C07-05 exports; C02-01/C03-01/
+C05-02 now stop at inner org_rep×2/org_rep×1/org_medical×1 rule hits shadowed
+by longer keep frames (ledgerSurfaceResidual 0 on all three — the R01 cause
+is gone); C03-02/C07-04/C08-01 pass all three text-level gates and stop at
+the document writer's own validity check
+(`review_document_writeback_failed`); C08-02 still holds one residual from a
+one-character model misframe (outside the ticket's ≥2 propagation floor).
+No-regression control: the ticket-28 deliverables C02-04/C04-05/C05-05 all
+export again (C02-04 output bytes 1237819 identical to ticket 28).

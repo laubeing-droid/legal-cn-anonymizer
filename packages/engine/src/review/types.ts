@@ -12,6 +12,7 @@ export const REVIEW_APPLY_SCHEMA = "review-apply-receipt-v0";
 export type ReviewDecisionKind =
   | "session_open"
   | "confirm"
+  | "confirm_group"
   | "patch_add"
   | "annotate"
   | "exempt"

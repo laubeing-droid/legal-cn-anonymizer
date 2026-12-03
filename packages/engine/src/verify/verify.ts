@@ -33,6 +33,10 @@ export interface VerifyResiduals {
   /** Rule-pass hits that are exactly whitelist literals (ticket 23): the
    *  authored exemption — visible here, excluded from the leak count. */
   whitelistResidual: number;
+  /** Ticket 29 校验候选: output-text offsets of ledger-known writings the
+   *  reviewed decisions do not cover — the export-time re-propagation
+   *  candidates (positions only, never surfaces). */
+  ledgerSurfaceResidualSpans: { start: number; end: number }[];
   /** The output is not the receipt's deterministic re-render. */
   renderDrift: boolean;
   /** Money-amount occurrences added, missing or altered in the output. */
@@ -86,8 +90,18 @@ function multiset(text: string, re: RegExp): string[] {
   return [...text.matchAll(re)].map((m) => canonNumber(m[0])).sort();
 }
 
-function legalDates(text: string): string[] {
-  const identityRanges = [...text.matchAll(BIRTH_DATE_RE)].map(match => ({ start: match.index!, end: match.index! + match[0].length }));
+// Legal-event-date extraction. A date string counts as a birth date (and
+// stays out of the legal multiset) when a label regex matches around it OR
+// when the receipt itself declares the range as a birth_date disposition —
+// ticket 29: a bare-written birth date the human adjudicated out of a keep
+// conflict is not a legal event date, and masking it must not read as a
+// utility failure (R13). The declaration is the archived human decision, so
+// the exclusion is receipted, never silent.
+function legalDates(text: string, declaredBirthRanges: readonly { start: number; end: number }[] = []): string[] {
+  const identityRanges = [
+    ...[...text.matchAll(BIRTH_DATE_RE)].map(match => ({ start: match.index!, end: match.index! + match[0].length })),
+    ...declaredBirthRanges,
+  ];
   return [...text.matchAll(DATE_RE)].filter(match => !identityRanges.some(range => match.index! >= range.start && match.index! + match[0].length <= range.end)).map(match => canonNumber(match[0])).sort();
 }
 
@@ -101,12 +115,14 @@ function multisetDifference(input: string[], output: string[]): number {
   return Math.max(missing, added);
 }
 
-/** Final-text fact conservation only; no privacy scan, model call or cached verdict. */
-export function verifyUtilityConservation(inputText: string, outputText: string): {
+/** Final-text fact conservation only; no privacy scan, model call or cached verdict.
+ *  declaredBirthDateRanges (ticket 29): input-text offsets the receipt declares
+ *  as birth-date dispositions — excluded from the input legal-date multiset. */
+export function verifyUtilityConservation(inputText: string, outputText: string, declaredBirthDateRanges: readonly { start: number; end: number }[] = []): {
   utility: GateResult; moneyInvariantFailures: number; legalDateInvariantFailures: number;
 } {
   const moneyInvariantFailures = multisetDifference(multiset(inputText, MONEY_RE), multiset(outputText, MONEY_RE));
-  const legalDateInvariantFailures = multisetDifference(legalDates(inputText), legalDates(outputText));
+  const legalDateInvariantFailures = multisetDifference(legalDates(inputText, declaredBirthDateRanges), legalDates(outputText));
   return { utility: moneyInvariantFailures === 0 && legalDateInvariantFailures === 0 ? "pass" : "fail", moneyInvariantFailures, legalDateInvariantFailures };
 }
 
@@ -149,7 +165,7 @@ export function scanSurfaceResiduals(
   extraMaskRenderings: readonly string[] = [],
   whitelist: ReadonlySet<string> = new Set(),
   reviewedRanges: readonly { start: number; end: number }[] = [],
-): { ruleResidual: number; ledgerSurfaceResidual: number; whitelistResidual: number } {
+): { ruleResidual: number; ledgerSurfaceResidual: number; whitelistResidual: number; ledgerSurfaceResidualSpans: { start: number; end: number }[] } {
   let ruleResidual = 0;
   let whitelistResidual = 0;
   const keepSurfaces = new Set<string>();
@@ -184,13 +200,21 @@ export function scanSurfaceResiduals(
     ruleResidual += 1;
   }
 
-  // ledger-known replace/mask-track writings must be absent.
+  // ledger-known replace/mask-track writings must be absent. Ticket 29: the
+  // uncovered occurrences are collected as positions (校验候选 — the
+  // export-time re-propagation the ruling asks for); they ride the report
+  // for the named-detail channel, the gate math above is unchanged.
   let ledgerSurfaceResidual = 0;
+  const ledgerSurfaceResidualSpans: { start: number; end: number }[] = [];
   const unreviewedOccurrence = (surface: string): boolean => {
+    let found = false;
     for (let start = outputText.indexOf(surface); start >= 0; start = outputText.indexOf(surface, start + 1)) {
-      if (!reviewedRanges.some(range => start >= range.start && start + surface.length <= range.end) && !whitelist.has(surface)) return true;
+      if (!reviewedRanges.some(range => start >= range.start && start + surface.length <= range.end) && !whitelist.has(surface)) {
+        ledgerSurfaceResidualSpans.push({ start, end: start + surface.length });
+        found = true;
+      }
     }
-    return false;
+    return found;
   };
   for (const entry of ledger.entriesView()) {
     if (entry.surface.length > 0 && unreviewedOccurrence(entry.surface)) {
@@ -202,7 +226,7 @@ export function scanSurfaceResiduals(
       ledgerSurfaceResidual += 1;
     }
   }
-  return { ruleResidual, ledgerSurfaceResidual, whitelistResidual };
+  return { ruleResidual, ledgerSurfaceResidual, whitelistResidual, ledgerSurfaceResidualSpans };
 }
 
 export function verifyDelivery(input: {
@@ -220,13 +244,22 @@ export function verifyDelivery(input: {
   // privacy gate — independent pass over the delivered text (the scan is
   // stateless, so the compile-memoized canon is safe to reuse; independence
   // lies in the re-scan of the delivered text, not in recompilation).
-  const { ruleResidual, ledgerSurfaceResidual, whitelistResidual } = scanSurfaceResiduals(
+  const { ruleResidual, ledgerSurfaceResidual, whitelistResidual, ledgerSurfaceResidualSpans } = scanSurfaceResiduals(
     outputText,
     ledger,
     [],
     input.whitelist,
     input.reviewedRanges,
   );
+
+  // Ticket 29 (R13): birth-date dispositions the receipt declares (a masked
+  // or coded birth_date span — the conflict-resolved bare ones included) are
+  // excluded from the input legal-date multiset. Everything else — a legal
+  // event date masked WITHOUT a birth_date receipt, above all — still fails
+  // the utility gate exactly as before.
+  const declaredBirthDateRanges = spans
+    .filter(span => span.type === "birth_date" && span.action !== "keep")
+    .map(span => ({ start: span.start, end: span.end }));
 
   // integrity gate — byte-identical deterministic re-render.
   let renderDrift = false;
@@ -237,7 +270,7 @@ export function verifyDelivery(input: {
   }
 
   // utility gate — money and legal-date multisets conserved.
-  const { utility, moneyInvariantFailures, legalDateInvariantFailures } = verifyUtilityConservation(inputText, outputText);
+  const { utility, moneyInvariantFailures, legalDateInvariantFailures } = verifyUtilityConservation(inputText, outputText, declaredBirthDateRanges);
 
   const privacy: GateResult =
     ruleResidual === 0 && ledgerSurfaceResidual === 0 ? "pass" : "fail";
@@ -250,6 +283,7 @@ export function verifyDelivery(input: {
       ruleResidual,
       ledgerSurfaceResidual,
       whitelistResidual,
+      ledgerSurfaceResidualSpans,
       renderDrift,
       moneyInvariantFailures,
       legalDateInvariantFailures,

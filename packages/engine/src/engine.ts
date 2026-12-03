@@ -69,12 +69,22 @@ import {
 // Ticket F3 adds "checksumCandidate": a GB11643 checksum-mismatch suspect —
 // the surface stays untouched (keep) pending the human review decision, so it
 // is a source of its own, not a mask justification.
+// Ticket 29 adds "writingPropagation": a same-writing occurrence re-found by
+// propagateWritings (the owner ruling 同写法传播) — always a review candidate,
+// never a machine confirmation of itself.
 export type SpanProvenance =
   | "ruleOverride"
   | "modelConfirmed"
   | "defaultMasked"
   | "checksumCandidate"
+  | "writingPropagation"
   | "manual";
+
+/** Ticket 29 reason on a propagated candidate whose occurrence intersects a
+ *  keep-track span (R13: the same date string a date rule keeps as a legal
+ *  event date). The machine never carves the keep span on its own — the
+ *  candidate goes to the human marked as conflicting with the keep rule. */
+export const WRITING_PROPAGATION_CONFLICT_REASON = "keep_rule_conflict";
 
 // Station-3 confidence bands over the model's normalized token entropy
 // (机钉口径: confident band H̃ < 0.25, hesitation band H̃ ∈ [0.25, 0.70],
@@ -417,6 +427,128 @@ function lawyerNameKeep(text: string, span: { start: number; end: number }): boo
   return text.startsWith("律师", head);
 }
 
+// Ticket 29 (owner ruling 同写法传播，按实体确认): every writing the engine
+// already recognized is searched across the full text; occurrences no existing
+// span fully covers become review candidates. The machine never decides a
+// candidate on its own — the reviewer confirms it with the entity group.
+//   sources   — merged spans on the replace/mask track with writing length
+//               >= minWritingLength (review path 2, non-review scrub 3; short
+//               names must not propagate on the unattended path where they
+//               could clip other names). Keep-track types never propagate.
+//   role      — scanRoleTag at the occurrence; when it finds nothing: one
+//               source (or all sources agreeing) passes its role through,
+//               several different roles attribute the nearest preceding
+//               source (the owner ruling 看不出的就近归) — if nothing
+//               precedes, the nearest following source.
+//   conflict  — an occurrence intersecting a keep-track span is NOT carved
+//               out of the keep span; it becomes a second candidate marked
+//               WRITING_PROPAGATION_CONFLICT_REASON for the human (review
+//               path only — the non-review scrub path has no adjudicator, so
+//               it must not generate a span it cannot render next to the keep
+//               decision; the keep stands until a human says otherwise).
+// Candidates are appended after the detected spans; provenance is honest
+// ("writingPropagation"), reviewRequired stays true until a human decides.
+export interface PropagateWritingsOptions {
+  minWritingLength: number;
+  keepConflicts: boolean;
+}
+
+export function propagateWritings(
+  text: string,
+  spans: readonly DetectedSpan[],
+  roleWords: readonly string[],
+  options: PropagateWritingsOptions,
+): DetectedSpan[] {
+  const sources = new Map<string, DetectedSpan[]>();
+  for (const span of spans) {
+    if (span.track !== "replace" && span.track !== "mask") continue;
+    const surface = text.slice(span.start, span.end);
+    if (surface.length < options.minWritingLength) continue;
+    const bucket = sources.get(surface);
+    if (bucket !== undefined) bucket.push(span);
+    else sources.set(surface, [span]);
+  }
+  const candidates: DetectedSpan[] = [];
+  for (const [surface, group] of sources) {
+    const ordered = [...group].sort((a, b) => a.start - b.start);
+    const distinctRoles = [...new Set(ordered.map((span) => span.role))];
+    for (
+      let start = text.indexOf(surface);
+      start >= 0;
+      start = text.indexOf(surface, start + 1)
+    ) {
+      const end = start + surface.length;
+      // Fully covered by an existing non-keep span: already framed.
+      if (spans.some((span) => span.track !== "keep" && span.start <= start && end <= span.end)) {
+        continue;
+      }
+      // Crossing an existing non-keep span (a model frame straddles the
+      // writing): the standing frame wins and the machine never overrides it.
+      // The frame's replacement already breaks the exact writing, so the
+      // delivery check stays the fail-closed backstop; the reviewer can
+      // repair the frame by hand (drop + box-select patch).
+      if (spans.some((span) => span.track !== "keep" && span.start < end && start < span.end)) {
+        continue;
+      }
+      const conflicts = spans.some((span) => span.track === "keep" && span.start < end && start < span.end);
+      if (conflicts && !options.keepConflicts) continue;
+      const source =
+        ordered.length === 1
+          ? ordered[0]!
+          : (ordered.filter((span) => span.start <= start).at(-1) ?? ordered[0]!);
+      const scanned = scanRoleTag(roleWords, text, start);
+      const role =
+        scanned ?? (distinctRoles.length === 1 ? distinctRoles[0]! : source.role);
+      candidates.push({
+        start,
+        end,
+        type: source.type,
+        track: source.track,
+        provenance: "writingPropagation",
+        reviewRequired: true,
+        ...(conflicts ? { reason: WRITING_PROPAGATION_CONFLICT_REASON } : {}),
+        codeLabel: source.codeLabel,
+        role,
+      });
+    }
+  }
+  // Two candidates for different writings can overlap (a short source writing
+  // occurring inside a longer source writing). Longest frame wins: a contained
+  // candidate is already framed by the longer one, and a crossing candidate
+  // yields — its surface stays (partially) outside the frames and any residual
+  // fails closed at the delivery check. Without this, two active candidates
+  // would collide in the render plan.
+  const ranked = candidates.sort((a, b) => a.start - b.start || (b.end - b.start) - (a.end - a.start));
+  const kept: DetectedSpan[] = [];
+  for (const candidate of ranked) {
+    if (kept.some((frame) => frame.start < candidate.end && candidate.start < frame.end)) continue;
+    kept.push(candidate);
+  }
+  return kept.sort((a, b) => a.start - b.start);
+}
+
+// Ticket 29 role attribution for the whole text (the owner ruling 正文每处
+// 归谁先看旁边角色词、看不出的就近归，不降人工): a name span whose own
+// position shows no role word inherits the nearest PRECEDING explicit role
+// word of the SAME writing. Homonyms under different explicit roles stay
+// distinct (the owner-pinned ledger split); a writing with no explicit role
+// before an occurrence keeps role null. Only replace/mask-track names unify —
+// keep-track names (court actors, lawyers) are not ledger unknowns.
+function unifyNameRoles(text: string, spans: readonly DetectedSpan[]): DetectedSpan[] {
+  const lastExplicit = new Map<string, string>();
+  const ordered = [...spans].sort((a, b) => a.start - b.start);
+  return ordered.map((span) => {
+    if (span.type !== "name" || span.track === "keep") return span;
+    const surface = text.slice(span.start, span.end);
+    if (span.role !== null) {
+      lastExplicit.set(surface, span.role);
+      return span;
+    }
+    const inherited = lastExplicit.get(surface);
+    return inherited !== undefined ? { ...span, role: inherited } : span;
+  });
+}
+
 // Station-3 priority chain, minimal deterministic merge: deterministic rule
 // hits win overlaps (ruleOverride — a rule hit always protects, and a
 // structured rule always beats the model), NER fills the rest with the honest
@@ -530,8 +662,11 @@ export function createEngine(options: EngineOptions = {}): Engine {
   // Detection phase: rules + custom rules + NER + merge + role tags, no
   // rendering. Role tags are computed once here; the scrub render path and
   // the review loop both consume the same tags, so the reviewed view and the
-  // rendered output agree.
-  const detect = async (text: string): Promise<DetectResult> => {
+  // rendered output agree. `propagation` carries the ticket-29 same-writing
+  // pass: the review loop propagates writings of length >= 2 (with keep
+  // conflicts surfaced to the human), the non-review scrub path only length
+  // >= 3 and never generates keep conflicts it cannot adjudicate.
+  const detect = async (text: string, propagation?: PropagateWritingsOptions): Promise<DetectResult> => {
     // Ticket F3: the engine scan emits GB11643 checksum mismatches as named
     // keep-track candidates — never silently rejected, the review loop decides.
     const ner = await runNer(text);
@@ -551,7 +686,7 @@ export function createEngine(options: EngineOptions = {}): Engine {
     const canon = loadCanon(rules);
     const merged = mergeRuleAndNerSpans(ruleSpans, ner.spans, canon, { calibration: options.calibration, modelSha256: ner.meta?.modelSha256, strictReview: options.strictReview });
     const roleWords = roleTagWords(canon);
-    const spans: DetectedSpan[] = merged.map((span) => ({
+    let spans: DetectedSpan[] = merged.map((span) => ({
       start: span.start,
       end: span.end,
       type: span.type,
@@ -566,10 +701,26 @@ export function createEngine(options: EngineOptions = {}): Engine {
       codeLabel: span.codeLabel,
       role: span.type === "name" ? scanRoleTag(roleWords, text, span.start) : null,
     }));
+    // Ticket 29: bare-written occurrences of a roled writing inherit the
+    // nearest preceding explicit role (看不出的就近归) before propagation,
+    // so one person lands in one entity group with one code.
+    spans = unifyNameRoles(text, spans);
+    // Ticket 23: whitelist literals exempt an exactly-matching detected
+    // surface from every disposition (rules, custom rules, NER alike). The
+    // exemption runs BEFORE propagation so an exempted writing neither
+    // propagates nor comes back as a candidate, and again after, so a
+    // candidate whose surface is a whitelist literal stays exempt.
+    if (customRules !== undefined) {
+      spans = filterWhitelist(spans, text, customRules);
+    }
+    if (propagation !== undefined) {
+      const candidates = propagateWritings(text, spans, roleWords, propagation);
+      spans = customRules !== undefined
+        ? filterWhitelist([...spans, ...candidates], text, customRules)
+        : [...spans, ...candidates];
+    }
     return {
-      // Ticket 23: whitelist literals exempt an exactly-matching detected
-      // surface from every disposition (rules, custom rules, NER alike).
-      spans: customRules !== undefined ? filterWhitelist(spans, text, customRules) : spans,
+      spans,
       ner: ner.receipt,
       ...(ner.meta !== undefined ? { nerMeta: ner.meta } : {}),
     };
@@ -583,7 +734,10 @@ export function createEngine(options: EngineOptions = {}): Engine {
 
   return {
     mode,
-    detectText: detect,
+    // Ticket 29: the review loop sees every same-writing occurrence (length
+    // >= 2; keep conflicts become adjudication candidates). actionForDetection
+    // itself is untouched — this is a new candidate class beside it.
+    detectText: (text: string) => detect(text, { minWritingLength: 2, keepConflicts: true }),
     async scrubText(text: string, options?: ScrubTextOptions): Promise<ScrubResult> {
       const ledger = options?.ledger ?? sharedLedger ?? new CodeLedger();
       const seams = options?.pageSeams ?? pageSeams ?? [];
@@ -598,12 +752,21 @@ export function createEngine(options: EngineOptions = {}): Engine {
         nerReceipt = options.plan.ner;
         nerMeta = options.plan.nerMeta;
       } else {
-        const detection = await detect(text);
+        // Ticket 29: the non-review scrub path propagates only writings of
+        // length >= 3 (a two-character name must not propagate on the
+        // unattended path where it could clip other names) and never
+        // generates keep conflicts — there is no human to adjudicate them,
+        // so the keep decision stands. Propagated spans keep the mask-first
+        // contract (先遮再发，不给代号): they take the action a defaultMasked
+        // span would take, never a code. actionForDetection is unchanged.
+        const detection = await detect(text, { minWritingLength: 3, keepConflicts: false });
         inputs = detection.spans.map((span) => ({
           start: span.start,
           end: span.end,
           type: span.type,
-          action: actionForDetection(mode, span),
+          action: span.provenance === "writingPropagation"
+            ? actionForDetection(mode, { provenance: "defaultMasked", track: span.track })
+            : actionForDetection(mode, span),
           provenance: span.provenance,
           sourceSpans: span.sourceSpans,
           reviewRequired: span.reviewRequired,

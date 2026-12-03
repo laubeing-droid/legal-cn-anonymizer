@@ -37,3 +37,8 @@ models/ner-cn-v3/*.onnx
 # (the bare `dist/` rule above only exists for the repo-level build-output dir).
 !packages/engine/src/dist/
 !packages/engine/src/dist/**
+
+# Ticket 29: vault-path test fixture scratch under the engine package (the
+# ticket-29 isolation fix roots the test temp dir at the runner cwd). Synthetic
+# junctions/links only - scratch, never committed.
+packages/engine/施工门禁/

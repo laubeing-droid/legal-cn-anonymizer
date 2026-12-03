@@ -2,7 +2,7 @@
 // CLI (bin) and the DSH plugin face (later ticket) are separate entries on
 // the same compiled output.
 
-export { createEngine, assessDelivery, mergeRuleAndNerSpans, modelSpanTier, roleTagFor, CONFIDENT_ENTROPY_MAX, HESITANT_ENTROPY_MAX } from "./engine.ts";
+export { createEngine, assessDelivery, mergeRuleAndNerSpans, modelSpanTier, propagateWritings, roleTagFor, CONFIDENT_ENTROPY_MAX, HESITANT_ENTROPY_MAX, WRITING_PROPAGATION_CONFLICT_REASON } from "./engine.ts";
 export type {
   DetectResult,
   DetectedSpan,
@@ -10,6 +10,7 @@ export type {
   EngineOptions,
   NerEngineOptions,
   NerReceipt,
+  PropagateWritingsOptions,
   ReceiptSpan,
   RenderPlan,
   RenderPlanSpan,

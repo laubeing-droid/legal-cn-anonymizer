@@ -718,6 +718,51 @@
         },
         "targeted": "票28定向测试 review-default-code.test.ts 五支全过（28-1 复核默认代号+星号0+同口径查漏0；28-2 非复核先遮再发不变；28-3 法院简称 keep；回执诚实 manual；律师姓名 keep）；受影响既有测试批：priority/rules-canon/org-boundary/canonical-structure-gaps 31/31，oldrepo-compat 21/21，review/receipt 六文件批 67/71（4 支全在台账）；改动文件品牌字样 grep 0 命中",
         "regression": "真件 3 份 docx（C02-04/C04-05/C05-05，机测道确认后导出）：3/3 ok、exit=0、confirmFail=0；面板与 apply 的 fullMask 动作均 0；成品星号逐份等于原件自带星号（2/0/2）→ 票28产生星号 0 处；C05-05 org_court 4 框全部 ruleOverride+keep"
+      },
+      "29": {
+        "title": "同写法传播，按实体确认",
+        "status": "COMPLETED_LOCAL",
+        "scope": "来源闭集增 writingPropagation（规则覆盖/模型确认/默认遮/同写法传播/校验候选五档）；新增 propagateWritings：换/遮轨已认写法全文再找，未被完整覆盖的出现处生成候选（复核下限≥2字、非复核 scrub≥3字先遮再发不给代号；与非保留框相交跳过；候选间长框胜出），角色 scanRoleTag 新算、算不出继承单一源角色、多角色归最近前一源（无前源就近归第一源），与保留轨相交生成带 keep_rule_conflict 标记的冲突候选交人裁，传播本身从不自动切保留框；unifyNameRoles：无角色词的名字继承同一写法最近前一个显式角色（看不出的就近归），同名不同人仍按角色拆号；清单按「写法+角色」分组（ReviewGroup 增 surface/role，与账本 SurfaceKey 同拆法），新增 confirm_group 决定：一次请求记组标记事件+组内每个有效框各一条人工确认事件（assertReviewComplete 一字未改、逐框事件逐处可查）；冲突候选默认 keep，人工翻成非 keep 才在 buildPlan 取代相交的保留动作框（整盖删、部分交切余量）；utility 门支持账本声明的出生日期区间排除（R13 确认后全遮不再误判日期守恒失败，无回执声明遮法律日期仍 fail）；校验候选位置入回执（VerifyResiduals.ledgerSurfaceResidualSpans，票30明细的数据面，门算术未动）；actionForDetection 与非复核先遮再发未动，现有安全门一个未删。",
+        "gates": {
+          "build": {
+            "command": "npm run build（engine 包）",
+            "exitCode": 0
+          },
+          "test": {
+            "command": "npm test（node --test --test-timeout=180000 --test-force-exit test/）",
+            "exitCode": 1,
+            "verdict": "exit 1 = 13 支基线台账红（BASELINE-REDS.json），无新增失败。第2轮曾拦 2 支入口/骨架类并发偶发（skeleton ner-worker ping、entry-lifecycle gateway SIGTERM）：test:iso 隔离复跑 badTests=0 按「并发偶发」放行，其 exit 1 实为 vault-path 顶层夹具 mkdtemp ENOENT 的文件级崩溃（cwd=packages/engine 无施工门禁目录），已补 recursive mkdir 修复后同 pattern 复跑 exit 0（verdict PASS badTests=0 badFiles=0）",
+            "isolation": "test:iso 同 pattern 复跑 exit 0、verdict PASS（badTests=0 badFiles=0，4 个跳空钩子文件按 test-iso 判据不计）"
+          },
+          "bench": {
+            "command": "npm run bench",
+            "exitCode": 0,
+            "withinAllGates": true,
+            "overGates": []
+          },
+          "brands": {
+            "command": "施工门禁/gate.mjs brands <worktree>",
+            "exitCode": 0,
+            "hits": 0
+          },
+          "diffCheck": {
+            "command": "git diff --check",
+            "exitCode": 0
+          }
+        },
+        "test_denominator": "562 pass / 578 total，16 fail（2026-12-03 施工代理串行复跑实测：node --test --test-concurrency=1 --test-timeout=180000 --test-force-exit test/；并发全量跑在本机与 NER 并发僵死病灶冲突——台账/371809d 已记载，串行避开之；16 支失败名逐条比对全部在 BASELINE-REDS.json 20 支名单内、新增 0，其中 4 支台账红串行下直接通过属负载偶发已知形态。分轮不相加，只记本轮最终数）",
+        "bench_five": {
+          "source": "落盘 eval/results/perf.json 终态（门禁 bench 轮写），withinAllGates=true、overGates=[]",
+          "docxSingleFileSeconds": 6.813,
+          "memoryP95Mb": 421.047,
+          "kiloCharsP95Ms": 893.147,
+          "pdfDualP95Seconds": 2.041383,
+          "xlsxP95Seconds": 3.409762,
+          "note": "收口贴数与落盘 perf.json 逐位一致（6.813/421.047/893.147/2.041383/3.409762），无票28那类双跑分歧。"
+        },
+        "targeted": "票29定向测试 writing-propagation.test.ts 七支全过（29-1 34处同名34/34全有框、单一实体组、同一代号34处、成品0残留、星号0、导出不拦；29-2 原告/被告张伟两代号、无角色词归最近前一源；29-3 平安8候选同组、保留3撤5普通词原样、不处置导出被拦且5处逐处可列；29-4 裸写生日7候选标keep_rule_conflict、确认后全遮、法律事件日期3处不动、无回执遮法律日期utility=fail负例；29-5 一次confirm_group后不再报review_confirmation_required、档案34条逐处可查；29-6 账本四性质（往返恒等/单射不撞/同名拆号/键封闭）；29-7 传播增量worst 10.2ms≤300ms）；scrub路径契约（≥3字传播mask-first不给代号、2字不传播）；票28验收复跑 review-default-code.test.ts 5/5；受影响既有文件对照基线红线全同脸（delivery-check 18/18、oldrepo-compat 21/21、ner-orphan 2/2、review-loop 10/12、review-error-boundary 0/1、ledger-roundtrip 17/19、checksum-candidate 9/10，失败支stash对照与台账同名同因）；数学验证/ts 属性套件 18/18；改动文件品牌字样 grep 0 命中",
+        "regression": "真件 8 份（R01 同名被拦：C02-01/C03-01/C03-02/C05-02/C07-04/C07-05/C08-01/C08-02）：≥2字同名残留 0/8 被拦——C07-05 ok 导出；C02-01/C03-01/C05-02 卡保留框内层 org_rep×2/org_rep×1/org_medical×1 规则残留（账本写法残留 ledgerSurfaceResidual 均 0，R01 成因清零）；C03-02/C07-04/C08-01 文本级三门全过、卡文档写出器自校验 review_document_writeback_failed；C08-02 卡 1 字模型误框写法残留 1 条（票面传播下限≥2字、机制范围外）。无回归对照：票28真件 3 份（C02-04/C04-05/C05-05）3/3 ok 导出（C02-04 outBytes=1237819 与票28一致）",
+        "engine_version": "0.0.0"
       }
     }
   }

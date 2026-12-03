@@ -27,7 +27,7 @@ const MAX_BODY_BYTES = 1_000_000;
 // these stable codes; the local panel receives the original through state.
 function publicReviewError(error:unknown):string {
  const code=error instanceof Error?error.message.split(':',1)[0]!:'';
- return new Set(['review_unknown_op','review_bad_action','review_unknown_type','review_bad_span_index','review_bad_patch_range','review_confirmation_required','review_applied','review_already_exempt','review_not_exempt','review_already_dropped','review_undo_empty','review_redo_empty','review_apply_busy','review_already_applied','review_session_closed','review_body_too_large','review_semantic_findings_require_resolution','delivery_blocked']).has(code)?code:'review_request_failed';
+ return new Set(['review_unknown_op','review_bad_action','review_unknown_type','review_bad_span_index','review_bad_patch_range','review_unknown_group','review_confirmation_required','review_applied','review_already_exempt','review_not_exempt','review_already_dropped','review_undo_empty','review_redo_empty','review_apply_busy','review_already_applied','review_session_closed','review_body_too_large','review_semantic_findings_require_resolution','delivery_blocked']).has(code)?code:'review_request_failed';
 }
 
 export interface ReviewServerOptions {
@@ -62,6 +62,9 @@ interface DecodedBody {
   type?: unknown;
   code?: unknown;
   display?: unknown;
+  /** Ticket 29 confirm_group: the entity identity (writing + role). */
+  surface?: unknown;
+  role?: unknown;
 }
 
 function sendJson(res: ServerResponse, status: number, payload: unknown): void {
@@ -102,6 +105,11 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
     switch (body.op) {
       case "confirm":
         session.confirm(Number(body.index));
+        return;
+      case "confirm_group":
+        // Ticket 29 (按实体确认): one request, one archived confirm event per
+        // active span of the entity group (writing + role).
+        session.confirmGroup(String(body.surface), body.role === null || body.role === undefined ? null : String(body.role));
         return;
       case "exempt":
         session.exempt(Number(body.index));

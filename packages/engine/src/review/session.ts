@@ -16,7 +16,7 @@
 
 import { actionFor, type Action, type Mode } from "../modes.ts";
 import { loadCanon, type Canon } from "../rules/canon.ts";
-import { roleTagFor, type DetectResult, type DetectedSpan, type RenderPlan, type RenderPlanSpan, type SpanProvenance } from "../engine.ts";
+import { roleTagFor, WRITING_PROPAGATION_CONFLICT_REASON, type DetectResult, type DetectedSpan, type RenderPlan, type RenderPlanSpan, type SpanProvenance } from "../engine.ts";
 import { CodeLedger, type SurfaceKey } from "../ledger/ledger.ts";
 import { ReviewArchive } from "./archive.ts";
 import { REVIEW_STATE_SCHEMA } from "./types.ts";
@@ -81,6 +81,10 @@ export interface ReviewGroup {
   label: string;
   count: number;
   indices: number[];
+  /** Ticket 29: the entity identity — the writing (写法) and the role tag
+   *  (角色), exactly the ledger SurfaceKey split. confirm_group names these. */
+  surface: string;
+  role: string | null;
 }
 
 export interface CodeTableRow {
@@ -318,19 +322,26 @@ export class ReviewSession {
     return views;
   }
 
+  // Ticket 29 (清单按实体分组): the checklist groups by writing + role — the
+  // same key the ledger uses (按写法记、同名按角色拆号), so one group is one
+  // entity and confirm_group maps onto one ledger unknown. Spans of the same
+  // writing under different roles (原告张伟 vs 被告张伟) are different groups.
   private groupViews(views: readonly ReviewSpanView[]): ReviewGroup[] {
     const groups = new Map<string, ReviewGroup>();
     for (const view of views) {
       if (view.status === "dropped") continue;
-      const group = groups.get(view.type) ?? {
+      const key = `${view.surface}\u0000${view.role ?? ""}`;
+      const group = groups.get(key) ?? {
         type: view.type,
-        label: view.typeLabel,
+        label: view.role !== null ? `${view.role}·${view.surface}` : view.surface,
         count: 0,
         indices: [],
+        surface: view.surface,
+        role: view.role,
       };
       group.count += 1;
       group.indices.push(view.index);
-      groups.set(view.type, group);
+      groups.set(key, group);
     }
     return [...groups.values()];
   }
@@ -412,6 +423,37 @@ export class ReviewSession {
     this.archive.save();
   }
 
+  /** Ticket 29 (按实体确认): one decision for the whole entity group. It
+   *  records one archived confirm event per ACTIVE span of the group —
+   *  assertReviewComplete keeps requiring per-span events, and each one is
+   *  individually queryable in the archive (事件档逐处可查). Dropped and
+   *  exempt members already carry their own decision events. */
+  confirmGroup(surface: string, role: string | null): void {
+    this.guardEditable();
+    const members = this.spansView().filter(
+      (view) => view.status === "active" && view.surface === surface && view.role === role,
+    );
+    if (members.length === 0) {
+      // No surfaces in the message (the writing never enters logs/errors).
+      throw new Error("review_unknown_group");
+    }
+    // The group marker precedes the per-span confirms so the
+    // assertReviewComplete watermark (last non-confirm event) stays behind
+    // the confirm events it must see.
+    this.archive.append("confirm_group", { surface, group: { role } }, { count: members.length });
+    for (const view of members) {
+      this.archive.append("confirm", {
+        index: view.index,
+        start: view.start,
+        end: view.end,
+        type: view.type,
+        surface,
+        group: { role },
+      });
+    }
+    this.archive.save();
+  }
+
   /** Whitelist exemption: the surface is archived and every span of the same
    *  writing becomes exempt (span status exempt, plan keeps it untouched). */
   exempt(index: number): void {
@@ -488,9 +530,14 @@ export class ReviewSession {
    *  model tier. Other modes keep the pre-28 review default (partial ->
    *  partialMask, full -> fullMask, blank -> erase): the masked/partial-mode
    *  restore contracts stay irreversible. actionForDetection itself is
-   *  untouched — the non-review scrub path still masks first. */
+   *  untouched — the non-review scrub path still masks first.
+   *  Ticket 29: a keep-conflict propagated candidate (R13) defaults to keep —
+   *  the machine cannot judge birth date vs legal event date, so the default
+   *  preserves the standing keep decision and the human flips the disposition
+   *  when the conflict really is a birth date (确认后全遮). */
   private reviewDefaultActionFor(span: DetectedSpan): Action {
     if (span.track === "keep") return "keep";
+    if (span.reason === WRITING_PROPAGATION_CONFLICT_REASON) return "keep";
     if (this.mode === "alias") return "code";
     return actionFor(this.mode, span.track);
   }
@@ -615,7 +662,48 @@ export class ReviewSession {
       codeLabel: view.typeLabel,
       role: view.role,
     }));
-    const sorted = spans.sort((a, b) => a.start - b.start);
+    // Ticket 29 keep-conflict resolution (R13, 交人裁). The candidate carries
+    // the human's verdict on a keep-rule overlap:
+    //   final action keep  — the candidate yields and is not planned: keep
+    //     renders the surface unchanged, so the standing keep span keeps
+    //     covering the range byte-for-byte (propagation never cuts a keep
+    //     span on its own).
+    //   final action != keep — the reviewer's explicit flip (receipted
+    //     manual) supersedes the intersecting keep-action spans: fully
+    //     covered ones drop, partially crossed ones shrink to their
+    //     remainders (确认后全遮 with the legal-event dates around it
+    //     untouched). Everything else still fails the plan overlap check.
+    const isKeepConflict = (index: number): boolean => {
+      const detected = this.detected[index];
+      return (
+        detected !== undefined &&
+        detected.provenance === "writingPropagation" &&
+        detected.reason === WRITING_PROPAGATION_CONFLICT_REASON
+      );
+    };
+    const plan: RenderPlanSpan[] = [];
+    const keepSpans: RenderPlanSpan[] = [];
+    const flips: RenderPlanSpan[] = [];
+    views.forEach((view, i) => {
+      const span = spans[i]!;
+      if (isKeepConflict(view.index)) {
+        if (span.action === "keep") return; // the candidate yields; keep keeps covering
+        flips.push(span);
+        return;
+      }
+      if (span.action === "keep") keepSpans.push(span);
+      else plan.push(span);
+    });
+    for (const flip of flips.sort((a, b) => a.start - b.start)) {
+      for (let i = keepSpans.length - 1; i >= 0; i -= 1) {
+        const keep = keepSpans[i]!;
+        if (!(keep.start < flip.end && flip.start < keep.end)) continue;
+        keepSpans.splice(i, 1);
+        if (keep.start < flip.start) keepSpans.push({ ...keep, end: flip.start });
+        if (flip.end < keep.end) keepSpans.push({ ...keep, start: flip.end });
+      }
+    }
+    const sorted = [...plan, ...flips, ...keepSpans].sort((a, b) => a.start - b.start);
     for (let i = 1; i < sorted.length; i += 1) {
       const prev = sorted[i - 1]!;
       const cur = sorted[i]!;

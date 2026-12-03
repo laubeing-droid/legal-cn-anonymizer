@@ -134,8 +134,9 @@ test("F3: review session queues the candidate; human can turn it into a mask", a
     const detection = await engine.detectText(BAD_TEXT);
     const session = new ReviewSession({ text: BAD_TEXT, detection, mode: "alias", ledger, archive });
     const snapshot = session.snapshot();
-    // Candidate queue: visible in the 身份证号 group, honest provenance badge,
-    // default action keep (panel 改判 via annotate).
+    // Candidate queue: visible in its entity group (ticket 29 groups the
+    // checklist by 写法+角色, so the group label is the writing itself), honest
+    // provenance badge, default action keep (panel 改判 via annotate).
     const view = snapshot.spans.find((s) => s.type === "id_card")!;
     assert.ok(view, "candidate must appear in the review panel spans");
     assert.equal(view.provenance, "checksumCandidate");
@@ -143,8 +144,8 @@ test("F3: review session queues the candidate; human can turn it into a mask", a
     assert.equal(view.action, "keep");
     assert.equal(view.status, "active");
     assert.ok(
-      snapshot.groups.some((g) => g.type === "id_card" && g.label === "身份证号" && g.count === 1),
-      "candidate joins the id_card hit group",
+      snapshot.groups.some((g) => g.type === "id_card" && g.surface === view.surface && g.count === 1),
+      "candidate joins its id_card entity group (writing + role)",
     );
 
     // Human decision: mask it — the reviewed plan renders the mask.
