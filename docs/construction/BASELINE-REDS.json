@@ -1,0 +1,27 @@
+{
+  "note": "基线红灯台账：全量套件在基线（c259901 + 7974c79 + 371809d，不含任何票28增量）上即有 20 支失败。与带票28施工增量的工作树双跑对照，失败名单逐字节一致（2026-12-03 双实证），证明全部为基线既有欠账、与本单施工无关。test 门按本台账判「无新增失败」；台账外出现任何失败即门禁红。基线修复为独立欠账，不在施工票内夹带。",
+  "evidence": "对照实验：stash 票28增量前后各跑一次 node --test --test-timeout=180000 --test-force-exit test/，✖ 名单 diff 为空；另 run 3（dwfrun-9838568a）施工代理金丝雀+基线对照批独立印证。",
+  "recordedAt": "2026-12-03",
+  "knownFailures": [
+    "F3: in the merge a candidate yields to a model span on an exact tie (rank 2 tail)",
+    "MCP legacy delivery: actual cached old wrong-pass reports cannot bypass current utility or receive",
+    "actual private review filesystem: late junctions and signing/approval leaf links refuse; legitimate synthetic signatures remain usable",
+    "actual review HTTP errors contain stable codes and never reflect submitted private values",
+    "cli clip: --restore reverses a mapping produced by actual signed CLI review",
+    "cli clip: actual CLI review signs the exact input and approved bytes reach the real clipboard",
+    "cli clip: actual signed output still fails closed when the OS clipboard tool is unavailable",
+    "cli clip: disabled NER and unsigned real-NER delivery hit the gate under an actual OS clipboard lock",
+    "cli clip: signed reviewed bytes mirror stdout with --print and reject changed input/output/matter",
+    "cli scrub --in x.pdf --pdf-mode replace: sanitized pdf to --out, receipts to stderr",
+    "cli: lca review serves the panel, archives decisions, exits 0 on shutdown",
+    "cli: scrub --matter persists the code table, restore --matter round-trips it",
+    "cli: scrub --mode partial end to end (subprocess)",
+    "engine role split E2E: homonym split and full text round trip through NER",
+    "engine scrubText: NER joins the pipeline, receipt records model source",
+    "mask-image argument parsing: usage errors are exit 2 and named",
+    "production CLI rejects existing targets, unsupported binary types and malformed UTF-8 without mutation",
+    "review server: full human-review walkthrough over HTTP",
+    "scrubPdfBuffer with NER: name becomes a code, page seams stitch the model path",
+    "synthetic signing identity uses exclusive temporary writes without following a pre-existing temporary link"
+  ]
+}
