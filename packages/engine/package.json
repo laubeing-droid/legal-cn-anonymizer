@@ -34,7 +34,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "node --test test/",
+    "test": "node --test --test-timeout=180000 test/",
     "gate": "node tools/canon-gate.ts",
     "v42": "node tools/v42-contact-id.ts",
     "eval:v42": "node eval/run-v42.ts --stack engine",
