@@ -26,11 +26,20 @@ const hash=(bytes:Uint8Array)=>createHash('sha256').update(bytes).digest('hex');
 type Kind='ocr'|'face'|'seal'|'signature'|'barcode'|'manual';
 export interface VisualBox extends ImageMaskBox {id:number;kind:Kind;category?:string;decision:'mask'|'keep';}
 export interface VisualReviewDraft {schemaVersion:'visual-review-draft-v1';inputSha256:string;format:'image'|'pdf';pages:{page:number;sourcePageSha256:string;width:number;height:number;revision:number;boxes:VisualBox[]}[];}
-interface Page {image:Uint8Array;width:number;height:number;pdfWidth:number;pdfHeight:number;revision:number;confirmed:number|null;previewed:number|null;originalViewed:boolean;boxes:VisualBox[];}
+interface Page {image:Uint8Array;width:number;height:number;pdfWidth:number;pdfHeight:number;revision:number;confirmed:number|null;previewed:number|null;originalViewed:boolean;boxes:VisualBox[];inkRatio:number;assessment:VisualPageAssessment|null;dispositions:VisualPageDisposition[];}
 interface Observation {kind:Exclude<Kind,'manual'>;box:ImageMaskBox;category?:string;surface?:string;}
 interface Analysis {ocr:OcrImageResult;observations:Observation[];modelEvidence:Record<string,unknown>;}
 interface Perception {engine:Engine;ocr:OcrSession;face:FaceSession;seal:SealSession;signature:SignatureSession;assetOrigin?:'vault';}
 export interface VisualPixelReport {status:'pass';width:number;height:number;maskedPixels:number;outsidePixels:number;outsideChanged:0;uncoveredMaskPixels:0;metadataStripped:true;}
+export type VisualPageState='blank'|'clean'|'unsolved'|'abnormal'|'overmask';
+export interface VisualPageDisposition {kind:'blacken'|'boxes';revision:number;}
+export interface VisualPageAssessment {state:VisualPageState;inkRatio:number;ocrLineCount:number;autoBoxCount:number;maxBoxAreaRatio:number;maxLineHeightRatio:number;autoBoxUnionRatio:number;}
+export interface VisualPageThresholds {blankInkRatioMax:number;unsolvedInkRatioMin:number;boxAreaRatioMax:number;lineHeightRatioMax:number;maskedUnionRatioMax:number;}
+/** Ticket-34 calibrated values; mirrored in models/manifest.json (synthetic fixtures only). */
+export const DEFAULT_VISUAL_PAGE_THRESHOLDS:VisualPageThresholds={blankInkRatioMax:0.001,unsolvedInkRatioMin:0.01,boxAreaRatioMax:0.25,lineHeightRatioMax:0.15,maskedUnionRatioMax:0.5};
+const INK_SAMPLE_MAX_SIDE=256,INK_GRAY_LEVEL_MAX=200,UNION_GRID_SIDE=256;
+const BLOCKING_PAGE_STATES:readonly VisualPageState[]=['unsolved','abnormal','overmask'];
+const blockingPageState=(state:VisualPageState)=>BLOCKING_PAGE_STATES.includes(state);
 
 /** The first decode applies EXIF orientation and removes transparent hidden RGB.
  * All boxes and outside-pixel comparisons use these normalized opaque RGB pixels. */
@@ -75,6 +84,36 @@ export function isVisualMaskOrBlankRegion(raw:{data:Uint8Array;width:number;heig
  }return covered>0||background?.every(channel=>channel===255)===true;
 }
 
+/** Downsampled grayscale ink share of a rasterized page (ticket 34 step 1). */
+export async function measureInkRatio(image:Uint8Array,options:{sampleMaxSide?:number;grayLevelMax?:number}={}):Promise<number>{
+ const sampleMaxSide=options.sampleMaxSide??INK_SAMPLE_MAX_SIDE,grayLevelMax=options.grayLevelMax??INK_GRAY_LEVEL_MAX;
+ if(!Number.isFinite(sampleMaxSide)||sampleMaxSide<1||!Number.isFinite(grayLevelMax)||grayLevelMax<1||grayLevelMax>255)throw new Error('visual_ink_measure_invalid');
+ const stats=await sharp(image).resize({width:sampleMaxSide,height:sampleMaxSide,fit:'inside',withoutEnlargement:true}).grayscale().raw().toBuffer({resolveWithObject:true});
+ if(!stats.info.width||!stats.info.height)return 0;
+ let ink=0;for(let pixel=0;pixel<stats.data.length;pixel++)if(stats.data[pixel]!<grayLevelMax)ink++;
+ return ink/(stats.info.width*stats.info.height);
+}
+
+export interface AssessPageInput {width:number;height:number;inkRatio:number;ocrLineCount:number;lineBoxes:readonly{x:number;y:number;width:number;height:number}[];autoBoxes:readonly{x:number;y:number;width:number;height:number}[];}
+/** Pure page verdict (ticket 34 step 2). First match in the ruling order
+ * blank → unsolved → abnormal → overmask, else clean. Overmask uses the
+ * union grid so overlapping seal/signature/OCR boxes are not double counted. */
+export function assessPage(input:AssessPageInput,thresholds:VisualPageThresholds=DEFAULT_VISUAL_PAGE_THRESHOLDS):VisualPageAssessment{
+ const numbers=[input.width,input.height,input.inkRatio,input.ocrLineCount,...thresholds?Object.values(thresholds):[]];
+ if(!numbers.every(value=>Number.isFinite(value))||input.width<=0||input.height<=0||input.inkRatio<0||input.inkRatio>1||!Number.isInteger(input.ocrLineCount)||input.ocrLineCount<0)throw new Error('visual_page_assessment_input_invalid');
+ const finiteBoxes=(boxes:AssessPageInput['autoBoxes'])=>boxes.every(box=>[box.x,box.y,box.width,box.height].every(Number.isFinite)&&box.x>=0&&box.y>=0&&box.width>=0&&box.height>=0);
+ if(!finiteBoxes(input.autoBoxes)||!finiteBoxes(input.lineBoxes)||thresholds.blankInkRatioMax<0||thresholds.unsolvedInkRatioMin<thresholds.blankInkRatioMax||thresholds.boxAreaRatioMax<=0||thresholds.boxAreaRatioMax>1||thresholds.lineHeightRatioMax<=0||thresholds.lineHeightRatioMax>1||thresholds.maskedUnionRatioMax<=0||thresholds.maskedUnionRatioMax>1)throw new Error('visual_page_assessment_input_invalid');
+ const pageArea=input.width*input.height;
+ let maxBoxAreaRatio=0;for(const box of input.autoBoxes)maxBoxAreaRatio=Math.max(maxBoxAreaRatio,box.width*box.height/pageArea);
+ let maxLineHeightRatio=0;for(const box of input.lineBoxes)maxLineHeightRatio=Math.max(maxLineHeightRatio,box.height/input.height);
+ const unionGrid=new Uint8Array(UNION_GRID_SIDE*UNION_GRID_SIDE);let unionCells=0;
+ for(const box of input.autoBoxes){const x0=Math.max(0,Math.floor(box.x/input.width*UNION_GRID_SIDE)),y0=Math.max(0,Math.floor(box.y/input.height*UNION_GRID_SIDE)),x1=Math.min(UNION_GRID_SIDE,Math.ceil((box.x+box.width)/input.width*UNION_GRID_SIDE)),y1=Math.min(UNION_GRID_SIDE,Math.ceil((box.y+box.height)/input.height*UNION_GRID_SIDE));
+  for(let gy=y0;gy<y1;gy++)for(let gx=x0;gx<x1;gx++){const at=gy*UNION_GRID_SIDE+gx;if(!unionGrid[at]){unionGrid[at]=1;unionCells++;}}}
+ const autoBoxUnionRatio=unionCells/(UNION_GRID_SIDE*UNION_GRID_SIDE);
+ const state:VisualPageState=input.inkRatio<thresholds.blankInkRatioMax?'blank':input.inkRatio>=thresholds.unsolvedInkRatioMin&&input.ocrLineCount===0?'unsolved':maxBoxAreaRatio>thresholds.boxAreaRatioMax||maxLineHeightRatio>thresholds.lineHeightRatioMax?'abnormal':autoBoxUnionRatio>=thresholds.maskedUnionRatioMax?'overmask':'clean';
+ return{state,inkRatio:input.inkRatio,ocrLineCount:input.ocrLineCount,autoBoxCount:input.autoBoxes.length,maxBoxAreaRatio,maxLineHeightRatio,autoBoxUnionRatio};
+}
+
 async function observe(image:Uint8Array,perception:Perception,verifiedMasks:readonly ImageMaskBox[]=[]):Promise<Analysis>{
  const {ocr,face,seal,signature,engine}=perception;let result=await ocr.ocrImage(image),suppressedNoInkOcrLines=0;
  if(verifiedMasks.length){const raw=await sharp(image).removeAlpha().toColourspace('srgb').raw().toBuffer({resolveWithObject:true}),lines=result.lines.filter(line=>{const artifact=isVisualMaskOrBlankRegion({data:raw.data,width:raw.info.width,height:raw.info.height},line.box,verifiedMasks);if(artifact)suppressedNoInkOcrLines++;return!artifact;}),lineStarts:number[]=[];let cursor=0;for(const line of lines){lineStarts.push(cursor);cursor+=line.text.length+1;}result={...result,lines,lineStarts,text:lines.map(line=>line.text).join('\n')};}
@@ -98,12 +137,12 @@ export class VisualReviewSession {
  private constructor(input:Uint8Array,format:'image'|'pdf',pages:Page[]){this.#input=Uint8Array.from(input);this.inputSha256=hash(input);this.format=format;this.#pages=pages;}
  static async open(input:Uint8Array,format:'image'|'pdf'):Promise<VisualReviewSession>{
   input=Uint8Array.from(input); // immutable input snapshot before the first decode await
-  const pages:Page[]=[];const add=async(image:Uint8Array,pdfWidth?:number,pdfHeight?:number)=>{const clean=await normalized(image),meta=await sharp(clean).metadata();pages.push({image:clean,width:meta.width!,height:meta.height!,pdfWidth:pdfWidth??meta.width!,pdfHeight:pdfHeight??meta.height!,revision:0,confirmed:null,previewed:null,originalViewed:false,boxes:[]});};
+  const pages:Page[]=[];const add=async(image:Uint8Array,pdfWidth?:number,pdfHeight?:number)=>{const clean=await normalized(image),meta=await sharp(clean).metadata();pages.push({image:clean,width:meta.width!,height:meta.height!,pdfWidth:pdfWidth??meta.width!,pdfHeight:pdfHeight??meta.height!,revision:0,confirmed:null,previewed:null,originalViewed:false,boxes:[],inkRatio:await measureInkRatio(clean),assessment:null,dispositions:[]});};
   if(format==='pdf'){const source=await openPdf(input);try{const geometry=await PDFDocument.load(input,{updateMetadata:false});for(let i=0;i<source.pageCount;i++){const page=geometry.getPage(i),crop=page.getCropBox(),rotation=((page.getRotation().angle%360)+360)%360,unit=geometry.context.lookupMaybe(page.node.get(PDFName.of('UserUnit')),PDFNumber)?.asNumber()??1;if(rotation%90||!Number.isFinite(unit)||unit<=0)throw new Error('visual_pdf_page_geometry_unsupported');const rotated=rotation===90||rotation===270,image=await source.rasterizePage(i,[],{scale:2,jpegQuality:100});await add(image,(rotated?crop.height:crop.width)*unit,(rotated?crop.width:crop.height)*unit);}}finally{await source.destroy();}}
   else{const meta=await sharp(input).metadata();if(meta.format!=='jpeg'&&meta.format!=='png')throw new Error('visual_image_format_unsupported');if((meta.pages??1)!==1)throw new Error('visual_animated_image_unsupported');await add(input);}
   return new VisualReviewSession(input,format,pages);
  }
- snapshot(){return{schemaVersion:'visual-review-state-v1',format:this.format,inputSha256:this.inputSha256,phase:this.#phase,perceptionReady:this.#perception!==null,productionQualification:false,pages:this.#pages.map((page,index)=>({index,width:page.width,height:page.height,pdfWidth:page.pdfWidth,pdfHeight:page.pdfHeight,revision:page.revision,confirmed:page.confirmed===page.revision,previewed:page.previewed===page.revision,boxes:page.boxes.map(box=>({...box}))}))};}
+ snapshot(){return{schemaVersion:'visual-review-state-v1',format:this.format,inputSha256:this.inputSha256,phase:this.#phase,perceptionReady:this.#perception!==null,productionQualification:false,pages:this.#pages.map((page,index)=>({index,width:page.width,height:page.height,pdfWidth:page.pdfWidth,pdfHeight:page.pdfHeight,revision:page.revision,confirmed:page.confirmed===page.revision,previewed:page.previewed===page.revision,boxes:page.boxes.map(box=>({...box})),assessment:page.assessment,dispositions:page.dispositions.map(item=>({...item}))}))};}
  draft():VisualReviewDraft{return{schemaVersion:'visual-review-draft-v1',inputSha256:this.inputSha256,format:this.format,pages:this.#pages.map((page,index)=>({page:index,sourcePageSha256:hash(page.image),width:page.width,height:page.height,revision:page.revision,boxes:page.boxes.map(box=>({...box}))}))};}
  /** A restored decision is not a restored observation or human confirmation. */
  restoreDraft(value:unknown):void{
@@ -114,7 +153,7 @@ export class VisualReviewSession {
    restored.push(saved.boxes.map(box=>{keys(box,['id','kind','category','decision','x','y','width','height','shape']);if(!Number.isSafeInteger(box.id)||box.id<1||ids.has(box.id)||!['ocr','face','seal','signature','barcode','manual'].includes(box.kind)||!['mask','keep'].includes(box.decision)||box.shape!=='rect'||![box.x,box.y,box.width,box.height].every(Number.isFinite)||box.x<0||box.y<0||box.width<=0||box.height<=0||box.x+box.width>page.width||box.y+box.height>page.height||box.category!==undefined&&(typeof box.category!=='string'||!/^[a-z0-9_]{1,80}$/i.test(box.category)))invalid();ids.add(box.id);return{...box};}));
   }
   this.#nextId=1;
-  for(let i=0;i<this.#pages.length;i++){const page=this.#pages[i]!,boxes=restored[i]!;for(const fresh of page.boxes)if(!boxes.some(old=>old.kind===fresh.kind&&old.category===fresh.category&&old.x===fresh.x&&old.y===fresh.y&&old.width===fresh.width&&old.height===fresh.height))boxes.push({...fresh});page.boxes=boxes.map(box=>({...box,id:this.#nextId++}));page.revision=draft.pages[i]!.revision+1;page.confirmed=null;page.previewed=null;page.originalViewed=false;}
+  for(let i=0;i<this.#pages.length;i++){const page=this.#pages[i]!,boxes=restored[i]!;for(const fresh of page.boxes)if(!boxes.some(old=>old.kind===fresh.kind&&old.category===fresh.category&&old.x===fresh.x&&old.y===fresh.y&&old.width===fresh.width&&old.height===fresh.height))boxes.push({...fresh});page.boxes=boxes.map(box=>({...box,id:this.#nextId++}));page.revision=draft.pages[i]!.revision+1;page.confirmed=null;page.previewed=null;page.originalViewed=false;page.dispositions=[];}
  }
  #page(index:number):Page{if(!Number.isInteger(index)||!this.#pages[index])throw new Error('visual_page_invalid');return this.#pages[index]!;}
  #editable(){if(this.#phase!=='reviewing')throw new Error('visual_session_busy_or_closed');}
@@ -122,15 +161,15 @@ export class VisualReviewSession {
   this.#editable();if(this.#perception)throw new Error('visual_perception_already_ready');this.#phase='detecting';let ocr:OcrSession|undefined,face:FaceSession|undefined,seal:SealSession|undefined,signature:SignatureSession|undefined;
   try{let assetOrigin:'vault'|undefined;let modelsDir=options.modelsDir;
    if(modelsDir===undefined){const vault=options.vaultRoot??defaultVaultRoot();try{const tag=latestInstalledTag(vault,'visual-perception');if(tag!==null){await verifyInstalledRelease(vault,'visual-perception',tag);modelsDir=releaseDir(vault,'visual-perception',tag);assetOrigin='vault';}else if(existsSync(join(vault,'models','visual-perception')))throw new Error('incomplete');}catch(error){throw new Error('visual_perception_install_invalid',{cause:error});}}
-   const modelOptions=modelsDir===undefined?{}:{modelsDir};ocr=await OcrSession.create(modelOptions);face=await FaceSession.create(modelOptions);seal=await SealSession.create(modelOptions);signature=await SignatureSession.create(modelOptions);const perception={engine,ocr,face,seal,signature,...(assetOrigin?{assetOrigin}:{})},analyses:Analysis[]=[];for(const page of this.#pages)analyses.push(await observe(page.image,perception));if(this.#phase!=='detecting')throw new Error('visual_session_closed');this.#perception=perception;this.#analyses=analyses;for(let i=0;i<this.#pages.length;i++){const page=this.#pages[i]!;page.boxes=analyses[i]!.observations.map(item=>({...item.box,id:this.#nextId++,kind:item.kind,...(item.category?{category:item.category}:{}),decision:'mask'}));page.revision++;page.confirmed=null;page.previewed=null;}}
+   const modelOptions=modelsDir===undefined?{}:{modelsDir};ocr=await OcrSession.create(modelOptions);face=await FaceSession.create(modelOptions);seal=await SealSession.create(modelOptions);signature=await SignatureSession.create(modelOptions);const perception={engine,ocr,face,seal,signature,...(assetOrigin?{assetOrigin}:{})},analyses:Analysis[]=[];for(const page of this.#pages)analyses.push(await observe(page.image,perception));if(this.#phase!=='detecting')throw new Error('visual_session_closed');this.#perception=perception;this.#analyses=analyses;for(let i=0;i<this.#pages.length;i++){const page=this.#pages[i]!,analysis=analyses[i]!;page.assessment=assessPage({width:page.width,height:page.height,inkRatio:page.inkRatio,ocrLineCount:analysis.ocr.lines.length,lineBoxes:analysis.ocr.lines.map(line=>rectangle(line.box,page.width,page.height)),autoBoxes:analysis.observations.map(item=>item.box)});page.boxes=analysis.observations.map(item=>({...item.box,id:this.#nextId++,kind:item.kind,...(item.category?{category:item.category}:{}),decision:'mask'}));page.revision++;page.confirmed=null;page.previewed=null;page.dispositions=[];}}
   catch(error){const cleanup=await Promise.allSettled([ocr?.dispose(),face?.dispose(),seal?.dispose(),signature?.dispose()]);if(cleanup.some(result=>result.status==='rejected'))throw new Error('visual_perception_initialization_cleanup_failed',{cause:error});throw error;}finally{if(this.#phase==='detecting')this.#phase='reviewing';}
  }
  async original(index:number):Promise<Uint8Array>{const page=this.#page(index);if(this.#phase==='closed')throw new Error('visual_session_closed');page.originalViewed=true;return Uint8Array.from(page.image);}
  async preview(index:number,revision:number){const page=this.#page(index);if(this.#phase==='closed'||revision!==page.revision)throw new Error('visual_preview_stale');const result=await renderVisualPage(page.image,page.boxes.filter(box=>box.decision==='mask'));if(page.revision!==revision||this.snapshot().phase==='closed')throw new Error('visual_preview_stale');page.previewed=revision;return result;}
  decision(body:{op:string;page:number;revision:number;id?:number;box?:ImageMaskBox}):void{
   this.#editable();const page=this.#page(body.page);if(body.revision!==page.revision)throw new Error('visual_revision_stale');
-  if(body.op==='confirm'){if(!page.originalViewed||page.previewed!==page.revision)throw new Error('visual_actual_preview_required');page.confirmed=page.revision;return;}
-  if(body.op==='add'){const box=body.box;if(!box||box.shape!=='rect'||![box.x,box.y,box.width,box.height].every(Number.isFinite)||box.x<0||box.y<0||box.width<=0||box.height<=0||box.x+box.width>page.width||box.y+box.height>page.height)throw new Error('visual_box_invalid');page.boxes.push({x:box.x,y:box.y,width:box.width,height:box.height,shape:'rect',id:this.#nextId++,kind:'manual',decision:'mask'});}
+  if(body.op==='confirm'){if(!page.originalViewed||page.previewed!==page.revision)throw new Error('visual_actual_preview_required');if(page.assessment!==null&&blockingPageState(page.assessment.state)&&!page.boxes.some(box=>box.kind==='manual'&&box.decision==='mask'))throw new Error('visual_unresolved_page_requires_disposition');page.confirmed=page.revision;return;}
+  if(body.op==='add'){const box=body.box;if(!box||box.shape!=='rect'||![box.x,box.y,box.width,box.height].every(Number.isFinite)||box.x<0||box.y<0||box.width<=0||box.height<=0||box.x+box.width>page.width||box.y+box.height>page.height)throw new Error('visual_box_invalid');page.boxes.push({x:box.x,y:box.y,width:box.width,height:box.height,shape:'rect',id:this.#nextId++,kind:'manual',decision:'mask'});if(page.assessment!==null&&blockingPageState(page.assessment.state))page.dispositions.push({kind:box.x<=0&&box.y<=0&&box.x+box.width>=page.width&&box.y+box.height>=page.height?'blacken':'boxes',revision:page.revision+1});}
   else if(body.op==='remove'||body.op==='restore'){const box=page.boxes.find(box=>box.id===body.id);if(!box)throw new Error('visual_box_missing');box.decision=body.op==='remove'?'keep':'mask';}
   else throw new Error('visual_operation_invalid');page.revision++;page.confirmed=null;page.previewed=null;
  }
@@ -161,7 +200,16 @@ export class VisualReviewSession {
    for(let i=0;i<this.#pages.length;i++){const page=this.#pages[i]!,masks=page.boxes.filter(box=>box.decision==='mask'),result=await renderVisualPage(page.image,masks),checked=await check(i,await observe(result.image,this.#perception,masks),result.image);rendered.push(result);reports.push({page:i,pixels:result.report,initial:this.#analyses[i]!.modelEvidence,rescan:checked,productionQualification:false});}
    if(this.#phase!=='applying')throw new Error('visual_session_closed');const output=this.format==='pdf'?await rebuildVisualPdf(rendered.map((result,i)=>({...this.#pages[i]!,image:result.image}))):rendered[0]!.image;
     if(this.format==='pdf'){const final=await openPdf(output);try{for(let i=0;i<this.#pages.length;i++){const image=await final.rasterizePage(i,[],{scale:2,jpegQuality:100,format:'png'});reports[i]!.finalBinaryPageRescan=await check(i,await observe(image,this.#perception,this.#pages[i]!.boxes.filter(box=>box.decision==='mask')),image);}}finally{await final.destroy();}}
-   if(this.#phase!=='applying')throw new Error('visual_session_closed');const plan={schemaVersion:'visual-review-plan-v1',inputSha256:this.inputSha256,outputSha256:hash(output),format:this.format,pages:this.#pages.map((page,i)=>({page:i,sourcePageSha256:hash(page.image),outputPageSha256:hash(rendered[i]!.image),width:page.width,height:page.height,pdfWidth:page.pdfWidth,pdfHeight:page.pdfHeight,revision:page.revision,confirmedRevision:page.confirmed,boxes:page.boxes})),verification:{status:'pass',reports,productionQualification:false,unproven:['recognition quality is not established by successful loading or rescan','independent semantic quality qualification is not established by this visual report','source PDF rasterization uses JPEG quality 100 at scale 2 before normalized PNG review']}};
+   if(this.#phase!=='applying')throw new Error('visual_session_closed');
+   // Ticket 34: the delivery status is derived from the actual gate results,
+   // never asserted. Any failed gate (residuals, utility conservation, PDF
+   // final rescan, or a blocking page state without a manual disposition)
+   // fails closed instead of producing a plan.
+   const gates=reports.map((report,i)=>{const page=this.#pages[i]!,rescan=report.rescan as{residuals:number;utility:{status:string}},final=report.finalBinaryPageRescan as{residuals:number;utility:{status:string}}|undefined,blocking=page.assessment!==null&&blockingPageState(page.assessment.state),dispositioned=page.boxes.some(box=>box.kind==='manual'&&box.decision==='mask');
+    return{page:i,assessment:page.assessment,dispositions:page.dispositions,dispositionRequired:blocking,dispositioned,residuals:rescan.residuals,utility:rescan.utility.status,finalBinaryResiduals:final===undefined?null:final.residuals,finalBinaryUtility:final===undefined?null:final.utility.status,ok:rescan.residuals===0&&rescan.utility.status==='pass'&&(final===undefined||final.residuals===0&&final.utility.status==='pass')&&(!blocking||dispositioned)};});
+   const verificationStatus:'pass'|'failed'=gates.every(gate=>gate.ok)?'pass':'failed';
+   if(verificationStatus!=='pass')throw new Error('visual_delivery_gate_failed');
+   const plan={schemaVersion:'visual-review-plan-v1',inputSha256:this.inputSha256,outputSha256:hash(output),format:this.format,pages:this.#pages.map((page,i)=>({page:i,sourcePageSha256:hash(page.image),outputPageSha256:hash(rendered[i]!.image),width:page.width,height:page.height,pdfWidth:page.pdfWidth,pdfHeight:page.pdfHeight,revision:page.revision,confirmedRevision:page.confirmed,boxes:page.boxes,assessment:page.assessment,dispositions:page.dispositions})),verification:{status:verificationStatus,gates,reports,productionQualification:false,unproven:['recognition quality is not established by successful loading or rescan','independent semantic quality qualification is not established by this visual report','source PDF rasterization uses JPEG quality 100 at scale 2 before normalized PNG review']}};
    return{input:Uint8Array.from(this.#input),output,plan};
   }catch(error){if(this.#phase==='applying')this.#phase='reviewing';throw error;}
  }

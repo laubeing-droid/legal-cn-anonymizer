@@ -221,5 +221,39 @@
       }
     ],
     "note": "Hash-locked at install time; re-verified on every engine init. Missing/mismatched model fails closed, never downloads. Production slot = 2026may (dynamic H/W re-export of the 2023mar model, native-resolution inference after bottom/right /32 padding). 2023mar = fixed 640x640 export (letterboxed). 2023mar_int8bq = weight-only block-quantized variant (DequantizeLinear block_size per-tensor-group, opset 21) — not executable under onnxruntime CPU EP (1.23.2 rejects at session create; 1.31.1 resolves the graph but the kernel rejects at run); selecting it auto-swaps at runtime to its pinned float derivation (ticket F9 owner ruling A6: native-first with a canary run, then the folded asset, annotated face_model_variant_folded). face_detection_yunet_2023mar_int8bq_folded.onnx = deterministic TS-side offline dequantization fold of the int8bq asset (every blocked DequantizeLinear folded to a float32 initializer per ONNX DequantizeLinear-21 semantics; derivation recomputable byte-identically; bidirectional SHA256 bind: derived pin carries derived_from + source_sha256, source pin carries the derived record; the old fail-closed face_model_variant_unsupported is retired — the int8bq slot now runs through the folded derivation)."
+  },
+  "visual_page_assessment": {
+    "ticket": "34",
+    "note": "Page verdict thresholds for review/visual.ts assessPage (blank/clean/unsolved/abnormal/overmask). Calibrated on SYNTHETIC fixtures only (seeded speckle pages and drawn geometry in packages/engine/test/visual-page-assessment.test.ts); no real document material.",
+    "thresholds": {
+      "blank_ink_ratio_max": 0.001,
+      "unsolved_ink_ratio_min": 0.01,
+      "box_area_ratio_max": 0.25,
+      "line_height_ratio_max": 0.15,
+      "masked_union_ratio_max": 0.5
+    },
+    "ink_sampling": {
+      "sample_max_side": 256,
+      "gray_level_max": 200,
+      "note": "Downsampled grayscale; pixels darker than gray_level_max count as ink."
+    },
+    "calibration": {
+      "speckle_density_0.02": {
+        "ink_ratio": 0.0277,
+        "ocr_lines": 0,
+        "faces": 0,
+        "seals": 0,
+        "signatures": 0,
+        "barcodes": 0,
+        "expected_state": "unsolved"
+      },
+      "pure_white": {
+        "ink_ratio": 0.0,
+        "ocr_lines": 0,
+        "expected_state": "blank"
+      },
+      "date": "2026-12-04",
+      "models": "wt-postrace/models (local, offline)"
+    }
   }
 }

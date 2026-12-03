@@ -448,3 +448,95 @@ catch-up run: the 8 R01 text deliverables (ticket-29 intercept states) must
 each answer the structured body — 3 inner-rule-residual docs
 (org_rep 2/1/1), 3 writer-validity docs, 1 one-char-writing doc, 1 export —
 with C07-05 still exporting.
+
+## 票34 (post-race ticket 34: 扫描页零识别必须拦，整页框必须拦，校验状态不许写死) — 2026-12-04
+
+Branch `w2a-postrace` on top of the committed ticket-30 state plus the
+gate-infrastructure commit; five gates run by the pipeline, ledger and local
+commit recorded here.
+
+**Change scope.** Per-page verdicts now exist on the visual path, all four
+ruling steps in one ticket. (1) The ink share is measured when a page is
+rasterized into the review session (256-px downsample, gray < 200 counts as
+ink; sampling knobs are parameters). (2) `assessPage` is a pure function
+returning one of 空白/干净/未解/异常/过遮 with parameterized thresholds
+(blank < 0.1%, unsolved ≥ 1% ink with zero OCR lines, any box over 25% page
+area or any line box over 15% page height = 异常, auto-box union ≥ 50% =
+过遮; the union is a 256-cell grid so overlapping seal/signature/OCR boxes
+are not double counted), calibrated on synthetic fixtures only and recorded
+in the model manifest. (3) 未解/异常/过遮 pages refuse confirmation with a
+named error until the human either blackens the whole page or leaves a
+masking hand-drawn box; the disposition is journaled on the page state and
+travels into the snapshot and the signed plan. (4) `verification.status` is
+derived from the per-page actual gate results (residuals, money/date
+conservation, PDF final-binary rescan, blocking-page disposition) instead of
+a hardcoded `pass`; any failed gate throws `visual_delivery_gate_failed`
+instead of producing a plan. The panel shows the verdict label per page, a
+整页涂黑 button, disables confirm while a disposition is missing, and maps
+the two new codes to plain-language messages. Attached root-cause fix found
+by the real-file regression: the pdfjs opener now wires the local wasm asset
+path — JBIG2/OpenJPEG scan images used to decode to silent all-white pages,
+and a white page was exported as a success (that was the C05-04 chain).
+`actionForDetection` and the non-review scrub mask-first path are untouched;
+no safety gate removed.
+
+**Five gates (pipeline round, exit codes):** build=0; test=1 (the gate
+round's concurrent run hit 9 ledger-known reds, 0 new; the construction
+agent then re-verified with the serial full run — all 16 failure names
+inside the 20-entry baseline ledger, 0 new); bench=0 (all five numbers
+within gates); brands=0; `git diff --check`=0.
+
+**Test denominator:** 575 pass / 591 total, 16 fail (2026-12-04 serial
+re-run: `npm run test:serial` = `node --test --test-concurrency=1
+--test-timeout=180000 --test-force-exit test/`; concurrent full runs
+collide with this machine's documented NER-concurrency deadlock, serial is
+the established denominator method). All 16 failure names verified inside
+the 20-entry ledger, 0 new. Compared with ticket 30's serial denominator
+(564/580): +11 tests = this ticket's new per-page-verdict file, all
+passing. Rounds are never summed.
+
+**Bench (final on-disk numbers, withinAllGates=true, overGates=[]):** docx
+single file 8.681 s; memory RSS p95 407.867 MB; kilo-char p95 1186.357 ms;
+PDF dual p95 2.468289 s; xlsx p95 8.894343 s. The close-out message and the
+on-disk perf.json agree digit-for-digit; every gate has margin (memory 730
+stays compare-only per owner ruling).
+
+**Targeted checks:** all four ticket acceptance items pass on synthetic
+fixtures (new test file 11/11). 34-1: a 2%-density speckle page (ink 2.77%,
+zero OCR lines) is marked 未解 by a real-model detect; confirmation is
+refused with the named code; after 整页涂黑 the disposition journal records
+`blacken`, export passes and the signed status derives to `pass` (residuals
+0, conservation pass, dispositioned true) — 7.1 s end to end. 34-2: a pure
+white page is 空白, confirms and exports without any disposition (5.1 s
+end to end); even a hallucinated full-page box on white stays 空白. 34-3:
+a 100%×100% line box, a 27%-area box and a 16%-height line box each mark
+异常, exact-threshold geometry does not, and no auto-blackening path
+exists. 34-4: two ≤25% boxes with exactly 50% union mark 过遮; two
+overlapping 25% boxes stay 25% (an area sum would falsely say 50%); a
+single ≥50% box is 异常 per the ruling order. Threshold parameterization
+and invalid-input rejections asserted. Affected existing files: the four
+visual suites 22/22 (including the MCP plan-verification consumer
+assertions); after the pdfjs opener change, pdf-font 8/8 re-run standalone
+and the other three pdf suites produced zero failure names inside the
+serial full run.
+
+**Real-document regression:** C05-04 and S07 driven through the local
+review panel (driver paths pointed at this worktree). C05-04: pre-fix the
+run returned status ok with a 6.4 KB all-white output (46,080 sampled
+raster pixels min=max=255) — the true cause was a JBIG2 decode failure
+turning the page white, unfixable by any ink threshold; after wiring the
+local wasm assets the page decodes (ink 43.7%, 41 OCR lines, 36 boxes:
+name 15 / org_suffix 12 / address_label 4 / id_card 1 / ethnicity 1 /
+low-confidence 2 / signature 1), the verdict is clean, and the machine-test
+export is blocked with the named residual reason (ready 29 s, total 36 s,
+no output written) — 「被拦而不再成功」 holds; the residual detail belongs
+to the ticket-30 visual half's measure-first work. S07: 97/97 pages marked
+异常 (per page four auto boxes — a full-page OCR line box, a seal box at
+88.7%×82.8% and signature boxes), 97/97 confirmations refused by the named
+gate, apply blocked with `visual_all_pages_must_be_confirmed` (ready 229 s,
+total 239 s, no output written) — 「明确拦下并说明页码」 holds (page numbers
+and verdicts recorded per page in the panel state). Honest caveat: the S07
+numbers come from the first run on the pre-wasm binary; a post-fix S07
+re-run was not executed (C05-04 proves the wasm wiring changes what scan
+pages decode to), and that catch-up belongs to the regression track's
+consolidated pass — recorded here so no stale number reads as verified.

@@ -1,813 +1,857 @@
 {
-  "local_manual_review_delivery_20261202": {
-    "status": "pass",
-    "product_revision": "e524ba0d1b4085dd5458afa8289a959515b1ffe6",
-    "directory": "workspace/交付/legal-cn-anonymizer-Windows-x64-e524ba0",
-    "evidence": "packages/engine/eval/results/local-manual-review-delivery-20261202.json",
-    "workflow": "Import, operator corrections and confirmation, signed export",
-    "automatic_recognition_quality_qualified": false,
-    "historical_unrun_and_failed_results_preserved": true
+ "local_manual_review_delivery_20261202": {
+  "status": "pass",
+  "product_revision": "e524ba0d1b4085dd5458afa8289a959515b1ffe6",
+  "directory": "workspace/交付/legal-cn-anonymizer-Windows-x64-e524ba0",
+  "evidence": "packages/engine/eval/results/local-manual-review-delivery-20261202.json",
+  "workflow": "Import, operator corrections and confirmation, signed export",
+  "automatic_recognition_quality_qualified": false,
+  "historical_unrun_and_failed_results_preserved": true
+ },
+ "production_rework_20261201": {
+  "status": "NOT_RELEASABLE",
+  "historical_scoped_pass_is_not_production_acceptance": true,
+  "owner_memory_disposition_20261202": {
+   "instruction": "问题不大，以后还要蒸馏ner",
+   "selected_measured_p95_MiB": 764.945,
+   "later_exact_binary_measured_p95_MiB": 732.3516,
+   "prior_limit_MiB": 730,
+   "prior_limit_met": false,
+   "blocks_this_delivery": false,
+   "further_memory_tuning": "stopped per owner instruction",
+   "ner_distillation": "later work",
+   "recognition_qualification": "not implied by this memory disposition"
   },
-  "production_rework_20261201": {
-    "status": "NOT_RELEASABLE",
-    "historical_scoped_pass_is_not_production_acceptance": true,
-    "owner_memory_disposition_20261202": {
-      "instruction": "问题不大，以后还要蒸馏ner",
-      "selected_measured_p95_MiB": 764.945,
-      "later_exact_binary_measured_p95_MiB": 732.3516,
-      "prior_limit_MiB": 730,
-      "prior_limit_met": false,
-      "blocks_this_delivery": false,
-      "further_memory_tuning": "stopped per owner instruction",
-      "ner_distillation": "later work",
-      "recognition_qualification": "not implied by this memory disposition"
-    },
-    "ledger": "workspace/20261201_生产返工总账-Codex.md",
-    "actual_evidence": {
-      "reviewed_mcp_browser": "workspace/施工门禁/prod-reviewed-sdk-ui.log",
-      "reviewed_native_docx_browser_and_office": "workspace/施工门禁/prod-docx-reviewed-browser.log",
-      "native_render_concurrent_edit_and_cancel": "workspace/施工门禁/prod-review-races.log",
-      "independent_docx_four_actual_counterexamples_rechecked": "workspace/施工门禁/prod-independent-docx-after.log",
-      "legacy_format_freeze_and_limits": "workspace/施工门禁/prod-legacy-freeze-evidence.json",
-      "reviewed_native_xlsx_in_app_browser_and_office": "workspace/施工门禁/prod-xlsx-reviewed-browser-fourth.log",
-      "docx_opc_actual_counterexamples_repaired": "workspace/施工门禁/prod-docx-opc-after.log",
-      "mcp_gateway_signed_complete_plan_round": "workspace/施工门禁/prod-mcp-gateway-signed-plan-final.log",
-      "gateway_public_error_boundaries_round": "workspace/施工门禁/prod-gateway-error-boundary-13-final.log",
-      "clipboard_incident_and_isolation_constraints": "workspace/施工门禁/prod-clipboard-incident-and-isolation.json",
-      "windows_private_vault_actual_kernel_refusal": "workspace/施工门禁/prod-private-vault-boundaries.log",
-      "private_vault_storage_round_16": "workspace/施工门禁/prod-private-vault-storage-regression.log",
-      "private_vault_gateway_non_ner_round_13": "workspace/施工门禁/prod-private-vault-gateway-regression.log",
-      "offline_bundle_actual_exclusive_round_12": "workspace/施工门禁/prod-distribution-exclusive-actual.log",
-      "whole_windows_portable_same_host_only": "workspace/施工门禁/prod-windows-portable-runtime-first.log",
-      "primary_tokenizer_actual_contract_and_ab": "packages/engine/eval/results/production-primary-tokenizer-rework.json",
-      "xls_in_app_browser_signed_native_delivery_and_portable_v2": "packages/engine/eval/results/production-rework-round5.json",
-      "orphan_bio_actual_candidates_require_review": "packages/engine/eval/results/production-orphan-review-rework.json",
-      "visual_signed_png_actual_browser_and_pixel_audit": "packages/engine/eval/results/production-rework-round6.json",
-      "dsh_real_host_signed_crash_recovery_private_restore_and_receipt_race": "packages/engine/eval/results/production-rework-round7.json",
-      "installed_cli_and_npm_plugin_actual_browser_dualform_35": "packages/engine/eval/results/production-rework-round8.json",
-      "bidirectional_legal_fact_conservation_and_current_text_admission": "packages/engine/eval/results/production-rework-round9.json",
-      "ooxml_image_admission_and_xlsx_hyperlink_writeback": "packages/engine/eval/results/production-rework-round10.json",
-      "mcp_visual_four_page_signing_and_vault_path_rework": "packages/engine/eval/results/production-rework-round11.json",
-      "immutable_package_corpus_and_xls_cross_fragment_rework": "packages/engine/eval/results/production-rework-round12.json",
-      "native_exit_runtime_compatibility_and_entry_lifecycle": "packages/engine/eval/results/production-rework-round13.json",
-      "actual_pdf_blank_address_and_inflight_eof_faults": "packages/engine/eval/results/production-rework-round14.json",
-      "actual_cancel_crash_recovery_and_pixel_proven_blank_ocr": "packages/engine/eval/results/production-rework-round15.json",
-      "actual_long_image_ocr_and_preserved_format_failures": "packages/engine/eval/results/production-rework-round16.json"
-    },
-    "unclosed": [
-      "recognition_and_verifier_quality",
-      "all_format_payloads_and_review_delivery",
-      "priority_calibration_and_integration",
-      "clean_offline_Windows",
-      "1000_multiformat_and_8h_endurance",
-      "final_frozen_full_regression"
-    ]
+  "ledger": "workspace/20261201_生产返工总账-Codex.md",
+  "actual_evidence": {
+   "reviewed_mcp_browser": "workspace/施工门禁/prod-reviewed-sdk-ui.log",
+   "reviewed_native_docx_browser_and_office": "workspace/施工门禁/prod-docx-reviewed-browser.log",
+   "native_render_concurrent_edit_and_cancel": "workspace/施工门禁/prod-review-races.log",
+   "independent_docx_four_actual_counterexamples_rechecked": "workspace/施工门禁/prod-independent-docx-after.log",
+   "legacy_format_freeze_and_limits": "workspace/施工门禁/prod-legacy-freeze-evidence.json",
+   "reviewed_native_xlsx_in_app_browser_and_office": "workspace/施工门禁/prod-xlsx-reviewed-browser-fourth.log",
+   "docx_opc_actual_counterexamples_repaired": "workspace/施工门禁/prod-docx-opc-after.log",
+   "mcp_gateway_signed_complete_plan_round": "workspace/施工门禁/prod-mcp-gateway-signed-plan-final.log",
+   "gateway_public_error_boundaries_round": "workspace/施工门禁/prod-gateway-error-boundary-13-final.log",
+   "clipboard_incident_and_isolation_constraints": "workspace/施工门禁/prod-clipboard-incident-and-isolation.json",
+   "windows_private_vault_actual_kernel_refusal": "workspace/施工门禁/prod-private-vault-boundaries.log",
+   "private_vault_storage_round_16": "workspace/施工门禁/prod-private-vault-storage-regression.log",
+   "private_vault_gateway_non_ner_round_13": "workspace/施工门禁/prod-private-vault-gateway-regression.log",
+   "offline_bundle_actual_exclusive_round_12": "workspace/施工门禁/prod-distribution-exclusive-actual.log",
+   "whole_windows_portable_same_host_only": "workspace/施工门禁/prod-windows-portable-runtime-first.log",
+   "primary_tokenizer_actual_contract_and_ab": "packages/engine/eval/results/production-primary-tokenizer-rework.json",
+   "xls_in_app_browser_signed_native_delivery_and_portable_v2": "packages/engine/eval/results/production-rework-round5.json",
+   "orphan_bio_actual_candidates_require_review": "packages/engine/eval/results/production-orphan-review-rework.json",
+   "visual_signed_png_actual_browser_and_pixel_audit": "packages/engine/eval/results/production-rework-round6.json",
+   "dsh_real_host_signed_crash_recovery_private_restore_and_receipt_race": "packages/engine/eval/results/production-rework-round7.json",
+   "installed_cli_and_npm_plugin_actual_browser_dualform_35": "packages/engine/eval/results/production-rework-round8.json",
+   "bidirectional_legal_fact_conservation_and_current_text_admission": "packages/engine/eval/results/production-rework-round9.json",
+   "ooxml_image_admission_and_xlsx_hyperlink_writeback": "packages/engine/eval/results/production-rework-round10.json",
+   "mcp_visual_four_page_signing_and_vault_path_rework": "packages/engine/eval/results/production-rework-round11.json",
+   "immutable_package_corpus_and_xls_cross_fragment_rework": "packages/engine/eval/results/production-rework-round12.json",
+   "native_exit_runtime_compatibility_and_entry_lifecycle": "packages/engine/eval/results/production-rework-round13.json",
+   "actual_pdf_blank_address_and_inflight_eof_faults": "packages/engine/eval/results/production-rework-round14.json",
+   "actual_cancel_crash_recovery_and_pixel_proven_blank_ocr": "packages/engine/eval/results/production-rework-round15.json",
+   "actual_long_image_ocr_and_preserved_format_failures": "packages/engine/eval/results/production-rework-round16.json"
   },
-  "construction": "S0-S12",
-  "plan_document": "20260828_法律材料本地脱敏系统_S0-S12一次性全量施工总方案_v2.1_脱离Harness生产改造.md",
-  "plan_version": "v2.1",
-  "started_on": "2026-08-29",
-  "repos": {
-    "legal-cn-anonymizer": {
-      "baseline_commit": "24afa4d84dc1ad39945404b5d3f05b63056adba5",
-      "baseline_note": "Upstream fishonbike/vault-engine HEAD equals the pinned snapshot commit; no rebase needed.",
-      "branch": "feat/s0-s12-local-egress",
-      "waves": [
-        {
-          "wave": "S0",
-          "status": "COMPLETED_LOCAL",
-          "baseline_commit": "24afa4d84dc1ad39945404b5d3f05b63056adba5",
-          "changed_files": "see git show --stat",
-          "checks": [
-            {
-              "command": "python -m pytest tests/upstream -q",
-              "outcome": "PASS",
-              "detail": "64 passed"
-            },
-            {
-              "command": "python tools/verify_upstream_licenses.py",
-              "outcome": "PASS"
-            },
-            {
-              "command": "python tools/verify_no_raw_fixtures.py",
-              "outcome": "PASS"
-            },
-            {
-              "command": "python tools/verify_no_network_provider.py",
-              "outcome": "PASS"
-            },
-            {
-              "command": "git diff --check",
-              "outcome": "PASS"
-            }
-          ],
-          "external_blockers": [],
-          "remaining_risks": [
-            "Upstream network detection providers (ollama, openai-compat) were removed at S0 by construction decision; their tests were updated to the local-only registry.",
-            "uv.lock to be generated when dependency set stabilizes (S3/S12)."
-          ],
-          "notes": "Restructured vaultengine/ -> src/legal_anonymizer, tests/ -> tests/upstream, examples/ -> examples/upstream via git mv with history preserved. Added upstream.lock.json, UPSTREAM.md, THIRD_PARTY_NOTICES.md, AGENTS.md, SECURITY.md, NOTICE and three verification tools. pyproject renamed package legal-cn-anonymizer, CLI legal-anonymizer, Python >=3.11,<3.13."
-        },
-        {
-          "wave": "S1",
-          "status": "COMPLETED_LOCAL",
-          "checks": [
-            {
-              "command": "python -m pytest tests/contract tests/security -q",
-              "outcome": "PASS",
-              "detail": "24 passed"
-            },
-            {
-              "command": "python -m pytest tests/upstream -q",
-              "outcome": "PASS",
-              "detail": "64 passed (regression)"
-            },
-            {
-              "command": "python tools/verify_public_schema_no_private_fields.py",
-              "outcome": "PASS"
-            },
-            {
-              "command": "python tools/verify_no_network_provider.py",
-              "outcome": "PASS"
-            },
-            {
-              "command": "python tools/verify_no_raw_fixtures.py",
-              "outcome": "PASS"
-            },
-            {
-              "command": "git diff --check",
-              "outcome": "PASS"
-            }
-          ],
-          "external_blockers": [],
-          "remaining_risks": [
-            "DPAPI identity is bound to the current Windows user; cross-user tests are exercised in S8."
-          ],
-          "notes": "Closed-field contracts: canonical serialization (float-forbidden, Decimal->string), closed status/error vocabularies, public/private model separation with public serializer TypeError on private types, 14 JSON Schemas generated byte-stable via tools/build_schemas.py, Ed25519 receipt identity with DPAPI-sealed private key (O_BINARY atomic write fix), signature/tamper/corruption fail-closed tests."
-        },
-        {
-          "wave": "S2",
-          "status": "COMPLETED_LOCAL",
-          "checks": [
-            {
-              "command": "python -m pytest tests/property -q",
-              "outcome": "PASS",
-              "detail": "25 passed"
-            },
-            {
-              "command": "python -m pytest tests/contract tests/security tests/upstream -q",
-              "outcome": "PASS",
-              "detail": "88 passed (regression)"
-            },
-            {
-              "command": "python tools/verify_no_raw_fixtures.py",
-              "outcome": "PASS"
-            },
-            {
-              "command": "python tools/verify_no_network_provider.py",
-              "outcome": "PASS"
-            },
-            {
-              "command": "git diff --check",
-              "outcome": "PASS"
-            }
-          ],
-          "external_blockers": [],
-          "remaining_risks": [
-            "Weak-alias merging (RapidFuzz scoring) arrives with S3 recognizers; current weak candidates go to review only."
-          ],
-          "notes": "MSSP core: Mention/Locator/Span with end-to-start replacement and overlap rejection; typed normalization (person/org/phone/id/address/OCR-fold); constrained union-find (must-link via strong identifiers and normalized surface, cannot-link with group-aware conflict detection, weak candidates review-only); deterministic entity IDs (type, first doc, offset, surface HMAC) independent of detector order; display aliases separate from IDs; typed transforms (pseudonymize/mask/year/address generalize/physical redact); money+legal-date multiset snapshots; closed ai-safe/publish profiles that refuse unconfigured types."
-        },
-        {
-          "wave": "S3",
-          "status": "COMPLETED_LOCAL",
-          "external_blockers": [
-            {
-              "blocker": "CLOSED_BLOCK_EXTERNAL/ner_model_distribution",
-              "detail": "HanLP / PaddleNLP-UIE / BERT-ONNX candidates could not be evaluated offline: no hash-locked model files are available in the construction environment and runtime download is forbidden. Real fail-closed path implemented: models/manifest.json ner.qualified=false; documents whose subject mentions are not user-dictionary-confirmed default to REVIEW_REQUIRED; no recall numbers advertised. tools/ner_bakeoff.py exits 2 to surface the blocker."
-            }
-          ],
-          "checks": [
-            {
-              "command": "python -m pytest tests/recognizers -q",
-              "outcome": "PASS",
-              "detail": "21 passed"
-            },
-            {
-              "command": "python -m pytest tests/ (full regression)",
-              "outcome": "PASS",
-              "detail": "134 passed"
-            },
-            {
-              "command": "python tools/ner_bakeoff.py",
-              "outcome": "CLOSED_BLOCK_EXTERNAL",
-              "detail": "exit 2, honest blocker report"
-            },
-            {
-              "command": "python tools/verify_no_raw_fixtures.py",
-              "outcome": "PASS"
-            },
-            {
-              "command": "python tools/verify_no_network_provider.py",
-              "outcome": "PASS"
-            },
-            {
-              "command": "git diff --check",
-              "outcome": "PASS"
-            }
-          ],
-          "remaining_risks": [
-            "Person/Org recall relies on rules + structure labels + user dictionary until a qualified offline NER is added; every affected document is REVIEW_REQUIRED unless dictionary-confirmed."
-          ],
-          "notes": "Deterministic CN rules with checksum validation (ID18/GB32100 USCC/Luhn) and per-rule positives/negatives; money/date classification-only; structure label recognizer; project dictionary (blacklist/whitelist/alias groups); registry with deterministic overlap resolution (longest, severity, rule id); optional Presidio adapter behind an extra; recognizer.yaml single rule source; model manifest with honest unqualified NER/OCR state."
-        },
-        {
-          "wave": "S4",
-          "status": "COMPLETED_LOCAL",
-          "checks": [
-            {
-              "command": "python -m pytest tests/markdown -q",
-              "outcome": "PASS",
-              "detail": "10 passed (9 E2E + CLI flow)"
-            },
-            {
-              "command": "python -m pytest tests/ -q",
-              "outcome": "PASS",
-              "detail": "144 passed (full regression)"
-            },
-            {
-              "command": "python tools/verify_no_raw_fixtures.py",
-              "outcome": "PASS"
-            },
-            {
-              "command": "python tools/verify_no_network_provider.py",
-              "outcome": "PASS"
-            },
-            {
-              "command": "git diff --check",
-              "outcome": "PASS"
-            }
-          ],
-          "external_blockers": [],
-          "remaining_risks": [
-            "Matter private state uses the sanctioned INSECURE-TEST-SEAM until S8 installs DPAPI.",
-            "DOCX/PDF formats still pending (S5-S7); scan only supports md/txt."
-          ],
-          "notes": "Full Markdown/Text main chain: scan (stable doc-xxx ids, sha256 snapshot), registry+dictionary recognition, MSSP resolution, typed transforms, end-to-start replacement, AI_INSTRUCTION_LIKE_CONTENT flagging (never deletion), matter-level signed receipt, independent verify service (fresh rule engine, surface residue, completeness, money/date multisets) with signed privacy-verification receipt, strict rehydrate. CLI: project init/status, scan, sanitize, verify, matter-mode rehydrate; exit codes 0/2/3/4/5/6. Honesty rule: without qualified NER, AUTO_READY requires a user dictionary covering subjects; otherwise REVIEW_REQUIRED."
-        },
-        {
-          "wave": "S5",
-          "status": "COMPLETED_LOCAL",
-          "checks": [
-            {
-              "command": "python -m pytest tests/docx -q",
-              "outcome": "PASS",
-              "detail": "9 passed"
-            },
-            {
-              "command": "python -m pytest tests/ -q",
-              "outcome": "PASS",
-              "detail": "153 passed (full regression)"
-            },
-            {
-              "command": "python tools/verify_no_raw_fixtures.py",
-              "outcome": "PASS"
-            },
-            {
-              "command": "python tools/verify_no_network_provider.py",
-              "outcome": "PASS"
-            },
-            {
-              "command": "git diff --check",
-              "outcome": "PASS"
-            }
-          ],
-          "external_blockers": [],
-          "remaining_risks": [
-            "Review PDF from DOCX (image rasterization) arrives with S6/S7 pipeline; DOCX->review.pdf not yet wired."
-          ],
-          "notes": "DOCX OOXML full chain: zipfile+lxml authority; full part inventory (document/headers/footers/footnotes/endnotes/comments, macros, customXml, embeddings, people, external rels, tracked changes); cross-run replacement (first run keeps prefix+style, middle cleared, last keeps suffix, xml:space=preserve); hidden-content policy decisions (KEEP_AND_SANITIZE with author blanking / FLATTEN_CURRENT_VIEW physically removing deleted text and comments / DROP_WITH_RECEIPT / BLOCK); metadata cleanup; sanitized DOCX + AI Markdown outputs; part disposition inventory; docx rehydrate roundtrip; verify service scans extracted text of every XML part (namespace-URI false positives excluded); CLI --dictionary and docx dispatch."
-        },
-        {
-          "wave": "S6",
-          "status": "COMPLETED_LOCAL",
-          "checks": [
-            {
-              "command": "python -m pytest tests/pdf_text -q",
-              "outcome": "PASS",
-              "detail": "5 passed"
-            },
-            {
-              "command": "python -m pytest tests/ -q",
-              "outcome": "PASS",
-              "detail": "158 passed (full regression)"
-            },
-            {
-              "command": "python tools/verify_no_raw_fixtures.py",
-              "outcome": "PASS"
-            },
-            {
-              "command": "python tools/verify_no_network_provider.py",
-              "outcome": "PASS"
-            },
-            {
-              "command": "git diff --check",
-              "outcome": "PASS"
-            }
-          ],
-          "external_blockers": [],
-          "remaining_risks": [
-            "Review PDF is rasterized (not editable) by design; redaction-box OCR double-check arrives with S9 physical gate.",
-            "No CJK font on the machine => alias text replaced by black box (recorded)."
-          ],
-          "notes": "Text PDF chain: pdfium input checks (header/encryption/render), per-page text + charboxes, MSSP resolution, charbox->pixel mapping at 200 DPI, physical erase + alias draw on rasterized pages, image-only review PDF rebuilt with invariant metadata (no attachments/scripts/forms/annotations/text layer), sanitized AI Markdown built from the SAME resolved transforms (bug fixed: markdown was briefly built from raw text and correctly flagged by the independent verifier), page/size accounting, scan PDFs routed to S7 with REVIEW_REQUIRED, invalid PDFs fail closed, verify service re-extracts output PDF text."
-        },
-        {
-          "wave": "S7",
-          "status": "COMPLETED_LOCAL",
-          "checks": [
-            {
-              "command": "python -m pytest tests/pdf_scan -q",
-              "outcome": "PASS",
-              "detail": "4 passed (real CPU OCR, ~14s)"
-            },
-            {
-              "command": "python -m pytest tests/ -q",
-              "outcome": "PASS",
-              "detail": "162 passed (full regression)"
-            },
-            {
-              "command": "python tools/verify_no_raw_fixtures.py",
-              "outcome": "PASS"
-            },
-            {
-              "command": "python tools/verify_no_network_provider.py",
-              "outcome": "PASS"
-            },
-            {
-              "command": "git diff --check",
-              "outcome": "PASS"
-            }
-          ],
-          "external_blockers": [],
-          "remaining_risks": [
-            "Face/stamp/signature detection remains manual-box-only by design; no generative repair.",
-            "zxing-cpp is optional; if absent, QR signals are skipped and scan review still applies."
-          ],
-          "notes": "Scan pipeline: hash-locked RapidOCR models (verified on every init, mismatch => CLOSED_BLOCK), reading order, OCR confidence < 0.85 => OCR_LOW_CONFIDENCE, non-empty page with empty OCR => MANUAL_REVIEW_REQUIRED, whole scan always REVIEW_REQUIRED regardless of confidence; OCR box -> pixel redaction with alias draw; manual boxes from decisions; QR/barcode via zxing-cpp: decoded text enters identifiers, undecodable => QR_UNREADABLE, codes physically removed; OCR raw text confined to private state; per-page states recorded (PENDING..BLOCKED)."
-        },
-        {
-          "wave": "S8",
-          "status": "COMPLETED_LOCAL",
-          "checks": [
-            {
-              "command": "python -m pytest tests/security -q",
-              "outcome": "PASS",
-              "detail": "19 passed"
-            },
-            {
-              "command": "python -m pytest tests/ -q",
-              "outcome": "PASS",
-              "detail": "183 passed (full regression)"
-            },
-            {
-              "command": "python tools/verify_no_raw_fixtures.py",
-              "outcome": "PASS"
-            },
-            {
-              "command": "python tools/verify_no_network_provider.py",
-              "outcome": "PASS"
-            },
-            {
-              "command": "git diff --check",
-              "outcome": "PASS"
-            }
-          ],
-          "external_blockers": [
-            {
-              "blocker": "CLOSED_BLOCK_EXTERNAL/cross_user_dpapi_test",
-              "detail": "A dedicated second-Windows-user account is not available in this environment; cross-user non-decryptability is enforced structurally by DPAPI user binding and verified indirectly (owner-only DACL + user-bound entropy), not by a live second-user login test."
-            }
-          ],
-          "remaining_risks": [
-            "DACL hardening uses icacls.exe; enterprise policy may override and is detected by verify_security drift checks."
-          ],
-          "notes": "DPAPI matter vault: private.dpapi sealed with user-bound DPAPI + matter entropy; tamper => mapping_decryption_failed fail-closed; safe_root with UNC/reparse refusal, junction refused; owner-only DACL (icacls harden + win32 verification, drift detection incl. Everyone grant test); atomic write-through with fsync; S4 seam auto-migrates to DPAPI; portable .lapx (Scrypt+AES-256-GCM, AAD binding, getpass-only passwords, tamper vs wrong-password indistinguishable, refuses overwrite); cache.dpapi envelope; CLI project export/import; leak-exclusion test scans all public artifacts."
-        },
-        {
-          "wave": "S9",
-          "status": "COMPLETED_LOCAL",
-          "checks": [
-            {
-              "command": "python -m pytest tests/benchmark -q",
-              "outcome": "PASS",
-              "detail": "7 passed"
-            },
-            {
-              "command": "python -m pytest tests/ -q",
-              "outcome": "PASS",
-              "detail": "190 passed (full regression)"
-            },
-            {
-              "command": "python tools/verify_no_raw_fixtures.py",
-              "outcome": "PASS"
-            },
-            {
-              "command": "python tools/verify_no_network_provider.py",
-              "outcome": "PASS"
-            },
-            {
-              "command": "git diff --check",
-              "outcome": "PASS"
-            }
-          ],
-          "external_blockers": [
-            {
-              "blocker": "CLOSED_BLOCK_EXTERNAL/independent_third_party_acceptance",
-              "detail": "No independent third-party human acceptance exists in this environment; the human-review receipt flow implements the accountability mechanism locally and honestly, but real acceptance requires an actual reviewer outside this construction run."
-            }
-          ],
-          "remaining_risks": [
-            "Benchmark Person/Org recall is measured against the dictionary baseline only; NER recall numbers remain unclaimed until a qualified offline model exists."
-          ],
-          "notes": "Independent acceptance closed loop: signed human-review receipts (bind matter/report/bundle/reviewer/decisions/single-use), READY_BY_HUMAN only via valid receipt binding the CURRENT artifact set; stale-receipt and planted-residual scenarios enforced by verify (output_hash_mismatch, critical_identifier_residual); receipt binding detects any artifact change; matter-level review flag monotonic across document pipelines; CLI review command; synthetic benchmark (5-doc corpus, fully synthetic surfaces) with mechanical metrics and honest NER reporting; no SAFE/100% ANONYMIZED wording in outputs."
-        },
-        {
-          "wave": "S10",
-          "status": "COMPLETED_LOCAL",
-          "checks": [
-            {
-              "command": "python -m pytest tests/consumer -q",
-              "outcome": "PASS",
-              "detail": "6 passed"
-            },
-            {
-              "command": "python -m pytest tests/ -q",
-              "outcome": "PASS",
-              "detail": "196 passed (full regression)"
-            },
-            {
-              "command": "git diff --check",
-              "outcome": "PASS"
-            },
-            {
-              "command": "tripwires (raw fixtures / network / private schema fields)",
-              "outcome": "PASS"
-            }
-          ],
-          "external_blockers": [
-            {
-              "blocker": "CLOSED_BLOCK_EXTERNAL/harness_internal_import",
-              "detail": "legal-harness-repo internal protocol import, MatterStore registration and Broker hard gate belong to the separate Harness construction plan; this wave only produces the signed handoff package and proves it with a mock consumer."
-            }
-          ],
-          "remaining_risks": [
-            "The mock consumer proves protocol closure only; no real consumer has imported a bundle."
-          ],
-          "notes": "Consumer protocol pack (schemas exact copies incl. consumer-contract-manifest-v1, signed examples auto-ready/ready-by-human/blocked, 6 negative fixtures with stable rejection codes, public key, signed contract manifest, SHA256SUMS, README); Legal Harness handoff export (sanitized artifacts with stable names, Party/MatterProfile structured objects from the SAME entity vault, material-input.json, signed sanitization receipt + bundle, private-field exclusion fail-closed); mock consumer with 9 stable checks (unknown signer, bad signature, schema mismatch, unknown field, mapping in bundle, stale receipt, artifact hash mismatch, missing review, blocked status); CLI bundle consumer-protocol / bundle legal-harness / verify-consumer-bundle; no access to legal-harness-repo internals, no fabricated Harness evidence."
-        },
-        {
-          "wave": "S11",
-          "status": "COMPLETED_LOCAL",
-          "checks": [
-            {
-              "command": "python -m pytest tests/jc_adapter -q",
-              "outcome": "PASS",
-              "detail": "5 passed"
-            },
-            {
-              "command": "python -m pytest tests/ -q",
-              "outcome": "PASS",
-              "detail": "201 passed (full regression)"
-            },
-            {
-              "command": "git diff --check",
-              "outcome": "PASS"
-            }
-          ],
-          "external_blockers": [
-            {
-              "blocker": "CLOSED_BLOCK_EXTERNAL/jc_production_runtime_not_configured",
-              "detail": "Mirror of the JC-side blocker: jc capabilities returns RUNTIME_NOT_CONFIGURED, so formal evaluate/verify/replay cannot run in this environment. The anonymizer emits only signed closed-field facts; the JC-side adapter reports REVIEW_ONLY scope and never claims formal acceptance."
-            }
-          ],
-          "remaining_risks": [
-            "Formal end-to-end with real rule pack requires the JC production state; not available here."
-          ],
-          "notes": "Anonymizer-side JC adapter: collect_privacy_facts verifies the receipt signature and artifact binding, requires the independent privacy verification receipt (privacy+completeness PASS), and emits jc-privacy-facts-v1 with only mechanically verified values (RawMaterialRemainedLocal, DirectNaturalPersonIdentifiersTransformed, MappingStoredLocalOnly, MappingExcludedFromExternalBundle, MoneyPreserved, LegalEventDatesPreserved, HumanReviewRequired/Completed, CriticalResidualCount, Purpose=CLOUD_LEGAL_ANALYSIS); signed Ed25519. CLI receipt jc. JC-side counterpart committed in juris-calculus feat/privacy-egress-consumer (33dec56): exact-copy schema + outside-kernel adapter, REVIEW_ONLY scope, candidate facts never admitted."
-        },
-        {
-          "wave": "S12",
-          "status": "COMPLETED_LOCAL",
-          "final_status": "LOCAL_RC_WITH_EXTERNAL_BLOCKERS",
-          "checks": [
-            {
-              "command": "python tools/build_wheel.py",
-              "outcome": "PASS",
-              "detail": "wheel + sdist"
-            },
-            {
-              "command": "python tools/build_model_pack.py",
-              "outcome": "PASS",
-              "detail": "models-cn-v1.zip, hashes verified"
-            },
-            {
-              "command": "python tools/build_consumer_protocol.py",
-              "outcome": "PASS",
-              "detail": "3 examples + 6 negative fixtures, signed manifest"
-            },
-            {
-              "command": "python tools/build_windows_onedir.py",
-              "outcome": "PASS",
-              "detail": "legal-anonymizer-windows-x64 onedir; exe smoke test OK"
-            },
-            {
-              "command": "python tools/build_sbom.py",
-              "outcome": "PASS",
-              "detail": "SBOM.cdx.json, 15 components"
-            },
-            {
-              "command": "python tools/build_provenance.py",
-              "outcome": "PASS"
-            },
-            {
-              "command": "python tools/build_acceptance_report.py",
-              "outcome": "PASS",
-              "detail": "final_status=LOCAL_RC_WITH_EXTERNAL_BLOCKERS"
-            },
-            {
-              "command": "python tools/verify_distribution.py",
-              "outcome": "PASS"
-            },
-            {
-              "command": "python tools/verify_no_private_artifacts.py",
-              "outcome": "PASS"
-            },
-            {
-              "command": "python tools/verify_no_network.py",
-              "outcome": "PASS",
-              "detail": "full pipeline with all sockets blocked"
-            },
-            {
-              "command": "python -m pytest tests/ -q",
-              "outcome": "PASS",
-              "detail": "207 passed (incl. E2E scenarios A-F)"
-            },
-            {
-              "command": "git diff --check",
-              "outcome": "PASS"
-            }
-          ],
-          "external_blockers": [
-            "ner_model_distribution",
-            "jc_production_runtime_not_configured",
-            "cross_user_dpapi_test",
-            "code_signing_certificate",
-            "harness_internal_import",
-            "independent_third_party_acceptance"
-          ],
-          "notes": "Windows RC build: wheel+sdist, models-cn-v1.zip (hash-locked PP-OCR models vendored under models/), consumer-protocol-v1.zip, PyInstaller onedir (smoke-tested: version/scan run; no one-file self-extraction), CycloneDX SBOM, provenance with git commit/tree, NOTICE + THIRD_PARTY_NOTICES, SHA256SUMS (926 entries incl. onedir), acceptance report. E2E scenarios A-F all PASS against the mock consumer. dist/ remains local (gitignored); no push, no tag, no release."
-        },
-        {
-          "wave": "V42-R1",
-          "status": "COMPLETED_LOCAL",
-          "spec": "jusbench-repo specs/construction/plan-v4/05-anonymizer卡.md (plan-v4.2)",
-          "baseline_commit": "c734e64be1e0380b5d1a640d34e841a78675e820",
-          "summary": {
-            "production_ner": "presidio_ner.py: NlpEngineProvider transformers engine, zh_core_web_sm + hash-locked uer/roberta-base-finetuned-cluener2020-chinese@cddd8fc2; real CLUENER BIOES labels (B/I/S-name,address,company,government,organization) normalized and mapped; book/game/movie/position/scene never masked; ASCII-only spans dropped as model noise; registry default = rules+NER; default-construction call sites enumerated: sanitize_service.py:141, docx_pipeline.py:119, pdf_pipeline.py:86, scan_pipeline.py:81, verify_service.py:100, scan_bytes_service.py:42, driven by cli.py command dispatch",
-            "race": "eval/results/v42/{cluener,gliner,release-default}.json + competition.md (all measured on frozen eval/fixtures/v42-synthetic.jsonl rev 146cff21..., 27 docs / 98 scored spans incl. adversarial novel-surname/single-given-name/short-org/address/negation/quoted/nested cases); GLiNER2 official gliner2 package",
-            "gates_measured": {
-              "release_default_overallRecall": "56/98",
-              "personRecall": "21/34",
-              "falsePositiveRate": "10/870",
-              "person_gate_90pct": "NOT MET",
-              "decision": "ner.qualified stays false; NER-only surfaces keep REVIEW_REQUIRED; no AUTO_READY qualification claimed"
-            },
-            "heterogeneous_verify": "verify_service v2 receipt: detector/verifier stacks+coverage published; same-model verifier rejected; production-miss counterexample (王某/赵某 via gliner_medium-v2.1@40ec419) forces privacy=FAIL with named ner_residual; missing verifier => REVIEW_REQUIRED",
-            "egress_contract": "coverage-statement/scan-bytes schemas generated verbatim from frozen plan-v4.2 draft $defs; pii.scan_bytes implemented (recomputes digests, scans every key/string, never issues receipts); consumer trustedConfigCheck reference refusals in tests/contract/test_coverage_refusal_v42.py",
-            "disposal": "application/disposal_service.py nine-step W15c-A (bridge-compatible signatures); tests/jusbench/test_disposal_product_v42.py 10 tests incl. restart-resume and no-empty-mapping-recreation"
-          },
-          "external_blockers": [
-            {
-              "id": "LLM-OPTION",
-              "status": "CLOSED_BLOCK_EXTERNAL",
-              "detail": "local Ollama qwen2.5:7b not running on this machine; eval/results/v42/release-llm.json records CLOSED_BLOCK/model_missing with exit 4 — the LLM-on track cannot be scored, and no default-config claim uses it"
-            },
-            {
-              "id": "PERSON-GATE",
-              "status": "OPEN_MEASURED",
-              "detail": "personRecall 61.8% < 90% on the frozen synthetic benchmark (bilingual gold docs + anonymized-party forms are the residual mass); recorded bottleneck, thresholds need separate adjudication per 05-4"
-            }
-          ],
-          "evidence": [
-            "eval/results/v42/",
-            "reports/v42/regression.xml",
-            "reports/v42/coverage.xml",
-            "reports/v42/product-disposal.xml",
-            "models/manifest.json (ner.release_models)"
-          ]
-        },
-        {
-          "wave": "V42-R2",
-          "status": "COMPLETED_LOCAL",
-          "spec": "docs/construction/HANDOFF-V42-R2.md section 3 debt ledger (items 1/2/6/7/8 implemented; 3/4/5 recorded as adjudication/other-repo evidence only)",
-          "baseline_commit": "cd7a811d3359873499b9eba98655fcf45794ee39",
-          "commits": [
-            "51d15e8 bridge contract trio: pii_scan_service + ingest_service + build_harness_handoff manifest kwarg (+21 tests)",
-            "a50ac65 release artifacts rebuilt: schemas in wheel, extras in SBOM, model redistribution notices",
-            "86a49ad offline model install/verify script (+8 tests)",
-            "a4da664 CLI scan-bytes subcommand (+4 tests)",
-            "d9eb15e 1000-CJK long-document p95 benchmark (dual reading, gate on chunked full coverage)"
-          ],
-          "contract_correction": {
-            "trigger": "user asked whether the implementation was checked against the plan-v4.2 scheme itself; the initial trio was built from the bridge code + handoff wording only. The frozen sources were then read directly (05-anonymizer卡.md, contracts/source/methods-core.json, contracts/schemas/ifc-2.schema.json, common.schema.json, source/types-ifc2.json) and real deviations were found and fixed.",
-            "deviations_found": [
-              "pii.scan: implemented as an inline-payload variant of scan_bytes; the frozen contract is a FILE-SET scan — PiiScanRequest{payloadRoot, expectedFiles, expectedPayloadDigest} -> PiiScanReport{tool, toolVersion, ruleVersion, status, expectedFiles, actualScannedFiles, payloadDigest, alertCount, alerts[{file, rule, detail}]} + PiiScanReportAddition{coverageStatement}; set digest = IF-03 formula sha256(sorted 'rel\\nsha256hex\\n' concat), bare hex; success = complete AND expected==actual AND digest matches AND alertCount==0; error envelopes payload_modified/scan_incomplete/unsupported_format/timeout (model-missing now fails scan_incomplete, not a model_missing report status)",
-              "ingest.*: submit now returns {jobId} exactly (wire output); status now carries the frozen state enum queued/running/waiting_review/done/error/cancelled + stage/completedUnits/totalUnits/resultRefs/error(RpcErrorBody) instead of invented completed/partial/failed; cancel/resume now return Saved{ref, revision, changeSeq, receipt} and are idempotent on terminal jobs instead of raising an invented conflict code; error codes narrowed to the frozen set unsupported_format/ref_not_found",
-              "build_harness_handoff manifest=: validated against the frozen HandoffManifest closure (manifestVersion pinned '1.1', 17 required fields, additionalProperties=false, sourceKind/coverage enums) instead of a resolver-derived whitelist; the invented payloadDigest field removed (not in HandoffManifest); result now carries receiptRef (+manifestRef when a manifest was written) per the wire output closure {bundleRef, receiptRef, manifestRef}"
-            ],
-            "outcome": "tests/jusbench/test_bridge_contracts_v42.py rewritten against the frozen shapes (25 cases incl. IF-03 formula reference check and alerts-never-echo-surfaces); full suite 289 passed / 0 failed"
-          },
-          "summary": {
-            "bridge_contract_trio": "application/pii_scan_service.py scan_release_payload(request, timeout_seconds=None): file-set scan per frozen PiiScanRequest/PiiScanReport, IF-03 set digest recomputed from actual bytes, alerts carry span offsets only (surfaces never echoed), error envelopes stay inside the frozen set (payload_modified/scan_incomplete/unsupported_format/timeout; schema_invalid for request-shape faults), no egress receipt. application/ingest_service.py ingest_submit/_status/_cancel/_resume over per-job ledgers under <state_root>/ingest-jobs/ (read-only snapshots: sha256/size/format only, contents never in the ledger; hash_mismatch fail-closed on resume; submit->{jobId}, status->wire state enum, cancel/resume->Saved, cancel idempotent on terminal jobs). consumer_bundle_service.build_harness_handoff accepts the bridge's manifest= kwarg: validated against the frozen HandoffManifest closure, verified bundle facts stamped this side, writes source-manifest.json, returns receiptRef (+manifestRef); manifest=None keeps previous behavior. Bridge providers.py read-only, never modified; modules import lightweight (bridge availability probe passes).",
-            "release_artifacts": "pyproject package-data ships the 19 generated contract schemas in wheel+sdist (previously missing from wheels); THIRD_PARTY_NOTICES.md gains redistribution records for CLUENER RoBERTa (MIT, ydli-bgoc/UnionLab), GLiNER medium-v2.1 and gliner2-base (Apache-2.0), zh_core_web_sm (MIT); build_sbom.py DIRECT covers presidio/ner-race/markitdown extras (26 components) + dataAssets hash-lock block for all 19 schemas; rebuilt wheel/sdist (verified: 19 schemas in-wheel, zero weight files, new bridge modules included), SBOM, provenance (926 artifacts), SHA256SUMS (926 entries), acceptance report LOCAL_RC_WITH_EXTERNAL_BLOCKERS; verify_no_private_artifacts + verify_distribution PASS; dist/ stays local (gitignored)",
-            "offline_install": "scripts/install_offline_models.py: offline pack (dir/zip, models/ layout) -> <repo>/models/ with full non-short-circuit hash-lock verification (missing/hash_mismatch/size_mismatch, exit 1 named failures); trust anchor is the REPO's manifest (a pack cannot silently re-pin its own hashes; --accept-manifest for explicit re-pin); zip-slip guarded; zero network; wheels still carry no weights; real-repo run verifies 3 locked assets (2.81 GB) PASS",
-            "cli_scan_bytes": "vault-engine scan-bytes INFILE|- : strict request construction (recomputed sha256/byteLength, frozen profile ids), report to stdout or -o, exit 0 only on complete coverage, 2 otherwise; never issues an egress receipt",
-            "longdoc_latency": "eval/longdoc_benchmark.py on an exact-1000-CJK synthetic contract, same methodology as evaluate_release (warm-up excluded, quantiles n=20, 4 pinned threads). TWO readings recorded: raw single-shot p95 88.3 ms is NOT the gate — spacy_huggingface_pipelines skips NER annotation entirely beyond CLUENER's 512-token budget ('Unable to process, skipping annotation'), so only rules run; chunked full coverage (3 chunks x <=450 CJK, serial sum) p50 221.3 / p95 310.5 ms, detections 22 vs 20 confirming real NER contribution. GATE (1000 chars p95 <= 2s): PASS on the chunked basis. Long-doc NER coverage loss on the unmodified production path is a NAMED boundary; fixing it is an NER-behavior change requiring separate adjudication.",
-            "adjudication_only_items": {
-              "item3_person_gate": "personRecall 21/34=61.8% < 90%; three candidate routes (deterministic-party-rules expansion / user-dictionary operations / fine-tune or swap Chinese NER) remain recorded in HANDOFF + competition.md; gate changes require separate user adjudication — nothing touched this wave",
-              "item4_card_discrepancy": "plan-v4.2 card 05-4 cites a pre-existing W15c-A 'tests/jusbench/test_disposal.py (13 cases)' which does not exist anywhere in this repo or the product checkout; V42-R1 shipped the product nine-step test directly (tests/jusbench/test_disposal_product_v42.py); the card-side premise needs correction on the card owner's side — recorded here, no other-repo edit",
-              "item5_egress_gates_other_repo": "EgressReceipt issuance and trustedConfigCheck production enforcement belong to the 01 main process; consumer-side refusals (jobs.py/trust.py/pii.py) live outside this repo; the A side only carries the test reference implementation (tests/contract/test_coverage_refusal_v42.py consumer_trusted_check) — intentionally NOT re-implemented here"
-            }
-          },
-          "external_blockers": [
-            {
-              "id": "PERSON-GATE",
-              "status": "OPEN_MEASURED",
-              "detail": "unchanged from V42-R1: personRecall 61.8% < 90%; three candidate routes await user adjudication (see adjudication_only_items.item3)"
-            },
-            {
-              "id": "LONGDOC-NER-COVERAGE",
-              "status": "OPEN_NAMED_BOUNDARY",
-              "detail": "production recognizer silently loses NER coverage on documents beyond CLUENER's 512-token budget (measured in eval/results/v42/longdoc-p95.json); pipeline-level chunking is an NER-behavior change needing separate sign-off"
-            }
-          ],
-          "evidence": [
-            "reports/v42/regression.xml (286 passed / 0 failed; 248 baseline + 38 new)",
-            "tests/jusbench/test_bridge_contracts_v42.py",
-            "tests/test_install_offline_models.py",
-            "tests/contract/test_cli_scan_bytes_v42.py",
-            "eval/results/v42/longdoc-p95.{json,md}",
-            "dist/{SBOM.cdx.json,provenance.json,SHA256SUMS,acceptance-report.json} (local-only)"
-          ]
-        }
-      ]
-    }
-  },
-  "juris-calculus": {
-    "baseline_commit": "9ecb66c613e502b0111cc485b6bf255bfeacad57",
-    "branch": "feat/privacy-egress-consumer",
-    "waves": []
-  },
-  "post_race_tickets_20261203": {
-    "status": "COMPLETED_LOCAL",
-    "branch": "w2a-postrace",
-    "baseline_commit": "c259901",
-    "baseline_note": "票28施工在工作树未提交增量上完成并经五门；基线既有失败见 docs/construction/BASELINE-REDS.json（20 支登记在案，test 门判「无台账外新增失败」）",
-    "engine_version": "0.0.0",
-    "tickets": {
-      "28": {
-        "title": "复核默认处置改代号，公法机关简称补全",
-        "status": "COMPLETED_LOCAL",
-        "scope": "复核会话默认动作：alias 模式全轨默认代号（模型来源框不再落星号行），keep 轨不动，其余模式走原映射；人工改离机器默认的框回执 provenance=manual（checksumCandidate 保持自身标签，同值确认保留机器标签）；法院简称（二字/三字+中院、二字/三字+法院且非「人民」前缀）并入 org_court keep 规则；姓名紧邻「律师」且同句含律所改判 keep，公民代理人仍换名。actionForDetection 与非复核 scrub 先遮再发未动，现有安全门一个未删。",
-        "gates": {
-          "build": {
-            "command": "npm run build（engine 包）",
-            "exitCode": 0
-          },
-          "test": {
-            "command": "npm test（node --test --test-timeout=180000 --test-force-exit test/）",
-            "exitCode": 1,
-            "verdict": "exit 1 = 基线台账红、无台账外新增：门禁轮 runner 判 13 支命中台账；施工代理随后复跑同一命令独立验证，20 支失败名逐条比对全部在 BASELINE-REDS.json 20 支名单内、新增 0（21=fail 计数含 1 个整文件失败名，runner 谓词本就排除 .test.ts 整文件名）"
-          },
-          "bench": {
-            "command": "npm run bench",
-            "exitCode": 0,
-            "withinAllGates": true,
-            "overGates": []
-          },
-          "brands": {
-            "command": "施工门禁/gate.mjs brands <worktree>",
-            "exitCode": 0,
-            "hits": 0
-          },
-          "diffCheck": {
-            "command": "git diff --check",
-            "exitCode": 0
-          }
-        },
-        "test_denominator": "544 pass / 565 total（2026-12-03 施工代理复跑全量套件实测；门禁轮输出尾部被 3000 字符截断无汇总行，分母以复跑轮为准，分轮不相加）",
-        "bench_five": {
-          "source": "落盘 eval/results/perf.json 终态（19:28 写），withinAllGates=true",
-          "docxSingleFileSeconds": 6.864,
-          "memoryP95Mb": 421.832,
-          "kiloCharsP95Ms": 925.265,
-          "pdfDualP95Seconds": 1.965864,
-          "xlsxP95Seconds": 3.463214,
-          "note": "收口消息贴的 stdout（6.812/435.148/900.342/1.965381/3.425481）与落盘数不一致；bench 脚本打印即落盘同值，故消息尾部来自另一次 bench 执行（归属未考），两次均 withinAllGates=true、overGates 空。分轮不相加，记落盘终态。"
-        },
-        "targeted": "票28定向测试 review-default-code.test.ts 五支全过（28-1 复核默认代号+星号0+同口径查漏0；28-2 非复核先遮再发不变；28-3 法院简称 keep；回执诚实 manual；律师姓名 keep）；受影响既有测试批：priority/rules-canon/org-boundary/canonical-structure-gaps 31/31，oldrepo-compat 21/21，review/receipt 六文件批 67/71（4 支全在台账）；改动文件品牌字样 grep 0 命中",
-        "regression": "真件 3 份 docx（C02-04/C04-05/C05-05，机测道确认后导出）：3/3 ok、exit=0、confirmFail=0；面板与 apply 的 fullMask 动作均 0；成品星号逐份等于原件自带星号（2/0/2）→ 票28产生星号 0 处；C05-05 org_court 4 框全部 ruleOverride+keep"
+  "unclosed": [
+   "recognition_and_verifier_quality",
+   "all_format_payloads_and_review_delivery",
+   "priority_calibration_and_integration",
+   "clean_offline_Windows",
+   "1000_multiformat_and_8h_endurance",
+   "final_frozen_full_regression"
+  ]
+ },
+ "construction": "S0-S12",
+ "plan_document": "20260828_法律材料本地脱敏系统_S0-S12一次性全量施工总方案_v2.1_脱离Harness生产改造.md",
+ "plan_version": "v2.1",
+ "started_on": "2026-08-29",
+ "repos": {
+  "legal-cn-anonymizer": {
+   "baseline_commit": "24afa4d84dc1ad39945404b5d3f05b63056adba5",
+   "baseline_note": "Upstream fishonbike/vault-engine HEAD equals the pinned snapshot commit; no rebase needed.",
+   "branch": "feat/s0-s12-local-egress",
+   "waves": [
+    {
+     "wave": "S0",
+     "status": "COMPLETED_LOCAL",
+     "baseline_commit": "24afa4d84dc1ad39945404b5d3f05b63056adba5",
+     "changed_files": "see git show --stat",
+     "checks": [
+      {
+       "command": "python -m pytest tests/upstream -q",
+       "outcome": "PASS",
+       "detail": "64 passed"
       },
-      "29": {
-        "title": "同写法传播，按实体确认",
-        "status": "COMPLETED_LOCAL",
-        "scope": "来源闭集增 writingPropagation（规则覆盖/模型确认/默认遮/同写法传播/校验候选五档）；新增 propagateWritings：换/遮轨已认写法全文再找，未被完整覆盖的出现处生成候选（复核下限≥2字、非复核 scrub≥3字先遮再发不给代号；与非保留框相交跳过；候选间长框胜出），角色 scanRoleTag 新算、算不出继承单一源角色、多角色归最近前一源（无前源就近归第一源），与保留轨相交生成带 keep_rule_conflict 标记的冲突候选交人裁，传播本身从不自动切保留框；unifyNameRoles：无角色词的名字继承同一写法最近前一个显式角色（看不出的就近归），同名不同人仍按角色拆号；清单按「写法+角色」分组（ReviewGroup 增 surface/role，与账本 SurfaceKey 同拆法），新增 confirm_group 决定：一次请求记组标记事件+组内每个有效框各一条人工确认事件（assertReviewComplete 一字未改、逐框事件逐处可查）；冲突候选默认 keep，人工翻成非 keep 才在 buildPlan 取代相交的保留动作框（整盖删、部分交切余量）；utility 门支持账本声明的出生日期区间排除（R13 确认后全遮不再误判日期守恒失败，无回执声明遮法律日期仍 fail）；校验候选位置入回执（VerifyResiduals.ledgerSurfaceResidualSpans，票30明细的数据面，门算术未动）；actionForDetection 与非复核先遮再发未动，现有安全门一个未删。",
-        "gates": {
-          "build": {
-            "command": "npm run build（engine 包）",
-            "exitCode": 0
-          },
-          "test": {
-            "command": "npm test（node --test --test-timeout=180000 --test-force-exit test/）",
-            "exitCode": 1,
-            "verdict": "exit 1 = 13 支基线台账红（BASELINE-REDS.json），无新增失败。第2轮曾拦 2 支入口/骨架类并发偶发（skeleton ner-worker ping、entry-lifecycle gateway SIGTERM）：test:iso 隔离复跑 badTests=0 按「并发偶发」放行，其 exit 1 实为 vault-path 顶层夹具 mkdtemp ENOENT 的文件级崩溃（cwd=packages/engine 无施工门禁目录），已补 recursive mkdir 修复后同 pattern 复跑 exit 0（verdict PASS badTests=0 badFiles=0）",
-            "isolation": "test:iso 同 pattern 复跑 exit 0、verdict PASS（badTests=0 badFiles=0，4 个跳空钩子文件按 test-iso 判据不计）"
-          },
-          "bench": {
-            "command": "npm run bench",
-            "exitCode": 0,
-            "withinAllGates": true,
-            "overGates": []
-          },
-          "brands": {
-            "command": "施工门禁/gate.mjs brands <worktree>",
-            "exitCode": 0,
-            "hits": 0
-          },
-          "diffCheck": {
-            "command": "git diff --check",
-            "exitCode": 0
-          }
-        },
-        "test_denominator": "562 pass / 578 total，16 fail（2026-12-03 施工代理串行复跑实测：node --test --test-concurrency=1 --test-timeout=180000 --test-force-exit test/；并发全量跑在本机与 NER 并发僵死病灶冲突——台账/371809d 已记载，串行避开之；16 支失败名逐条比对全部在 BASELINE-REDS.json 20 支名单内、新增 0，其中 4 支台账红串行下直接通过属负载偶发已知形态。分轮不相加，只记本轮最终数）",
-        "bench_five": {
-          "source": "落盘 eval/results/perf.json 终态（门禁 bench 轮写），withinAllGates=true、overGates=[]",
-          "docxSingleFileSeconds": 6.813,
-          "memoryP95Mb": 421.047,
-          "kiloCharsP95Ms": 893.147,
-          "pdfDualP95Seconds": 2.041383,
-          "xlsxP95Seconds": 3.409762,
-          "note": "收口贴数与落盘 perf.json 逐位一致（6.813/421.047/893.147/2.041383/3.409762），无票28那类双跑分歧。"
-        },
-        "targeted": "票29定向测试 writing-propagation.test.ts 七支全过（29-1 34处同名34/34全有框、单一实体组、同一代号34处、成品0残留、星号0、导出不拦；29-2 原告/被告张伟两代号、无角色词归最近前一源；29-3 平安8候选同组、保留3撤5普通词原样、不处置导出被拦且5处逐处可列；29-4 裸写生日7候选标keep_rule_conflict、确认后全遮、法律事件日期3处不动、无回执遮法律日期utility=fail负例；29-5 一次confirm_group后不再报review_confirmation_required、档案34条逐处可查；29-6 账本四性质（往返恒等/单射不撞/同名拆号/键封闭）；29-7 传播增量worst 10.2ms≤300ms）；scrub路径契约（≥3字传播mask-first不给代号、2字不传播）；票28验收复跑 review-default-code.test.ts 5/5；受影响既有文件对照基线红线全同脸（delivery-check 18/18、oldrepo-compat 21/21、ner-orphan 2/2、review-loop 10/12、review-error-boundary 0/1、ledger-roundtrip 17/19、checksum-candidate 9/10，失败支stash对照与台账同名同因）；数学验证/ts 属性套件 18/18；改动文件品牌字样 grep 0 命中",
-        "regression": "真件 8 份（R01 同名被拦：C02-01/C03-01/C03-02/C05-02/C07-04/C07-05/C08-01/C08-02）：≥2字同名残留 0/8 被拦——C07-05 ok 导出；C02-01/C03-01/C05-02 卡保留框内层 org_rep×2/org_rep×1/org_medical×1 规则残留（账本写法残留 ledgerSurfaceResidual 均 0，R01 成因清零）；C03-02/C07-04/C08-01 文本级三门全过、卡文档写出器自校验 review_document_writeback_failed；C08-02 卡 1 字模型误框写法残留 1 条（票面传播下限≥2字、机制范围外）。无回归对照：票28真件 3 份（C02-04/C04-05/C05-05）3/3 ok 导出（C02-04 outBytes=1237819 与票28一致）",
-        "engine_version": "0.0.0"
+      {
+       "command": "python tools/verify_upstream_licenses.py",
+       "outcome": "PASS"
       },
-      "30": {
-        "title": "拦截必须带可操作明细（文本半）",
-        "status": "COMPLETED_LOCAL",
-        "engine_version": "0.0.0",
-        "scope": "文本路径拦截换结构化体 {error,reasons,gates,residuals,candidates}：仅原因串/门名/计数/布尔与框序号-偏移，绝不含原文（映射本身留 vault）。review_confirmation_required 带未确认框序号清单（session 新增 pendingConfirmationFrames，与 assertReviewComplete 同谓词、门契约不变）；delivery_blocked 带三门槛名+六项残留计数+候选偏移（新增 mapResidualCandidates：输出侧残留位置经回执跨度映射回复核原文坐标系，替换段内不可定位者剔除但仍计入残留）；语义残留带计数。面板 alert 换页内提示条（block-banner）：按 error 分支渲染「交付检查：同名漏处 N 处/规则残留 N 处」「复核未完成：还有 N 处未确认」+门名行+逐候选跳转（框序号定位命中行、偏移定位原文高亮 scrollIntoView）。视觉路径与 R11/R16 先量后修归票30视觉半未动；actionForDetection 与非复核先遮再发未动，现有安全门一个未删。",
-        "gates": {
-          "build": {
-            "command": "npm run build（engine 包）",
-            "exitCode": 0
-          },
-          "test": {
-            "command": "npm test（node --test --test-timeout=180000 --test-force-exit test/）",
-            "exitCode": 1,
-            "verdict": "exit 1 = 9 支台账红 + 3 支隔离复跑通过（并发偶发）；隔离复跑器 test:iso 同 pattern 低负载单跑、跳空钩子文件按判据不计"
-          },
-          "bench": {
-            "command": "npm run bench",
-            "exitCode": 0,
-            "withinAllGates": true,
-            "overGates": []
-          },
-          "brands": {
-            "command": "施工门禁/gate.mjs brands <worktree>",
-            "exitCode": 0,
-            "hits": 0
-          },
-          "diffCheck": {
-            "command": "git diff --check",
-            "exitCode": 0
-          }
-        },
-        "test_denominator": "564 pass / 580 total，16 fail（2026-12-03 施工代理串行复跑实测：node --test --test-concurrency=1 --test-timeout=180000 --test-force-exit test/；并发全量跑会与本机已记载的 NER 并发僵死病灶冲突冻结，串行避开之；16 支失败名逐条比对全部在 BASELINE-REDS.json 20 支名单内、新增 0，其中 4 支台账红串行下直接通过属负载偶发已知形态。较票29 复跑 +2 支=本票新增 block-detail.test.ts 两支、全过。分轮不相加，只记本轮最终数）",
-        "bench_five": {
-          "source": "落盘 eval/results/perf.json 终态（门禁 bench 轮写），withinAllGates=true、overGates=[]",
-          "docxSingleFileSeconds": 9.3,
-          "memoryP95Mb": 394.219,
-          "kiloCharsP95Ms": 1450.409,
-          "pdfDualP95Seconds": 2.767442,
-          "xlsxP95Seconds": 4.860936,
-          "note": "收口贴数与落盘 perf.json 逐位一致。数值较票29 轮（6.813/421.047/893.147/2.041383/3.409762）偏高：门禁轮机器上另有其他执行者套件并行，仍全部门内（docx≤10、kiloChars≤2000 等）。分轮不相加，记本轮终数。"
-        },
-        "targeted": "票30文本半定向测试 block-detail.test.ts 两支全过（30-1 合成件故意留一处同名→apply 422 结构化体 error=delivery_blocked、gates privacy=fail、residuals.ledgerSurfaceResidual=1、candidates 恰 1 条且偏移映射回原文残留处；30-1 review_confirmation_required 带两支未确认框序号+偏移、逐框确认后 apply 200 且残留 0；30-3 两类错误体 JSON、成功导出 verify 报告、引擎回执全量 JSON 三处均不含合成名、成品不含原文；panel 断言：交付检查同名漏处文案、页内提示条元素、focusRange 跳转在位、旧 alert 已移除）；受影响旧文件：review-error-boundary 1/1（基线红转绿，四案例 422/无私值反射/稳定码断言在结构化体下成立）、writing-propagation 7/7（票29 无回归）、checksum-candidate 9/10（余红=台账 F3 rank-2 tie）、review-loop 10/12 与 entry-lifecycle 10/10（stash 对照 pre-30 同脸）；改动文件品牌扫描 0 命中",
-        "regression": "真件回归未跑：回归语料工作区已被外部移除（D:/Codex/1.法律工作区/真实文书竞赛工作区 含 ours.mjs 驱动、原件副本 50 份、清单 manifest，2026-12-03 晚间发现整体缺失，全树 find 无 ours.mjs/原件副本/任何含「竞赛」「真实文书」目录，回收站亦无，属外部缺失 CLOSED_BLOCK_EXTERNAL 性质），语料恢复后补跑。流程所有者裁决：①本票回归按 CLOSED_BLOCK_EXTERNAL 记录、语料恢复后补跑；②实现与定向检查成果不受影响；③后续票 31-37 遇同样情况照此记录、不停票但台账如实标注真件验收缺位；④不自行恢复/伪造真件材料、不改驱动脚本——已遵照执行。真件影响面预判（供补跑对照）：票面 8 份 R01 文本件在票29 后的拦截形态应逐一给出结构化明细（3 份内层规则残留 org_rep 2/1/1、3 份 writer 自校验、1 份 1 字写法残留、1 份导出），C07-05 仍应导出。"
+      {
+       "command": "python tools/verify_no_raw_fixtures.py",
+       "outcome": "PASS"
+      },
+      {
+       "command": "python tools/verify_no_network_provider.py",
+       "outcome": "PASS"
+      },
+      {
+       "command": "git diff --check",
+       "outcome": "PASS"
       }
+     ],
+     "external_blockers": [],
+     "remaining_risks": [
+      "Upstream network detection providers (ollama, openai-compat) were removed at S0 by construction decision; their tests were updated to the local-only registry.",
+      "uv.lock to be generated when dependency set stabilizes (S3/S12)."
+     ],
+     "notes": "Restructured vaultengine/ -> src/legal_anonymizer, tests/ -> tests/upstream, examples/ -> examples/upstream via git mv with history preserved. Added upstream.lock.json, UPSTREAM.md, THIRD_PARTY_NOTICES.md, AGENTS.md, SECURITY.md, NOTICE and three verification tools. pyproject renamed package legal-cn-anonymizer, CLI legal-anonymizer, Python >=3.11,<3.13."
+    },
+    {
+     "wave": "S1",
+     "status": "COMPLETED_LOCAL",
+     "checks": [
+      {
+       "command": "python -m pytest tests/contract tests/security -q",
+       "outcome": "PASS",
+       "detail": "24 passed"
+      },
+      {
+       "command": "python -m pytest tests/upstream -q",
+       "outcome": "PASS",
+       "detail": "64 passed (regression)"
+      },
+      {
+       "command": "python tools/verify_public_schema_no_private_fields.py",
+       "outcome": "PASS"
+      },
+      {
+       "command": "python tools/verify_no_network_provider.py",
+       "outcome": "PASS"
+      },
+      {
+       "command": "python tools/verify_no_raw_fixtures.py",
+       "outcome": "PASS"
+      },
+      {
+       "command": "git diff --check",
+       "outcome": "PASS"
+      }
+     ],
+     "external_blockers": [],
+     "remaining_risks": [
+      "DPAPI identity is bound to the current Windows user; cross-user tests are exercised in S8."
+     ],
+     "notes": "Closed-field contracts: canonical serialization (float-forbidden, Decimal->string), closed status/error vocabularies, public/private model separation with public serializer TypeError on private types, 14 JSON Schemas generated byte-stable via tools/build_schemas.py, Ed25519 receipt identity with DPAPI-sealed private key (O_BINARY atomic write fix), signature/tamper/corruption fail-closed tests."
+    },
+    {
+     "wave": "S2",
+     "status": "COMPLETED_LOCAL",
+     "checks": [
+      {
+       "command": "python -m pytest tests/property -q",
+       "outcome": "PASS",
+       "detail": "25 passed"
+      },
+      {
+       "command": "python -m pytest tests/contract tests/security tests/upstream -q",
+       "outcome": "PASS",
+       "detail": "88 passed (regression)"
+      },
+      {
+       "command": "python tools/verify_no_raw_fixtures.py",
+       "outcome": "PASS"
+      },
+      {
+       "command": "python tools/verify_no_network_provider.py",
+       "outcome": "PASS"
+      },
+      {
+       "command": "git diff --check",
+       "outcome": "PASS"
+      }
+     ],
+     "external_blockers": [],
+     "remaining_risks": [
+      "Weak-alias merging (RapidFuzz scoring) arrives with S3 recognizers; current weak candidates go to review only."
+     ],
+     "notes": "MSSP core: Mention/Locator/Span with end-to-start replacement and overlap rejection; typed normalization (person/org/phone/id/address/OCR-fold); constrained union-find (must-link via strong identifiers and normalized surface, cannot-link with group-aware conflict detection, weak candidates review-only); deterministic entity IDs (type, first doc, offset, surface HMAC) independent of detector order; display aliases separate from IDs; typed transforms (pseudonymize/mask/year/address generalize/physical redact); money+legal-date multiset snapshots; closed ai-safe/publish profiles that refuse unconfigured types."
+    },
+    {
+     "wave": "S3",
+     "status": "COMPLETED_LOCAL",
+     "external_blockers": [
+      {
+       "blocker": "CLOSED_BLOCK_EXTERNAL/ner_model_distribution",
+       "detail": "HanLP / PaddleNLP-UIE / BERT-ONNX candidates could not be evaluated offline: no hash-locked model files are available in the construction environment and runtime download is forbidden. Real fail-closed path implemented: models/manifest.json ner.qualified=false; documents whose subject mentions are not user-dictionary-confirmed default to REVIEW_REQUIRED; no recall numbers advertised. tools/ner_bakeoff.py exits 2 to surface the blocker."
+      }
+     ],
+     "checks": [
+      {
+       "command": "python -m pytest tests/recognizers -q",
+       "outcome": "PASS",
+       "detail": "21 passed"
+      },
+      {
+       "command": "python -m pytest tests/ (full regression)",
+       "outcome": "PASS",
+       "detail": "134 passed"
+      },
+      {
+       "command": "python tools/ner_bakeoff.py",
+       "outcome": "CLOSED_BLOCK_EXTERNAL",
+       "detail": "exit 2, honest blocker report"
+      },
+      {
+       "command": "python tools/verify_no_raw_fixtures.py",
+       "outcome": "PASS"
+      },
+      {
+       "command": "python tools/verify_no_network_provider.py",
+       "outcome": "PASS"
+      },
+      {
+       "command": "git diff --check",
+       "outcome": "PASS"
+      }
+     ],
+     "remaining_risks": [
+      "Person/Org recall relies on rules + structure labels + user dictionary until a qualified offline NER is added; every affected document is REVIEW_REQUIRED unless dictionary-confirmed."
+     ],
+     "notes": "Deterministic CN rules with checksum validation (ID18/GB32100 USCC/Luhn) and per-rule positives/negatives; money/date classification-only; structure label recognizer; project dictionary (blacklist/whitelist/alias groups); registry with deterministic overlap resolution (longest, severity, rule id); optional Presidio adapter behind an extra; recognizer.yaml single rule source; model manifest with honest unqualified NER/OCR state."
+    },
+    {
+     "wave": "S4",
+     "status": "COMPLETED_LOCAL",
+     "checks": [
+      {
+       "command": "python -m pytest tests/markdown -q",
+       "outcome": "PASS",
+       "detail": "10 passed (9 E2E + CLI flow)"
+      },
+      {
+       "command": "python -m pytest tests/ -q",
+       "outcome": "PASS",
+       "detail": "144 passed (full regression)"
+      },
+      {
+       "command": "python tools/verify_no_raw_fixtures.py",
+       "outcome": "PASS"
+      },
+      {
+       "command": "python tools/verify_no_network_provider.py",
+       "outcome": "PASS"
+      },
+      {
+       "command": "git diff --check",
+       "outcome": "PASS"
+      }
+     ],
+     "external_blockers": [],
+     "remaining_risks": [
+      "Matter private state uses the sanctioned INSECURE-TEST-SEAM until S8 installs DPAPI.",
+      "DOCX/PDF formats still pending (S5-S7); scan only supports md/txt."
+     ],
+     "notes": "Full Markdown/Text main chain: scan (stable doc-xxx ids, sha256 snapshot), registry+dictionary recognition, MSSP resolution, typed transforms, end-to-start replacement, AI_INSTRUCTION_LIKE_CONTENT flagging (never deletion), matter-level signed receipt, independent verify service (fresh rule engine, surface residue, completeness, money/date multisets) with signed privacy-verification receipt, strict rehydrate. CLI: project init/status, scan, sanitize, verify, matter-mode rehydrate; exit codes 0/2/3/4/5/6. Honesty rule: without qualified NER, AUTO_READY requires a user dictionary covering subjects; otherwise REVIEW_REQUIRED."
+    },
+    {
+     "wave": "S5",
+     "status": "COMPLETED_LOCAL",
+     "checks": [
+      {
+       "command": "python -m pytest tests/docx -q",
+       "outcome": "PASS",
+       "detail": "9 passed"
+      },
+      {
+       "command": "python -m pytest tests/ -q",
+       "outcome": "PASS",
+       "detail": "153 passed (full regression)"
+      },
+      {
+       "command": "python tools/verify_no_raw_fixtures.py",
+       "outcome": "PASS"
+      },
+      {
+       "command": "python tools/verify_no_network_provider.py",
+       "outcome": "PASS"
+      },
+      {
+       "command": "git diff --check",
+       "outcome": "PASS"
+      }
+     ],
+     "external_blockers": [],
+     "remaining_risks": [
+      "Review PDF from DOCX (image rasterization) arrives with S6/S7 pipeline; DOCX->review.pdf not yet wired."
+     ],
+     "notes": "DOCX OOXML full chain: zipfile+lxml authority; full part inventory (document/headers/footers/footnotes/endnotes/comments, macros, customXml, embeddings, people, external rels, tracked changes); cross-run replacement (first run keeps prefix+style, middle cleared, last keeps suffix, xml:space=preserve); hidden-content policy decisions (KEEP_AND_SANITIZE with author blanking / FLATTEN_CURRENT_VIEW physically removing deleted text and comments / DROP_WITH_RECEIPT / BLOCK); metadata cleanup; sanitized DOCX + AI Markdown outputs; part disposition inventory; docx rehydrate roundtrip; verify service scans extracted text of every XML part (namespace-URI false positives excluded); CLI --dictionary and docx dispatch."
+    },
+    {
+     "wave": "S6",
+     "status": "COMPLETED_LOCAL",
+     "checks": [
+      {
+       "command": "python -m pytest tests/pdf_text -q",
+       "outcome": "PASS",
+       "detail": "5 passed"
+      },
+      {
+       "command": "python -m pytest tests/ -q",
+       "outcome": "PASS",
+       "detail": "158 passed (full regression)"
+      },
+      {
+       "command": "python tools/verify_no_raw_fixtures.py",
+       "outcome": "PASS"
+      },
+      {
+       "command": "python tools/verify_no_network_provider.py",
+       "outcome": "PASS"
+      },
+      {
+       "command": "git diff --check",
+       "outcome": "PASS"
+      }
+     ],
+     "external_blockers": [],
+     "remaining_risks": [
+      "Review PDF is rasterized (not editable) by design; redaction-box OCR double-check arrives with S9 physical gate.",
+      "No CJK font on the machine => alias text replaced by black box (recorded)."
+     ],
+     "notes": "Text PDF chain: pdfium input checks (header/encryption/render), per-page text + charboxes, MSSP resolution, charbox->pixel mapping at 200 DPI, physical erase + alias draw on rasterized pages, image-only review PDF rebuilt with invariant metadata (no attachments/scripts/forms/annotations/text layer), sanitized AI Markdown built from the SAME resolved transforms (bug fixed: markdown was briefly built from raw text and correctly flagged by the independent verifier), page/size accounting, scan PDFs routed to S7 with REVIEW_REQUIRED, invalid PDFs fail closed, verify service re-extracts output PDF text."
+    },
+    {
+     "wave": "S7",
+     "status": "COMPLETED_LOCAL",
+     "checks": [
+      {
+       "command": "python -m pytest tests/pdf_scan -q",
+       "outcome": "PASS",
+       "detail": "4 passed (real CPU OCR, ~14s)"
+      },
+      {
+       "command": "python -m pytest tests/ -q",
+       "outcome": "PASS",
+       "detail": "162 passed (full regression)"
+      },
+      {
+       "command": "python tools/verify_no_raw_fixtures.py",
+       "outcome": "PASS"
+      },
+      {
+       "command": "python tools/verify_no_network_provider.py",
+       "outcome": "PASS"
+      },
+      {
+       "command": "git diff --check",
+       "outcome": "PASS"
+      }
+     ],
+     "external_blockers": [],
+     "remaining_risks": [
+      "Face/stamp/signature detection remains manual-box-only by design; no generative repair.",
+      "zxing-cpp is optional; if absent, QR signals are skipped and scan review still applies."
+     ],
+     "notes": "Scan pipeline: hash-locked RapidOCR models (verified on every init, mismatch => CLOSED_BLOCK), reading order, OCR confidence < 0.85 => OCR_LOW_CONFIDENCE, non-empty page with empty OCR => MANUAL_REVIEW_REQUIRED, whole scan always REVIEW_REQUIRED regardless of confidence; OCR box -> pixel redaction with alias draw; manual boxes from decisions; QR/barcode via zxing-cpp: decoded text enters identifiers, undecodable => QR_UNREADABLE, codes physically removed; OCR raw text confined to private state; per-page states recorded (PENDING..BLOCKED)."
+    },
+    {
+     "wave": "S8",
+     "status": "COMPLETED_LOCAL",
+     "checks": [
+      {
+       "command": "python -m pytest tests/security -q",
+       "outcome": "PASS",
+       "detail": "19 passed"
+      },
+      {
+       "command": "python -m pytest tests/ -q",
+       "outcome": "PASS",
+       "detail": "183 passed (full regression)"
+      },
+      {
+       "command": "python tools/verify_no_raw_fixtures.py",
+       "outcome": "PASS"
+      },
+      {
+       "command": "python tools/verify_no_network_provider.py",
+       "outcome": "PASS"
+      },
+      {
+       "command": "git diff --check",
+       "outcome": "PASS"
+      }
+     ],
+     "external_blockers": [
+      {
+       "blocker": "CLOSED_BLOCK_EXTERNAL/cross_user_dpapi_test",
+       "detail": "A dedicated second-Windows-user account is not available in this environment; cross-user non-decryptability is enforced structurally by DPAPI user binding and verified indirectly (owner-only DACL + user-bound entropy), not by a live second-user login test."
+      }
+     ],
+     "remaining_risks": [
+      "DACL hardening uses icacls.exe; enterprise policy may override and is detected by verify_security drift checks."
+     ],
+     "notes": "DPAPI matter vault: private.dpapi sealed with user-bound DPAPI + matter entropy; tamper => mapping_decryption_failed fail-closed; safe_root with UNC/reparse refusal, junction refused; owner-only DACL (icacls harden + win32 verification, drift detection incl. Everyone grant test); atomic write-through with fsync; S4 seam auto-migrates to DPAPI; portable .lapx (Scrypt+AES-256-GCM, AAD binding, getpass-only passwords, tamper vs wrong-password indistinguishable, refuses overwrite); cache.dpapi envelope; CLI project export/import; leak-exclusion test scans all public artifacts."
+    },
+    {
+     "wave": "S9",
+     "status": "COMPLETED_LOCAL",
+     "checks": [
+      {
+       "command": "python -m pytest tests/benchmark -q",
+       "outcome": "PASS",
+       "detail": "7 passed"
+      },
+      {
+       "command": "python -m pytest tests/ -q",
+       "outcome": "PASS",
+       "detail": "190 passed (full regression)"
+      },
+      {
+       "command": "python tools/verify_no_raw_fixtures.py",
+       "outcome": "PASS"
+      },
+      {
+       "command": "python tools/verify_no_network_provider.py",
+       "outcome": "PASS"
+      },
+      {
+       "command": "git diff --check",
+       "outcome": "PASS"
+      }
+     ],
+     "external_blockers": [
+      {
+       "blocker": "CLOSED_BLOCK_EXTERNAL/independent_third_party_acceptance",
+       "detail": "No independent third-party human acceptance exists in this environment; the human-review receipt flow implements the accountability mechanism locally and honestly, but real acceptance requires an actual reviewer outside this construction run."
+      }
+     ],
+     "remaining_risks": [
+      "Benchmark Person/Org recall is measured against the dictionary baseline only; NER recall numbers remain unclaimed until a qualified offline model exists."
+     ],
+     "notes": "Independent acceptance closed loop: signed human-review receipts (bind matter/report/bundle/reviewer/decisions/single-use), READY_BY_HUMAN only via valid receipt binding the CURRENT artifact set; stale-receipt and planted-residual scenarios enforced by verify (output_hash_mismatch, critical_identifier_residual); receipt binding detects any artifact change; matter-level review flag monotonic across document pipelines; CLI review command; synthetic benchmark (5-doc corpus, fully synthetic surfaces) with mechanical metrics and honest NER reporting; no SAFE/100% ANONYMIZED wording in outputs."
+    },
+    {
+     "wave": "S10",
+     "status": "COMPLETED_LOCAL",
+     "checks": [
+      {
+       "command": "python -m pytest tests/consumer -q",
+       "outcome": "PASS",
+       "detail": "6 passed"
+      },
+      {
+       "command": "python -m pytest tests/ -q",
+       "outcome": "PASS",
+       "detail": "196 passed (full regression)"
+      },
+      {
+       "command": "git diff --check",
+       "outcome": "PASS"
+      },
+      {
+       "command": "tripwires (raw fixtures / network / private schema fields)",
+       "outcome": "PASS"
+      }
+     ],
+     "external_blockers": [
+      {
+       "blocker": "CLOSED_BLOCK_EXTERNAL/harness_internal_import",
+       "detail": "legal-harness-repo internal protocol import, MatterStore registration and Broker hard gate belong to the separate Harness construction plan; this wave only produces the signed handoff package and proves it with a mock consumer."
+      }
+     ],
+     "remaining_risks": [
+      "The mock consumer proves protocol closure only; no real consumer has imported a bundle."
+     ],
+     "notes": "Consumer protocol pack (schemas exact copies incl. consumer-contract-manifest-v1, signed examples auto-ready/ready-by-human/blocked, 6 negative fixtures with stable rejection codes, public key, signed contract manifest, SHA256SUMS, README); Legal Harness handoff export (sanitized artifacts with stable names, Party/MatterProfile structured objects from the SAME entity vault, material-input.json, signed sanitization receipt + bundle, private-field exclusion fail-closed); mock consumer with 9 stable checks (unknown signer, bad signature, schema mismatch, unknown field, mapping in bundle, stale receipt, artifact hash mismatch, missing review, blocked status); CLI bundle consumer-protocol / bundle legal-harness / verify-consumer-bundle; no access to legal-harness-repo internals, no fabricated Harness evidence."
+    },
+    {
+     "wave": "S11",
+     "status": "COMPLETED_LOCAL",
+     "checks": [
+      {
+       "command": "python -m pytest tests/jc_adapter -q",
+       "outcome": "PASS",
+       "detail": "5 passed"
+      },
+      {
+       "command": "python -m pytest tests/ -q",
+       "outcome": "PASS",
+       "detail": "201 passed (full regression)"
+      },
+      {
+       "command": "git diff --check",
+       "outcome": "PASS"
+      }
+     ],
+     "external_blockers": [
+      {
+       "blocker": "CLOSED_BLOCK_EXTERNAL/jc_production_runtime_not_configured",
+       "detail": "Mirror of the JC-side blocker: jc capabilities returns RUNTIME_NOT_CONFIGURED, so formal evaluate/verify/replay cannot run in this environment. The anonymizer emits only signed closed-field facts; the JC-side adapter reports REVIEW_ONLY scope and never claims formal acceptance."
+      }
+     ],
+     "remaining_risks": [
+      "Formal end-to-end with real rule pack requires the JC production state; not available here."
+     ],
+     "notes": "Anonymizer-side JC adapter: collect_privacy_facts verifies the receipt signature and artifact binding, requires the independent privacy verification receipt (privacy+completeness PASS), and emits jc-privacy-facts-v1 with only mechanically verified values (RawMaterialRemainedLocal, DirectNaturalPersonIdentifiersTransformed, MappingStoredLocalOnly, MappingExcludedFromExternalBundle, MoneyPreserved, LegalEventDatesPreserved, HumanReviewRequired/Completed, CriticalResidualCount, Purpose=CLOUD_LEGAL_ANALYSIS); signed Ed25519. CLI receipt jc. JC-side counterpart committed in juris-calculus feat/privacy-egress-consumer (33dec56): exact-copy schema + outside-kernel adapter, REVIEW_ONLY scope, candidate facts never admitted."
+    },
+    {
+     "wave": "S12",
+     "status": "COMPLETED_LOCAL",
+     "final_status": "LOCAL_RC_WITH_EXTERNAL_BLOCKERS",
+     "checks": [
+      {
+       "command": "python tools/build_wheel.py",
+       "outcome": "PASS",
+       "detail": "wheel + sdist"
+      },
+      {
+       "command": "python tools/build_model_pack.py",
+       "outcome": "PASS",
+       "detail": "models-cn-v1.zip, hashes verified"
+      },
+      {
+       "command": "python tools/build_consumer_protocol.py",
+       "outcome": "PASS",
+       "detail": "3 examples + 6 negative fixtures, signed manifest"
+      },
+      {
+       "command": "python tools/build_windows_onedir.py",
+       "outcome": "PASS",
+       "detail": "legal-anonymizer-windows-x64 onedir; exe smoke test OK"
+      },
+      {
+       "command": "python tools/build_sbom.py",
+       "outcome": "PASS",
+       "detail": "SBOM.cdx.json, 15 components"
+      },
+      {
+       "command": "python tools/build_provenance.py",
+       "outcome": "PASS"
+      },
+      {
+       "command": "python tools/build_acceptance_report.py",
+       "outcome": "PASS",
+       "detail": "final_status=LOCAL_RC_WITH_EXTERNAL_BLOCKERS"
+      },
+      {
+       "command": "python tools/verify_distribution.py",
+       "outcome": "PASS"
+      },
+      {
+       "command": "python tools/verify_no_private_artifacts.py",
+       "outcome": "PASS"
+      },
+      {
+       "command": "python tools/verify_no_network.py",
+       "outcome": "PASS",
+       "detail": "full pipeline with all sockets blocked"
+      },
+      {
+       "command": "python -m pytest tests/ -q",
+       "outcome": "PASS",
+       "detail": "207 passed (incl. E2E scenarios A-F)"
+      },
+      {
+       "command": "git diff --check",
+       "outcome": "PASS"
+      }
+     ],
+     "external_blockers": [
+      "ner_model_distribution",
+      "jc_production_runtime_not_configured",
+      "cross_user_dpapi_test",
+      "code_signing_certificate",
+      "harness_internal_import",
+      "independent_third_party_acceptance"
+     ],
+     "notes": "Windows RC build: wheel+sdist, models-cn-v1.zip (hash-locked PP-OCR models vendored under models/), consumer-protocol-v1.zip, PyInstaller onedir (smoke-tested: version/scan run; no one-file self-extraction), CycloneDX SBOM, provenance with git commit/tree, NOTICE + THIRD_PARTY_NOTICES, SHA256SUMS (926 entries incl. onedir), acceptance report. E2E scenarios A-F all PASS against the mock consumer. dist/ remains local (gitignored); no push, no tag, no release."
+    },
+    {
+     "wave": "V42-R1",
+     "status": "COMPLETED_LOCAL",
+     "spec": "jusbench-repo specs/construction/plan-v4/05-anonymizer卡.md (plan-v4.2)",
+     "baseline_commit": "c734e64be1e0380b5d1a640d34e841a78675e820",
+     "summary": {
+      "production_ner": "presidio_ner.py: NlpEngineProvider transformers engine, zh_core_web_sm + hash-locked uer/roberta-base-finetuned-cluener2020-chinese@cddd8fc2; real CLUENER BIOES labels (B/I/S-name,address,company,government,organization) normalized and mapped; book/game/movie/position/scene never masked; ASCII-only spans dropped as model noise; registry default = rules+NER; default-construction call sites enumerated: sanitize_service.py:141, docx_pipeline.py:119, pdf_pipeline.py:86, scan_pipeline.py:81, verify_service.py:100, scan_bytes_service.py:42, driven by cli.py command dispatch",
+      "race": "eval/results/v42/{cluener,gliner,release-default}.json + competition.md (all measured on frozen eval/fixtures/v42-synthetic.jsonl rev 146cff21..., 27 docs / 98 scored spans incl. adversarial novel-surname/single-given-name/short-org/address/negation/quoted/nested cases); GLiNER2 official gliner2 package",
+      "gates_measured": {
+       "release_default_overallRecall": "56/98",
+       "personRecall": "21/34",
+       "falsePositiveRate": "10/870",
+       "person_gate_90pct": "NOT MET",
+       "decision": "ner.qualified stays false; NER-only surfaces keep REVIEW_REQUIRED; no AUTO_READY qualification claimed"
+      },
+      "heterogeneous_verify": "verify_service v2 receipt: detector/verifier stacks+coverage published; same-model verifier rejected; production-miss counterexample (王某/赵某 via gliner_medium-v2.1@40ec419) forces privacy=FAIL with named ner_residual; missing verifier => REVIEW_REQUIRED",
+      "egress_contract": "coverage-statement/scan-bytes schemas generated verbatim from frozen plan-v4.2 draft $defs; pii.scan_bytes implemented (recomputes digests, scans every key/string, never issues receipts); consumer trustedConfigCheck reference refusals in tests/contract/test_coverage_refusal_v42.py",
+      "disposal": "application/disposal_service.py nine-step W15c-A (bridge-compatible signatures); tests/jusbench/test_disposal_product_v42.py 10 tests incl. restart-resume and no-empty-mapping-recreation"
+     },
+     "external_blockers": [
+      {
+       "id": "LLM-OPTION",
+       "status": "CLOSED_BLOCK_EXTERNAL",
+       "detail": "local Ollama qwen2.5:7b not running on this machine; eval/results/v42/release-llm.json records CLOSED_BLOCK/model_missing with exit 4 — the LLM-on track cannot be scored, and no default-config claim uses it"
+      },
+      {
+       "id": "PERSON-GATE",
+       "status": "OPEN_MEASURED",
+       "detail": "personRecall 61.8% < 90% on the frozen synthetic benchmark (bilingual gold docs + anonymized-party forms are the residual mass); recorded bottleneck, thresholds need separate adjudication per 05-4"
+      }
+     ],
+     "evidence": [
+      "eval/results/v42/",
+      "reports/v42/regression.xml",
+      "reports/v42/coverage.xml",
+      "reports/v42/product-disposal.xml",
+      "models/manifest.json (ner.release_models)"
+     ]
+    },
+    {
+     "wave": "V42-R2",
+     "status": "COMPLETED_LOCAL",
+     "spec": "docs/construction/HANDOFF-V42-R2.md section 3 debt ledger (items 1/2/6/7/8 implemented; 3/4/5 recorded as adjudication/other-repo evidence only)",
+     "baseline_commit": "cd7a811d3359873499b9eba98655fcf45794ee39",
+     "commits": [
+      "51d15e8 bridge contract trio: pii_scan_service + ingest_service + build_harness_handoff manifest kwarg (+21 tests)",
+      "a50ac65 release artifacts rebuilt: schemas in wheel, extras in SBOM, model redistribution notices",
+      "86a49ad offline model install/verify script (+8 tests)",
+      "a4da664 CLI scan-bytes subcommand (+4 tests)",
+      "d9eb15e 1000-CJK long-document p95 benchmark (dual reading, gate on chunked full coverage)"
+     ],
+     "contract_correction": {
+      "trigger": "user asked whether the implementation was checked against the plan-v4.2 scheme itself; the initial trio was built from the bridge code + handoff wording only. The frozen sources were then read directly (05-anonymizer卡.md, contracts/source/methods-core.json, contracts/schemas/ifc-2.schema.json, common.schema.json, source/types-ifc2.json) and real deviations were found and fixed.",
+      "deviations_found": [
+       "pii.scan: implemented as an inline-payload variant of scan_bytes; the frozen contract is a FILE-SET scan — PiiScanRequest{payloadRoot, expectedFiles, expectedPayloadDigest} -> PiiScanReport{tool, toolVersion, ruleVersion, status, expectedFiles, actualScannedFiles, payloadDigest, alertCount, alerts[{file, rule, detail}]} + PiiScanReportAddition{coverageStatement}; set digest = IF-03 formula sha256(sorted 'rel\\nsha256hex\\n' concat), bare hex; success = complete AND expected==actual AND digest matches AND alertCount==0; error envelopes payload_modified/scan_incomplete/unsupported_format/timeout (model-missing now fails scan_incomplete, not a model_missing report status)",
+       "ingest.*: submit now returns {jobId} exactly (wire output); status now carries the frozen state enum queued/running/waiting_review/done/error/cancelled + stage/completedUnits/totalUnits/resultRefs/error(RpcErrorBody) instead of invented completed/partial/failed; cancel/resume now return Saved{ref, revision, changeSeq, receipt} and are idempotent on terminal jobs instead of raising an invented conflict code; error codes narrowed to the frozen set unsupported_format/ref_not_found",
+       "build_harness_handoff manifest=: validated against the frozen HandoffManifest closure (manifestVersion pinned '1.1', 17 required fields, additionalProperties=false, sourceKind/coverage enums) instead of a resolver-derived whitelist; the invented payloadDigest field removed (not in HandoffManifest); result now carries receiptRef (+manifestRef when a manifest was written) per the wire output closure {bundleRef, receiptRef, manifestRef}"
+      ],
+      "outcome": "tests/jusbench/test_bridge_contracts_v42.py rewritten against the frozen shapes (25 cases incl. IF-03 formula reference check and alerts-never-echo-surfaces); full suite 289 passed / 0 failed"
+     },
+     "summary": {
+      "bridge_contract_trio": "application/pii_scan_service.py scan_release_payload(request, timeout_seconds=None): file-set scan per frozen PiiScanRequest/PiiScanReport, IF-03 set digest recomputed from actual bytes, alerts carry span offsets only (surfaces never echoed), error envelopes stay inside the frozen set (payload_modified/scan_incomplete/unsupported_format/timeout; schema_invalid for request-shape faults), no egress receipt. application/ingest_service.py ingest_submit/_status/_cancel/_resume over per-job ledgers under <state_root>/ingest-jobs/ (read-only snapshots: sha256/size/format only, contents never in the ledger; hash_mismatch fail-closed on resume; submit->{jobId}, status->wire state enum, cancel/resume->Saved, cancel idempotent on terminal jobs). consumer_bundle_service.build_harness_handoff accepts the bridge's manifest= kwarg: validated against the frozen HandoffManifest closure, verified bundle facts stamped this side, writes source-manifest.json, returns receiptRef (+manifestRef); manifest=None keeps previous behavior. Bridge providers.py read-only, never modified; modules import lightweight (bridge availability probe passes).",
+      "release_artifacts": "pyproject package-data ships the 19 generated contract schemas in wheel+sdist (previously missing from wheels); THIRD_PARTY_NOTICES.md gains redistribution records for CLUENER RoBERTa (MIT, ydli-bgoc/UnionLab), GLiNER medium-v2.1 and gliner2-base (Apache-2.0), zh_core_web_sm (MIT); build_sbom.py DIRECT covers presidio/ner-race/markitdown extras (26 components) + dataAssets hash-lock block for all 19 schemas; rebuilt wheel/sdist (verified: 19 schemas in-wheel, zero weight files, new bridge modules included), SBOM, provenance (926 artifacts), SHA256SUMS (926 entries), acceptance report LOCAL_RC_WITH_EXTERNAL_BLOCKERS; verify_no_private_artifacts + verify_distribution PASS; dist/ stays local (gitignored)",
+      "offline_install": "scripts/install_offline_models.py: offline pack (dir/zip, models/ layout) -> <repo>/models/ with full non-short-circuit hash-lock verification (missing/hash_mismatch/size_mismatch, exit 1 named failures); trust anchor is the REPO's manifest (a pack cannot silently re-pin its own hashes; --accept-manifest for explicit re-pin); zip-slip guarded; zero network; wheels still carry no weights; real-repo run verifies 3 locked assets (2.81 GB) PASS",
+      "cli_scan_bytes": "vault-engine scan-bytes INFILE|- : strict request construction (recomputed sha256/byteLength, frozen profile ids), report to stdout or -o, exit 0 only on complete coverage, 2 otherwise; never issues an egress receipt",
+      "longdoc_latency": "eval/longdoc_benchmark.py on an exact-1000-CJK synthetic contract, same methodology as evaluate_release (warm-up excluded, quantiles n=20, 4 pinned threads). TWO readings recorded: raw single-shot p95 88.3 ms is NOT the gate — spacy_huggingface_pipelines skips NER annotation entirely beyond CLUENER's 512-token budget ('Unable to process, skipping annotation'), so only rules run; chunked full coverage (3 chunks x <=450 CJK, serial sum) p50 221.3 / p95 310.5 ms, detections 22 vs 20 confirming real NER contribution. GATE (1000 chars p95 <= 2s): PASS on the chunked basis. Long-doc NER coverage loss on the unmodified production path is a NAMED boundary; fixing it is an NER-behavior change requiring separate adjudication.",
+      "adjudication_only_items": {
+       "item3_person_gate": "personRecall 21/34=61.8% < 90%; three candidate routes (deterministic-party-rules expansion / user-dictionary operations / fine-tune or swap Chinese NER) remain recorded in HANDOFF + competition.md; gate changes require separate user adjudication — nothing touched this wave",
+       "item4_card_discrepancy": "plan-v4.2 card 05-4 cites a pre-existing W15c-A 'tests/jusbench/test_disposal.py (13 cases)' which does not exist anywhere in this repo or the product checkout; V42-R1 shipped the product nine-step test directly (tests/jusbench/test_disposal_product_v42.py); the card-side premise needs correction on the card owner's side — recorded here, no other-repo edit",
+       "item5_egress_gates_other_repo": "EgressReceipt issuance and trustedConfigCheck production enforcement belong to the 01 main process; consumer-side refusals (jobs.py/trust.py/pii.py) live outside this repo; the A side only carries the test reference implementation (tests/contract/test_coverage_refusal_v42.py consumer_trusted_check) — intentionally NOT re-implemented here"
+      }
+     },
+     "external_blockers": [
+      {
+       "id": "PERSON-GATE",
+       "status": "OPEN_MEASURED",
+       "detail": "unchanged from V42-R1: personRecall 61.8% < 90%; three candidate routes await user adjudication (see adjudication_only_items.item3)"
+      },
+      {
+       "id": "LONGDOC-NER-COVERAGE",
+       "status": "OPEN_NAMED_BOUNDARY",
+       "detail": "production recognizer silently loses NER coverage on documents beyond CLUENER's 512-token budget (measured in eval/results/v42/longdoc-p95.json); pipeline-level chunking is an NER-behavior change needing separate sign-off"
+      }
+     ],
+     "evidence": [
+      "reports/v42/regression.xml (286 passed / 0 failed; 248 baseline + 38 new)",
+      "tests/jusbench/test_bridge_contracts_v42.py",
+      "tests/test_install_offline_models.py",
+      "tests/contract/test_cli_scan_bytes_v42.py",
+      "eval/results/v42/longdoc-p95.{json,md}",
+      "dist/{SBOM.cdx.json,provenance.json,SHA256SUMS,acceptance-report.json} (local-only)"
+     ]
     }
+   ]
   }
+ },
+ "juris-calculus": {
+  "baseline_commit": "9ecb66c613e502b0111cc485b6bf255bfeacad57",
+  "branch": "feat/privacy-egress-consumer",
+  "waves": []
+ },
+ "post_race_tickets_20261203": {
+  "status": "COMPLETED_LOCAL",
+  "branch": "w2a-postrace",
+  "baseline_commit": "c259901",
+  "baseline_note": "票28施工在工作树未提交增量上完成并经五门；基线既有失败见 docs/construction/BASELINE-REDS.json（20 支登记在案，test 门判「无台账外新增失败」）",
+  "engine_version": "0.0.0",
+  "tickets": {
+   "28": {
+    "title": "复核默认处置改代号，公法机关简称补全",
+    "status": "COMPLETED_LOCAL",
+    "scope": "复核会话默认动作：alias 模式全轨默认代号（模型来源框不再落星号行），keep 轨不动，其余模式走原映射；人工改离机器默认的框回执 provenance=manual（checksumCandidate 保持自身标签，同值确认保留机器标签）；法院简称（二字/三字+中院、二字/三字+法院且非「人民」前缀）并入 org_court keep 规则；姓名紧邻「律师」且同句含律所改判 keep，公民代理人仍换名。actionForDetection 与非复核 scrub 先遮再发未动，现有安全门一个未删。",
+    "gates": {
+     "build": {
+      "command": "npm run build（engine 包）",
+      "exitCode": 0
+     },
+     "test": {
+      "command": "npm test（node --test --test-timeout=180000 --test-force-exit test/）",
+      "exitCode": 1,
+      "verdict": "exit 1 = 基线台账红、无台账外新增：门禁轮 runner 判 13 支命中台账；施工代理随后复跑同一命令独立验证，20 支失败名逐条比对全部在 BASELINE-REDS.json 20 支名单内、新增 0（21=fail 计数含 1 个整文件失败名，runner 谓词本就排除 .test.ts 整文件名）"
+     },
+     "bench": {
+      "command": "npm run bench",
+      "exitCode": 0,
+      "withinAllGates": true,
+      "overGates": []
+     },
+     "brands": {
+      "command": "施工门禁/gate.mjs brands <worktree>",
+      "exitCode": 0,
+      "hits": 0
+     },
+     "diffCheck": {
+      "command": "git diff --check",
+      "exitCode": 0
+     }
+    },
+    "test_denominator": "544 pass / 565 total（2026-12-03 施工代理复跑全量套件实测；门禁轮输出尾部被 3000 字符截断无汇总行，分母以复跑轮为准，分轮不相加）",
+    "bench_five": {
+     "source": "落盘 eval/results/perf.json 终态（19:28 写），withinAllGates=true",
+     "docxSingleFileSeconds": 6.864,
+     "memoryP95Mb": 421.832,
+     "kiloCharsP95Ms": 925.265,
+     "pdfDualP95Seconds": 1.965864,
+     "xlsxP95Seconds": 3.463214,
+     "note": "收口消息贴的 stdout（6.812/435.148/900.342/1.965381/3.425481）与落盘数不一致；bench 脚本打印即落盘同值，故消息尾部来自另一次 bench 执行（归属未考），两次均 withinAllGates=true、overGates 空。分轮不相加，记落盘终态。"
+    },
+    "targeted": "票28定向测试 review-default-code.test.ts 五支全过（28-1 复核默认代号+星号0+同口径查漏0；28-2 非复核先遮再发不变；28-3 法院简称 keep；回执诚实 manual；律师姓名 keep）；受影响既有测试批：priority/rules-canon/org-boundary/canonical-structure-gaps 31/31，oldrepo-compat 21/21，review/receipt 六文件批 67/71（4 支全在台账）；改动文件品牌字样 grep 0 命中",
+    "regression": "真件 3 份 docx（C02-04/C04-05/C05-05，机测道确认后导出）：3/3 ok、exit=0、confirmFail=0；面板与 apply 的 fullMask 动作均 0；成品星号逐份等于原件自带星号（2/0/2）→ 票28产生星号 0 处；C05-05 org_court 4 框全部 ruleOverride+keep"
+   },
+   "29": {
+    "title": "同写法传播，按实体确认",
+    "status": "COMPLETED_LOCAL",
+    "scope": "来源闭集增 writingPropagation（规则覆盖/模型确认/默认遮/同写法传播/校验候选五档）；新增 propagateWritings：换/遮轨已认写法全文再找，未被完整覆盖的出现处生成候选（复核下限≥2字、非复核 scrub≥3字先遮再发不给代号；与非保留框相交跳过；候选间长框胜出），角色 scanRoleTag 新算、算不出继承单一源角色、多角色归最近前一源（无前源就近归第一源），与保留轨相交生成带 keep_rule_conflict 标记的冲突候选交人裁，传播本身从不自动切保留框；unifyNameRoles：无角色词的名字继承同一写法最近前一个显式角色（看不出的就近归），同名不同人仍按角色拆号；清单按「写法+角色」分组（ReviewGroup 增 surface/role，与账本 SurfaceKey 同拆法），新增 confirm_group 决定：一次请求记组标记事件+组内每个有效框各一条人工确认事件（assertReviewComplete 一字未改、逐框事件逐处可查）；冲突候选默认 keep，人工翻成非 keep 才在 buildPlan 取代相交的保留动作框（整盖删、部分交切余量）；utility 门支持账本声明的出生日期区间排除（R13 确认后全遮不再误判日期守恒失败，无回执声明遮法律日期仍 fail）；校验候选位置入回执（VerifyResiduals.ledgerSurfaceResidualSpans，票30明细的数据面，门算术未动）；actionForDetection 与非复核先遮再发未动，现有安全门一个未删。",
+    "gates": {
+     "build": {
+      "command": "npm run build（engine 包）",
+      "exitCode": 0
+     },
+     "test": {
+      "command": "npm test（node --test --test-timeout=180000 --test-force-exit test/）",
+      "exitCode": 1,
+      "verdict": "exit 1 = 13 支基线台账红（BASELINE-REDS.json），无新增失败。第2轮曾拦 2 支入口/骨架类并发偶发（skeleton ner-worker ping、entry-lifecycle gateway SIGTERM）：test:iso 隔离复跑 badTests=0 按「并发偶发」放行，其 exit 1 实为 vault-path 顶层夹具 mkdtemp ENOENT 的文件级崩溃（cwd=packages/engine 无施工门禁目录），已补 recursive mkdir 修复后同 pattern 复跑 exit 0（verdict PASS badTests=0 badFiles=0）",
+      "isolation": "test:iso 同 pattern 复跑 exit 0、verdict PASS（badTests=0 badFiles=0，4 个跳空钩子文件按 test-iso 判据不计）"
+     },
+     "bench": {
+      "command": "npm run bench",
+      "exitCode": 0,
+      "withinAllGates": true,
+      "overGates": []
+     },
+     "brands": {
+      "command": "施工门禁/gate.mjs brands <worktree>",
+      "exitCode": 0,
+      "hits": 0
+     },
+     "diffCheck": {
+      "command": "git diff --check",
+      "exitCode": 0
+     }
+    },
+    "test_denominator": "562 pass / 578 total，16 fail（2026-12-03 施工代理串行复跑实测：node --test --test-concurrency=1 --test-timeout=180000 --test-force-exit test/；并发全量跑在本机与 NER 并发僵死病灶冲突——台账/371809d 已记载，串行避开之；16 支失败名逐条比对全部在 BASELINE-REDS.json 20 支名单内、新增 0，其中 4 支台账红串行下直接通过属负载偶发已知形态。分轮不相加，只记本轮最终数）",
+    "bench_five": {
+     "source": "落盘 eval/results/perf.json 终态（门禁 bench 轮写），withinAllGates=true、overGates=[]",
+     "docxSingleFileSeconds": 6.813,
+     "memoryP95Mb": 421.047,
+     "kiloCharsP95Ms": 893.147,
+     "pdfDualP95Seconds": 2.041383,
+     "xlsxP95Seconds": 3.409762,
+     "note": "收口贴数与落盘 perf.json 逐位一致（6.813/421.047/893.147/2.041383/3.409762），无票28那类双跑分歧。"
+    },
+    "targeted": "票29定向测试 writing-propagation.test.ts 七支全过（29-1 34处同名34/34全有框、单一实体组、同一代号34处、成品0残留、星号0、导出不拦；29-2 原告/被告张伟两代号、无角色词归最近前一源；29-3 平安8候选同组、保留3撤5普通词原样、不处置导出被拦且5处逐处可列；29-4 裸写生日7候选标keep_rule_conflict、确认后全遮、法律事件日期3处不动、无回执遮法律日期utility=fail负例；29-5 一次confirm_group后不再报review_confirmation_required、档案34条逐处可查；29-6 账本四性质（往返恒等/单射不撞/同名拆号/键封闭）；29-7 传播增量worst 10.2ms≤300ms）；scrub路径契约（≥3字传播mask-first不给代号、2字不传播）；票28验收复跑 review-default-code.test.ts 5/5；受影响既有文件对照基线红线全同脸（delivery-check 18/18、oldrepo-compat 21/21、ner-orphan 2/2、review-loop 10/12、review-error-boundary 0/1、ledger-roundtrip 17/19、checksum-candidate 9/10，失败支stash对照与台账同名同因）；数学验证/ts 属性套件 18/18；改动文件品牌字样 grep 0 命中",
+    "regression": "真件 8 份（R01 同名被拦：C02-01/C03-01/C03-02/C05-02/C07-04/C07-05/C08-01/C08-02）：≥2字同名残留 0/8 被拦——C07-05 ok 导出；C02-01/C03-01/C05-02 卡保留框内层 org_rep×2/org_rep×1/org_medical×1 规则残留（账本写法残留 ledgerSurfaceResidual 均 0，R01 成因清零）；C03-02/C07-04/C08-01 文本级三门全过、卡文档写出器自校验 review_document_writeback_failed；C08-02 卡 1 字模型误框写法残留 1 条（票面传播下限≥2字、机制范围外）。无回归对照：票28真件 3 份（C02-04/C04-05/C05-05）3/3 ok 导出（C02-04 outBytes=1237819 与票28一致）",
+    "engine_version": "0.0.0"
+   },
+   "30": {
+    "title": "拦截必须带可操作明细（文本半）",
+    "status": "COMPLETED_LOCAL",
+    "engine_version": "0.0.0",
+    "scope": "文本路径拦截换结构化体 {error,reasons,gates,residuals,candidates}：仅原因串/门名/计数/布尔与框序号-偏移，绝不含原文（映射本身留 vault）。review_confirmation_required 带未确认框序号清单（session 新增 pendingConfirmationFrames，与 assertReviewComplete 同谓词、门契约不变）；delivery_blocked 带三门槛名+六项残留计数+候选偏移（新增 mapResidualCandidates：输出侧残留位置经回执跨度映射回复核原文坐标系，替换段内不可定位者剔除但仍计入残留）；语义残留带计数。面板 alert 换页内提示条（block-banner）：按 error 分支渲染「交付检查：同名漏处 N 处/规则残留 N 处」「复核未完成：还有 N 处未确认」+门名行+逐候选跳转（框序号定位命中行、偏移定位原文高亮 scrollIntoView）。视觉路径与 R11/R16 先量后修归票30视觉半未动；actionForDetection 与非复核先遮再发未动，现有安全门一个未删。",
+    "gates": {
+     "build": {
+      "command": "npm run build（engine 包）",
+      "exitCode": 0
+     },
+     "test": {
+      "command": "npm test（node --test --test-timeout=180000 --test-force-exit test/）",
+      "exitCode": 1,
+      "verdict": "exit 1 = 9 支台账红 + 3 支隔离复跑通过（并发偶发）；隔离复跑器 test:iso 同 pattern 低负载单跑、跳空钩子文件按判据不计"
+     },
+     "bench": {
+      "command": "npm run bench",
+      "exitCode": 0,
+      "withinAllGates": true,
+      "overGates": []
+     },
+     "brands": {
+      "command": "施工门禁/gate.mjs brands <worktree>",
+      "exitCode": 0,
+      "hits": 0
+     },
+     "diffCheck": {
+      "command": "git diff --check",
+      "exitCode": 0
+     }
+    },
+    "test_denominator": "564 pass / 580 total，16 fail（2026-12-03 施工代理串行复跑实测：node --test --test-concurrency=1 --test-timeout=180000 --test-force-exit test/；并发全量跑会与本机已记载的 NER 并发僵死病灶冲突冻结，串行避开之；16 支失败名逐条比对全部在 BASELINE-REDS.json 20 支名单内、新增 0，其中 4 支台账红串行下直接通过属负载偶发已知形态。较票29 复跑 +2 支=本票新增 block-detail.test.ts 两支、全过。分轮不相加，只记本轮最终数）",
+    "bench_five": {
+     "source": "落盘 eval/results/perf.json 终态（门禁 bench 轮写），withinAllGates=true、overGates=[]",
+     "docxSingleFileSeconds": 9.3,
+     "memoryP95Mb": 394.219,
+     "kiloCharsP95Ms": 1450.409,
+     "pdfDualP95Seconds": 2.767442,
+     "xlsxP95Seconds": 4.860936,
+     "note": "收口贴数与落盘 perf.json 逐位一致。数值较票29 轮（6.813/421.047/893.147/2.041383/3.409762）偏高：门禁轮机器上另有其他执行者套件并行，仍全部门内（docx≤10、kiloChars≤2000 等）。分轮不相加，记本轮终数。"
+    },
+    "targeted": "票30文本半定向测试 block-detail.test.ts 两支全过（30-1 合成件故意留一处同名→apply 422 结构化体 error=delivery_blocked、gates privacy=fail、residuals.ledgerSurfaceResidual=1、candidates 恰 1 条且偏移映射回原文残留处；30-1 review_confirmation_required 带两支未确认框序号+偏移、逐框确认后 apply 200 且残留 0；30-3 两类错误体 JSON、成功导出 verify 报告、引擎回执全量 JSON 三处均不含合成名、成品不含原文；panel 断言：交付检查同名漏处文案、页内提示条元素、focusRange 跳转在位、旧 alert 已移除）；受影响旧文件：review-error-boundary 1/1（基线红转绿，四案例 422/无私值反射/稳定码断言在结构化体下成立）、writing-propagation 7/7（票29 无回归）、checksum-candidate 9/10（余红=台账 F3 rank-2 tie）、review-loop 10/12 与 entry-lifecycle 10/10（stash 对照 pre-30 同脸）；改动文件品牌扫描 0 命中",
+    "regression": "真件回归未跑：回归语料工作区已被外部移除（D:/Codex/1.法律工作区/真实文书竞赛工作区 含 ours.mjs 驱动、原件副本 50 份、清单 manifest，2026-12-03 晚间发现整体缺失，全树 find 无 ours.mjs/原件副本/任何含「竞赛」「真实文书」目录，回收站亦无，属外部缺失 CLOSED_BLOCK_EXTERNAL 性质），语料恢复后补跑。流程所有者裁决：①本票回归按 CLOSED_BLOCK_EXTERNAL 记录、语料恢复后补跑；②实现与定向检查成果不受影响；③后续票 31-37 遇同样情况照此记录、不停票但台账如实标注真件验收缺位；④不自行恢复/伪造真件材料、不改驱动脚本——已遵照执行。真件影响面预判（供补跑对照）：票面 8 份 R01 文本件在票29 后的拦截形态应逐一给出结构化明细（3 份内层规则残留 org_rep 2/1/1、3 份 writer 自校验、1 份 1 字写法残留、1 份导出），C07-05 仍应导出。"
+   },
+   "34": {
+    "title": "扫描页零识别必须拦，整页框必须拦，校验状态不许写死",
+    "status": "COMPLETED_LOCAL",
+    "engine_version": "0.0.0",
+    "scope": "视觉复核逐页判定四步全落：①光栅化入页时算墨迹率（降采样 256、灰度 <200 计墨，采样参数化）；②assessPage 纯函数五态（空白/干净/未解/异常/过遮），阈值参数化（空白 <0.1%、未解 ≥1% 且 OCR 零行、任一框面积 >25% 或行框高 >15% 判异常、自动框并集 ≥50% 判过遮），过遮按 256 格并集面积防印章/签名/OCR 框重叠双计，合成夹具标定值记入模型清单 manifest；③未解/异常/过遮页不得确认：confirm 具名门 visual_unresolved_page_requires_disposition，人整页涂黑或手工加框（遮盖态手工框在位）即解锁，处置留痕随快照与签署计划落档；④verification.status 由逐页实际门结果（残留、金额日期守恒、PDF 终扫、阻断页处置）推导，写死 pass 删除，任一门不过 fail-closed 抛 visual_delivery_gate_failed。面板明示判定态、整页涂黑按钮与具名错误文案。附带根因修复：pdfjs v6 打开器接线本地 wasm 资产路径（JBIG2/OpenJPEG 扫描图此前解码失败静默白页、白页曾被当成功导出——C05-04 真链条的前置）。actionForDetection 与非复核 scrub 先遮再发未动，现有安全门一个未删。",
+    "gates": {
+     "build": {
+      "command": "npm run build（engine 包）",
+      "exitCode": 0
+     },
+     "test": {
+      "command": "npm test（node --test --test-timeout=180000 --test-force-exit test/）",
+      "exitCode": 1,
+      "verdict": "exit 1 = 门禁轮并发跑 9 支命中台账红、无新增失败；施工代理另以串行全量复跑独立验证，16 支失败名逐条比对全部在 BASELINE-REDS.json 20 支名单内、新增 0"
+     },
+     "bench": {
+      "command": "npm run bench",
+      "exitCode": 0,
+      "withinAllGates": true,
+      "overGates": []
+     },
+     "brands": {
+      "command": "施工门禁/gate.mjs brands <worktree>",
+      "exitCode": 0,
+      "hits": 0
+     },
+     "diffCheck": {
+      "command": "git diff --check",
+      "exitCode": 0
+     }
+    },
+    "test_denominator": "575 pass / 591 total，16 fail（2026-12-04 施工代理串行复跑实测：npm run test:serial，即 node --test --test-concurrency=1 --test-timeout=180000 --test-force-exit test/；本机并发全量有已记载的 NER 僵死病灶，串行是既定分母口径；16 支失败名逐条比对全部在 BASELINE-REDS.json 20 支名单内、新增 0。较票30 串行分母 564/580 +11 支=本票新增视觉逐页判定测试十一支、全过。分轮不相加，只记本轮最终数）",
+    "bench_five": {
+     "source": "落盘 eval/results/perf.json 终态（门禁 bench 轮写），withinAllGates=true、overGates=[]，与收口贴数逐位一致",
+     "docxSingleFileSeconds": 8.681,
+     "memoryP95Mb": 407.867,
+     "kiloCharsP95Ms": 1186.357,
+     "pdfDualP95Seconds": 2.4682890000000004,
+     "xlsxP95Seconds": 8.894343000000001,
+     "note": "五数全门内（docx≤10、内存 730 只留数比较不阻断、千字≤2000、PDF≤20、xlsx≤30）。分轮不相加，记本轮终数。"
+    },
+    "targeted": "票面四条全过（合成夹具，新测试文件 11/11 支）：34-1 有墨迹零识别合成页（2% 种子噪点、墨迹 2.77%、OCR 0 行）判未解，确认被具名门拒，整页涂黑后处置留痕 kind=blacken，导出通过且签署状态由门结果推导为 pass（残留 0、守恒过、处置 true）——真模型端到端 7.1s；34-2 纯白页判空白不拦，直接确认导出成功——端到端 5.1s；34-3 整页行框（100%×100%）、27% 面积框、16% 页高行框判异常，恰 25% 面积/15% 高不判，无任何自动全黑路径；34-4 每框≤25% 两框并集恰 50% 判过遮，重叠 25%×2 框并集仍 25% 不双计（面积直加会误报），单框≥50% 按票面顺序判异常。阈值参数化与越界校验断言在位。受影响既有测试：视觉四文件 22/22（visual-review、mcp-visual、mcp-scrub-image、mcp-cancel-resume，含 MCP 对签署计划 verification 消费断言）；pdf-read 接线后 pdf-font 8/8 单独复跑过，pdf-replace/pdf-family/pdf-hidden-production 三文件在串行全量轮内零失败名。",
+    "regression": "C05-04（扫描 PDF 1 页，R14 原样交付案）与 S07（扫描 PDF 97 页，R15 全黑案）经我方面板驱动实跑（驱动三路径已指本工作树）。C05-04：修复前跑出 status=ok 但输出仅 6.4KB 全白页（栅格化 46080 采样像素 min=max=255）——真根因 JBIG2 解码失败静默白页，非阈值可拦；接线本地 wasm 后重跑：页解码成功（墨迹 43.7%、OCR 41 行、36 框：name 15/org_suffix 12/address_label 4/id_card 1/ethnicity 1/低置信 2/signature 1），判定 clean，机测道确认后导出被 visual_perception_residual_requires_review 具名拦下（ready 29s、全程 36s、out.pdf 未产出）——「被拦而不再成功」满足；复扫残留明细归票30 视觉半先量后修。S07：97/97 页判 abnormal（每页 4 自动框：OCR 行框 100%×100%、印章框 88.7%×82.8%、签名框 29.3%×22% 等），97/97 页确认全被具名门拒，apply 被拦 status=blocked:visual_all_pages_must_be_confirmed，ready 229s、全程 239s，out.pdf 未产出——「明确拦下并说明页码」满足（页码+判定随 state.json 落档）。注明：S07 数字取自 wasm 接线前二进制首跑，接线后重跑未执行（C05-04 证明接线会改变扫描页解码内容，S07 补跑归回归道收口统一口径）——如实留痕，不带病记「已复核」。"
+   }
+  }
+ }
 }
