@@ -42,6 +42,7 @@
     "bench": "node --expose-gc tools/bench.ts",
     "smoke:ner": "node src/ner/smoke.ts",
     "test:iso": "node tools/test-iso.mjs",
+    "test:serial": "node --test --test-concurrency=1 --test-timeout=180000 --test-force-exit test/",
     "bench:ep": "node src/ner/ep-bench.ts",
     "verify:dist": "node src/dist/verify-dist.ts",
     "verify:docx-word": "node tools/verify-docx-word.ts",
