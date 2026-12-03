@@ -1,26 +1,26 @@
 {
   "local_manual_review_delivery_20261202": {
-    "status":"pass",
-    "product_revision":"e524ba0d1b4085dd5458afa8289a959515b1ffe6",
-    "directory":"workspace/交付/legal-cn-anonymizer-Windows-x64-e524ba0",
-    "evidence":"packages/engine/eval/results/local-manual-review-delivery-20261202.json",
-    "workflow":"Import, operator corrections and confirmation, signed export",
-    "automatic_recognition_quality_qualified":false,
-    "historical_unrun_and_failed_results_preserved":true
+    "status": "pass",
+    "product_revision": "e524ba0d1b4085dd5458afa8289a959515b1ffe6",
+    "directory": "workspace/交付/legal-cn-anonymizer-Windows-x64-e524ba0",
+    "evidence": "packages/engine/eval/results/local-manual-review-delivery-20261202.json",
+    "workflow": "Import, operator corrections and confirmation, signed export",
+    "automatic_recognition_quality_qualified": false,
+    "historical_unrun_and_failed_results_preserved": true
   },
   "production_rework_20261201": {
     "status": "NOT_RELEASABLE",
     "historical_scoped_pass_is_not_production_acceptance": true,
     "owner_memory_disposition_20261202": {
-      "instruction":"问题不大，以后还要蒸馏ner",
-      "selected_measured_p95_MiB":764.945,
-      "later_exact_binary_measured_p95_MiB":732.3516,
-      "prior_limit_MiB":730,
-      "prior_limit_met":false,
-      "blocks_this_delivery":false,
-      "further_memory_tuning":"stopped per owner instruction",
-      "ner_distillation":"later work",
-      "recognition_qualification":"not implied by this memory disposition"
+      "instruction": "问题不大，以后还要蒸馏ner",
+      "selected_measured_p95_MiB": 764.945,
+      "later_exact_binary_measured_p95_MiB": 732.3516,
+      "prior_limit_MiB": 730,
+      "prior_limit_met": false,
+      "blocks_this_delivery": false,
+      "further_memory_tuning": "stopped per owner instruction",
+      "ner_distillation": "later work",
+      "recognition_qualification": "not implied by this memory disposition"
     },
     "ledger": "workspace/20261201_生产返工总账-Codex.md",
     "actual_evidence": {
@@ -54,7 +54,14 @@
       "actual_cancel_crash_recovery_and_pixel_proven_blank_ocr": "packages/engine/eval/results/production-rework-round15.json",
       "actual_long_image_ocr_and_preserved_format_failures": "packages/engine/eval/results/production-rework-round16.json"
     },
-    "unclosed": ["recognition_and_verifier_quality", "all_format_payloads_and_review_delivery", "priority_calibration_and_integration", "clean_offline_Windows", "1000_multiformat_and_8h_endurance", "final_frozen_full_regression"]
+    "unclosed": [
+      "recognition_and_verifier_quality",
+      "all_format_payloads_and_review_delivery",
+      "priority_calibration_and_integration",
+      "clean_offline_Windows",
+      "1000_multiformat_and_8h_endurance",
+      "final_frozen_full_regression"
+    ]
   },
   "construction": "S0-S12",
   "plan_document": "20260828_法律材料本地脱敏系统_S0-S12一次性全量施工总方案_v2.1_脱离Harness生产改造.md",
@@ -661,5 +668,57 @@
     "baseline_commit": "9ecb66c613e502b0111cc485b6bf255bfeacad57",
     "branch": "feat/privacy-egress-consumer",
     "waves": []
+  },
+  "post_race_tickets_20261203": {
+    "status": "COMPLETED_LOCAL",
+    "branch": "w2a-postrace",
+    "baseline_commit": "c259901",
+    "baseline_note": "票28施工在工作树未提交增量上完成并经五门；基线既有失败见 docs/construction/BASELINE-REDS.json（20 支登记在案，test 门判「无台账外新增失败」）",
+    "engine_version": "0.0.0",
+    "tickets": {
+      "28": {
+        "title": "复核默认处置改代号，公法机关简称补全",
+        "status": "COMPLETED_LOCAL",
+        "scope": "复核会话默认动作：alias 模式全轨默认代号（模型来源框不再落星号行），keep 轨不动，其余模式走原映射；人工改离机器默认的框回执 provenance=manual（checksumCandidate 保持自身标签，同值确认保留机器标签）；法院简称（二字/三字+中院、二字/三字+法院且非「人民」前缀）并入 org_court keep 规则；姓名紧邻「律师」且同句含律所改判 keep，公民代理人仍换名。actionForDetection 与非复核 scrub 先遮再发未动，现有安全门一个未删。",
+        "gates": {
+          "build": {
+            "command": "npm run build（engine 包）",
+            "exitCode": 0
+          },
+          "test": {
+            "command": "npm test（node --test --test-timeout=180000 --test-force-exit test/）",
+            "exitCode": 1,
+            "verdict": "exit 1 = 基线台账红、无台账外新增：门禁轮 runner 判 13 支命中台账；施工代理随后复跑同一命令独立验证，20 支失败名逐条比对全部在 BASELINE-REDS.json 20 支名单内、新增 0（21=fail 计数含 1 个整文件失败名，runner 谓词本就排除 .test.ts 整文件名）"
+          },
+          "bench": {
+            "command": "npm run bench",
+            "exitCode": 0,
+            "withinAllGates": true,
+            "overGates": []
+          },
+          "brands": {
+            "command": "施工门禁/gate.mjs brands <worktree>",
+            "exitCode": 0,
+            "hits": 0
+          },
+          "diffCheck": {
+            "command": "git diff --check",
+            "exitCode": 0
+          }
+        },
+        "test_denominator": "544 pass / 565 total（2026-12-03 施工代理复跑全量套件实测；门禁轮输出尾部被 3000 字符截断无汇总行，分母以复跑轮为准，分轮不相加）",
+        "bench_five": {
+          "source": "落盘 eval/results/perf.json 终态（19:28 写），withinAllGates=true",
+          "docxSingleFileSeconds": 6.864,
+          "memoryP95Mb": 421.832,
+          "kiloCharsP95Ms": 925.265,
+          "pdfDualP95Seconds": 1.965864,
+          "xlsxP95Seconds": 3.463214,
+          "note": "收口消息贴的 stdout（6.812/435.148/900.342/1.965381/3.425481）与落盘数不一致；bench 脚本打印即落盘同值，故消息尾部来自另一次 bench 执行（归属未考），两次均 withinAllGates=true、overGates 空。分轮不相加，记落盘终态。"
+        },
+        "targeted": "票28定向测试 review-default-code.test.ts 五支全过（28-1 复核默认代号+星号0+同口径查漏0；28-2 非复核先遮再发不变；28-3 法院简称 keep；回执诚实 manual；律师姓名 keep）；受影响既有测试批：priority/rules-canon/org-boundary/canonical-structure-gaps 31/31，oldrepo-compat 21/21，review/receipt 六文件批 67/71（4 支全在台账）；改动文件品牌字样 grep 0 命中",
+        "regression": "真件 3 份 docx（C02-04/C04-05/C05-05，机测道确认后导出）：3/3 ok、exit=0、confirmFail=0；面板与 apply 的 fullMask 动作均 0；成品星号逐份等于原件自带星号（2/0/2）→ 票28产生星号 0 处；C05-05 org_court 4 框全部 ruleOverride+keep"
+      }
+    }
   }
 }

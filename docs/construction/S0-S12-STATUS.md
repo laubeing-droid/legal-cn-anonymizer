@@ -228,3 +228,56 @@ Items recorded as adjudication/other-repo evidence only (nothing touched):
 Full-suite regression: `python -B -m pytest -q -p no:cacheprovider tests` →
 **289 passed / 0 failed** (`reports/v42/regression.xml`; 248 baseline + 41
 new). `git diff --check` clean per wave.
+
+## 票28 (post-race ticket 28: 复核默认处置改代号，公法机关简称补全) — 2026-12-03
+
+Baseline `c259901` on branch `w2a-postrace`; work done on the uncommitted
+ticket-28 increments (review-session default, court short-form rule,
+lawyer-name keep window + 5 targeted tests), five gates run by the pipeline,
+ledger and local commit recorded here. Baseline reds live in
+`docs/construction/BASELINE-REDS.json` (20 entries); the test gate predicate
+is "no failures outside that ledger".
+
+**Change scope.** Review-session default action: in alias mode every active
+track now proposes a code (model-source spans no longer land as star rows);
+keep-track spans stay keep; other modes keep the pre-28 mapping. A span whose
+action the human moved away from the machine proposal is receipted as
+`manual` (checksum candidates keep their own honest label; same-value
+annotations keep the machine label). Court short forms (2–3 chars + 中院,
+2–3 chars + 法院 not preceded by 人民) join the org_court keep rule. A name
+directly bound to 律师 inside a sentence naming a law firm stays keep;
+citizen-agent names still replace. `actionForDetection` and the non-review
+scrub mask-first path are untouched; no safety gate removed.
+
+**Five gates (pipeline round, exit codes):** build=0; test=1 (13 ledger-known
+reds hit, 0 outside the ledger); bench=0; brands=0 (zero hits);
+`git diff --check`=0.
+
+**Test denominator:** 544 pass / 565 total (2026-12-03, construction agent
+re-run of the same full-suite command; the gate round's captured output tail
+was truncated without summary lines, so the denominator is recorded from the
+re-run — rounds are never summed). Re-run failure check: 20 counted failure
+names, every one inside the 20-entry baseline ledger, 0 new (fail=21 includes
+one whole-file failure name that the predicate excludes).
+
+**Bench (final on-disk numbers, withinAllGates=true, overGates=[]):**
+docx single file 6.864 s; memory RSS p95 421.832 MB; kilo-char p95
+925.265 ms; PDF dual p95 1.965864 s; xlsx p95 3.463214 s. Note: the
+close-out message quoted stdout from an earlier bench execution in the same
+window (6.812 / 435.148 / 900.342 / 1.965381 / 3.425481) — the script prints
+exactly what it writes, so those came from a different run whose on-disk
+result was overwritten; both runs were within all gates. Final on-disk state
+is recorded here.
+
+**Targeted checks:** ticket-28 test file 5/5 (review default = code with zero
+stars and zero same-caliber residuals in text + docx export; non-review scrub
+mask-first unchanged; court short forms keep, full names unchanged, keep beats
+model org; honest manual receipt; lawyer-name keep window). Affected existing
+batches: priority/rules/org/canonical 31/31, ticket-24 DSH service surface
+21/21, review/receipt six-file batch 67/71 (4 fails all in the ledger).
+
+**Real-document regression (3 docx deliverables, machine lane):** C02-04 /
+C04-05 / C05-05 all exported (exit 0, confirmFail 0); fullMask actions 0 in
+panel and apply counts on all three; output star count equals each original's
+native star count (2/0/2) → zero ticket-28-produced stars; C05-05 org_court
+4 boxes all ruleOverride+keep.

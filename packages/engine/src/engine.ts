@@ -386,6 +386,37 @@ function scanRoleTag(words: readonly string[], text: string, start: number): str
   return null;
 }
 
+// Ticket 28 (owner ruling ⑤: court actors and lawyers are never renamed). A
+// name span bound to the 律师 role word — nothing but role connectors between
+// the name and 律师 — inside a sentence that names a law firm, is the lawyer
+// identification apposition and stays keep-track. Citizen-agent names (no law
+// firm in the sentence) keep their replace track per the field universe. The
+// window is deliberately tight, and under-keep is the fail-safe direction: a
+// missed lawyer name still only proposes a code the reviewer can keep, while
+// a wrongly kept party name would under-protect the non-review scrub path.
+const SENTENCE_BREAKS = "。！？；\n\r";
+
+function lawyerNameKeep(text: string, span: { start: number; end: number }): boolean {
+  let sentenceStart = 0;
+  for (let i = span.start - 1; i >= 0; i -= 1) {
+    if (SENTENCE_BREAKS.includes(text[i]!)) {
+      sentenceStart = i + 1;
+      break;
+    }
+  }
+  let sentenceEnd = text.length;
+  for (let i = span.end; i < text.length; i += 1) {
+    if (SENTENCE_BREAKS.includes(text[i]!)) {
+      sentenceEnd = i;
+      break;
+    }
+  }
+  if (!text.slice(sentenceStart, sentenceEnd).includes("律师事务所")) return false;
+  let head = span.end;
+  while (head < text.length && ROLE_CONNECTORS.includes(text[head]!)) head += 1;
+  return text.startsWith("律师", head);
+}
+
 // Station-3 priority chain, minimal deterministic merge: deterministic rule
 // hits win overlaps (ruleOverride — a rule hit always protects, and a
 // structured rule always beats the model), NER fills the rest with the honest
@@ -524,7 +555,7 @@ export function createEngine(options: EngineOptions = {}): Engine {
       start: span.start,
       end: span.end,
       type: span.type,
-      track: span.track,
+      track: span.type === "name" && span.track !== "keep" && lawyerNameKeep(text, span) ? "keep" : span.track,
       provenance: span.provenance,
       sourceSpans: span.sourceSpans,
       reviewRequired: span.reviewRequired,

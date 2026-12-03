@@ -14,9 +14,9 @@
 // The session is engine-free (unit-testable without a model): apply goes
 // through the server layer, which calls engine.scrubText(text, {plan}).
 
-import { type Action, type Mode } from "../modes.ts";
+import { actionFor, type Action, type Mode } from "../modes.ts";
 import { loadCanon, type Canon } from "../rules/canon.ts";
-import { actionForDetection, roleTagFor, type DetectResult, type DetectedSpan, type RenderPlan, type RenderPlanSpan, type SpanProvenance } from "../engine.ts";
+import { roleTagFor, type DetectResult, type DetectedSpan, type RenderPlan, type RenderPlanSpan, type SpanProvenance } from "../engine.ts";
 import { CodeLedger, type SurfaceKey } from "../ledger/ledger.ts";
 import { ReviewArchive } from "./archive.ts";
 import { REVIEW_STATE_SCHEMA } from "./types.ts";
@@ -295,7 +295,7 @@ export class ReviewSession {
         span.provenance,
         span.ruleId,
         span.role,
-        actionForDetection(this.mode, span),
+        this.reviewDefaultActionFor(span),
       );
       views.push({ ...view, ...(span.reason !== undefined ? { reason: span.reason } : {}), sourceSpans: span.sourceSpans, reviewRequired: span.reviewRequired, score: span.score, entropy: span.entropy });
     });
@@ -477,9 +477,22 @@ export class ReviewSession {
 
   private defaultActionFor(index: number): Action {
     if (index < this.detected.length) {
-      return actionForDetection(this.mode, this.detected[index]!);
+      return this.reviewDefaultActionFor(this.detected[index]!);
     }
     return this.state.patches[index - this.detected.length]!.action;
+  }
+
+  /** Ticket 28 (R12): in alias mode the review default proposes codes for
+   *  every active track — model-source spans must not land as star rows in
+   *  代号模式; rule hits already proposed codes there, so this only rescues the
+   *  model tier. Other modes keep the pre-28 review default (partial ->
+   *  partialMask, full -> fullMask, blank -> erase): the masked/partial-mode
+   *  restore contracts stay irreversible. actionForDetection itself is
+   *  untouched — the non-review scrub path still masks first. */
+  private reviewDefaultActionFor(span: DetectedSpan): Action {
+    if (span.track === "keep") return "keep";
+    if (this.mode === "alias") return "code";
+    return actionFor(this.mode, span.track);
   }
 
   /** Box-select patch (框选补标): a human-marked span with an explicit
@@ -566,6 +579,25 @@ export class ReviewSession {
   /** Compile the reviewed decisions into the render plan for the engine.
    *  The plan is sorted by start (patches may sit before detected spans) —
    *  the writeback consumes sorted disjoint spans. */
+  /** Ticket 28 (回执诚实): a span whose action the human moved away from the
+   *  machine's review proposal is receipted as "manual" — never masquerading
+   *  as a machine confirmation. Same-value annotations keep the machine
+   *  label; checksumCandidate spans keep their own human-decision label
+   *  (the ticket-F3 receipt contract); box-select patches are "manual" from
+   *  the start. */
+  private receiptProvenance(view: ReviewSpanView): SpanProvenance {
+    const detected = view.index < this.detected.length ? this.detected[view.index] : undefined;
+    if (
+      detected !== undefined &&
+      this.state.actions.has(view.index) &&
+      detected.provenance !== "checksumCandidate" &&
+      view.action !== this.reviewDefaultActionFor(detected)
+    ) {
+      return "manual";
+    }
+    return view.provenance;
+  }
+
   buildPlan(): RenderPlan {
     const views = this.spansView().filter((view) => view.status === "active");
     const spans: RenderPlanSpan[] = views.map((view) => ({
@@ -573,7 +605,7 @@ export class ReviewSession {
       end: view.end,
       type: view.type,
       action: view.action,
-      provenance: view.provenance,
+      provenance: this.receiptProvenance(view),
       sourceSpans: view.sourceSpans,
       reviewRequired: view.reviewRequired,
       score: view.score,

@@ -823,7 +823,13 @@ rules:
     pattern: '[A-Z][A-Za-z0-9&.,''\- ]{1,40}?(?:Ltd\.?|Limited|LLC|L\.L\.C\.|Inc\.?|Corp\.?|Corporation|Company|Co\.,?\s?Ltd\.?|PLC|LLP|GmbH|S\.A\.|B\.V\.)(?=[\s，。；、）)"''【】]|$)'
   - id: org.court
     category: org_court
-    pattern: '最高人民法院|高级人民法院|中级人民法院|人民法院|军事法院|海事法院|知识产权法院|金融法院|铁路运输法院|互联网法院'
+    # Ticket 28 (R08): short court forms 「place+中院」「place+法院」 are the same
+    # public-law keep class. The 法院 short form carries a (?<!人民) guard:
+    # regex leftmost semantics would otherwise let 「区人民+法院」 start one
+    # character before the full name 人民法院 and swallow the district char
+    # (the canon fixture regression); real short forms (泉山县中院 /
+    # 临江市法院) never have 人民 before 法院, so they are unaffected.
+    pattern: '最高人民法院|高级人民法院|中级人民法院|人民法院|军事法院|海事法院|知识产权法院|金融法院|铁路运输法院|互联网法院|[\u4e00-\u9fa5]{2,3}中院|[\u4e00-\u9fa5]{2,3}(?<!人民)法院'
   - id: org.procuratorate
     category: org_procuratorate
     pattern: '最高人民检察院|人民检察院|检察院'
