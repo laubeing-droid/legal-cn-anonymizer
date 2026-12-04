@@ -1073,6 +1073,50 @@
     "targeted": "36-面板契约：ticket36-panel.test.ts 6/6（票28–30 接口入口全命中、5 个来源标签、票30 拦截条 3 契约串、票32 图片区 6 标记、走查增补 4 条、「一键全部/confirm_all」0 命中、gi 解析断言）；受影响面源码直跑两轮 37/37（ticket36-panel 6 + review-loop 12 + writing-propagation + block-detail + review-default-code + transcript-review）；tsc --noEmit 退出码 0。合成件全流程浏览器走查（Playwright+本机 chromium，dist/cli/lca.js 起真实 CLI）15/15：juscite 令牌底色 rgb(248,248,248)、8 实体逐实体确认 8 次到全部已确认、签署对话框具名输出、导出落盘 1741B、applied=true、9 框确认全绿；成品口径金额 2 处/日期 2 处原样、电话与身份证 0 残留、法院名保留、4 个可读代号。窗格拖宽实测：2 拖柄 526/526px→759/677px、localStorage 持久化。处理中可停止缝测：renderDocument 2.5s 期间停止 → 200 {stopping:true}、apply 422 review_session_closed、零产出未定稿无 apply 事件；空闲停止不回归。改动文件品牌字 grep 0 命中。存量对照：git stash 后 HEAD 复跑 review-loop 两测同样失败（夹具入库触发库排他检查、review_patch_overlap 未具名），证明确属存量欠账后本票内修复（夹具移出 vault 根、具名码补集），断言未动。",
     "regression": "真件 4 份文本面板人工走通（Playwright 驱动真实面板页，逐实体确认+图区确认规则同面板）：C02-04 61框/23实体/确认23次→导出成功成品1237819B applied；C04-05 21框/6实体→成品1305637B applied；C05-05 56框/12实体→成品115900B applied（gi 修复后复跑仍绿）；C03-01 196框/69实体→gi 修复后 69/69 全确认、签署解锁、apply 被交付门具名拦截「交付检查：规则残留 2 处 门：privacy=fail」按 §1 记②正确拦截（面板侧流程走通；拦截根因=scope 末段所述存量 verify 层问题，非本票范围，未擅动）。真件驱动走查脚本与产物留竞赛工作区 temp，原文未进仓、未进返回。"
    },
+   "37": {
+    "title": "真实文书回归道，盲测第二轮",
+    "status": "COMPLETED_LOCAL",
+    "engine_version": "0.0.0",
+    "scope": "回归道票：产品仓零改动（施工期间工作树干净，五门在干净树上过）。真实文书 50 份双轨回归：机测道（接受全部机器建议后导出）①=15 ②=29 ③=6；新增实体道第二轨驱动（竞赛区工具，逐实体确认+处置候选改处置+票34 页处置规则）跑 10 份人工道（旧4+新6分层）=9/10 导出、6/10 动作预算内。安全门核验 3 真件+合成件未确认直接导出全拦（文本 422 带候选 99/7、视觉 409），git 核对具名门码全部在场无删门。第二轮盲测页 9 份产出（甲乙=机测道/实体道，洗牌+钥匙文件，评分归业主）。按清理记录暂留节移回收站：50 份原件副本与三份清单；回收站含 3 个与比赛无关个人文件故未清空、已记录。工具修正全在竞赛区（分类器 doc97 具名族归②/视觉道文本比对口径、门检视觉件输出扩展名、渲染超宽页降 dpi），产品源码一行未碰。",
+    "gates": {
+     "build": {
+      "command": "npm run build（engine 包）",
+      "exitCode": 0
+     },
+     "test": {
+      "command": "npm test（node --test --test-timeout=180000 --test-force-exit test/）",
+      "exitCode": 1,
+      "verdict": "exit 1 = 7 支基线台账红（BASELINE-REDS.json）、无新增失败（门禁轮；收尾串行复跑 14 支失败名逐条比对全部在台账 20 支名单内、新增 0，见 test_denominator）"
+     },
+     "bench": {
+      "command": "npm run bench",
+      "exitCode": 0,
+      "withinAllGates": true,
+      "overGates": []
+     },
+     "brands": {
+      "command": "施工门禁/gate.mjs brands <worktree>",
+      "exitCode": 0,
+      "hits": 0
+     },
+     "diffCheck": {
+      "command": "git diff --check",
+      "exitCode": 0
+     }
+    },
+    "test_denominator": "615 pass / 629 total，14 fail（2026-12-04 收尾施工代理串行复跑实测：npm run test:serial，即 node --test --test-concurrency=1 --test-timeout=180000 --test-force-exit test/；本轮汇总块实际落盘：ℹ tests 629 / ℹ pass 615 / ℹ fail 14；14 支失败名逐条比对全部在 BASELINE-REDS.json 20 支名单内、新增 0。门禁并发轮 7 支、串行轮 14 支同为台账内欠账，轮间差异与前票同型如实记。分轮不相加，只记本轮最终数）",
+    "bench_five": {
+     "source": "门禁 bench 轮输出（withinAllGates=true、overGates=[]，与 eval/results/perf.json 终态一致）",
+     "docxSingleFileSeconds": 6.698,
+     "memoryP95Mb": 429.27,
+     "kiloCharsP95Ms": 881.029,
+     "pdfDualP95Seconds": 1.940572,
+     "xlsxP95Seconds": 3.37478,
+     "note": "五数全门内（docx≤10、内存 730 只留数比较不阻断、千字≤2000、PDF≤20、xlsx≤30）。分轮不相加，记本轮终数。"
+    },
+    "targeted": "安全门：C01-03/C01-04（422 review_confirmation_required，候选 99/7）、C04-03（409 visual_all_pages_must_be_confirmed）+ 合成件 T37-01 全拦；C06-03 因 40 分钟无面板无法作门检样本。git 无删门核对：工作树干净（HEAD 0f23e35），全部具名门码在源码在场。合成件自测：实体道导出成功、泄露 0、金额日期保留、异常页处置后导出、动作数≤实体+5。C06-03 空载复测 2426s 达 40 分钟上限仍无面板 URL（>2400s）。",
+    "regression": "机测道 50/50：①15 ②29 ③6。按格式 pdf-scan 12（①1②11③0）、pdf-text 4（①2②2）、docx 15（①7②5③3）、doc 16（①4②10③2）、xlsx 1（③1）、jpg 2（①1②1）。②全部带明细（具名码/页数/残差计数），含 S02–S05 doc97 具名拒绝。③=6：5 份 review_document_writeback_failed（响应体仅错误码无明细，5/5 复现，stderr 干净）+ C06-03 超时。收口线 12 条中 7 条不过（③=0、docx≥13/15、doc≥10/16、文本PDF 4/4、xlsx①=1、47页扫描≤180s 实测 498s、xlsx≤180s 实测 >2400s）；扫描 PDF 12 全①②、图片 2 全①②、安全门、盲测页产出 4 条过。人工道 9/10 导出（S09 在票34 处置规则下被视觉残留门拦下）、预算内 6/10（超预算全为视觉件，逐框剔除每框一次点击所致）。双道可读文本成品星号 0 查漏 0（视觉道成品无文字层，由产品视觉门兜底，口径已在回归表注明）。回归表与盲测页在竞赛工作区，原文未进产品仓。"
+   },
    "30v": {
     "title": "拦截必须带可操作明细（视觉半）",
     "status": "COMPLETED_LOCAL",

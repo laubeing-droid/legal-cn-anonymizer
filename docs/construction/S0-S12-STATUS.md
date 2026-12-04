@@ -1196,3 +1196,14 @@ in this ticket). Walk scripts and artifacts stay in the race workspace temp;
 no original text entered the repo or the report.
 
 **Engine version:** 0.0.0.
+## 票37 (post-race ticket 37: 真实文书回归道，盲测第二轮) — 2026-12-04
+
+回归道票，产品仓零改动（施工期间工作树干净，五门在干净树上过）。真实文书 50 份双轨回归：机测道（接受全部机器建议后导出）①=15 ②=29 ③=6——扫描 PDF 12 份全①②、图片 2 份全①②；文本件 docx 7/15、doc 4/16、文本 PDF 2/4、xlsx 0/1。③=6：5 份 review_document_writeback_failed（确认后 apply 5/5 复现，响应体仅错误码无任何可操作明细，stderr 干净）+ C06-03 xlsx 超时。新增实体道第二轨（竞赛区工具：逐实体确认+处置候选改处置+票34 页处置规则）跑 10 份人工道：9/10 导出、6/10 动作预算内（超预算 4 份全为视觉件，逐框剔除每框一次点击动作随框数线性涨）；S09 在票34 处置规则下仍被视觉残留门拦下未导出。安全门核验：C01-03/C01-04 未确认直接导出 422 review_confirmation_required（候选 99/7）、C04-03 视觉面板 409 visual_all_pages_must_be_confirmed、合成件全拦；git 核对工作树干净、全部具名门码在源码在场，无删门。第二轮盲测页 9 份产出（甲乙=机测道/实体道成品，洗牌+钥匙文件，评分归业主；S09 缺实体道成品缺位、xlsx 位无①可取空缺，均如实记）。C06-03 空载复测 2426s 达 40 分钟上限仍无面板 URL（>2400s）；S08 47 页扫描进面板 498s（门 180s）。收口线 12 条中 7 条不过，三类产品侧缺陷（writeback 无明细集群、xlsx 打不开面板、扫描面板进入慢）已在回归表对账。双道可读文本成品星号 0、查漏 0（视觉道成品无文字层由产品视觉门兜底，口径注明）。工具修正全在竞赛区（分类器 doc97 具名族归②与视觉道文本比对口径、门检视觉件输出扩展名、渲染超宽页降 dpi），产品源码一行未碰。按清理记录暂留节移回收站：50 份原件副本与三份清单；回收站含 3 个与比赛无关个人文件故未清空、已记录。原文未进产品仓与本表。
+
+**Gates:** build exit 0；test exit 1 = 7 支基线台账红（BASELINE-REDS.json）、无新增失败；bench exit 0（withinAllGates=true、overGates=[]）；brands 0 命中；diff --check exit 0。
+
+**Test denominator:** 615 pass / 629 total，14 fail（收尾施工代理串行复跑实测 npm run test:serial；14 支失败名逐条比对全部在台账 20 支名单内、新增 0。门禁并发轮 7 支、串行轮 14 支同为台账内欠账，轮间差异与前票同型如实记。分轮不相加，只记本轮最终数）。
+
+**Bench five:** docxSingleFileSeconds 6.698、memoryP95Mb 429.27、kiloCharsP95Ms 881.029、pdfDualP95Seconds 1.940572、xlsxP95Seconds 3.37478——五数全门内。
+
+**Engine version:** 0.0.0.
