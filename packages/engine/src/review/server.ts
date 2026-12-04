@@ -31,7 +31,10 @@ const MAX_BODY_BYTES = 1_000_000;
 // 票32: the embedded-image flow reuses the visual track's codes verbatim.
 function publicReviewError(error:unknown):string {
  const code=error instanceof Error?error.message.split(':',1)[0]!:'';
- return new Set(['review_unknown_op','review_bad_action','review_unknown_type','review_bad_span_index','review_bad_patch_range','review_unknown_group','review_confirmation_required','review_applied','review_already_exempt','review_not_exempt','review_already_dropped','review_undo_empty','review_redo_empty','review_apply_busy','review_already_applied','review_session_closed','review_body_too_large','review_semantic_findings_require_resolution','delivery_blocked','review_cross_part_span','review_document_parser_drift','review_document_part_verification_failed','review_document_writeback_failed','visual_page_invalid','visual_revision_stale','visual_preview_stale','visual_actual_preview_required','visual_box_invalid','visual_box_missing','visual_operation_invalid','visual_all_pages_must_be_confirmed','visual_perception_models_required','visual_perception_residual_requires_review','visual_ocr_legal_facts_changed','visual_pixel_dimensions_changed','visual_perception_already_ready','docx_image_review_empty','docx_image_encode_unsupported','docx_image_part_undecodable']).has(code)?code:'review_request_failed';
+ // 票36: review_patch_overlap joins the named set — the overlapping-patch
+ // refusal is a named, human-actionable interception (票30 contract), it was
+ // the one patch error falling back to review_request_failed.
+ return new Set(['review_unknown_op','review_bad_action','review_unknown_type','review_bad_span_index','review_bad_patch_range','review_patch_overlap','review_unknown_group','review_confirmation_required','review_applied','review_already_exempt','review_not_exempt','review_already_dropped','review_undo_empty','review_redo_empty','review_apply_busy','review_already_applied','review_session_closed','review_body_too_large','review_semantic_findings_require_resolution','delivery_blocked','review_cross_part_span','review_document_parser_drift','review_document_part_verification_failed','review_document_writeback_failed','visual_page_invalid','visual_revision_stale','visual_preview_stale','visual_actual_preview_required','visual_box_invalid','visual_box_missing','visual_operation_invalid','visual_all_pages_must_be_confirmed','visual_perception_models_required','visual_perception_residual_requires_review','visual_ocr_legal_facts_changed','visual_pixel_dimensions_changed','visual_perception_already_ready','docx_image_review_empty','docx_image_encode_unsupported','docx_image_part_undecodable']).has(code)?code:'review_request_failed';
 }
 
 // 票30 (拦截必须带可操作明细，文本半): the structured interception detail.
@@ -214,9 +217,18 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
   let sessionClosed = false;
   // 票32: the panel state carries the embedded-image section when the
   // document has one (reviewed-original text state is unchanged).
-  const stateView = (): ReviewSnapshot & { images?: ReturnType<DocxImageReview["snapshot"]>["images"] } => {
+  // 票36: the sign dialog names the output location before apply — the same
+  // loopback-only value the apply receipt already carried.
+  const stateView = (): ReviewSnapshot & {
+    images?: ReturnType<DocxImageReview["snapshot"]>["images"];
+    outPath: string;
+  } => {
     const snapshot = session.snapshot();
-    return options.images === undefined ? snapshot : { ...snapshot, images: options.images.snapshot().images };
+    return {
+      ...snapshot,
+      outPath: options.outPath,
+      ...(options.images === undefined ? {} : { images: options.images.snapshot().images }),
+    };
   };
   const apply = async (): Promise<unknown> => {
     if (applying) throw new Error("review_apply_busy");
@@ -332,9 +344,13 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
         return;
       }
       if (url === "/api/shutdown") {
-        if (applying) { sendJson(res, 422, { error: "review_apply_busy" }); return; }
+        // 票36 (处理中可停止): a stop during the apply window closes the
+        // session NOW; the in-flight apply fails closed at the pre-publish
+        // seam below — named review_session_closed, nothing approved,
+        // nothing published, nothing marked applied (decisions stay
+        // archived). The response says whether an apply was still running.
         sessionClosed = true;
-        sendJson(res, 200, { ok: true });
+        sendJson(res, 200, applying ? { ok: true, stopping: true } : { ok: true });
         server.close();
         return;
       }

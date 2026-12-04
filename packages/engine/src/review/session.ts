@@ -74,6 +74,11 @@ export interface ReviewSpanView {
   /** Allocated code for active code-action spans (edited in the panel). */
   code: string | null;
   role: string | null;
+  /** 票36 (按实体确认粒度): false while the span still lacks its per-span
+   *  human confirm event (the ticket-29 watermark). Exempt/dropped spans and
+   *  confirmed actives are true. View-only: the gate itself stays
+   *  pendingConfirmationFrames / assertReviewComplete, byte-for-byte. */
+  confirmed?: boolean;
 }
 
 export interface ReviewGroup {
@@ -242,7 +247,14 @@ export class ReviewSession {
    * its exact contract. */
   pendingConfirmationFrames(): { index: number; start: number; end: number }[] {
     const events = this.archive.eventsView();
-    const changed = events.findLast(event => event.kind !== "confirm")?.seq ?? 0;
+    // 票36 fix over the ticket-29 watermark: the confirm_group MARKER (and
+    // every later batch marker) must not shadow earlier batches' per-span
+    // confirms — with two or more groups the old "last non-confirm event"
+    // watermark made every prior batch count as unconfirmed again and the
+    // entity walk could never complete. The watermark is the last decision
+    // that is neither a confirm nor a group marker; any annotate/exempt/
+    // drop/patch/undo after a batch still invalidates its confirms.
+    const changed = events.findLast(event => event.kind !== "confirm" && event.kind !== "confirm_group")?.seq ?? 0;
     return this.spansView()
       .filter(view => view.status === "active")
       .filter(view => !events.some(event => event.seq > changed && event.actor === "human" && event.kind === "confirm" && event.target?.index === view.index && event.target.start === view.start && event.target.end === view.end))
@@ -379,7 +391,13 @@ export class ReviewSession {
   }
 
   snapshot(): ReviewSnapshot {
-    const spans = this.spansView();
+    // 票36: decorate each span with its confirmation state so the
+    // entity-granular panel can show 待确认/已确认 honestly, without
+    // re-deriving the ticket-29 watermark in page script. A frozen (applied)
+    // session has no pending frames — the apply event is the watermark and
+    // nothing can be edited anymore.
+    const pending = this.applied ? new Set<number>() : new Set(this.pendingConfirmationFrames().map((frame) => frame.index));
+    const spans = this.spansView().map((view) => ({ ...view, confirmed: !pending.has(view.index) }));
     return {
       schemaVersion: REVIEW_STATE_SCHEMA,
       matterId: this.matterId,

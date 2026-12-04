@@ -1,136 +1,383 @@
-// Review panel page (ticket 6): a single self-contained HTML page (no
-// external assets, offline-capable) served by the local review server. The
-// layout follows the reference review UI: original text with highlighted
-// spans on the left, grouped hit panel with per-hit disposition / code edit /
-// locate / exempt / remove on the right, code table with inline editing, an
-// undo/redo toolbar and an apply step. The page talks to the same-origin
-// local server only; mutating posts carry the write-origin guard header.
+// Review panel page (ticket 36): the standalone local review UI, landed from
+// the audited 脱敏复核台 prototype (Juscite v3 tokens, entity-granular
+// review). Single self-contained HTML page (no external assets, offline) —
+// served by the local review server at "/"; it talks to the same-origin JSON
+// API only and mutating posts carry the write-origin guard header.
+//
+// Mapping from the prototype to this page (decisions recorded in ticket 36):
+//   确认粒度   by entity, expandable per occurrence (ticket-29 confirm_group
+//              is the backend; the card confirms the entity, the expanded
+//              rows address single occurrences).
+//   默认处置   identity information defaults to codes — the page only renders
+//              the machine default the session already proposes (ticket 28).
+//   一键全部确认 not built (deliberately absent, as in the prototype).
+//   来源标签   the page shows 规则/模型/默认遮/同写法传播/人工 directly from
+//              the provenance field (writingPropagation is the new value).
+//   落地形态   this standalone local page; the DSH panel comes later and
+//              dsh.ts is untouched.
+// The prototype's entry/processing stages belong to the CLI run (the review
+// server starts with detection already done), so the page opens in review;
+// the honest in-page processing window is the apply/export step, which can
+// be stopped (server closes the session fail-closed before publishing).
+// Walkthrough additions landed here: per-type default disposition, the code
+// table as a table, resizable panes, stop during processing. Search-to-mark
+// and change-type are deliberately deferred; historical matter codes are not
+// in scope. Ticket-30 interception detail (banner + jump), ticket-32 embedded
+// images and box-select patching keep their contracts verbatim.
 
 export const PANEL_HTML = `<!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>复核面板</title>
+<title>材料脱敏 · 复核台</title>
 <style>
-  :root { --line:#d8dee6; --bg:#f7f8fa; --accent:#2563eb; --warn:#b45309; --ok:#047857; }
-  * { box-sizing: border-box; }
-  body { margin:0; font: 14px/1.5 "Segoe UI","Microsoft YaHei",sans-serif; color:#1f2937; background:var(--bg); }
-  header { display:flex; gap:12px; align-items:center; padding:8px 14px; background:#fff; border-bottom:1px solid var(--line); position:sticky; top:0; z-index:5; }
-  header b { font-size:15px; }
-  header .spacer { flex:1; }
-  button { border:1px solid var(--line); background:#fff; border-radius:6px; padding:4px 10px; cursor:pointer; font:inherit; }
-  button:hover { border-color:var(--accent); color:var(--accent); }
-  button:disabled { opacity:.45; cursor:not-allowed; }
-  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
-  main { display:grid; grid-template-columns: minmax(0,1fr) 420px; gap:0; height: calc(100vh - 45px); }
-  #textwrap { overflow:auto; padding:16px; border-right:1px solid var(--line); position:relative; }
-  #block-banner { position:sticky; top:0; z-index:4; background:#fef2f2; border:1px solid #fca5a5; color:#991b1b; border-radius:8px; padding:8px 12px; margin-bottom:10px; display:flex; flex-direction:column; gap:4px; }
-  #block-banner .btitle { font-weight:600; }
-  #block-banner a.cand { color:var(--accent); cursor:pointer; text-decoration:underline; font-size:12px; width:fit-content; }
-  .rangemark { background:#fde68a; outline:2px solid var(--warn); }
-  #text { white-space:pre-wrap; font: 15px/1.9 Georgia,"Songti SC",SimSun,serif; }
-  .hit { border-radius:3px; padding:0 1px; cursor:pointer; outline:1px solid transparent; }
-  .hit.code { background:#dbeafe; outline-color:#93c5fd; }
-  .hit.partialMask, .hit.fullMask, .hit.erase { background:#fee2e2; outline-color:#fca5a5; }
-  .hit.keep { background:#e5e7eb; outline-color:#cbd5e1; }
-  .hit.exempt { background:#fef3c7; outline-color:#fcd34d; }
-  .hit.focused { outline:2px solid var(--accent); background:#bfdbfe; }
-  .hit.selected { background:#93c5fd; outline:2px solid var(--accent); }
-  #selbar { position:sticky; bottom:10px; margin-top:12px; background:#fff; border:1px solid var(--line); border-radius:8px; padding:8px 10px; display:flex; gap:8px; align-items:center; box-shadow:0 2px 8px rgba(0,0,0,.08); }
-  #selbar select { font:inherit; }
-  aside { overflow:auto; padding:12px; display:flex; flex-direction:column; gap:12px; }
-  .panel { background:#fff; border:1px solid var(--line); border-radius:8px; }
-  .panel h3 { margin:0; padding:8px 12px; border-bottom:1px solid var(--line); font-size:13px; display:flex; gap:8px; align-items:center; }
-  .panel h3 .n { color:#6b7280; font-weight:normal; }
-  .panel .body { padding:8px 12px; max-height:40vh; overflow:auto; }
-  .group { margin-bottom:10px; }
-  .group > .ghead { font-weight:600; color:#374151; padding:2px 0; }
-  .hitrow { display:flex; flex-direction:column; gap:4px; border:1px solid var(--line); border-radius:6px; padding:6px 8px; margin:4px 0; background:#fafafa; }
-  .hitrow .meta { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
-  .hitrow .surface { font-weight:600; }
-  .hitrow .offs { color:#9ca3af; font-size:12px; }
-  .hitrow .badge { font-size:12px; border-radius:10px; padding:1px 8px; background:#e5e7eb; }
-  .hitrow.exempt { background:#fef9c3; }
-  .hitrow .ops { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
-  .hitrow input { font:inherit; border:1px solid var(--line); border-radius:4px; padding:2px 6px; width:120px; }
-  #images .imgblock { border:1px solid var(--line); border-radius:6px; padding:8px; margin-bottom:10px; background:#fafafa; }
-  #images canvas { width:100%; height:auto; display:block; border:1px solid var(--line); background:#fff; touch-action:none; cursor:crosshair; }
-  #images img.cand { width:100%; height:auto; display:block; border:1px solid var(--line); background:#fff; margin-top:6px; }
-  #images .imgmeta { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:6px 0; }
-  table { border-collapse:collapse; width:100%; font-size:13px; }
-  th, td { border-bottom:1px solid var(--line); padding:4px 6px; text-align:left; }
-  td input { font:inherit; border:1px solid var(--line); border-radius:4px; padding:2px 6px; width:130px; }
-  a.loc { color:var(--accent); cursor:pointer; text-decoration:underline; font-size:12px; }
-  #events .evt { font-size:12px; color:#4b5563; padding:2px 0; border-bottom:1px dashed #e5e7eb; }
-  #applyresult { padding:12px; }
-  #applyresult pre { white-space:pre-wrap; background:#0f172a; color:#e2e8f0; padding:12px; border-radius:8px; max-height:40vh; overflow:auto; }
-  #applyresult .nums { display:flex; gap:14px; flex-wrap:wrap; margin-bottom:10px; }
-  .muted { color:#6b7280; }
-  .err { color:#b91c1c; font-size:12px; margin-top:4px; }
+/* 令牌取自 design-system/juscite.md（Juscite v3 · 2026-11-28） */
+:root{
+  color-scheme:light;
+  --font-ui:MiSans,"MiSans L3","Microsoft YaHei UI","PingFang SC","Noto Sans CJK SC",ui-sans-serif,system-ui,sans-serif;
+  --font-mono:SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New",MiSans,"MiSans L3","Microsoft YaHei UI","PingFang SC","Noto Sans CJK SC",ui-monospace,monospace;
+  --accent:var(--primary);
+  --fs-base:14px; --fs-sm:12px; --fs-xs:10px; --fs-caption:13px; --fs-lg:16px; --fs-xl:18px;
+  --sp-unit:4px; --sp-inline:8px; --sp-compact:12px; --sp-panel:16px; --sp-section:20px; --sp-section-wide:24px;
+  --radius-sm:4px; --radius-md:6px; --radius-lg:8px; --radius-xl:12px; --radius-2xl:16px;
+  --motion-control:150ms; --motion-float:100ms;
+  --ease-control:cubic-bezier(0.4,0,0.2,1);
+  --primary:#000000; --primary-foreground:#FFFFFF;
+  --background:#F8F8F8; --header:#FFFFFF; --sidebar:#F0F0F0;
+  --surface:rgba(13,13,13,0.03); --hover:rgba(13,13,13,0.05); --card:#FFFFFF; --secondary:#E6E6E6;
+  --text:#171717; --text-muted:rgba(23,23,23,0.70); --text-faint:rgba(23,23,23,0.40);
+  --border:rgba(13,13,13,0.10); --border-hover:rgba(13,13,13,0.15);
+  --tag:#E6E6E6;
+  --confirmation:#EAF7EE; --on-confirmation:#166B32;
+  --success:#1E8A3E;
+  --warning-surface:rgba(224,123,0,0.12); --on-warning-surface:#914E00;
+  --danger:#E03131; --danger-surface:rgba(224,49,49,0.10); --on-danger-surface:#B42020;
+  --find-highlight:#FFF4EB; --find-highlight-active:#FFB26B;
+  --tooltip:#F0F0F0; --tooltip-text:#0D0D0D;
+  --shadow-xs:0 1px 2px 0 rgb(0 0 0 / 5%);
+  --shadow-md:0 4px 6px -1px rgb(0 0 0 / 10%),0 2px 4px -2px rgb(0 0 0 / 10%);
+  --scrim:rgb(0 0 0 / 30%);
+}
+html[data-theme="dark"]{
+  color-scheme:dark;
+  --primary:#FFFFFF; --primary-foreground:#000000;
+  --background:#161616; --header:#202020; --sidebar:#161616;
+  --surface:rgba(255,255,255,0.05); --hover:rgba(255,255,255,0.05); --card:#2B2B2B; --secondary:#363636;
+  --text:#F5F5F5; --text-muted:rgba(212,212,212,0.60); --text-faint:rgba(212,212,212,0.30);
+  --border:rgba(255,255,255,0.10); --border-hover:rgba(255,255,255,0.15);
+  --tag:#363636;
+  --confirmation:rgba(70,191,114,0.16); --on-confirmation:#87D9A4;
+  --success:#46BF72;
+  --warning-surface:rgba(255,138,48,0.16); --on-warning-surface:#FFA159;
+  --danger:#FF5C5C; --danger-surface:rgba(255,92,92,0.16); --on-danger-surface:#FF8585;
+  --find-highlight:#542500; --find-highlight-active:#FF8A30;
+  --tooltip:#2B2B2B; --tooltip-text:#F8F8F8;
+  --shadow-md:0 4px 6px -1px rgb(0 0 0 / 10%),0 2px 4px -2px rgb(0 0 0 / 10%);
+}
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--background);color:var(--text);font-family:var(--font-ui);font-size:var(--fs-base);line-height:1.5;-webkit-font-smoothing:antialiased}
+h1,h2,h3,p,ul,ol,dl,dd,figure{margin:0}
+ul,ol{padding:0;list-style:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+button:disabled{cursor:not-allowed}
+svg{flex:none;display:block}
+:focus-visible{outline:2px solid var(--text);outline-offset:2px;border-radius:var(--radius-sm)}
+.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+/* ── 按钮 ── */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--sp-unit);height:28px;padding:0 var(--sp-inline);border-radius:var(--radius-lg);font-size:var(--fs-base);font-weight:400;letter-spacing:.02em;white-space:nowrap;transition:background-color var(--motion-control) var(--ease-control),color var(--motion-control) var(--ease-control),border-color var(--motion-control) var(--ease-control),opacity var(--motion-control) var(--ease-control)}
+.btn svg{width:16px;height:16px}
+.btn:disabled{opacity:.5}
+.btn-primary{background:var(--primary);color:var(--primary-foreground)}
+.btn-primary:hover:not(:disabled){background:color-mix(in srgb,var(--primary) 80%,transparent)}
+.btn-secondary{background:var(--secondary);color:var(--text)}
+.btn-secondary:hover:not(:disabled){background:color-mix(in srgb,var(--secondary) 80%,var(--card))}
+.btn-outline{border:1px solid var(--border)}
+.btn-outline:hover:not(:disabled){border-color:var(--border-hover);background:color-mix(in srgb,var(--card) 50%,transparent)}
+.btn-ghost{color:var(--text)}
+.btn-ghost:hover:not(:disabled){background:var(--hover)}
+.btn-lg{height:32px;padding:0 var(--sp-compact)}
+.btn-danger{color:var(--on-danger-surface)}
+.btn-danger:hover:not(:disabled){background:var(--danger-surface)}
+.icon-btn{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:var(--radius-lg);color:var(--text-muted);transition:background-color var(--motion-control) var(--ease-control),color var(--motion-control) var(--ease-control)}
+.icon-btn svg{width:16px;height:16px}
+.icon-btn:hover:not(:disabled){background:var(--hover);color:var(--text)}
+.icon-btn:disabled{opacity:.4}
+
+/* ── 标签与文字 ── */
+.tag{display:inline-flex;align-items:center;height:20px;padding:0 var(--sp-unit);border-radius:var(--radius-sm);background:var(--tag);color:var(--text);font-size:var(--fs-sm);line-height:1;letter-spacing:.01em;white-space:nowrap}
+.tag-wait{background:var(--confirmation);color:var(--on-confirmation)}
+.tag-warn{background:var(--warning-surface);color:var(--on-warning-surface)}
+.muted{color:var(--text-muted)}
+.small{font-size:var(--fs-sm);letter-spacing:.01em}
+.mono{font-family:var(--font-mono)}
+kbd{display:inline-block;min-width:20px;padding:0 var(--sp-unit);border-radius:var(--radius-sm);background:var(--tag);font-family:var(--font-mono);font-size:var(--fs-sm);line-height:20px;text-align:center;color:var(--text)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:9999px;background:var(--success)}
+
+/* ── 分段控件与输入 ── */
+.seg{display:inline-flex;flex-wrap:wrap;gap:var(--sp-unit);padding:var(--sp-unit);border-radius:var(--radius-lg);background:var(--sidebar)}
+.seg button{display:inline-flex;align-items:center;gap:var(--sp-unit);height:24px;padding:0 var(--sp-inline);border-radius:var(--radius-md);border:1px solid transparent;font-size:var(--fs-sm);letter-spacing:.01em;color:var(--text-muted);white-space:nowrap;transition:background-color var(--motion-control) var(--ease-control),color var(--motion-control) var(--ease-control)}
+.seg button:hover{background:var(--hover);color:var(--text)}
+.seg button[aria-checked="true"],.seg button[aria-pressed="true"]{background:var(--header);border-color:var(--border);color:var(--text)}
+.seg .num{color:var(--text-muted);font-variant-numeric:tabular-nums}
+.input{height:28px;padding:0 var(--sp-inline);border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card);color:var(--text);font:inherit;font-size:var(--fs-sm);letter-spacing:.01em;transition:border-color var(--motion-control) var(--ease-control)}
+.input::placeholder{color:var(--text-muted)}
+.input:hover{border-color:var(--border-hover)}
+.input:focus{outline:none;border-color:var(--border-hover)}
+.search{position:relative;display:flex;align-items:center}
+.search svg{position:absolute;left:var(--sp-inline);width:16px;height:16px;color:var(--text-muted);pointer-events:none}
+.search .input{width:100%;padding-left:32px}
+select.input{padding-right:var(--sp-inline)}
+
+/* ── 应用框架 ── */
+.app{height:100vh;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto;overflow:hidden}
+#main{display:grid;grid-template-rows:minmax(0,1fr);min-height:0;position:relative}
+#main>*{min-height:0}
+.app-head{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--sp-section);padding:var(--sp-panel) var(--sp-section-wide) var(--sp-compact)}
+.head-main{display:flex;align-items:flex-start;gap:var(--sp-compact);min-width:0}
+.head-main>svg{width:20px;height:20px;margin-top:2px;color:var(--text-muted)}
+.title-row{display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-inline)}
+.head-main h1{font-size:var(--fs-lg);font-weight:600;line-height:1.25;letter-spacing:0;overflow-wrap:anywhere}
+.meta{margin-top:var(--sp-unit);color:var(--text-muted);font-size:var(--fs-sm);letter-spacing:.01em}
+.head-actions{display:flex;align-items:flex-start;gap:var(--sp-inline);flex:none}
+.status{display:inline-flex;align-items:center;gap:var(--sp-inline);height:28px;padding:0 var(--sp-inline);color:var(--text-muted);font-size:var(--fs-sm);letter-spacing:.01em;white-space:nowrap}
+.primary-wrap{display:flex;flex-direction:column;align-items:flex-end;gap:var(--sp-unit)}
+.hint{color:var(--text-muted);font-size:var(--fs-sm);letter-spacing:.01em}
+.spin{width:16px;height:16px;border:2px solid var(--primary-foreground);border-right-color:transparent;border-radius:9999px;animation:turn 800ms linear infinite}
+@keyframes turn{to{transform:rotate(360deg)}}
+
+.toolbar{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-compact);padding:0 var(--sp-section-wide) var(--sp-panel);flex-wrap:wrap}
+.toolbar-right{display:flex;align-items:center;gap:var(--sp-inline);flex-wrap:wrap}
+.lbl{color:var(--text-muted);font-size:var(--fs-sm);letter-spacing:.01em;margin-left:var(--sp-compact)}
+.lbl:first-child{margin-left:0}
+
+/* ── 工作区（窗格可拖宽） ── */
+.work{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 356px;gap:var(--sp-panel);padding:0 var(--sp-section-wide);min-height:0}
+.work[data-view="result"]{grid-template-columns:minmax(0,1fr) 356px}
+.work[data-view="result"] .pane-src{display:none}
+.pane{display:flex;flex-direction:column;min-height:0;background:var(--card);border:1px solid var(--border);border-radius:var(--radius-xl)}
+.pane-head{display:flex;align-items:center;gap:var(--sp-inline);padding:var(--sp-compact) var(--sp-panel);border-bottom:1px solid var(--border)}
+.pane-head h2{font-size:var(--fs-base);font-weight:500}
+.pane-head .spacer{flex:1}
+.pane-body{flex:1;min-height:0;overflow:hidden}
+.pane-body>.scroll{height:100%;overflow:auto;padding:var(--sp-panel) var(--sp-section-wide) var(--sp-section-wide)}
+#block-banner{position:absolute;top:8px;left:var(--sp-section-wide);right:var(--sp-section-wide);z-index:6;margin:0;padding:var(--sp-inline) var(--sp-compact);background:var(--danger-surface);color:var(--on-danger-surface);border:1px solid color-mix(in srgb,var(--danger) 40%,transparent);border-radius:var(--radius-lg);display:flex;flex-direction:column;gap:var(--sp-unit);font-size:var(--fs-sm);box-shadow:var(--shadow-md)}
+#block-banner .brow{display:flex;align-items:flex-start;gap:var(--sp-inline)}
+#block-banner .btitle{font-weight:500;flex:1}
+#block-banner a.cand{color:inherit;cursor:pointer;text-decoration:underline;width:fit-content}
+.mt4{margin-top:4px}
+.doc{font-size:var(--fs-base);line-height:1.9;overflow-wrap:anywhere;white-space:pre-wrap;font-family:var(--font-ui)}
+.hit{background:transparent;color:inherit;border-radius:var(--radius-sm);padding:0 2px;cursor:pointer;transition:background-color var(--motion-control) var(--ease-control)}
+.tx{border-radius:var(--radius-sm)}
+.work[data-view="result"] .doc,.done-grid .doc{max-width:48rem}
+.tx-sel{background:var(--find-highlight)}
+.hit-pending{background:var(--find-highlight);text-decoration:underline dotted var(--text-muted);text-underline-offset:4px}
+.hit-confirmed{text-decoration:underline dotted var(--text-faint);text-underline-offset:4px}
+.hit-active{background:var(--find-highlight-active);text-decoration-color:var(--text)}
+.hit-plain{cursor:inherit}
+.rangemark{background:var(--find-highlight-active)}
+.out{border-radius:var(--radius-sm);padding:0 2px;cursor:pointer}
+.out-pending{background:var(--find-highlight)}
+.out-keep{text-decoration:underline dotted var(--text-faint);text-underline-offset:4px}
+.out-active{background:var(--find-highlight-active)}
+.code{display:inline-block;padding:0 var(--sp-unit);border-radius:var(--radius-sm);background:var(--tag);font-family:var(--font-mono);font-size:var(--fs-sm);line-height:1.5;white-space:nowrap}
+.masked{font-family:var(--font-mono);letter-spacing:.04em}
+
+/* ── 右栏 ── */
+.side{display:flex;flex-direction:column;min-height:0;background:var(--card);border:1px solid var(--border);border-radius:var(--radius-xl)}
+.tabs{display:flex;gap:var(--sp-unit);padding:var(--sp-compact) var(--sp-compact) 0}
+.tabs button{flex:1;height:28px;padding:0 var(--sp-inline);border-radius:var(--radius-lg);color:var(--text-muted);font-size:var(--fs-base);letter-spacing:.02em;transition:background-color var(--motion-control) var(--ease-control),color var(--motion-control) var(--ease-control)}
+.tabs button:hover{background:var(--hover);color:var(--text)}
+.tabs button[aria-selected="true"]{background:var(--hover);color:var(--text);font-weight:500}
+.side-body{flex:1;min-height:0;overflow:hidden}
+.side-body>.scroll{height:100%;overflow:auto;padding:var(--sp-compact)}
+.side-body[data-tab="codes"]>.scroll,.side-body[data-tab="log"]>.scroll{padding:var(--sp-panel)}
+.progress{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--sp-inline);align-items:center;margin-bottom:var(--sp-inline)}
+.progress-text{font-size:var(--fs-sm);letter-spacing:.01em;color:var(--text-muted);font-variant-numeric:tabular-nums}
+.bar{height:4px;border-radius:9999px;background:var(--surface);overflow:hidden}
+.bar>i{display:block;width:100%;height:100%;background:var(--text-muted);border-radius:9999px;transform-origin:left center;transition:transform var(--motion-control) var(--ease-control)}
+
+/* 走查增补：按类型默认处置 */
+.type-default{display:flex;align-items:center;gap:var(--sp-unit);flex-wrap:wrap;padding:var(--sp-compact);border:1px solid var(--border);border-radius:var(--radius-lg);margin-top:var(--sp-compact)}
+.type-default .input{height:24px;font-size:var(--fs-sm)}
+.type-default .msg{width:100%;color:var(--text-muted);font-size:var(--fs-sm)}
+
+.review-card{margin-top:var(--sp-compact);padding:var(--sp-compact);border:1px solid var(--border);border-radius:var(--radius-2xl);background:var(--card);box-shadow:var(--shadow-xs)}
+.rc-head{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--sp-inline)}
+.rc-value{font-size:var(--fs-base);font-weight:500;overflow-wrap:anywhere}
+.rc-meta{margin-top:var(--sp-unit);display:flex;flex-wrap:wrap;gap:var(--sp-unit) var(--sp-inline);color:var(--text-muted);font-size:var(--fs-sm);letter-spacing:.01em}
+.rc-pager{display:inline-flex;align-items:center;gap:var(--sp-unit);color:var(--text-muted);font-size:var(--fs-sm);font-variant-numeric:tabular-nums;white-space:nowrap}
+.rc-pager .icon-btn{width:24px;height:24px}
+.rc-pager .icon-btn svg{width:14px;height:14px}
+.opts{display:grid;gap:var(--sp-unit);margin-top:var(--sp-compact)}
+.opt{display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:var(--sp-inline) var(--sp-compact);align-items:start;padding:var(--sp-inline) var(--sp-compact);border:1px solid transparent;border-radius:var(--radius-xl);text-align:left;transition:background-color var(--motion-control) var(--ease-control),border-color var(--motion-control) var(--ease-control)}
+.opt:hover{background:var(--hover)}
+.opt[aria-checked="true"]{background:var(--hover);border-color:var(--border-hover)}
+.radio{width:16px;height:16px;margin-top:2px;border:1px solid var(--border-hover);border-radius:9999px;position:relative}
+.opt[aria-checked="true"] .radio{border-color:var(--text)}
+.opt[aria-checked="true"] .radio::after{content:"";position:absolute;inset:3px;border-radius:9999px;background:var(--text)}
+.opt-label{grid-column:2}
+.opt-desc{grid-column:2;color:var(--text-muted);font-size:var(--fs-sm);letter-spacing:.01em}
+.rc-note{margin-top:var(--sp-inline);padding:var(--sp-inline) var(--sp-compact);border-radius:var(--radius-lg);background:var(--warning-surface);color:var(--on-warning-surface);font-size:var(--fs-sm);letter-spacing:.01em}
+.rc-actions{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-inline);margin-top:var(--sp-compact);flex-wrap:wrap}
+.rc-actions .group{display:flex;gap:var(--sp-unit)}
+
+/* 实体列表：按实体，可展开逐处改 */
+.groups{margin-top:var(--sp-section)}
+.group>summary{display:flex;align-items:center;gap:var(--sp-inline);height:28px;padding:0 var(--sp-inline);border-radius:var(--radius-lg);cursor:pointer;color:var(--text-muted);font-size:var(--fs-sm);letter-spacing:.01em;list-style:none}
+.group>summary::-webkit-details-marker{display:none}
+.group>summary:hover{background:var(--hover);color:var(--text)}
+.group>summary .count{font-variant-numeric:tabular-nums}
+.group>summary svg{width:16px;height:16px;transition:transform var(--motion-control) var(--ease-control)}
+.group[open]>summary svg{transform:rotate(90deg)}
+.entity{margin-top:var(--sp-unit)}
+.entity>summary{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:var(--sp-inline);min-height:32px;padding:var(--sp-inline) var(--sp-compact);border-radius:var(--radius-lg);cursor:pointer;list-style:none;transition:background-color var(--motion-control) var(--ease-control)}
+.entity>summary::-webkit-details-marker{display:none}
+.entity>summary:hover{background:var(--hover)}
+.entity>summary[aria-current="true"]{background:var(--hover);box-shadow:inset 0 0 0 1px var(--border-hover)}
+.entity>summary .row-text{min-width:0;display:flex;align-items:center;gap:var(--sp-inline)}
+.entity>summary .v{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.entity>summary .x{color:var(--text-muted);font-size:var(--fs-sm);font-variant-numeric:tabular-nums}
+.entity>summary .side-tags{display:flex;gap:var(--sp-unit);align-items:center}
+.entity>summary .chev{width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;border-radius:var(--radius-md);color:var(--text-muted)}
+.entity>summary .chev svg{width:14px;height:14px;transition:transform var(--motion-control) var(--ease-control)}
+.entity[open]>summary .chev svg{transform:rotate(90deg)}
+.entity>.occs{display:grid;gap:2px;padding:0 var(--sp-compact) var(--sp-compact)}
+.entity>.occs .occ{display:flex;align-items:center;gap:var(--sp-inline);min-height:26px;padding:var(--sp-unit) var(--sp-inline);border-radius:var(--radius-md);font-size:var(--fs-sm);color:var(--text-muted);cursor:pointer;text-align:left}
+.entity>.occs .occ:hover{background:var(--hover)}
+.entity.is-done summary .v{color:var(--text-muted)}
+.empty{padding:var(--sp-panel);color:var(--text-muted);font-size:var(--fs-sm);text-align:center}
+
+.table{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
+.table th,.table td{padding:var(--sp-inline) var(--sp-compact);border-bottom:1px solid var(--border);text-align:left;font-weight:400;vertical-align:middle}
+.table th{color:var(--text-muted);letter-spacing:.01em}
+.log{display:grid;gap:var(--sp-unit)}
+.log li{display:grid;grid-template-columns:56px minmax(0,1fr);gap:var(--sp-compact);padding:var(--sp-inline);border-radius:var(--radius-lg);font-size:var(--fs-sm);letter-spacing:.01em}
+.log li:nth-child(odd){background:var(--surface)}
+.log time{color:var(--text-muted);font-variant-numeric:tabular-nums}
+
+/* ── 图片区（票32 嵌图复核，规则与逐页视觉轨一致） ── */
+#images-panel .imgblock{border:1px solid var(--border);border-radius:var(--radius-lg);padding:var(--sp-inline);margin-bottom:var(--sp-compact);background:var(--card)}
+#images-panel canvas{width:100%;height:auto;display:block;border:1px solid var(--border);background:#fff;touch-action:none;cursor:crosshair}
+#images-panel img.cand{width:100%;height:auto;display:block;border:1px solid var(--border);background:#fff;margin-top:var(--sp-unit)}
+#images-panel .imgmeta{display:flex;gap:var(--sp-unit);align-items:center;flex-wrap:wrap;margin:var(--sp-unit) 0;font-size:var(--fs-sm);color:var(--text-muted)}
+
+/* ── 状态条 ── */
+.statusbar{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-compact);padding:var(--sp-compact) var(--sp-section-wide);color:var(--text-muted);font-size:var(--fs-sm);letter-spacing:.01em;flex-wrap:wrap}
+.statusbar .nav{display:flex;align-items:center;gap:var(--sp-inline)}
+.keys{display:flex;align-items:center;gap:var(--sp-inline);flex-wrap:wrap}
+
+/* ── 划词补标与对话框 ── */
+.patch{position:fixed;z-index:20;display:flex;flex-direction:column;gap:var(--sp-unit);width:360px;padding:var(--sp-unit);border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card);box-shadow:var(--shadow-md);animation:float var(--motion-float) ease}
+.patch-head{display:flex;align-items:center;justify-content:space-between;padding:var(--sp-unit) var(--sp-inline);color:var(--text-muted);font-size:var(--fs-sm)}
+.patch .chips{display:flex;flex-wrap:wrap;gap:var(--sp-unit)}
+.patch .chips button{height:24px;padding:0 var(--sp-inline);border:1px solid var(--border);border-radius:var(--radius-md);background:var(--card);font-size:var(--fs-sm);transition:border-color var(--motion-control) var(--ease-control),background-color var(--motion-control) var(--ease-control)}
+.patch .chips button:hover,.patch .chips button[aria-pressed="true"]{border-color:var(--border-hover);background:var(--hover)}
+.patch-foot{display:flex;align-items:center;gap:var(--sp-inline)}
+.patch .seg{flex-wrap:nowrap;background:var(--surface)}
+.patch select.input{height:24px}
+@keyframes float{from{opacity:0;transform:scale(.95)}to{opacity:1;transform:scale(1)}}
+.scrim{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;padding:var(--sp-section-wide);background:var(--scrim)}
+.dialog{width:min(32rem,100%);padding:var(--sp-panel);border:1px solid var(--border);border-radius:var(--radius-2xl);background:var(--card);box-shadow:var(--shadow-md);animation:float var(--motion-float) ease}
+.dialog-head{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--sp-inline)}
+.dialog h2{font-size:var(--fs-lg);font-weight:600;line-height:1.25}
+.dialog p{margin-top:var(--sp-inline);color:var(--text-muted);font-size:var(--fs-sm)}
+.dialog dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--sp-inline) var(--sp-compact);margin-top:var(--sp-panel);font-size:var(--fs-sm)}
+.dialog dt{color:var(--text-muted);letter-spacing:.01em}
+.dialog dd{overflow-wrap:anywhere}
+.dialog-foot{display:flex;justify-content:flex-end;gap:var(--sp-inline);margin-top:var(--sp-panel)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+/* ── 已导出 / 已停止 / 载入 ── */
+.done-grid{display:grid;grid-template-columns:minmax(0,1fr) 356px;gap:var(--sp-panel);padding:0 var(--sp-section-wide);min-height:0}
+@media (max-width:1180px){.done-grid{grid-template-columns:minmax(0,1fr) 320px}}
+.summary{display:grid;gap:var(--sp-compact);align-content:start}
+.summary h2{font-size:var(--fs-lg);font-weight:600;line-height:1.25}
+.summary dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--sp-inline) var(--sp-compact);font-size:var(--fs-sm)}
+.summary dt{color:var(--text-muted);letter-spacing:.01em}
+.summary dd{overflow-wrap:anywhere}
+.center{display:grid;place-items:start center;padding:var(--sp-section-wide);min-height:0;overflow:auto}
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius-xl);padding:var(--sp-panel)}
+.card-flow{width:min(40rem,100%)}
+.split{position:absolute;z-index:10;width:12px;top:0;bottom:0;cursor:col-resize}
+.split:hover,.split.on{background:color-mix(in srgb,var(--primary) 8%,transparent)}
+.err{color:var(--on-danger-surface);font-size:var(--fs-sm)}
+@media (max-width:820px){
+  .app{height:auto;min-height:100vh}
+  .app-head{flex-direction:column}
+  .head-actions{width:100%;flex-wrap:wrap}
+  .primary-wrap{flex:1;align-items:flex-start}
+  .work,.work[data-view="result"],.done-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:none}
+  .work .side,.work .pane-src,.work .pane-out{grid-column:1;grid-row:auto}
+  .work[data-view="result"] .pane-src{display:none}
+  #main{display:block}
+  .pane,.work .side{min-height:60vh}
+  .statusbar .keys{display:none}
+  .split{display:none}
+}
 </style>
 </head>
 <body>
-<header>
-  <b>复核面板</b>
-  <span class="muted" id="matter"></span>
-  <span class="muted" id="mode"></span>
-  <span class="spacer"></span>
-  <span class="muted" id="stats"></span>
-  <button id="undo" title="撤销上一次标注决定">撤销</button>
-  <button id="redo" title="重做">重做</button>
-  <button id="toggle-codes">代号表</button>
-  <button id="toggle-events">决策事件</button>
-  <button id="apply" class="primary">完成复核</button>
-</header>
-<main>
-  <section id="textwrap">
-    <div id="block-banner" hidden></div>
-    <div id="text"></div>
-    <div id="selbar" hidden>
-      <span>补标：</span>
-      <select id="sel-type"></select>
-      <select id="sel-action"></select>
-      <button id="sel-add" class="primary">补标选中</button>
-      <button id="sel-cancel">取消</button>
-      <span class="err" id="sel-err"></span>
-    </div>
-    <div class="muted" id="selhint" style="margin-top:14px">提示：在左侧原文中选中一段文字后可框选补标；点击高亮块可在右侧命中面板定位。</div>
-  </section>
-  <aside>
-    <div class="panel" id="hits-panel">
-      <h3>命中项 <span class="n" id="hits-count"></span></h3>
-      <div class="body" id="hits"></div>
-    </div>
-    <div class="panel" id="images-panel" hidden>
-      <h3>图片 <span class="n" id="images-count"></span></h3>
-      <div class="body" id="images"></div>
-    </div>
-    <div class="panel" id="codes-panel" hidden>
-      <h3>代号表 <span class="n" id="codes-count"></span></h3>
-      <div class="body">
-        <table><thead><tr><th>代号</th><th>原文</th><th>出现</th><th></th></tr></thead><tbody id="codes"></tbody></table>
-        <div class="muted" style="margin-top:6px">行内改代号会同步到本项目所有文件；改名受唯一性约束。</div>
-      </div>
-    </div>
-    <div class="panel" id="events-panel" hidden>
-      <h3>决策事件（入档） <span class="n" id="events-count"></span></h3>
-      <div class="body" id="events"></div>
-    </div>
-    <div class="panel" id="applyresult" hidden></div>
-  </aside>
-</main>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></symbol>
+</svg>
+
+<div class="app">
+  <header class="app-head" id="appHead"></header>
+  <div id="toolbarSlot"></div>
+  <main id="main"><div id="block-banner" hidden></div><div id="workHost" style="display:contents"></div></main>
+  <div id="statusSlot"></div>
+</div>
+<div id="layer"></div>
+
 <script>
 "use strict";
-let state = null;
-let focused = -1;
+// ── 基础 ──
+const icon = (n) => \`<svg aria-hidden="true" width="16" height="16"><use href="#i-\${n}"></use></svg>\`;
+const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const clock = () => new Date().toTimeString().slice(0, 8);
 const ACTIONS = [
-  ["code", "代号（可还原）"],
-  ["partialMask", "部分掩码"],
-  ["fullMask", "完全掩码"],
-  ["erase", "擦除"],
-  ["keep", "保留不动"],
+  ["code", "代号（可还原）", "替换为代号，可凭本机代号表还原"],
+  ["fullMask", "完全掩码", "替换为等长星号，不可还原"],
+  ["partialMask", "部分掩码", "保留首尾，中间用星号"],
+  ["erase", "擦除", "从副本中删除，不可还原"],
+  ["keep", "保留不动", "原样保留在副本中"],
 ];
+const ACTION_LABEL = Object.fromEntries(ACTIONS.map(([id, label]) => [id, label]));
+// 票36 来源标签：面板直接显示来源（状态里已有 provenance 字段）
+const PROV = { ruleOverride: "规则", modelConfirmed: "模型", defaultMasked: "默认遮", checksumCandidate: "校验候选", writingPropagation: "同写法传播", manual: "人工" };
+const KEEP_CONFLICT_REASON = "keep_rule_conflict";
+
+let data = null;          // 服务端复核状态（含 images / outPath）
+let ents = null;          // 实体视图缓存（数据变更时置空）
+const ui = {
+  phase: "loading",       // loading | error | review | exporting | done | stopped
+  view: "both",           // both | result
+  tab: "items",           // items | codes | images | log
+  query: "",
+  sel: null, selOcc: 0,   // 选中实体（列表序）与第几处
+  bulk: "code",
+  typeSel: "", typeAction: "code", typeMsg: "",
+  dialog: null,           // "sign" | null
+  patch: null,            // 划词补标
+  blockDetail: null,      // 票30：拦截明细（重绘后原样复挂，直到人工关闭）
+  stopped: false,         // 处理中可停止：已请求停止
+  applyInfo: null,        // 导出回执（done 摘要用）
+  errText: "",
+};
 
 function post(path, body) {
   return fetch(path, {
@@ -138,75 +385,378 @@ function post(path, body) {
     headers: { "content-type": "application/json", "x-lca-review": "1" },
     body: JSON.stringify(body),
   }).then(async (res) => {
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw Object.assign(new Error(data.error || ("HTTP " + res.status)), { detail: data });
-    return data;
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) throw Object.assign(new Error(out.error || ("HTTP " + res.status)), { detail: out });
+    return out;
   });
 }
 
-function op(body) {
-  return post("/api/decision", body).then((next) => { if (!state || next.eventCount >= state.eventCount) { state = next; render(); } }).catch((e) => alert("操作失败：" + e.message));
+function isPending(span) {
+  // fail-closed：确认标记缺失按未确认处理
+  return span.status === "active" && span.confirmed !== true;
 }
 
-function el(tag, attrs, ...children) {
-  const node = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs || {})) {
-    if (k === "class") node.className = v;
-    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
-    else node.setAttribute(k, v);
-  }
-  for (const child of children) {
-    if (child === null || child === undefined) continue;
-    node.append(child.nodeType ? child : document.createTextNode(String(child)));
-  }
-  return node;
+// ── 实体视图（清单按「写法 + 角色」分组，服务端已给 groups） ──
+function buildEnts() {
+  ents = data.groups.map((g, gi) => {
+    const indices = [...g.indices].sort((a, b) => data.spans[a].start - data.spans[b].start);
+    const spans = indices.map((i) => data.spans[i]);
+    return {
+      ...g, gi, indices, spans,
+      pendCount: spans.filter(isPending).length,
+      firstStart: spans[0].start,
+      manual: spans.every((s) => s.provenance === "manual"),
+      track: (data.types.find((t) => t.key === spans[0].type) || {}).track || "replace",
+    };
+  }).sort((a, b) => a.firstStart - b.firstStart);
+  return ents;
 }
+function entsOf() { return ents || buildEnts(); }
+function invalidate() { ents = null; }
+function current() {
+  // ui.sel carries the entity's gi (stable group id), not its position in the
+  // first-occurrence-sorted list — the two diverge whenever a propagated or
+  // patched group sorts ahead of its original index.
+  const e = entsOf().find((c) => c.gi === ui.sel) || null;
+  if (!e) return null;
+  const occ = Math.min(ui.selOcc, e.indices.length - 1);
+  return { e, occ, span: data.spans[e.indices[occ]] };
+}
+function entityOfSpan(index) {
+  return entsOf().find((e) => e.indices.includes(index)) || null;
+}
+const counts = () => {
+  const list = entsOf();
+  let pending = 0, occ = 0, occPending = 0;
+  const by = { code: 0, fullMask: 0, partialMask: 0, erase: 0, keep: 0 };
+  for (const e of list) for (const s of e.spans) {
+    occ++;
+    if (isPending(s)) { pending++; occPending++; }
+    if (s.status === "active" && by[s.action] !== undefined) by[s.action]++;
+  }
+  return { total: list.length, pending, occ, occPending, by };
+};
+function statLine() {
+  const by = counts().by;
+  const parts = [];
+  if (by.code) parts.push(\`代号 \${by.code} 处\`);
+  if (by.fullMask + by.partialMask) parts.push(\`掩码 \${by.fullMask + by.partialMask} 处\`);
+  if (by.erase) parts.push(\`擦除 \${by.erase} 处\`);
+  if (by.keep) parts.push(\`保留 \${by.keep} 处\`);
+  return parts.join(" · ") || "没有需要处理的内容";
+}
+function partial(surface, type) {
+  if (type === "phone" || type === "landline") return surface.slice(0, 3) + "****" + surface.slice(-4);
+  const n = Math.ceil(surface.length / 4);
+  return surface.slice(0, n) + "****" + surface.slice(-n);
+}
+const modeLabel = (m) => ({ alias: "代号模式", partial: "部分遮模式", full: "完全遮模式" })[m] || (m ? m + " 模式" : "");
 
-function renderText() {
-  const host = document.getElementById("text");
-  host.textContent = "";
-  const active = state.spans.filter((s) => s.status !== "dropped").sort((a, b) => a.start - b.start);
+// ── 渲染：窗格 ──
+function segHtml(pane, s) {
+  const cur = current();
+  const isActive = cur !== null && cur.span.index === s.index && ui.phase !== "done";
+  const on = \` data-i="\${s.index}"\`;
+  if (pane === "src") {
+    const st = s.status === "dropped" || s.status === "exempt" ? "hit-plain"
+      : isPending(s) ? "hit-pending" : "hit-confirmed";
+    return \`<mark class="hit \${st}\${isActive ? " hit-active" : ""}"\${on}>\${esc(s.surface)}</mark>\`;
+  }
+  if (s.status === "exempt" || s.status === "dropped") return \`<span class="hit hit-plain"\${on}>\${esc(s.surface)}</span>\`;
+  const open = \`<span class="out \${isPending(s) && s.action !== "keep" ? "out-pending" : ""}\${s.action === "keep" ? " out-keep" : ""}\${isActive ? " out-active" : ""}"\${on}>\`;
+  if (s.action === "code") return \`\${open}<span class="code">\${esc(s.code || "")}</span></span>\`;
+  if (s.action === "fullMask") return \`\${open}<span class="masked">\${"*".repeat(s.surface.length)}</span></span>\`;
+  if (s.action === "partialMask") return \`\${open}<span class="masked">\${esc(partial(s.surface, s.type))}</span></span>\`;
+  if (s.action === "erase") return "";
+  return \`\${open}\${esc(s.surface)}</span>\`;
+}
+function docHtml(pane) {
+  const active = data.spans.filter((s) => s.status !== "dropped").sort((a, b) => a.start - b.start);
   const mark = window.__rangeMark;
   const items = active.slice();
-  if (mark && !active.some((s) => s.start < mark.end && mark.start < s.end)) {
-    items.push({ start: mark.start, end: mark.end, mark: true });
+  if (mark && pane === "src" && !active.some((s) => s.start < mark.end && mark.start < s.end)) {
+    items.push({ mark: true, start: mark.start, end: mark.end });
     items.sort((a, b) => a.start - b.start);
   }
-  let cursor = 0;
-  for (const span of items) {
-    if (span.start > cursor) host.append(state.text.slice(cursor, span.start));
-    if (span.mark) {
-      host.append(el("span", { class: "rangemark", id: "rangemark" }, state.text.slice(span.start, span.end)));
-    } else {
-      host.append(el("span", {
-        class: "hit " + (span.status === "exempt" ? "exempt" : span.action) + (span.index === focused ? " focused" : ""),
-        "data-i": span.index,
-        onclick: () => focusHit(span.index),
-      }, state.text.slice(span.start, span.end)));
-    }
-    cursor = span.end;
+  let html = "", cursor = 0;
+  for (const s of items) {
+    if (!s.mark && s.start < cursor) continue; // 与保留框重叠的候选不重复渲染（显示边界：以卡片与偏移为准）
+    if (s.start > cursor) html += esc(data.text.slice(cursor, s.start));
+    if (s.mark) html += \`<mark class="rangemark" id="rangemark">\${esc(data.text.slice(s.start, s.end))}</mark>\`;
+    else html += segHtml(pane, s);
+    cursor = s.end;
   }
-  host.append(state.text.slice(cursor));
+  html += esc(data.text.slice(cursor));
+  return \`<div class="doc" id="\${pane === "src" ? "srcDoc" : "outDoc"}">\${html}</div>\`;
 }
 
-// 票30: jump to an unframed residual position — the delivery check reports
-// output-text leftovers the detection never framed, so there is no hit row
-// to focus; the range is highlighted in place instead.
-function focusRange(start, end) {
-  window.__rangeMark = { start, end };
-  renderText();
-  const mark = document.getElementById("rangemark");
-  if (mark) mark.scrollIntoView({ block: "center" });
+// ── 渲染：右栏 ──
+function rowHtml(e) {
+  const cur = ui.sel === e.gi;
+  const pend = e.pendCount;
+  let tag;
+  const exempt = e.spans.every((s) => s.status === "exempt");
+  if (pend === e.spans.length && !exempt) tag = \`<span class="tag tag-wait">等待确认</span>\`;
+  else if (pend > 0) tag = \`<span class="tag tag-wait">待确认 \${pend}/\${e.spans.length}</span>\`;
+  else if (exempt) tag = \`<span class="tag">已加白名单</span>\`;
+  else tag = \`<span class="tag">已确认</span>\`;
+  const first = e.spans.find((s) => isPending(s)) || e.spans[0];
+  const codeChip = first.status === "active" && first.action === "code" && first.code ? \`<span class="code">\${esc(first.code)}</span>\` : "";
+  const sub = \`\${esc(first.typeLabel)} · 来源 \${esc(PROV[first.provenance] || first.provenance)}\`;
+  const occRows = e.spans.map((s, j) => {
+    const st = s.status === "exempt" ? "已豁免" : s.status === "dropped" ? "已移除" : isPending(s) ? "等待确认" : "已确认";
+    const act = s.status === "active"
+      ? (s.action === "code" && s.code ? \`<span class="code">\${esc(s.code)}</span>\` : esc(ACTION_LABEL[s.action] || s.action))
+      : "—";
+    return \`<button type="button" class="occ" data-occ="\${j}"><span>第 \${j + 1} 处 · [\${s.start},\${s.end})</span><span>\${st}</span><span>\${act}</span></button>\`;
+  }).join("");
+  return \`<details class="entity\${pend === 0 ? " is-done" : ""}" data-e="\${e.gi}"\${cur ? " open" : ""}>
+    <summary data-goto="\${e.gi}" aria-current="\${cur}">
+      <span class="row-text"><span class="v">\${esc(e.surface)}</span>\${e.spans.length > 1 ? \`<span class="x">×\${e.spans.length}</span>\` : ""}</span>
+      <span class="side-tags">\${tag}<span class="chev" data-chev="\${e.gi}" title="展开逐处">\${icon("right")}</span></span>
+      <span class="row-sub" style="grid-column:1 / -1;display:flex;gap:4px 8px;flex-wrap:wrap;align-items:center;color:var(--text-muted);font-size:12px">\${codeChip}<span>\${sub}</span></span>
+    </summary>
+    <div class="occs">\${occRows}</div>
+  </details>\`;
+}
+function reviewCardHtml() {
+  const cur = current();
+  const c = counts();
+  if (!cur) {
+    return c.pending
+      ? \`<section class="review-card"><p class="small muted">在原文或结果里点一处标记，或从下面的列表选一项开始。</p></section>\`
+      : \`<section class="review-card"><div class="rc-value">全部确认完毕</div><p class="small muted mt4">检查没有问题就可以签署导出。</p></section>\`;
+  }
+  const { e, occ, span } = cur;
+  const off = span.status === "exempt" || span.status === "dropped";
+  const opts = ACTIONS.map(([id, label, desc], i) => {
+    const d = id === "code" && span.code ? \`替换为 <span class="code">\${esc(span.code)}</span>，可还原\` : desc;
+    return \`<button type="button" class="opt" role="radio" aria-checked="\${span.action === id}" data-action="\${id}"><span class="radio" aria-hidden="true"></span><span class="opt-label">\${label}</span><kbd aria-hidden="true">\${i + 1}</kbd><span class="opt-desc">\${d}</span></button>\`;
+  }).join("");
+  const warn = span.reason === KEEP_CONFLICT_REASON
+    ? \`<p class="rc-note">与保留规则冲突：同一写法处有保留框（常见于出生日期与法律事件日期同串）。默认保留原样；确认改为遮/代号将越过保留框，其余法律事件日期不受影响。</p>\`
+    : e.track === "keep" && span.action !== "keep" && !off
+      ? \`<p class="rc-note">金额和日期默认保留。改动后，交付检查会拦截导出。</p>\`
+      : "";
+  const where = \`第 \${occ + 1} 处，共 \${e.spans.length} 处 · [\${span.start},\${span.end})\`;
+  const pager = e.spans.length > 1
+    ? \`<div class="rc-pager"><button type="button" class="icon-btn" aria-label="上一处" data-act="occPrev">\${icon("left")}</button><span>\${occ + 1}/\${e.spans.length}</span><button type="button" class="icon-btn" aria-label="下一处" data-act="occNext">\${icon("right")}</button></div>\`
+    : "";
+  const stateTag = span.status === "exempt" ? \`<span class="tag">已加白名单</span>\`
+    : span.status === "dropped" ? \`<span class="tag">已移除</span>\`
+    : isPending(span) ? \`<span class="tag tag-wait">等待确认</span>\` : \`<span class="tag">已确认</span>\`;
+  const left = e.pendCount;
+  const footer = span.status === "exempt"
+    ? \`<div class="rc-actions"><span class="small muted">副本中保留原文</span><button type="button" class="btn btn-secondary" data-act="unexempt">解除豁免</button></div>\`
+    : span.status === "dropped"
+      ? \`<div class="rc-actions"><span class="small muted">标注已移除；恢复请用撤销</span><span></span></div>\`
+      : \`<div class="rc-actions">
+          <div class="group"><button type="button" class="btn btn-ghost" data-act="exempt">不是敏感信息</button><button type="button" class="btn btn-ghost btn-danger" data-act="drop">移除标注</button></div>
+          <div class="group">\${left > 1 ? \`<button type="button" class="btn btn-ghost" data-act="confirmOne">只确认这一处</button>\` : ""}\${left ? \`<button type="button" class="btn btn-primary" data-act="confirm">\${left > 1 ? \`确认 \${left} 处并下一项\` : "确认并下一项"}</button>\` : \`<span class="small muted">已确认</span>\`}</div>
+        </div>\`;
+  return \`<section class="review-card" tabindex="-1" aria-label="复核当前项">
+    <div class="rc-head"><div><div class="rc-value">\${esc(span.surface)} \${stateTag}</div><div class="rc-meta"><span>\${esc(span.typeLabel)}</span><span>来源 \${esc(PROV[span.provenance] || span.provenance)}</span><span>\${where}</span></div></div>\${pager}</div>
+    \${off ? "" : \`<div class="opts" role="radiogroup" aria-label="处置方式">\${opts}</div>\`}\${warn}\${footer}</section>\`;
+}
+function typeDefaultHtml() {
+  const keys = data.types.map((t) => t.key);
+  if (!keys.includes(ui.typeSel)) ui.typeSel = keys[0] || "";
+  const options = data.types.map((t) => \`<option value="\${esc(t.key)}"\${t.key === ui.typeSel ? " selected" : ""}>\${esc(t.label)}（\${esc(t.key)}）</option>\`).join("");
+  const actions = ACTIONS.filter(([id]) => id !== "keep").map(([id, label]) => \`<option value="\${id}"\${id === ui.typeAction ? " selected" : ""}>\${label}</option>\`).join("");
+  return \`<div class="type-default" aria-label="按类型默认处置">
+    <span class="lbl" style="margin-left:0">按类型默认处置</span>
+    <label class="visually-hidden" for="td-type">类型</label><select class="input" id="td-type">\${options}</select>
+    <label class="visually-hidden" for="td-action">处置</label><select class="input" id="td-action">\${actions}</select>
+    <button type="button" class="btn btn-outline" data-act="typeApply">应用到该类型未确认处</button>
+    \${ui.typeMsg ? \`<span class="msg">\${esc(ui.typeMsg)}</span>\` : \`<span class="msg">只改该类型还没确认的处；已确认的不动。</span>\`}
+  </div>\`;
+}
+function itemsHtml() {
+  const c = counts();
+  const pct = c.total ? Math.round((c.total - c.pending) / c.total * 100) : 100;
+  let html = \`<div class="progress"><span class="progress-text">待确认 \${c.pending} 项 · 共 \${c.total} 项 · \${c.occ} 处</span><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="\${pct}" aria-label="复核进度"><i style="transform:scaleX(\${(pct / 100).toFixed(2)})"></i></div></div>
+  <div class="search">\${icon("search")}<input class="input" id="q" type="search" aria-label="搜索脱敏项" placeholder="搜索原文、类型或代号" value="\${esc(ui.query)}" autocomplete="off"></div>\`;
+  html += reviewCardHtml();
+  html += typeDefaultHtml();
+  const q = ui.query.trim().toLowerCase();
+  const match = (e) => !q || (e.surface + (e.spans[0].typeLabel || "") + (e.spans[0].code || "")).toLowerCase().includes(q);
+  const groups = [
+    ["identity", "身份信息", (e) => !e.manual && e.track !== "keep"],
+    ["fact", "保留的事实", (e) => !e.manual && e.track === "keep"],
+    ["manual", "人工补标", (e) => e.manual],
+  ];
+  if (!entsOf().length) html += \`<p class="empty">这份文书没有识别到需要脱敏的内容。</p>\`;
+  for (const [key, label, pick] of groups) {
+    const list = entsOf().filter((e) => pick(e) && match(e));
+    if (!list.length) continue;
+    html += \`<details class="group" open><summary>\${icon("right")}\${label}<span class="count">\${list.length}</span></summary>\${list.map(rowHtml).join("")}</details>\`;
+  }
+  if (entsOf().length && !entsOf().some((e) => match(e))) html += \`<p class="empty">没有匹配的脱敏项。</p>\`;
+  return html;
+}
+function codesHtml() {
+  const rows = data.codeTable;
+  if (!rows.length) return \`<p class="empty">还没有使用代号的项目。</p>\`;
+  return \`<table class="table"><caption class="visually-hidden">代号表</caption><thead><tr><th scope="col">代号</th><th scope="col">原文</th><th scope="col">类型</th><th scope="col">出现</th><th scope="col"><span class="visually-hidden">定位与改名</span></th></tr></thead><tbody>\` +
+    rows.map((row) => \`<tr>
+      <td><span class="code">\${esc(row.code)}</span></td>
+      <td>\${esc(row.surface)}</td>
+      <td class="small muted">\${esc(row.prefix)}</td>
+      <td class="small muted">\${Object.values(row.occurrences).reduce((a, b) => a + b, 0)}</td>
+      <td style="white-space:nowrap">\${row.firstOffset !== null ? \`<a class="loc cand" data-locate="\${row.firstOffset}" style="cursor:pointer;text-decoration:underline">定位</a>\` : ""} <button type="button" class="icon-btn" style="width:24px;height:24px" aria-label="修改代号 \${esc(row.code)}" title="修改代号" data-rename="\${esc(row.code)}">\${icon("pencil")}</button></td>
+    </tr>\`).join("") +
+    \`</tbody></table><p class="small muted mt12" style="margin-top:12px">代号表只保存在本机的事项库里，凭它可以把副本还原成原文。行内改代号会同步到本项目所有文件。</p>\`;
+}
+function logHtml() {
+  const events = data.events || [];
+  return events.length
+    ? \`<ol class="log">\${events.slice().reverse().map((evt) => \`<li><time>\${esc(evt.ts.slice(11, 19))}</time><span>#\${evt.seq} \${esc(evt.kind)}\${evt.actor === "engine" ? "（系统）" : ""}</span></li>\`).join("")}</ol>\`
+    : \`<p class="empty">还没有操作记录。</p>\`;
+}
+function sideHtml() {
+  const hasImages = (data.images || []).length > 0;
+  const tabs = [["items", "脱敏项"], ["codes", "代号表"], ...(hasImages ? [["images", "图片"]] : []), ["log", "记录"]]
+    .map(([id, label]) => \`<button type="button" role="tab" aria-selected="\${ui.tab === id}" data-tab="\${id}">\${label}</button>\`).join("");
+  let body;
+  if (ui.tab === "codes") body = codesHtml();
+  else if (ui.tab === "images") body = imagesHtml();
+  else if (ui.tab === "log") body = logHtml();
+  else body = itemsHtml();
+  return \`<div class="tabs" role="tablist" aria-label="复核面板">\${tabs}</div><div class="side-body" data-tab="\${ui.tab}" role="tabpanel"><div class="scroll" id="sideScroll">\${body}</div></div>\`;
+}
+function workHtml() {
+  return \`<div class="work" data-view="\${ui.view}" id="work">
+    <section class="pane pane-src" aria-labelledby="h-src"><div class="pane-head"><h2 id="h-src">原件</h2><span class="small muted">只读</span><span class="spacer"></span><button type="button" class="btn btn-ghost" data-copy="src">\${icon("copy")}复制</button></div><div class="pane-body" id="srcBody"><div class="scroll">\${docHtml("src")}</div></div></section>
+    <section class="pane pane-out" aria-labelledby="h-out"><div class="pane-head"><h2 id="h-out">脱敏结果</h2><span class="small muted">随确认实时更新</span><span class="spacer"></span><button type="button" class="btn btn-ghost" data-copy="out">\${icon("copy")}复制结果</button></div><div class="pane-body" id="outBody"><div class="scroll">\${docHtml("out")}</div></div></section>
+    <aside class="side" aria-label="复核面板" id="images-panel-wrap">\${sideHtml()}</aside>
+  </div>\`;
 }
 
-// 票30: the in-page interception banner (replaces the alert) — reasons, gate
-// names, residual counts and jump links built from the structured detail
-// (counts and frame indices/offsets only, never a surface).
+// ── 图片区（票32：每张图都要看原图、看实际遮盖预览，才能确认） ──
+const blobs = new Map();
+function imgOp(body) {
+  return post("/api/decision", body).then((next) => { data = next; invalidate(); }).catch((e) => alert("图片操作失败：" + e.message));
+}
+async function blobUrl(key, path) {
+  let u = blobs.get(key);
+  if (!u) {
+    const r = await fetch(path);
+    if (!r.ok) { const out = await r.json().catch(() => ({})); throw new Error(out.error || ("HTTP " + r.status)); }
+    u = URL.createObjectURL(await r.blob());
+    blobs.set(key, u);
+  }
+  return u;
+}
+function dropStaleBlobUrls() {
+  for (const [key, u] of blobs) {
+    const i = Number(key.split(":")[0]), rev = Number(key.split(":")[1]);
+    const img = (data.images || []).find((x) => x.index === i);
+    if (!img || img.revision !== rev) { URL.revokeObjectURL(u); blobs.delete(key); }
+  }
+}
+function paintImage(canvas, image, boxes, drag) {
+  canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(image, 0, 0);
+  ctx.lineWidth = Math.max(2, canvas.width / 400);
+  ctx.font = Math.max(12, canvas.width / 70) + "px system-ui";
+  for (const box of boxes) {
+    ctx.strokeStyle = box.decision === "mask" ? "#c45d0b" : "#148245";
+    ctx.strokeRect(box.x, box.y, box.width, box.height);
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.fillText("#" + box.id, box.x + 3, Math.max(16, box.y - 3));
+  }
+  if (drag) { ctx.strokeStyle = "#185b9a"; ctx.strokeRect(drag.x, drag.y, drag.ex - drag.x, drag.ey - drag.y); }
+}
+async function viewOriginal(img, canvas, quiet) {
+  try {
+    const url = await blobUrl(img.index + ":" + img.revision + ":original", "/api/image?image=" + img.index + "&view=original");
+    const image = await new Promise((resolve, reject) => { const im = new Image(); im.onload = () => resolve(im); im.onerror = () => reject(new Error("image_load_failed")); im.src = url; });
+    canvas.__image = image;
+    paintImage(canvas, image, img.boxes, null);
+  } catch (e) { if (!quiet) alert("原图加载失败：" + e.message); }
+}
+async function viewPreview(img, cand, canvas, quiet) {
+  try {
+    const url = await blobUrl(img.index + ":" + img.revision + ":preview", "/api/image?image=" + img.index + "&revision=" + img.revision);
+    await new Promise((resolve, reject) => { cand.onload = () => resolve(); cand.onerror = () => reject(new Error("preview_load_failed")); cand.src = url; });
+    const cur = (data.images || []).find((x) => x.index === img.index);
+    if (cur && canvas.__image) paintImage(canvas, canvas.__image, cur.boxes, null);
+  } catch (e) { if (!quiet) alert("预览加载失败：" + e.message); }
+}
+function attachImageDrag(canvas, img) {
+  let drag = null;
+  const point = (event) => {
+    if (!canvas.__image) return null;
+    const rect = canvas.getBoundingClientRect();
+    return { x: Math.max(0, Math.min(canvas.width, (event.clientX - rect.left) * canvas.width / rect.width)), y: Math.max(0, Math.min(canvas.height, (event.clientY - rect.top) * canvas.height / rect.height)) };
+  };
+  canvas.addEventListener("pointerdown", (event) => { const p = point(event); if (!p) return; drag = { x: p.x, y: p.y, ex: p.x, ey: p.y }; canvas.setPointerCapture(event.pointerId); });
+  canvas.addEventListener("pointermove", (event) => { if (!drag) return; const p = point(event); if (!p) return; drag.ex = p.x; drag.ey = p.y; paintImage(canvas, canvas.__image, img.boxes, drag); });
+  canvas.addEventListener("pointerup", (event) => {
+    if (!drag) return;
+    const p = point(event); const start = drag; drag = null;
+    if (!p) { if (canvas.__image) paintImage(canvas, canvas.__image, img.boxes, null); return; }
+    const x = Math.floor(Math.min(start.x, p.x)), y = Math.floor(Math.min(start.y, p.y)),
+      width = Math.min(canvas.width, Math.ceil(Math.max(start.x, p.x))) - x, height = Math.min(canvas.height, Math.ceil(Math.max(start.y, p.y))) - y;
+    if (canvas.__image) paintImage(canvas, canvas.__image, img.boxes, null);
+    if (width > 0 && height > 0) imgOp({ op: "add", image: img.index, revision: img.revision, box: { x, y, width, height, shape: "rect" } }).then(render);
+  });
+  canvas.addEventListener("pointercancel", () => { drag = null; if (canvas.__image) paintImage(canvas, canvas.__image, img.boxes, null); });
+}
+function imagesHtml() {
+  const images = data.images || [];
+  if (!images.length) return \`<p class="empty">这份文书没有嵌入图片。</p>\`;
+  dropStaleBlobUrls();
+  const blocks = images.map((img) => {
+    const boxRows = img.boxes.map((box) => \`<div class="imgmeta">
+      <span>#\${box.id} \${esc(box.category === "ocr_low_confidence" ? "OCR识别不确定" : (box.category || box.kind))} · \${box.decision === "mask" ? "遮盖" : "明确保留"}</span>
+      <button type="button" class="btn btn-ghost" data-img="\${img.index}" data-rev="\${img.revision}" data-boxop="\${box.decision === "mask" ? "remove" : "restore"}" data-boxid="\${box.id}">\${box.decision === "mask" ? "移除框，保留区域" : "恢复遮盖"}</button>
+    </div>\`).join("");
+    return \`<div class="imgblock" data-imgblock="\${img.index}">
+      <div class="imgmeta"><b>图 \${img.index + 1}</b><span>\${img.width}×\${img.height} · \${esc(img.part.split("/").pop())}</span><span class="tag\${img.confirmed ? "" : " tag-wait"}">\${img.confirmed ? "已确认" : "待确认"}</span></div>
+      <canvas data-imgcanvas="\${img.index}"></canvas>
+      <img class="cand" alt="遮盖候选预览" data-imgcand="\${img.index}">
+      <div class="imgmeta">
+        <button type="button" class="btn btn-ghost" data-imgview="original" data-img="\${img.index}">看原图</button>
+        <button type="button" class="btn btn-ghost" data-imgview="preview" data-img="\${img.index}">看预览</button>
+        <button type="button" class="btn btn-secondary" data-imgconfirm="\${img.index}" data-rev="\${img.revision}"\${img.confirmed ? " disabled" : ""}>确认本图</button>
+      </div>
+      \${boxRows}
+    </div>\`;
+  }).join("");
+  return \`<div id="images-panel"><p class="small muted" style="margin-bottom:8px">\${images.length} 张（每张都要看原图、看预览并确认；未确认任何一张图都不能定稿）</p>\${blocks}</div>\`;
+}
+async function mountImages() {
+  if (ui.tab !== "images") return;
+  for (const img of data.images || []) {
+    const canvas = document.querySelector(\`[data-imgcanvas="\${img.index}"]\`);
+    const cand = document.querySelector(\`[data-imgcand="\${img.index}"]\`);
+    if (!canvas || !cand) continue;
+    attachImageDrag(canvas, img);
+    if (blobs.has(img.index + ":" + img.revision + ":original")) viewOriginal(img, canvas, true);
+    if (blobs.has(img.index + ":" + img.revision + ":preview")) viewPreview(img, cand, canvas, true);
+  }
+}
+
+// ── 票30：页内拦截条（原因、门名、残留计数与可跳转的框序号，绝不含原文） ──
+// 壳层静态元素；明细暂存在 ui.blockDetail，任何重绘后由 render 原样复挂，
+// 直到人工关闭。
+function mountBanner() {
+  const banner = document.getElementById("block-banner");
+  if (!banner) return;
+  if (!ui.blockDetail || ui.phase !== "review") { banner.hidden = true; return; }
+  banner.hidden = false;
+  showBlock(ui.blockDetail);
+}
 function showBlock(detail) {
   const banner = document.getElementById("block-banner");
+  if (!banner) return;
   banner.textContent = "";
-  banner.hidden = false;
-  const title = el("div", { class: "btitle" });
+  const row = document.createElement("div");
+  row.className = "brow";
+  const title = document.createElement("div");
+  title.className = "btitle";
   if (detail.error === "delivery_blocked") {
     if ((detail.residuals?.ledgerSurfaceResidual ?? 0) > 0) {
       const n = (detail.candidates && detail.candidates.length) || detail.residuals.ledgerSurfaceResidual;
@@ -224,259 +774,403 @@ function showBlock(detail) {
     title.textContent = "拦截：" + (detail.error || "未知原因");
     if (detail.reasons && detail.reasons.length) title.textContent += "（" + detail.reasons.join("；") + "）";
   }
-  banner.append(title);
+  const close = document.createElement("button");
+  close.type = "button";
+  close.className = "icon-btn";
+  close.setAttribute("aria-label", "关闭提示");
+  close.setAttribute("data-block-close", "1");
+  close.innerHTML = icon("x");
+  row.append(title, close);
+  banner.append(row);
   if (detail.gates && Object.keys(detail.gates).length) {
-    banner.append(el("div", { class: "cand" }, "门：" + Object.entries(detail.gates).map(([k, v]) => k + "=" + v).join("，")));
+    const gates = document.createElement("div");
+    gates.className = "cand";
+    gates.textContent = "门：" + Object.entries(detail.gates).map(([k, v]) => k + "=" + v).join("，");
+    banner.append(gates);
   }
   for (const cand of detail.candidates || []) {
-    const label = cand.index !== undefined
+    const a = document.createElement("a");
+    a.className = "loc cand";
+    a.textContent = cand.index !== undefined
       ? "定位第 " + cand.index + " 框 [" + cand.start + "," + cand.end + ")"
       : "定位 [" + cand.start + "," + cand.end + ")";
-    banner.append(el("a", { class: "loc cand", onclick: () => {
-      if (cand.index !== undefined) focusHit(cand.index);
-      else focusRange(cand.start, cand.end);
-    } }, label));
+    a.onclick = () => { if (cand.index !== undefined) focusHit(cand.index); else focusRange(cand.start, cand.end); };
+    banner.append(a);
   }
 }
 
+// 票30：跳到无框残留位置——交付检查报的是输出文本里的漏处，没有命中行可
+// 定位，就在原文原位高亮区间。
+function focusRange(start, end) {
+  window.__rangeMark = { start, end };
+  render();
+  const mark = document.getElementById("rangemark");
+  if (mark) mark.scrollIntoView({ block: "center" });
+}
 function focusHit(index) {
-  focused = index;
-  renderText();
-  document.querySelectorAll("#hits .hitrow").forEach((row) => {
-    row.style.outline = Number(row.dataset.i) === index ? "2px solid var(--accent)" : "";
-  });
+  const e = entityOfSpan(index);
+  if (!e) return;
+  select(e.gi, e.indices.indexOf(index));
+}
+function select(gi, occ) {
+  ui.sel = gi;
+  ui.selOcc = Math.max(0, occ || 0);
+  ui.tab = "items";
+  render({ scroll: true, focusCard: true });
 }
 
-function renderHits() {
-  const host = document.getElementById("hits");
-  host.textContent = "";
-  const dropped = state.spans.filter((s) => s.status === "dropped").length;
-  document.getElementById("hits-count").textContent =
-    state.spans.length - dropped + " 处命中（已移除 " + dropped + "）";
-  for (const group of state.groups) {
-    const g = el("div", { class: "group" }, el("div", { class: "ghead" }, group.label + "（" + group.count + "）"));
-    for (const index of group.indices) {
-      const span = state.spans[index];
-      const actionSel = el("select", { onchange: (e) => op({ op: "annotate", index, action: e.target.value }) },
-        ...ACTIONS.map(([v, label]) => el("option", { value: v, ...(v === span.action ? { selected: "" } : {}) }, label)));
-      const codeInput = el("input", { value: span.code || "", placeholder: "代号", "aria-label": "代号", title: "输入后按 Enter 保存代号", onkeydown: (e) => {
-        if (e.key === "Enter" && e.target.value && e.target.value !== span.code) op({ op: "rename_code", code: span.code, display: e.target.value });
-      } });
-      const row = el("div", { class: "hitrow" + (span.status === "exempt" ? " exempt" : ""), "data-i": index },
-        el("div", { class: "meta" },
-          el("span", { class: "surface" }, span.surface),
-          el("span", { class: "offs" }, "[" + span.start + "," + span.end + ")"),
-          el("span", { class: "badge" },
-            span.provenance === "manual" ? "人工补标"
-              : span.provenance === "ruleOverride" ? "规则覆盖"
-                : span.provenance === "modelConfirmed" ? "模型确认"
-                  : span.provenance === "checksumCandidate" ? "校验位待核"
-                    : span.provenance === "writingPropagation" ? "同写法传播"
-                      : "默认遮"),
-          span.status === "exempt" ? el("span", { class: "badge" }, "已豁免") : null,
-        ),
-        el("div", { class: "ops" },
-          el("a", { class: "loc", onclick: () => focusHit(index) }, "定位原文"),
-          actionSel,
-          span.action === "code" ? codeInput : null,
-          span.status === "exempt"
-            ? el("button", { onclick: () => op({ op: "unexempt", index }) }, "解除豁免")
-            : el("button", { onclick: () => op({ op: "exempt", index }) }, "白名单豁免"),
-          el("button", { onclick: () => op({ op: "drop", index }) }, "移除标注"),
-          el("button", { onclick: () => op({ op: "confirm", index }) }, "确认"),
-        ),
-      );
-      g.append(row);
+// ── 操作 ──
+async function op(body) {
+  try {
+    const next = await post("/api/decision", body);
+    data = next; invalidate();
+    return true;
+  } catch (e) {
+    alert("操作失败：" + e.message);
+    return false;
+  }
+}
+function firstPending(e) { const i = e.spans.findIndex(isPending); return i < 0 ? 0 : i; }
+function step(dir) {
+  const list = entsOf();
+  if (!list.length) return;
+  const i = Math.max(0, list.findIndex((e) => e.gi === ui.sel));
+  for (let k = 1; k <= list.length; k++) {
+    const cand = list[(i + dir * k + list.length * 2) % list.length];
+    if (cand.pendCount > 0) { select(cand.gi, firstPending(cand)); return; }
+  }
+  render({ focusCard: true });
+}
+async function confirmEntity(oneOcc) {
+  const cur = current();
+  if (!cur) return;
+  const { e, span } = cur;
+  if (oneOcc) {
+    if (!isPending(span)) return;
+    if (await op({ op: "confirm", index: span.index })) { step(1); render(); }
+    return;
+  }
+  if (e.pendCount === 0) return;
+  // 票29 按实体确认：一次请求，组内每个有效框各记一条人工确认事件
+  if (await op({ op: "confirm_group", surface: e.surface, role: e.role })) { step(1); render(); }
+}
+async function setAction(action) {
+  const cur = current();
+  if (!cur || cur.span.action === action) return;
+  if (await op({ op: "annotate", index: cur.span.index, action })) render({ scroll: true });
+}
+async function exemptEntity() {
+  const cur = current();
+  if (!cur) return;
+  if (await op({ op: "exempt", index: cur.span.index })) render({ scroll: true, focusCard: true });
+}
+async function unexemptEntity() {
+  const cur = current();
+  if (!cur) return;
+  if (await op({ op: "unexempt", index: cur.span.index })) render({ scroll: true, focusCard: true });
+}
+async function dropEntity() {
+  const cur = current();
+  if (!cur) return;
+  for (const s of cur.e.spans) {
+    if (s.status !== "active") continue;
+    if (!(await op({ op: "drop", index: s.index }))) return;
+  }
+  render({ scroll: true, focusCard: true });
+}
+async function applyBulk(v) {
+  ui.bulk = v;
+  let n = 0;
+  for (const e of entsOf()) {
+    if (e.manual || e.track === "keep") continue;
+    for (const s of e.spans) {
+      if (!isPending(s) || s.action === v) continue;
+      if (!(await op({ op: "annotate", index: s.index, action: v }))) { render(); return; }
+      n++;
     }
-    host.append(g);
+  }
+  render({ scroll: true });
+}
+async function applyTypeDefault() {
+  const type = ui.typeSel, action = ui.typeAction;
+  if (!type) return;
+  let n = 0;
+  for (const e of entsOf()) {
+    for (const s of e.spans) {
+      if (s.type !== type || !isPending(s) || s.action === action) continue;
+      if (!(await op({ op: "annotate", index: s.index, action }))) { ui.typeMsg = "中途失败，已改 " + n + " 处。"; render(); return; }
+      n++;
+    }
+  }
+  ui.typeMsg = n ? \`已把该类型 \${n} 处未确认项改为\${ACTION_LABEL[action]}；都还要逐实体确认。\` : "该类型没有未确认的处。";
+  render();
+}
+function shiftOcc(dir) {
+  const cur = current();
+  if (!cur) return;
+  ui.selOcc = (ui.selOcc + dir + cur.e.spans.length) % cur.e.spans.length;
+  render({ scroll: true });
+}
+
+// ── 代号改名 ──
+function startRename(code) {
+  const btn = document.querySelector(\`[data-rename="\${CSS.escape(code)}"]\`);
+  if (!btn) return;
+  const cell = btn.closest("td");
+  cell.innerHTML = \`<label class="visually-hidden" for="renameInput">新代号</label><input class="input" id="renameInput" value="\${esc(code)}" style="width:110px">\`;
+  const input = document.getElementById("renameInput");
+  input.focus(); input.select();
+  input.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") { ev.preventDefault(); finishRename(input.value.trim(), false); }
+    else if (ev.key === "Escape") { ev.preventDefault(); finishRename("", true); }
+  });
+  input.addEventListener("focusout", () => { if (!input.dataset.saving) finishRename("", true); });
+}
+async function finishRename(next, cancel) {
+  const input = document.getElementById("renameInput");
+  if (!input) return;
+  input.dataset.saving = "1";
+  const old = input.defaultValue;
+  if (!cancel && next && next !== old) await op({ op: "rename_code", code: old, display: next });
+  render();
+}
+
+// ── 复制 ──
+function plainText(pane) {
+  const active = data.spans.slice().sort((a, b) => a.start - b.start);
+  let out = "", cursor = 0;
+  for (const s of active) {
+    if (s.start < cursor) continue; // 与保留框重叠的候选（票29冲突）不重复计文
+    if (s.start > cursor) out += data.text.slice(cursor, s.start);
+    if (pane === "src" || s.status === "exempt" || s.status === "dropped" || s.action === "keep") out += s.surface;
+    else if (s.action === "code") out += s.code || "";
+    else if (s.action === "fullMask") out += "*".repeat(s.surface.length);
+    else if (s.action === "partialMask") out += partial(s.surface, s.type);
+    cursor = s.end;
+  }
+  out += data.text.slice(cursor);
+  return out;
+}
+async function writeClipboard(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch (err) { /* 回退到下面的选区复制 */ }
+  const ta = document.createElement("textarea");
+  ta.value = text; ta.setAttribute("readonly", ""); ta.className = "visually-hidden";
+  document.body.appendChild(ta); ta.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch (err) { ok = false; }
+  ta.remove();
+  return ok;
+}
+async function copyText(kind, btn) {
+  const text = kind === "path" ? data.outPath : plainText(kind === "src" ? "src" : "out");
+  const ok = await writeClipboard(text);
+  if (btn && btn.isConnected) {
+    const old = btn.innerHTML;
+    btn.innerHTML = ok ? \`\${icon("check")}已复制\` : "复制失败";
+    setTimeout(() => { if (btn.isConnected) btn.innerHTML = old; }, 1500);
   }
 }
 
-function renderCodes() {
-  const body = document.getElementById("codes");
-  body.textContent = "";
-  document.getElementById("codes-count").textContent = state.codeTable.length + " 条";
-  for (const row of state.codeTable) {
-    const input = el("input", { value: row.code, "aria-label": "代号", title: "输入后按 Enter 保存代号", onkeydown: (e) => {
-      if (e.key === "Enter" && e.target.value && e.target.value !== row.code) op({ op: "rename_code", code: row.code, display: e.target.value });
-    } });
-    body.append(el("tr", {},
-      el("td", {}, input),
-      el("td", {}, row.surface),
-      el("td", {}, Object.values(row.occurrences).reduce((a, b) => a + b, 0)),
-      el("td", {}, row.firstOffset !== null ? el("a", { class: "loc", onclick: () => focusHitByOffset(row.firstOffset) }, "定位原文") : null),
-    ));
+// ── 页面骨架 ──
+function headHtml() {
+  const status = \`<span class="status"><span class="dot" aria-hidden="true"></span>本地处理 · 未联网</span>\`;
+  if (ui.phase === "loading") return \`<div class="head-main">\${icon("file")}<div><h1>材料脱敏 · 复核台</h1><p class="meta">正在载入复核状态…</p></div></div><div class="head-actions">\${status}</div>\`;
+  if (ui.phase === "error") return \`<div class="head-main">\${icon("file")}<div><h1>材料脱敏 · 复核台</h1><p class="meta err">\${esc(ui.errText || "复核服务不可用。")}</p></div></div>\`;
+  if (ui.phase === "stopped") return \`<div class="head-main">\${icon("file")}<div><h1>材料脱敏 · 复核台</h1><p class="meta">事项 \${esc(data.matterId)} · \${esc(modeLabel(data.mode))} · 已停止</p></div></div><div class="head-actions">\${status}</div>\`;
+  if (ui.phase === "done") {
+    const out = ui.applyInfo ? ui.applyInfo.output : (data.outPath || "");
+    return \`<div class="head-main">\${icon("file")}<div><div class="title-row"><h1>\${esc(out.split(/[\\\\/]/).pop())}</h1><span class="tag">脱敏副本</span><span class="tag">已签署</span></div><p class="meta">事项 \${esc(data.matterId)} · \${esc(modeLabel(data.mode))} · \${statLine()}</p></div></div><div class="head-actions">\${status}</div>\`;
+  }
+  const c = counts();
+  const tag = ui.phase === "exporting" ? \`<span class="tag tag-wait">正在导出</span>\` : \`<span class="tag">原件</span><span class="tag tag-wait">等待人工复核</span>\`;
+  const hint = data.applied ? "已定稿" : c.pending ? \`还有 \${c.pending} 项未确认\` : "全部已确认，可以导出";
+  const primary = ui.phase === "exporting"
+    ? \`<span class="btn btn-primary btn-lg" aria-live="polite"><span class="spin" aria-hidden="true"></span>正在导出</span>\`
+    : \`<button type="button" class="btn btn-primary btn-lg" data-act="sign" \${c.pending || data.applied ? "disabled" : ""}>\${icon("check")}签署并导出</button>\`;
+  return \`<div class="head-main">\${icon("file")}<div><div class="title-row"><h1>材料脱敏 · 复核台</h1>\${tag}</div><p class="meta">事项 \${esc(data.matterId)} · \${esc(modeLabel(data.mode))} · \${statLine()}</p></div></div>
+    <div class="head-actions">\${status}
+      <button type="button" class="icon-btn" aria-label="撤销" title="撤销" data-act="undo" \${data.applied ? "disabled" : ""}>\${icon("undo")}</button>
+      <button type="button" class="icon-btn" aria-label="重做" title="重做" data-act="redo" \${data.applied ? "disabled" : ""}>\${icon("redo")}</button>
+      <div class="primary-wrap">\${primary}<span class="hint" id="signHint">\${hint}</span></div>
+    </div>\`;
+}
+function toolbarHtml() {
+  if (ui.phase !== "review" && ui.phase !== "exporting") return "";
+  const right = ui.phase === "done" ? "" : \`<div class="toolbar-right">
+      <span class="lbl">未确认项的处置</span>
+      <div class="seg" role="radiogroup" aria-label="未确认的身份信息统一采用的处置">\${[["code", "代号"], ["fullMask", "掩码"]].map(([v, label]) => \`<button type="button" role="radio" aria-checked="\${ui.bulk === v}" data-bulk="\${v}" title="\${v === "code" ? "未确认的身份信息统一替换为代号" : "未确认的身份信息统一替换为星号"}">\${label}</button>\`).join("")}</div>
+    </div>\`;
+  return \`<div class="toolbar"><div class="toolbar-right" style="margin-left:0">
+      <span class="lbl" style="margin-left:0">显示</span>
+      <div class="seg" role="radiogroup" aria-label="显示哪些窗格">\${[["both", "原件和结果"], ["result", "只看结果"]].map(([v, label]) => \`<button type="button" role="radio" aria-checked="\${ui.view === v}" data-view="\${v}">\${label}</button>\`).join("")}</div>
+    </div>\${right}</div>\`;
+}
+function statusHtml() {
+  if (ui.phase !== "review") return "";
+  const list = entsOf();
+  const i = list.findIndex((e) => e.gi === ui.sel);
+  return \`<div class="statusbar"><div class="nav"><button type="button" class="icon-btn" aria-label="上一项" data-act="prev">\${icon("left")}</button><span>第 \${i >= 0 ? i + 1 : "–"} 项 · 共 \${list.length} 项</span><button type="button" class="icon-btn" aria-label="下一项" data-act="next">\${icon("right")}</button></div>
+    <div class="keys"><span><kbd>↑</kbd><kbd>↓</kbd> 切换</span><span><kbd>1</kbd>–<kbd>5</kbd> 选择处置</span><span><kbd>Enter</kbd> 确认并下一项</span><span><kbd>Esc</kbd> 取消选择</span></div></div>\`;
+}
+function signDialogHtml() {
+  const c = counts();
+  return \`<div class="scrim"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
+    <div class="dialog-head"><h2 id="dlgTitle">签署并导出</h2><button type="button" class="icon-btn" aria-label="关闭" data-dialog-close>\${icon("x")}</button></div>
+    <p>将为当前文书生成脱敏副本，并签署这份复核记录。</p>
+    <dl>
+      <dt>处理情况</dt><dd>\${statLine()}</dd>
+      <dt>输出位置</dt><dd><span class="mono">\${esc(data.outPath || "")}</span><br>同名文件已存在时不会覆盖</dd>
+      <dt>原件</dt><dd>不会被修改</dd>
+      <dt>交付检查</dt><dd>导出前核对隐私残留、金额与日期是否原样、文档能否打开。未通过时不导出，并给出页码或框序号明细。</dd>
+      <dt>事项</dt><dd>\${esc(data.matterId)} · \${esc(modeLabel(data.mode))}</dd>
+    </dl>
+    <div class="dialog-foot"><button type="button" class="btn btn-secondary" data-dialog-close>返回修改</button><button type="button" class="btn btn-primary btn-lg" data-act="doExport">\${icon("check")}确认签署并导出</button></div>
+  </section></div>\`;
+}
+function exportDialogHtml() {
+  return \`<div class="scrim"><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
+    <div class="dialog-head"><h2 id="dlgTitle">正在导出</h2></div>
+    <p aria-live="polite"><span class="spin" aria-hidden="true" style="display:inline-block;vertical-align:-3px;margin-right:8px"></span>交付检查与写入副本进行中，请稍候。</p>
+    <div class="dialog-foot"><button type="button" class="btn btn-danger" data-act="stopExport">\${ui.stopped ? "正在停止…等待当前步骤结束" : "停止"}</button></div>
+  </section></div>\`;
+}
+function doneHtml() {
+  const info = ui.applyInfo || {};
+  const gates = info.verify && info.verify.gates ? Object.entries(info.verify.gates) : [];
+  const nums = Object.entries(info.counts || {}).filter(([, v]) => v > 0).map(([k, v]) => \`\${k} \${v}\`).join(" · ");
+  return \`<div class="done-grid">
+    <section class="pane pane-out" aria-labelledby="h-out"><div class="pane-head"><h2 id="h-out">脱敏结果</h2><span class="small muted">已导出</span><span class="spacer"></span><button type="button" class="btn btn-ghost" data-copy="out">\${icon("copy")}复制结果</button></div><div class="pane-body"><div class="scroll">\${docHtml("out")}</div></div></section>
+    <aside class="side" aria-label="导出摘要"><div class="side-body"><div class="scroll summary">
+      <h2>已导出脱敏副本</h2>
+      <dl>
+        <dt>文件</dt><dd>\${esc((info.output || "").split(/[\\\\/]/).pop())}</dd>
+        <dt>位置</dt><dd><span class="mono">\${esc(info.output || "")}</span></dd>
+        <dt>处理</dt><dd>\${statLine()}\${nums ? \`<br>\${esc(nums)}\` : ""}</dd>
+        <dt>交付检查</dt><dd>\${gates.length ? gates.map(([k, v]) => \`\${esc(k)}=\${esc(String(v))}\`).join("；") : esc(info.verify && info.verify.status ? info.verify.status : "pass")}</dd>
+        <dt>记录</dt><dd>复核决定与代号表已存入本机事项库（\${esc(data.matterId)}）</dd>
+      </dl>
+      <div class="rc-actions"><button type="button" class="btn btn-secondary" data-copy="path">\${icon("copy")}复制路径</button></div>
+      <p class="small muted">可以关闭本页；复核服务随命令行退出。</p>
+    </div></div></aside>
+  </div>\`;
+}
+function stoppedHtml() {
+  return \`<div class="center"><section class="card card-flow" role="status">
+    <h2 style="font-size:var(--fs-lg);font-weight:600">已停止导出</h2>
+    <p class="muted" style="margin-top:8px">本次复核没有产出交付文件。已做的决定与代号表都已存档（事项 \${esc(data ? data.matterId : "")}），重新打开可继续。</p>
+  </section></div>\`;
+}
+function errorHtml() {
+  return \`<div class="center"><section class="card card-flow" role="alert">
+    <h2 style="font-size:var(--fs-lg);font-weight:600">复核状态不可用</h2>
+    <p class="err" style="margin-top:8px">\${esc(ui.errText)}</p>
+    <p class="muted" style="margin-top:8px">fail-closed：拿不到复核状态时不显示任何内容。请确认复核命令仍在运行。</p>
+  </section></div>\`;
+}
+
+const SCROLLS = ["#srcBody .scroll", "#outBody .scroll", "#sideScroll"];
+function render(opts) {
+  if (!data || ui.phase === "loading" || ui.phase === "error" || ui.phase === "stopped") {
+    document.getElementById("appHead").innerHTML = headHtml();
+    document.getElementById("toolbarSlot").innerHTML = "";
+    document.getElementById("workHost").innerHTML = ui.phase === "stopped" ? stoppedHtml() : ui.phase === "error" ? errorHtml() : \`<div class="center"><p class="muted">正在载入…</p></div>\`;
+    document.getElementById("statusSlot").innerHTML = "";
+    document.getElementById("layer").innerHTML = "";
+    mountBanner();
+    return;
+  }
+  const kept = SCROLLS.map((s) => { const e = document.querySelector(s); return e ? e.scrollTop : null; });
+  document.getElementById("appHead").innerHTML = headHtml();
+  document.getElementById("toolbarSlot").innerHTML = toolbarHtml();
+  document.getElementById("workHost").innerHTML = ui.phase === "done" ? doneHtml() : workHtml();
+  document.getElementById("statusSlot").innerHTML = statusHtml();
+  SCROLLS.forEach((s, i) => { const e = document.querySelector(s); if (e && kept[i] != null) e.scrollTop = kept[i]; });
+  document.getElementById("layer").innerHTML = ui.phase === "exporting" ? exportDialogHtml() : ui.dialog === "sign" ? signDialogHtml() : ui.patch ? patchHtml() : "";
+  mountBanner();
+  if (opts && opts.keepSearch) { const q = document.getElementById("q"); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
+  if (opts && opts.scroll) scrollActive();
+  if (opts && opts.focusCard) { const c = document.querySelector(".review-card"); if (c) c.focus({ preventScroll: true }); }
+  if (ui.patch) placePatch();
+  placeSplits();
+  mountImages();
+}
+function scrollActive() {
+  for (const id of ["srcBody", "outBody"]) {
+    const host = document.getElementById(id);
+    const el = host && host.querySelector(".hit-active, .out-active");
+    if (el) el.scrollIntoView({ block: "center", behavior: "instant" });
   }
 }
 
-function focusHitByOffset(offset) {
-  const span = state.spans.find((s) => s.status !== "dropped" && offset >= s.start && offset < s.end);
-  if (span) focusHit(span.index);
-  else {
-    const node = document.getElementById("text");
-    node.scrollTop = 0;
-    focusHit(-1);
-  }
+// ── 窗格可拖宽（走查增补） ──
+let cols = null;
+try { cols = JSON.parse(localStorage.getItem("lca-review-cols") || "null"); } catch (e) { cols = null; }
+function applyCols() {
+  const work = document.getElementById("work");
+  if (!work || window.innerWidth <= 820) return;
+  if (!cols || ui.view === "result") { if (work) work.style.gridTemplateColumns = ""; return; }
+  const width = work.clientWidth;
+  const gap = 16;
+  const side = Math.max(280, Math.min(Math.round(cols.w3), Math.round(width * 0.45)));
+  const rest = width - gap * 2 - side;
+  const w1 = Math.max(200, Math.round(rest * cols.f1));
+  work.style.gridTemplateColumns = \`\${w1}px \${rest - w1}px \${side}px\`;
 }
-
-function renderEvents() {
-  const host = document.getElementById("events");
-  host.textContent = "";
-  document.getElementById("events-count").textContent = state.eventCount + " 条";
-  for (const evt of state.events.slice().reverse()) {
-    host.append(el("div", { class: "evt" }, "#" + evt.seq + " " + evt.ts.slice(11, 19) + " " + evt.kind + (evt.actor === "engine" ? "（系统）" : "")));
-  }
-}
-
-// ── 票32 嵌图复核（图片区） ─────────────────────────────────────────────
-// 每张嵌入图都要看原图、看实际遮盖预览，才能确认；拖框补遮，移除候选框
-// 表示明确保留该区域。未确认任何一张图都不能定稿。规则与逐页视觉轨一致。
-const blobs = new Map();
-
-function imgOp(body) {
-  return post("/api/decision", body).then((next) => { if (!state || next.eventCount >= state.eventCount) { state = next; render(); } }).catch((e) => alert("图片操作失败：" + e.message));
-}
-
-async function blobUrl(key, path) {
-  let u = blobs.get(key);
-  if (!u) {
-    const r = await fetch(path);
-    if (!r.ok) { const data = await r.json().catch(() => ({})); throw new Error(data.error || ("HTTP " + r.status)); }
-    u = URL.createObjectURL(await r.blob());
-    blobs.set(key, u);
-  }
-  return u;
-}
-
-function dropStaleBlobUrls() {
-  for (const [key, u] of blobs) {
-    const i = Number(key.split(":")[0]), rev = Number(key.split(":")[1]);
-    const img = (state.images || []).find((x) => x.index === i);
-    if (!img || img.revision !== rev) { URL.revokeObjectURL(u); blobs.delete(key); }
-  }
-}
-
-function paintImage(canvas, image, boxes, drag) {
-  canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
-  const ctx = canvas.getContext("2d");
-  ctx.drawImage(image, 0, 0);
-  ctx.lineWidth = Math.max(2, canvas.width / 400);
-  ctx.font = Math.max(12, canvas.width / 70) + "px system-ui";
-  for (const box of boxes) {
-    ctx.strokeStyle = box.decision === "mask" ? "#c45d0b" : "#148245";
-    ctx.strokeRect(box.x, box.y, box.width, box.height);
-    ctx.fillStyle = ctx.strokeStyle;
-    ctx.fillText("#" + box.id, box.x + 3, Math.max(16, box.y - 3));
-  }
-  if (drag) { ctx.strokeStyle = "#185b9a"; ctx.strokeRect(drag.x, drag.y, drag.ex - drag.x, drag.ey - drag.y); }
-}
-
-async function viewOriginal(img, canvas, quiet) {
-  try {
-    const url = await blobUrl(img.index + ":" + img.revision + ":original", "/api/image?image=" + img.index + "&view=original");
-    const image = await new Promise((resolve, reject) => { const im = new Image(); im.onload = () => resolve(im); im.onerror = () => reject(new Error("image_load_failed")); im.src = url; });
-    canvas.__image = image;
-    paintImage(canvas, image, img.boxes, null);
-  } catch (e) { if (!quiet) alert("原图加载失败：" + e.message); }
-}
-
-async function viewPreview(img, cand, canvas, quiet) {
-  try {
-    const url = await blobUrl(img.index + ":" + img.revision + ":preview", "/api/image?image=" + img.index + "&revision=" + img.revision);
-    await new Promise((resolve, reject) => { cand.onload = () => resolve(); cand.onerror = () => reject(new Error("preview_load_failed")); cand.src = url; });
-    const cur = (state.images || []).find((x) => x.index === img.index);
-    if (cur && canvas.__image) paintImage(canvas, canvas.__image, cur.boxes, null);
-  } catch (e) { if (!quiet) alert("预览加载失败：" + e.message); }
-}
-
-function attachImageDrag(canvas, img) {
-  let drag = null;
-  const point = (event) => {
-    if (!canvas.__image) return null;
-    const rect = canvas.getBoundingClientRect();
-    return { x: Math.max(0, Math.min(canvas.width, (event.clientX - rect.left) * canvas.width / rect.width)), y: Math.max(0, Math.min(canvas.height, (event.clientY - rect.top) * canvas.height / rect.height)) };
+function placeSplits() {
+  const main = document.getElementById("main");
+  const work = document.getElementById("work");
+  if (!main || !work) return;
+  main.querySelectorAll(".split").forEach((n) => n.remove());
+  if (ui.phase !== "review" || ui.view === "result" || window.innerWidth <= 820) return;
+  const src = work.querySelector(".pane-src");
+  const out = work.querySelector(".pane-out");
+  const side = work.querySelector(".side");
+  if (!src || !out || !side) return;
+  if (!cols) cols = { f1: 0.5, w3: side.offsetWidth || 356 };
+  applyCols();
+  const mk = (key, viewportLeft) => {
+    const h = document.createElement("div");
+    h.className = "split";
+    h.style.left = Math.round(viewportLeft - main.getBoundingClientRect().left - 6) + "px";
+    h.title = "拖动调整窗格宽度";
+    h.addEventListener("pointerdown", (ev) => {
+      ev.preventDefault();
+      h.setPointerCapture(ev.pointerId);
+      const onMove = (e2) => {
+        if (key === "f1") {
+          const srcBox = src.getBoundingClientRect();
+          const sideBox = side.getBoundingClientRect();
+          const restWidth = Math.max(300, sideBox.left - 16 - srcBox.left);
+          cols.f1 = Math.min(0.8, Math.max(0.2, (e2.clientX - srcBox.left) / restWidth));
+        } else {
+          const workBox = work.getBoundingClientRect();
+          cols.w3 = Math.min(workBox.width * 0.45, Math.max(280, workBox.right - e2.clientX));
+        }
+        applyCols();
+        const target = key === "f1"
+          ? out.getBoundingClientRect().left
+          : side.getBoundingClientRect().left;
+        h.style.left = Math.round(target - main.getBoundingClientRect().left - 6) + "px";
+      };
+      const onUp = () => {
+        h.removeEventListener("pointermove", onMove);
+        h.removeEventListener("pointerup", onUp);
+        try { localStorage.setItem("lca-review-cols", JSON.stringify(cols)); } catch (e3) { /* 本地持久化失败忽略，仅本次会话生效 */ }
+      };
+      h.addEventListener("pointermove", onMove);
+      h.addEventListener("pointerup", onUp);
+    });
+    main.append(h);
   };
-  canvas.addEventListener("pointerdown", (event) => { const p = point(event); if (!p) return; drag = { x: p.x, y: p.y, ex: p.x, ey: p.y }; canvas.setPointerCapture(event.pointerId); });
-  canvas.addEventListener("pointermove", (event) => { if (!drag) return; const p = point(event); if (!p) return; drag.ex = p.x; drag.ey = p.y; paintImage(canvas, canvas.__image, img.boxes, drag); });
-  canvas.addEventListener("pointerup", (event) => {
-    if (!drag) return;
-    const p = point(event); const start = drag; drag = null;
-    if (!p) { if (canvas.__image) paintImage(canvas, canvas.__image, img.boxes, null); return; }
-    const x = Math.floor(Math.min(start.x, p.x)), y = Math.floor(Math.min(start.y, p.y)),
-      width = Math.min(canvas.width, Math.ceil(Math.max(start.x, p.x))) - x, height = Math.min(canvas.height, Math.ceil(Math.max(start.y, p.y))) - y;
-    if (canvas.__image) paintImage(canvas, canvas.__image, img.boxes, null);
-    if (width > 0 && height > 0) imgOp({ op: "add", image: img.index, revision: img.revision, box: { x, y, width, height, shape: "rect" } });
-  });
-  canvas.addEventListener("pointercancel", () => { drag = null; if (canvas.__image) paintImage(canvas, canvas.__image, img.boxes, null); });
+  mk("f1", out.getBoundingClientRect().left);
+  mk("w3", side.getBoundingClientRect().left);
 }
+window.addEventListener("resize", () => { applyCols(); placeSplits(); if (ui.patch) placePatch(); });
 
-function renderImages() {
-  const panel = document.getElementById("images-panel");
-  const host = document.getElementById("images");
-  const images = state.images || [];
-  panel.hidden = images.length === 0;
-  document.getElementById("images-count").textContent = images.length + " 张（每张都要看原图、看预览并确认）";
-  host.textContent = "";
-  dropStaleBlobUrls();
-  for (const img of images) {
-    const canvas = el("canvas", {});
-    const cand = el("img", { class: "cand", alt: "遮盖候选预览" });
-    const block = el("div", { class: "imgblock" },
-      el("div", { class: "imgmeta" },
-        el("b", {}, "图 " + (img.index + 1)),
-        el("span", { class: "muted" }, img.width + "×" + img.height + " · " + img.part.split("/").pop()),
-        el("span", { class: "badge" }, img.confirmed ? "已确认" : "待确认")),
-      canvas,
-      cand,
-      el("div", { class: "imgmeta" },
-        el("button", { onclick: () => viewOriginal(img, canvas) }, "看原图"),
-        el("button", { onclick: () => viewPreview(img, cand, canvas) }, "看预览"),
-        el("button", { onclick: () => imgOp({ op: "confirm", image: img.index, revision: img.revision }) }, "确认本图")));
-    for (const box of img.boxes) {
-      block.append(el("div", { class: "imgmeta" },
-        el("span", { class: "muted" }, "#" + box.id + " " + (box.category === "ocr_low_confidence" ? "OCR识别不确定" : (box.category || box.kind)) + " · " + (box.decision === "mask" ? "遮盖" : "明确保留")),
-        el("button", { onclick: () => imgOp({ op: box.decision === "mask" ? "remove" : "restore", image: img.index, revision: img.revision, id: box.id }) }, box.decision === "mask" ? "移除框，保留区域" : "恢复遮盖")));
-    }
-    host.append(block);
-    attachImageDrag(canvas, img);
-    if (blobs.has(img.index + ":" + img.revision + ":original")) viewOriginal(img, canvas, true);
-    if (blobs.has(img.index + ":" + img.revision + ":preview")) viewPreview(img, cand, canvas, true);
-  }
-}
-
-function renderTypes() {
-  const typeSel = document.getElementById("sel-type");
-  typeSel.textContent = "";
-  for (const t of state.types) typeSel.append(el("option", { value: t.key }, t.label + "（" + t.key + "）"));
-  const actionSel = document.getElementById("sel-action");
-  actionSel.textContent = "";
-  for (const [v, label] of ACTIONS) actionSel.append(el("option", { value: v }, label));
-}
-
-function render() {
-  document.getElementById("matter").textContent = "事项 " + state.matterId;
-  document.getElementById("mode").textContent = "模式 " + state.mode;
-  const activeCount = state.spans.filter((s) => s.status !== "dropped").length;
-  document.getElementById("stats").textContent =
-    "命中 " + activeCount + "｜豁免 " + state.whitelist.length + "｜事件 " + state.eventCount + (state.applied ? "｜已定稿" : "");
-  document.getElementById("undo").disabled = state.applied;
-  document.getElementById("redo").disabled = state.applied;
-  document.getElementById("apply").disabled = state.applied;
-  renderText();
-  renderHits();
-  renderImages();
-  renderCodes();
-  renderEvents();
-  renderTypes();
-  if (state.applied) {
-    document.getElementById("selbar").hidden = true;
-  }
-}
-
-// ── box-select patching ─────────────────────────────────────────────────
-// Absolute text offset of a selection boundary inside #text, via a text walk.
+// ── 划词补标 ──
+const PATCH_CHIPS = ["name", "org_suffix", "address_label", "phone", "landline", "email", "id_card"];
 function absOffset(node, offset) {
-  const host = document.getElementById("text");
+  const host = document.getElementById("srcDoc");
   const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
   let acc = 0;
   while (walker.nextNode()) {
@@ -486,73 +1180,220 @@ function absOffset(node, offset) {
   }
   return null;
 }
-
-function showSelectionBar() {
+function readSelection() {
   const sel = window.getSelection();
-  if (!sel || sel.rangeCount === 0 || sel.isCollapsed) { document.getElementById("selbar").hidden = true; return; }
+  if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
   const range = sel.getRangeAt(0);
-  const host = document.getElementById("text");
-  if (!host.contains(range.startContainer) || !host.contains(range.endContainer)) return;
+  const host = document.getElementById("srcDoc");
+  if (!host || !host.contains(range.startContainer) || !host.contains(range.endContainer)) return null;
+  if (range.startContainer.nodeType !== 3 || range.endContainer.nodeType !== 3) return null;
   const start = absOffset(range.startContainer, range.startOffset);
   const end = absOffset(range.endContainer, range.endOffset);
-  if (start === null || end === null || start >= end) return;
-  window.__sel = { start, end };
-  document.getElementById("sel-err").textContent = "";
-  document.getElementById("selbar").hidden = false;
-  document.getElementById("selhint").textContent =
-    "已框选 [" + start + "," + end + "）：「" + state.text.slice(start, end) + "」";
+  if (start === null || end === null || start >= end) return null;
+  const rect = range.getBoundingClientRect();
+  return { start, end, text: data.text.slice(start, end), rect: { left: rect.left, top: rect.top, bottom: rect.bottom, width: rect.width } };
+}
+function patchHtml() {
+  const p = ui.patch;
+  const chips = data.types.filter((t) => PATCH_CHIPS.includes(t.key));
+  const more = data.types.filter((t) => !PATCH_CHIPS.includes(t.key));
+  const known = chips.some((t) => t.key === p.type) || more.some((t) => t.key === p.type);
+  if (!known) p.type = data.types[0] ? data.types[0].key : "name";
+  const labelOf = (key) => { const t = data.types.find((x) => x.key === key); return t ? t.label : key; };
+  return \`<div class="patch" role="dialog" aria-label="补标选中文字">
+    <div class="patch-head"><span>补标「\${esc(p.text.length > 14 ? p.text.slice(0, 14) + "…" : p.text)}」</span><button type="button" class="icon-btn" aria-label="取消" data-patch-close>\${icon("x")}</button></div>
+    <div class="chips" role="group" aria-label="类型">\${chips.map((t) => \`<button type="button" aria-pressed="\${p.type === t.key}" data-ptype="\${esc(t.key)}">\${esc(t.label)}</button>\`).join("")}</div>
+    <div class="patch-foot">
+      <label class="visually-hidden" for="patchMore">更多类型</label>
+      <select class="input" id="patchMore">\${more.map((t) => \`<option value="\${esc(t.key)}"\${p.type === t.key ? " selected" : ""}>\${esc(labelOf(t.key))}</option>\`).join("")}</select>
+      <div class="seg" role="group" aria-label="处置">\${[["code", "代号"], ["fullMask", "掩码"], ["erase", "擦除"]].map(([v, label]) => \`<button type="button" aria-pressed="\${p.action === v}" data-pact="\${v}">\${label}</button>\`).join("")}</div>
+      <button type="button" class="btn btn-primary" data-act="patchAdd">\${icon("pencil")}标为敏感</button>
+    </div>
+  </div>\`;
+}
+function placePatch() {
+  const p = ui.patch, el = document.querySelector(".patch");
+  if (!p || !el) return;
+  const half = el.offsetWidth / 2;
+  const left = Math.min(Math.max(p.rect.left + p.rect.width / 2 - half, 8), Math.max(window.innerWidth - el.offsetWidth - 8, 8));
+  const above = p.rect.top - el.offsetHeight - 8;
+  el.style.left = left + "px";
+  el.style.top = (above < 8 ? p.rect.bottom + 8 : above) + "px";
+}
+function closePatch() {
+  ui.patch = null;
+  document.getElementById("layer").innerHTML = "";
+  document.querySelectorAll(".tx-sel").forEach((e) => e.classList.remove("tx-sel"));
+}
+async function addPatch() {
+  const p = ui.patch;
+  if (!p) return;
+  if (data.text.slice(p.start, p.end) !== p.text) { closePatch(); return; }
+  if (await op({ op: "patch_add", start: p.start, end: p.end, type: p.type, action: p.action })) {
+    closePatch();
+    const added = data.spans.length ? data.spans[data.spans.length - 1] : null;
+    const e = added ? entityOfSpan(added.index) : null;
+    if (e) select(e.gi, e.indices.indexOf(added.index)); else render();
+  }
 }
 
-document.addEventListener("selectionchange", () => {
-  if (!state || state.applied) return;
-  const sel = window.getSelection();
-  if (sel && !sel.isCollapsed && sel.rangeCount > 0) {
-    const host = document.getElementById("text");
-    if (host.contains(sel.getRangeAt(0).commonAncestorContainer)) { showSelectionBar(); return; }
+// ── 导出（处理中可停止） ──
+async function doExport() {
+  ui.dialog = null;
+  ui.phase = "exporting";
+  ui.stopped = false;
+  render();
+  try {
+    const receipt = await post("/api/apply", {});
+    ui.applyInfo = receipt;
+    if (receipt.reviewState) {
+      data = { ...data, applied: receipt.reviewState.applied, events: receipt.reviewState.events, eventCount: receipt.reviewState.eventCount };
+      invalidate();
+    }
+    ui.phase = "done";
+  } catch (e) {
+    const detail = e.detail || {};
+    if (ui.stopped && detail.error === "review_session_closed") {
+      ui.phase = "stopped";
+    } else {
+      ui.phase = "review";
+      ui.blockDetail = detail.error ? detail : { error: e.message };
+      render();
+      return;
+    }
+  }
+  render();
+}
+async function stopExport() {
+  if (ui.stopped) return;
+  ui.stopped = true;
+  render();
+  try {
+    const res = await fetch("/api/shutdown", { method: "POST", headers: { "content-type": "application/json", "x-lca-review": "1" }, body: "{}" });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok || !out.ok) ui.stopped = false;
+  } catch (e) { /* 服务可能已随停止关闭；导出请求的落点（done/stopped）会如实显示 */ }
+  render();
+}
+
+// ── 事件 ──
+document.addEventListener("click", (ev) => {
+  const t = ev.target;
+  if (ui.patch && !t.closest(".patch")) { closePatch(); }
+  if (t.classList && t.classList.contains("scrim")) { ui.dialog = null; render(); return; }
+  const el = t.closest("[data-view],[data-bulk],[data-tab],[data-goto],[data-chev],[data-occ],[data-action],[data-act],[data-copy],[data-rename],[data-dialog-close],[data-ptype],[data-pact],[data-locate],[data-imgview],[data-imgconfirm],[data-boxop],[data-block-close]");
+  if (!el) return;
+  const d = el.dataset;
+  if (d.view) { ui.view = d.view; render(); applyCols(); return; }
+  if (d.bulk) { applyBulk(d.bulk); return; }
+  if (d.tab) { ui.tab = d.tab; render(); return; }
+  if (d.goto !== undefined) {
+    if (!t.closest(".chev")) {
+      ev.preventDefault(); // 选中不折叠展开态
+      const det = el.closest(".entity");
+      select(Number(d.goto), firstPending(entsOf()[Number(d.goto)]));
+      if (det) det.open = true;
+    }
+    return;
+  }
+  if (d.occ !== undefined) { const det = el.closest(".entity"); select(Number(det.dataset.e), Number(d.occ)); return; }
+  if (d.chev !== undefined) { ev.preventDefault(); const det = el.closest(".entity"); det.open = !det.open; return; }
+  if (d.blockClose) { ui.blockDetail = null; render(); return; }
+  if (d.action) { setAction(d.action); return; }
+  if (d.copy) { copyText(d.copy, el); return; }
+  if (d.rename) { startRename(d.rename); return; }
+  if (d.locate !== undefined) { focusRange(Number(d.locate), Number(d.locate) + 1); return; }
+  if (d.dialogClose) { ui.dialog = null; render(); return; }
+  if (d.ptype) { ui.patch.type = d.ptype; document.getElementById("layer").innerHTML = patchHtml(); placePatch(); return; }
+  if (d.pact) { ui.patch.action = d.pact; document.getElementById("layer").innerHTML = patchHtml(); placePatch(); return; }
+  if (d.imgview) {
+    const img = (data.images || []).find((x) => x.index === Number(d.img));
+    const canvas = document.querySelector(\`[data-imgcanvas="\${d.img}"]\`);
+    const cand = document.querySelector(\`[data-imgcand="\${d.img}"]\`);
+    if (img && canvas && cand) (d.imgview === "original" ? viewOriginal(img, canvas) : viewPreview(img, cand, canvas));
+    return;
+  }
+  if (d.imgconfirm !== undefined) { imgOp({ op: "confirm", image: Number(d.imgconfirm), revision: Number(d.rev) }).then(render); return; }
+  if (d.boxop) { imgOp({ op: d.boxop, image: Number(d.img), revision: Number(d.rev), id: Number(d.boxid) }).then(render); return; }
+  switch (d.act) {
+    case "sign": if (!counts().pending && !data.applied) { ui.dialog = "sign"; render(); const b = document.querySelector('[data-act="doExport"]'); if (b) b.focus(); } return;
+    case "doExport": doExport(); return;
+    case "stopExport": stopExport(); return;
+    case "confirm": confirmEntity(false); return;
+    case "confirmOne": confirmEntity(true); return;
+    case "exempt": exemptEntity(); return;
+    case "unexempt": unexemptEntity(); return;
+    case "drop": dropEntity(); return;
+    case "prev": step(-1); return;
+    case "next": step(1); return;
+    case "occPrev": shiftOcc(-1); return;
+    case "occNext": shiftOcc(1); return;
+    case "undo": op({ op: "undo" }).then(() => render()); return;
+    case "redo": op({ op: "redo" }).then(() => render()); return;
+    case "typeApply": {
+      const t = document.getElementById("td-type");
+      const a = document.getElementById("td-action");
+      if (t && a) { ui.typeSel = t.value; ui.typeAction = a.value; applyTypeDefault(); }
+      return;
+    }
+    case "patchAdd": addPatch(); return;
+    default: return;
   }
 });
-
-document.getElementById("sel-add").addEventListener("click", () => {
-  const range = window.__sel;
-  if (!range) return;
-  op({ op: "patch_add", start: range.start, end: range.end,
-       type: document.getElementById("sel-type").value,
-       action: document.getElementById("sel-action").value })
-    .then(() => { document.getElementById("selbar").hidden = true; });
+document.addEventListener("input", (ev) => {
+  if (ev.target.id === "q") { ui.query = ev.target.value; render({ keepSearch: true }); }
 });
-document.getElementById("sel-cancel").addEventListener("click", () => {
-  document.getElementById("selbar").hidden = true;
-  document.getElementById("selhint").textContent = "提示：在左侧原文中选中一段文字后可框选补标；点击高亮块可在右侧命中面板定位。";
+document.addEventListener("change", (ev) => {
+  if (ev.target.id === "patchMore") { ui.patch.type = ev.target.value; document.getElementById("layer").innerHTML = patchHtml(); placePatch(); }
 });
-
-// ── toolbar ──────────────────────────────────────────────────────────────
-document.getElementById("undo").addEventListener("click", () => op({ op: "undo" }));
-document.getElementById("redo").addEventListener("click", () => op({ op: "redo" }));
-document.getElementById("toggle-codes").addEventListener("click", () => {
-  const p = document.getElementById("codes-panel");
-  p.hidden = !p.hidden;
+document.addEventListener("keydown", (ev) => {
+  if (ev.target.id === "renameInput") return; // 改名输入自己的键处理已挂在其上
+  if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && !ev.target.closest("input, select, textarea") && ev.key.toLowerCase() === "z") { ev.preventDefault(); op({ op: ev.shiftKey ? "redo" : "undo" }).then(() => render()); return; }
+  if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && !ev.target.closest("input, select, textarea") && ev.key.toLowerCase() === "y") { ev.preventDefault(); op({ op: "redo" }).then(() => render()); return; }
+  if (ui.dialog === "sign") {
+    if (ev.key === "Enter" && !ev.target.closest("button")) { ev.preventDefault(); doExport(); }
+    else if (ev.key === "Escape") { ui.dialog = null; render(); }
+    return;
+  }
+  if (ui.patch && ev.key === "Escape") { closePatch(); return; }
+  if (ui.phase !== "review" || ui.patch || ev.target.closest("input, select, textarea")) return;
+  if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); step(ev.key === "ArrowDown" ? 1 : -1); }
+  else if (ev.key === "Enter") { ev.preventDefault(); confirmEntity(false); }
+  else if (ev.key === "Escape") { ui.sel = null; render(); }
+  else if (/^[1-5]$/.test(ev.key) && current()) { setAction(ACTIONS[Number(ev.key) - 1][0]); }
 });
-document.getElementById("toggle-events").addEventListener("click", () => {
-  const p = document.getElementById("events-panel");
-  p.hidden = !p.hidden;
-});
-document.getElementById("apply").addEventListener("click", () => {
-  if (!confirm("完成复核并生成脱敏稿？")) return;
-  post("/api/apply", {}).then((data) => {
-    document.getElementById("block-banner").hidden = true;
-    Object.assign(state, data.reviewState);
+let selectionTimer = 0;
+document.addEventListener("selectionchange", () => {
+  if (!data || ui.phase !== "review" || data.applied) return;
+  clearTimeout(selectionTimer);
+  selectionTimer = setTimeout(() => {
+    if (ui.patch) return;
+    const s = readSelection();
+    if (!s) return;
+    // 与已有标注（含豁免）重叠的选区不开补标条——服务端会具名拒绝
+    const overlaps = data.spans.some((span) => span.status !== "dropped" && s.start < span.end && span.start < s.end);
+    if (overlaps) return;
+    ui.patch = { ...s, type: "name", action: "code" };
     render();
-    const host = document.getElementById("applyresult");
-    host.hidden = false;
-    host.textContent = "";
-    host.append(el("h3", {}, "定稿完成"));
-    const nums = el("div", { class: "nums" });
-    for (const [k, v] of Object.entries(data.counts)) nums.append(el("span", {}, k + "：" + v));
-    host.append(nums, el("p", { class: "muted" }, "输出：" + data.output), el("pre", {}, data.text));
-  }).catch((e) => showBlock(e.detail || { error: e.message }));
+  }, 250);
 });
+if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
+  document.documentElement.dataset.theme = "dark";
+}
 
-fetch("/api/state").then((res) => res.json()).then((data) => { state = data; render(); });
+fetch("/api/state").then((res) => { if (!res.ok) throw new Error("HTTP " + res.status); return res.json(); }).then((snapshot) => {
+  data = snapshot;
+  ui.phase = "review";
+  const list = buildEnts();
+  const first = list.find((e) => e.pendCount > 0);
+  if (first) { ui.sel = first.gi; ui.selOcc = firstPending(first); }
+  if (data.applied) ui.phase = "done";
+  render();
+}).catch((e) => {
+  ui.phase = "error";
+  ui.errText = "载入失败：" + (e.message || "review_unreachable");
+  render();
+});
 </script>
 </body>
 </html>

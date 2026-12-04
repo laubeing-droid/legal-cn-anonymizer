@@ -377,8 +377,12 @@ test("review archive: corrupt file fails closed with named errors", () => {
 
 test("review server: full human-review walkthrough over HTTP", async () => {
   const vault = tempVault();
-  const inFile = join(vault, "合同-合成.txt");
-  const outFile = join(vault, "合同-合成.sanitized.txt");
+  // 票36 fixture fix: input/output live OUTSIDE the vault root — the vault
+  // exclusivity check correctly refuses a vault root containing foreign
+  // files, and apply-time ledger persistence fails closed on one.
+  const scratch = mkdtempSync(join(tmpdir(), "lca-review-io-"));
+  const inFile = join(scratch, "合同-合成.txt");
+  const outFile = join(scratch, "合同-合成.sanitized.txt");
   writeFileSync(inFile, TEXT, "utf8");
   let serverHandle: Awaited<ReturnType<typeof startReviewServer>> | null = null;
   let reviewEngine: ReturnType<typeof createEngine> | undefined;
@@ -513,13 +517,18 @@ test("review server: full human-review walkthrough over HTTP", async () => {
     await serverHandle?.closed;
     await reviewEngine?.dispose();
     rmSync(vault, { recursive: true, force: true });
+    rmSync(scratch, { recursive: true, force: true });
   }
 });
 
 test("cli: lca review serves the panel, archives decisions, exits 0 on shutdown", async () => {
   const vault = tempVault();
-  const inFile = join(vault, "诉状-合成.txt");
-  const outFile = join(vault, "诉状-合成.out.txt");
+  // 票36 fixture fix: input/output live OUTSIDE the vault root — the vault
+  // exclusivity check (ledger/security) correctly refuses a vault root that
+  // contains foreign files, so a fixture inside it fails closed at startup.
+  const scratch = mkdtempSync(join(tmpdir(), "lca-review-io-"));
+  const inFile = join(scratch, "诉状-合成.txt");
+  const outFile = join(scratch, "诉状-合成.out.txt");
   writeFileSync(inFile, TEXT, "utf8");
   const child = spawn(process.execPath, [
     join(here, "..", "src", "cli", "lca.ts"),
@@ -595,6 +604,7 @@ test("cli: lca review serves the panel, archives decisions, exits 0 on shutdown"
       else child.on("exit", () => resolve());
     });
     rmSync(vault, { recursive: true, force: true });
+    rmSync(scratch, { recursive: true, force: true });
   }
 });
 

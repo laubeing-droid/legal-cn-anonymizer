@@ -1107,3 +1107,92 @@ the repo. Honest caveat: same-day concurrent-vs-serial timings on real files
 were contaminated by the closing agent's own parallel measurements (the serial
 control measured 1105.8 s under contention); clean re-measurement is left to
 ticket 37's 50-document regression lane.
+
+## 票36 (post-race ticket 36: 复核面板按 juscite v3 原型落地) — 2026-12-04
+
+**Scope:** the standalone local review panel rebuilt page-for-page from the
+audited 脱敏复核台 prototype (panel.ts; dsh.ts and the visual-track panel
+untouched). Confirm granularity = per entity, expandable per occurrence, wired
+to ticket 29's `confirm_group`; per-span provenance shown directly (规则/模型/
+默认遮/同写法传播/人工; ticket 28's code-by-default surfaces through the
+session defaults). Walkthrough additions landed: per-type default disposition
+(pending frames of that type only), the code table as a table with inline
+rename + locate, resizable panes (dual drag handles, persisted in
+localStorage), and stop-during-processing (a stop inside the apply window
+closes the session now; the in-flight apply aborts fail-closed at the existing
+pre-publish seam with the named `review_session_closed` — nothing approved,
+published or marked applied; the response carries `stopping`). Ticket-30's
+structured interception banner re-mounts across re-renders with frame/range
+jumps; ticket-32 embedded images keep 看原图/看预览/拖框补遮/确认本图; box-select
+patch bar, keyboard shortcuts, sign dialog with the named output path, export
+summary, and a fail-closed load-error state. No confirm-all; search-to-mark and
+change-type deferred; historical matter codes out of scope. Minimal backend
+seams: the snapshot decorates each span with `confirmed` (fail-closed — a
+missing flag counts as pending; an applied session has none), the state
+endpoint carries `outPath`, `review_patch_overlap` joins the named public
+error set, and the ticket-29 watermark bug is fixed (a `confirm_group` marker
+no longer shadows earlier batches' per-span confirms — the multi-batch entity
+walk could never complete before); `assertReviewComplete` untouched,
+`actionForDetection` and the non-review scrub mask-first path untouched, no
+safety gate removed. The real-document walk exposed and fixed a panel defect:
+the selected entity resolved by sorted-list position instead of the stable
+group id `gi` (propagated/patched groups sorting ahead of their index left the
+last pending entity unreachable) — now resolved by `gi` with a contract
+assertion. The synthetic browser walk also surfaced a PRE-EXISTING verify-layer
+issue (alias-mode replacements leave role-label words like 法定代表人/联系地址
+in the original text; the delivery rescan counts them as rule residuals and
+the privacy gate fails closed) — ticket-28/verify semantics, deliberately not
+touched here; ticket 37's full regression will hit it at scale, evidence
+recorded below.
+
+**Gates (this round, 分轮不相加):** `npm run build` exit 0 · `npm test`
+exit 1 = gate round 7 ledger reds (BASELINE-REDS.json), no new failures; the
+closing agent's serial full re-run shows 14 failures whose names all sit in
+the 20-name ledger, 0 new, and the six ticket-36 tests all pass in that round ·
+`npm run bench` exit 0, withinAllGates=true overGates=[] (docx 7.517 s /
+memory p95 389.367 MB / per-1000-chars 964.646 ms / pdf dual 2.060009 s /
+xlsx 3.447949 s — all five in-gate; 分轮不相加，记本轮终数) ·
+`施工门禁/gate.mjs brands` 0 hits · `git diff --check` clean.
+
+**Test denominator:** 615 pass / 629 total, 14 fail (2026-12-04 closing-agent
+serial re-run: `npm run test:serial` = node --test --test-concurrency=1
+--test-timeout=180000 --test-force-exit test/; summary block as written to
+disk: ℹ tests 629 / ℹ pass 615 / ℹ fail 14; all 14 failure names verified
+inside the BASELINE-REDS.json 20-name ledger, 0 new; the six ticket-36 tests
+pass in the same round — ✔×6 recorded. +6 rows vs ticket 35b's 607/623, exactly
+the six new ticket-36 tests. 分轮不相加，只记本轮最终数.)
+
+**Targeted checks:** ticket36-panel.test.ts 6/6 (ticket-28/29/30 panel
+entries, 5 provenance labels, ticket-30 banner contracts, ticket-32 image
+markers, the four walkthrough additions, confirm-all absent, gi-resolution
+assertion); affected-surface source runs twice at 37/37 (ticket36-panel 6 +
+review-loop 12 + writing-propagation + block-detail + review-default-code +
+transcript-review); `tsc --noEmit` exit 0. Synthetic full-flow browser walk
+(Playwright + local chromium against the real dist CLI): 15/15 — juscite token
+background rgb(248,248,248), 8 entities confirmed one by one to「全部已确认，
+可以导出」, sign dialog names the output, export lands 1741 B, applied=true,
+all 9 frames confirmed; output invariants: money ×2 and legal date ×2 intact,
+phone/id_card zero residue, court name kept, 4 readable codes. Pane resize
+measured live: two handles, 526/526 px → 759/677 px, persisted to localStorage.
+Stop seam: shutdown 2.5 s into renderDocument → 200 {stopping:true}, in-flight
+apply 422 `review_session_closed`, zero output, session not applied, no apply
+event archived; idle shutdown unchanged. Changed-file brand grep 0 hits.
+Pre-existing-failure control: with this ticket's changes stashed, HEAD re-runs
+the same two review-loop tests red (fixtures inside the vault root trip the
+exclusivity check; `review_patch_overlap` unnamed) — fixed in this ticket
+(fixtures moved out of the vault root; the named code added), assertions
+untouched.
+
+**Real-document regression:** 4 text-panel documents walked through the real
+panel page (Playwright driving entity-by-entity confirms, image rules as in
+the panel): C02-04 61 frames/23 entities → exported, 1,237,819 B, applied;
+C04-05 21/6 → exported, 1,305,637 B, applied; C05-05 56/12 → exported,
+115,900 B, applied (re-run green after the gi fix); C03-01 196/69 → after the
+gi fix 69/69 confirmed, sign enabled, apply blocked by the delivery gate with
+the named detail「交付检查：规则残留 2 处 门：privacy=fail，integrity=pass，
+utility=pass」 — recorded as ② per §1 (the panel flow itself completes; the
+block is the pre-existing verify-layer issue described in Scope, not touched
+in this ticket). Walk scripts and artifacts stay in the race workspace temp;
+no original text entered the repo or the report.
+
+**Engine version:** 0.0.0.

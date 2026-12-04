@@ -1029,6 +1029,50 @@
     "targeted": "票面三条全过（合成夹具，新测试文件 5/5 支，node --test --test-timeout=420000 test/transcript-review.test.ts）：35-1 合成扫描 PDF（人名两种写法各 2 处、金额 38500 元+1200 元、法律日期 2024-3-15+2024-6-20、电话、红印章）走完整视觉复核（门 pass、残留 0）后文本稿 docx 出成品 1440B，对原件 OCR 文本跑现有 utility 门零差异（moneyInvariantFailures=0、legalDateInvariantFailures=0），同一 matter 账本预置代号 <原告A> 被复用（两处同名同码），查漏 0（规则残留/账本面残留/白名单残留全 0）；35-2 有墨 0 行页确认被 visual_unresolved_page_requires_disposition 具名拦、未处置导出被拦，整页涂黑处置后通过（dispositionRequired=true、dispositioned=true），文本稿第 2 页位置为占位原文、第 1 页文本完整、守恒零差异；35-3 ledger.restore(文本稿全文)===初扫 OCR 全文恒等（restored=5、leftover=[]）。另以 CLI 端到端 smoke 复验：默认开（视觉 apply ok→同进程文本稿面板→9 活跃跨全确认→apply ok→docx 1440B、exit 0）、--no-transcript 关（stdout 具名 disabled、无 docx、exit 0）、CLI 产物同验账本往返恒等。受影响既有测试：visual-review、visual-page-assessment、cli-full 三文件 36 测试 31 过 5 失败，5 支全为 BASELINE-REDS 既有 cli-clip 窗口站条目、新增 0。",
     "regression": "12 份真件完整记录（10 扫描 PDF + 2 图片，驱动三路径指本工作树，ours.mjs 增补文本稿面板驱动段——仅视觉稿 ok 的运行生效）：全部被现有安全门具名拦截，0 份视觉稿出成品 → 票面「出成品的那几份」本轮为空集、文本稿需求 0 份，每份 CLI 均正确打印 transcript 门行且 exit 0。逐份：C01-01 confirm 门 4/4 页拒、C01-05 复扫残留门、C03-04 confirm 门 9 处、C04-03 confirm 门 1 处、C05-01 confirm 门 4 处、C05-04 复扫残留门（与票34 轮一致——按票面 C05-04 应拦）、C06-01 confirm 门 4 处、C08-03 confirm 门 2 处、C08-04 confirm 门 2 处、C08-05 confirm 门 1 处、S09（图片）confirm 门 1 处、S10（图片）confirm 门 1 处。真件补救道实测（hand-drive C04-03，记录在竞赛工作区 我方/hand-C04-03/run.json）：整页涂黑处置生效、2/2 页确认过，apply 被现有金额日期守恒门具名拦（页面金额与被遮实体同行）——补救路径与拦截明细在真件成立。S08（47 页）与 S06（125 页）本轮无完整记录：S08 输出目录运行中丢失（疑似外部清理，本会话未删竞赛工作区任何文件）、S06 OCR 进行中被停止（驱动 90 分钟就绪窗会话内无法等待完毕），run.json 保留原样——票37 收口需补跑，不改变本票结论。C05-04 上轮 run.json 备份为 run-prev.json。"
    },
+   "36": {
+    "title": "复核面板按 juscite v3 原型落地",
+    "status": "COMPLETED_LOCAL",
+    "engine_version": "0.0.0",
+    "scope": "独立本地页按已过审计原型整页重建（panel.ts，dsh.ts 与视觉轨面板未动）：确认粒度=按实体、实体卡可展开逐处改、逐实体确认走票29 confirm_group；逐框来源标签直显（规则/模型/默认遮/同写法传播/人工，票28 身份默认代号由会话默认透出）；走查增补 4 条并入——按类型默认处置（只改该类型未确认处）、代号表表格化（行内改名+定位）、窗格可拖宽（双拖柄、localStorage 持久化）、处理中可停止（apply 窗口内 /api/shutdown 立即关会话，在途 apply 在发布前既有缝上具名 review_session_closed 中止：零审批零发布零 apply 事件，响应带 stopping）；票30 具名拦截条在重绘后按明细复挂并可跳框/跳区间；票32 嵌图区（看原图/看预览/拖框补遮/确认本图）沿用同 API；划词补标浮条、键盘快捷键、签署对话框具名输出位置、已导出摘要、载入失败 fail-closed 态；不做一键全部确认、搜索补标与改为其他类型随后、沿用历史事项代号不做。后端最小缝：快照逐框补 confirmed（fail-closed 缺记=未确认，applied 后无未确认框）；状态接口补 outPath；review_patch_overlap 补进公开具名错误集；修复票29 水位线缺陷（confirm_group 组标记不再遮蔽前批逐框确认——多批实体走查此前永远无法完成）；assertReviewComplete 一字未动，actionForDetection 与非复核 scrub 先遮再发未动，安全门一个未删。真件走查暴露并修复面板内部缺陷：选中实体原按排序后列表下标解析、与 gi 语义错位（传播/补标组前移时最后一个待确认实体永远轮不到），改为按 gi 解析并加契约断言锁死。合成浏览器走查另发现存量 verify 层问题（别名模式替换后原文残留角色标签词「法定代表人/联系地址」被交付复扫判规则残留、privacy 门 fail-closed 拦截）——属票28/verify 语义裁定，未在本票擅动，票37 全量回归预计成批撞上，已留证（见 regression）。",
+    "gates": {
+     "build": {
+      "command": "npm run build（engine 包）",
+      "exitCode": 0
+     },
+     "test": {
+      "command": "npm test（node --test --test-timeout=180000 --test-force-exit test/）",
+      "exitCode": 1,
+      "verdict": "exit 1 = 门禁轮 7 支台账红（BASELINE-REDS.json）、无新增失败；收尾施工代理串行全量复跑 14 支失败名逐条比对全部在台账 20 支名单内、新增 0，票36 新测试 6 支在该轮全过"
+     },
+     "bench": {
+      "command": "npm run bench",
+      "exitCode": 0,
+      "withinAllGates": true,
+      "overGates": []
+     },
+     "brands": {
+      "command": "施工门禁/gate.mjs brands <worktree>",
+      "exitCode": 0,
+      "hits": 0
+     },
+     "diffCheck": {
+      "command": "git diff --check",
+      "exitCode": 0
+     }
+    },
+    "test_denominator": "615 pass / 629 total，14 fail（2026-12-04 收尾施工代理串行复跑实测：npm run test:serial，即 node --test --test-concurrency=1 --test-timeout=180000 --test-force-exit test/；本轮汇总块实际落盘：ℹ tests 629 / ℹ pass 615 / ℹ fail 14；14 支失败名逐条比对全部在 BASELINE-REDS.json 20 支名单内、新增 0，票36 测试 6 支在该轮全过（✔×6 实录）。分母较票35b 落盘 607/623 +6 行，本票新增测试恰 6 支——对得上。分轮不相加，只记本轮最终数）",
+    "bench_five": {
+     "source": "门禁 bench 轮输出与落盘 eval/results/perf.json 终态一致（withinAllGates=true、overGates=[]）",
+     "docxSingleFileSeconds": 7.517,
+     "memoryP95Mb": 389.367,
+     "kiloCharsP95Ms": 964.646,
+     "pdfDualP95Seconds": 2.060009,
+     "xlsxP95Seconds": 3.447949,
+     "note": "五数全门内（docx≤10、内存 730 只留数比较不阻断、千字≤2000、PDF≤20、xlsx≤30）。分轮不相加，记本轮终数。"
+    },
+    "targeted": "36-面板契约：ticket36-panel.test.ts 6/6（票28–30 接口入口全命中、5 个来源标签、票30 拦截条 3 契约串、票32 图片区 6 标记、走查增补 4 条、「一键全部/confirm_all」0 命中、gi 解析断言）；受影响面源码直跑两轮 37/37（ticket36-panel 6 + review-loop 12 + writing-propagation + block-detail + review-default-code + transcript-review）；tsc --noEmit 退出码 0。合成件全流程浏览器走查（Playwright+本机 chromium，dist/cli/lca.js 起真实 CLI）15/15：juscite 令牌底色 rgb(248,248,248)、8 实体逐实体确认 8 次到全部已确认、签署对话框具名输出、导出落盘 1741B、applied=true、9 框确认全绿；成品口径金额 2 处/日期 2 处原样、电话与身份证 0 残留、法院名保留、4 个可读代号。窗格拖宽实测：2 拖柄 526/526px→759/677px、localStorage 持久化。处理中可停止缝测：renderDocument 2.5s 期间停止 → 200 {stopping:true}、apply 422 review_session_closed、零产出未定稿无 apply 事件；空闲停止不回归。改动文件品牌字 grep 0 命中。存量对照：git stash 后 HEAD 复跑 review-loop 两测同样失败（夹具入库触发库排他检查、review_patch_overlap 未具名），证明确属存量欠账后本票内修复（夹具移出 vault 根、具名码补集），断言未动。",
+    "regression": "真件 4 份文本面板人工走通（Playwright 驱动真实面板页，逐实体确认+图区确认规则同面板）：C02-04 61框/23实体/确认23次→导出成功成品1237819B applied；C04-05 21框/6实体→成品1305637B applied；C05-05 56框/12实体→成品115900B applied（gi 修复后复跑仍绿）；C03-01 196框/69实体→gi 修复后 69/69 全确认、签署解锁、apply 被交付门具名拦截「交付检查：规则残留 2 处 门：privacy=fail」按 §1 记②正确拦截（面板侧流程走通；拦截根因=scope 末段所述存量 verify 层问题，非本票范围，未擅动）。真件驱动走查脚本与产物留竞赛工作区 temp，原文未进仓、未进返回。"
+   },
    "30v": {
     "title": "拦截必须带可操作明细（视觉半）",
     "status": "COMPLETED_LOCAL",
