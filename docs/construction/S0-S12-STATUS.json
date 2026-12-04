@@ -1028,6 +1028,50 @@
     },
     "targeted": "票面三条全过（合成夹具，新测试文件 5/5 支，node --test --test-timeout=420000 test/transcript-review.test.ts）：35-1 合成扫描 PDF（人名两种写法各 2 处、金额 38500 元+1200 元、法律日期 2024-3-15+2024-6-20、电话、红印章）走完整视觉复核（门 pass、残留 0）后文本稿 docx 出成品 1440B，对原件 OCR 文本跑现有 utility 门零差异（moneyInvariantFailures=0、legalDateInvariantFailures=0），同一 matter 账本预置代号 <原告A> 被复用（两处同名同码），查漏 0（规则残留/账本面残留/白名单残留全 0）；35-2 有墨 0 行页确认被 visual_unresolved_page_requires_disposition 具名拦、未处置导出被拦，整页涂黑处置后通过（dispositionRequired=true、dispositioned=true），文本稿第 2 页位置为占位原文、第 1 页文本完整、守恒零差异；35-3 ledger.restore(文本稿全文)===初扫 OCR 全文恒等（restored=5、leftover=[]）。另以 CLI 端到端 smoke 复验：默认开（视觉 apply ok→同进程文本稿面板→9 活跃跨全确认→apply ok→docx 1440B、exit 0）、--no-transcript 关（stdout 具名 disabled、无 docx、exit 0）、CLI 产物同验账本往返恒等。受影响既有测试：visual-review、visual-page-assessment、cli-full 三文件 36 测试 31 过 5 失败，5 支全为 BASELINE-REDS 既有 cli-clip 窗口站条目、新增 0。",
     "regression": "12 份真件完整记录（10 扫描 PDF + 2 图片，驱动三路径指本工作树，ours.mjs 增补文本稿面板驱动段——仅视觉稿 ok 的运行生效）：全部被现有安全门具名拦截，0 份视觉稿出成品 → 票面「出成品的那几份」本轮为空集、文本稿需求 0 份，每份 CLI 均正确打印 transcript 门行且 exit 0。逐份：C01-01 confirm 门 4/4 页拒、C01-05 复扫残留门、C03-04 confirm 门 9 处、C04-03 confirm 门 1 处、C05-01 confirm 门 4 处、C05-04 复扫残留门（与票34 轮一致——按票面 C05-04 应拦）、C06-01 confirm 门 4 处、C08-03 confirm 门 2 处、C08-04 confirm 门 2 处、C08-05 confirm 门 1 处、S09（图片）confirm 门 1 处、S10（图片）confirm 门 1 处。真件补救道实测（hand-drive C04-03，记录在竞赛工作区 我方/hand-C04-03/run.json）：整页涂黑处置生效、2/2 页确认过，apply 被现有金额日期守恒门具名拦（页面金额与被遮实体同行）——补救路径与拦截明细在真件成立。S08（47 页）与 S06（125 页）本轮无完整记录：S08 输出目录运行中丢失（疑似外部清理，本会话未删竞赛工作区任何文件）、S06 OCR 进行中被停止（驱动 90 分钟就绪窗会话内无法等待完毕），run.json 保留原样——票37 收口需补跑，不改变本票结论。C05-04 上轮 run.json 备份为 run-prev.json。"
+   },
+   "30v": {
+    "title": "拦截必须带可操作明细（视觉半）",
+    "status": "COMPLETED_LOCAL",
+    "engine_version": "0.0.0",
+    "scope": "视觉轨拦截换结构化体：新增 VisualBlockError 携带 {pages:[{page,kind,residuals,money,dates,boxes}]}（页码 1 基供面板跳转；类别/残留数/金额差异/日期差异/残留框整数几何，绝不含原文）。单页失败不再中断聚合——renderApproved 收齐全部失败页后一次抛出，门判定与 fail-closed 不变；原 :194 服务器 409 处理器透出 detail（原先只回 {error}）；utility 在每个失败页恒算使明细恒带金额/日期计数（残留页可能藏事实漂移）。视觉面板明细条逐页展示、可跳页定位、逐残留框一键「加框遮盖」（加框后页回待确认、须重新查看候选图并确认——不静默放行）。R11/R16 先量后修：15 份真件 251 页两轮实测——复扫残留 293 处＝掩码边界 184（62.8%）、异处新检 87（29.7%）、掩码内伪影 22（7.5%）；边界 OCR 行 172/181 含真实墨迹（modalShare 中位 0.30）、悬垂 P90 13–91px 最长 639px；R16 金额/日期漂移逐线归因掩码内/边界＝0（全部在无掩码接触线）。外扩前提（半字重读已决内容）实测不成立——外扩将大面积烧毁未决真实内容，按票面决策树走「都不是」分支：剩余项作为候选回面板让人逐框处置；不扩 isVisualMaskOrBlankRegion 到印章/签名/人脸（伪影仅 7.5% 非主因）、不做掩码外扩、不复用 12-02 撤回的像素剔除、无静默放行。actionForDetection 与非复核 scrub 先遮再发未动，现有安全门一个未删。",
+    "gates": {
+     "build": {
+      "command": "npm run build（engine 包）",
+      "exitCode": 0
+     },
+     "test": {
+      "command": "npm test（node --test --test-timeout=180000 --test-force-exit test/）",
+      "exitCode": 1,
+      "verdict": "exit 1 = 门禁并发轮 9 支台账红、无新增失败；收尾施工代理串行全量复跑 16 支失败名逐条比对全部在 BASELINE-REDS.json 20 支名单内、新增 0"
+     },
+     "bench": {
+      "command": "npm run bench",
+      "exitCode": 0,
+      "withinAllGates": true,
+      "overGates": []
+     },
+     "brands": {
+      "command": "施工门禁/gate.mjs brands <worktree>",
+      "exitCode": 0,
+      "hits": 0
+     },
+     "diffCheck": {
+      "command": "git diff --check",
+      "exitCode": 0
+     }
+    },
+    "test_denominator": "605 pass / 621 total，16 fail（2026-12-04 收尾施工代理串行复跑实测：npm run test:serial，即 node --test --test-concurrency=1 --test-timeout=180000 --test-force-exit test/；本轮汇总块实际落盘：ℹ tests 621 / ℹ pass 605 / ℹ fail 16；16 支失败名逐条比对全部在 BASELINE-REDS.json 20 支名单内、新增 0，本票新测试文件七支在该轮全过。分母较票35 落盘 580/596 +25 行而本票仅新增 7 支——与票33 轮已记的动态子测试注册轮间差异同型，如实记实测数不作调和。分轮不相加，只记本轮最终数）",
+    "bench_five": {
+     "source": "门禁 bench 轮输出与落盘 eval/results/perf.json 终态逐位一致（本票未提交变更集内本轮门禁写），withinAllGates=true、overGates=[]",
+     "docxSingleFileSeconds": 7.09,
+     "memoryP95Mb": 395.977,
+     "kiloCharsP95Ms": 1011.176,
+     "pdfDualP95Seconds": 2.150953,
+     "xlsxP95Seconds": 13.153284,
+     "note": "五数全门内（docx≤10、内存 730 只留数比较不阻断、千字≤2000、PDF≤20、xlsx≤30）。分轮不相加，记本轮终数。"
+    },
+    "targeted": "票30视觉半定向测试 ticket30-visual 七支全过（node --test --test-timeout=600000 test/ticket30-visual.test.ts，exit 0）：30-2 印章+签名合成扫描件全接受后 apply 走「列明」分支——409 体 {error:visual_perception_residual_requires_review,pages:[{page:1,kind:seal,residuals:1,money:0,dates:0,boxes:[…]}]}（独立探针复核该确切体；另一印章+单行探针走「通过」分支 verification.status=pass），测试断言逐条目 page 整数≥1/kind 串/三计数非负整数且至少一项>0/阻止输出文件；30-3 错误体、成功回执、明细对象均不含 10 个合成敏感值；R11 多类残留 kinds+boxes 深比对、R16 纯金额 money=1、混合页（残留>0 时同报金额/日期、码取残留码）、通过路径形状不变；3 页合成件两页分别金额/日期失败聚合为单个 {error,pages} 含 page=2 money≥1 与 page=3 dates≥1；面板接线 blockdetail/转到该页/加框遮盖(/blockfix/金额差异/日期差异/KIND_LABEL 断言全在位且脚本 node --check 过。受影响既有文件（最终代码态）：mcp-visual+visual-review+visual-page-assessment+ticket32-docx-images+transcript-review 40/40 exit 0。改动文件品牌字样 grep 0 命中",
+    "regression": "真件 15 份（票面真件行：R11 10 份 C01-01/C01-02/C01-05/C03-04/C07-03/C08-03/C08-05/S08/S09/S10 + R16 5 份 C04-03/C05-01/C06-01/C08-04/S06，驱动三路径指本工作树，ours.mjs 增补票37书面处置规则的保守借用段+按拦截明细逐框加遮重试≤2轮——机测道只加遮不剔除任何机器框）：出成品 3/15（C01-02 1页34s 含文本稿 docx、C01-05 9页、S09 1页——三份竞赛日均被 R11 拦、现经明细处置导出，apply verification present）；正确拦截 12/15 且每份给出页码/类别/处数：残留类 S10 1页2框、C07-03 2页2框+6页事实计数、S06 112条目=4残留页4框+102金额页+52日期页、S08 9条目=6残留页9框；事实类 C01-01（4页 money 4/10/15/…+dates）、C03-04、C04-03、C05-01、C06-01、C08-03、C08-04、C08-05 均逐页金额/日期处数。fail-closed 保持：拦截文档目录无输出文件，无崩溃、无原样交付、无 killed；15/15 满足票面「要么出成品，要么给出页码、类别、处数」。驱动产物留竞赛工作区，原文未进仓。"
    }
   }
  }

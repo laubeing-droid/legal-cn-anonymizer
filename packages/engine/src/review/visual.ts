@@ -100,8 +100,24 @@ export async function measureInkRatio(image:Uint8Array,options:{sampleMaxSide?:n
  * scan's geometry and surface, with an exact-pixel proof as fallback — and the
  * utility gates (money/legal dates) must hold between the two OCR passes. */
 export interface VisualRescanApprovalInput {initial:readonly Observation[];initialOcrText:string;rescan:Analysis;page:{width:number;height:number;image:Uint8Array};rescanImage:Uint8Array;boxes:readonly VisualBox[];}
+/** 票30视觉半: interception detail rides with the block error — page numbers,
+ * observation kinds and counts ONLY. Never a surface (repo rule 2). Page is
+ * 1-based: this is the number the panel displays and jumps to. Residual boxes
+ * carry geometry (integers, page pixel space) so the reviewer can dispose each
+ * one; a box is not a surface. */
+export interface VisualBlockResidualBox {kind:string;x:number;y:number;width:number;height:number;}
+export interface VisualBlockPage {page:number;kind:string;residuals:number;money:number;dates:number;boxes?:VisualBlockResidualBox[];}
+export interface VisualBlockDetail {pages:VisualBlockPage[];}
+/** Page-level detail produced by VisualReviewSession; the single-page callee
+ * reports its per-kind residuals, the residual boxes and the utility counts
+ * without a page number. */
+export interface VisualRescanBlockDetail {kinds:{kind:string;residuals:number}[];boxes:VisualBlockResidualBox[];money:number;dates:number;}
+export class VisualBlockError extends Error {
+ readonly detail:VisualRescanBlockDetail|VisualBlockDetail;
+ constructor(code:string,detail:VisualRescanBlockDetail|VisualBlockDetail){super(code);this.detail=detail;}
+}
 export async function visualRescanApproval(input:VisualRescanApprovalInput):Promise<{modelEvidence:Record<string,unknown>;residuals:number;utility:{status:string;moneyInvariantFailures:number;legalDateInvariantFailures:number};explicitlyKept:number;unchangedPixelKeeps:number}>{
- const kept=input.boxes.filter(box=>box.decision==='keep');let residuals=0,unchangedPixelKeeps=0;
+ const kept=input.boxes.filter(box=>box.decision==='keep');let residuals=0,unchangedPixelKeeps=0;const residualKinds=new Map<string,number>(),residualBoxes:VisualBlockResidualBox[]=[];
  const dimensions=await sharp(input.rescanImage).metadata();if(dimensions.width!==input.page.width||dimensions.height!==input.page.height)throw new Error('visual_pixel_dimensions_changed');
  for(const item of input.rescan.observations){
   let approved=kept.some(box=>box.kind===item.kind&&contains(box,item.box)&&input.initial.some(before=>before.kind===item.kind&&contains(box,before.box)&&before.surface===item.surface));
@@ -113,13 +129,14 @@ export async function visualRescanApproval(input:VisualRescanApprovalInput):Prom
    const crop={left:Math.floor(box.x),top:Math.floor(box.y),width:Math.ceil(box.x+box.width)-Math.floor(box.x),height:Math.ceil(box.y+box.height)-Math.floor(box.y)},pixels=await Promise.all([input.page.image,input.rescanImage].map(bytes=>sharp(bytes).extract(crop).removeAlpha().toColourspace('srgb').raw().toBuffer()));
    if(pixels[0]!.equals(pixels[1]!)){approved=true;unchangedPixelKeeps++;break;}
   }
-  if(!approved)residuals++;
+  if(!approved){residuals++;residualKinds.set(item.kind,(residualKinds.get(item.kind)??0)+1);if([item.box.x,item.box.y,item.box.width,item.box.height].every(Number.isFinite))residualBoxes.push({kind:item.kind,x:Math.round(item.box.x),y:Math.round(item.box.y),width:Math.round(item.box.width),height:Math.round(item.box.height)});}
  }
- if(residuals)throw new Error('visual_perception_residual_requires_review');
  // Only reuse the existing utility result. Pixel/OCR text are not a text
  // re-render receipt, so its other gates must not be represented as passing.
+ // 票30视觉半: computed on every failing page so the block detail always
+ // carries the money/date counts (a residual page may hide a fact drift too).
  const utility=verifyDelivery({inputText:input.initialOcrText,outputText:input.rescan.ocr.text,spans:[],ledger:new CodeLedger()});
- if(utility.gates.utility!=='pass')throw new Error('visual_ocr_legal_facts_changed');
+ if(residuals||utility.gates.utility!=='pass')throw new VisualBlockError(residuals?'visual_perception_residual_requires_review':'visual_ocr_legal_facts_changed',{kinds:[...residualKinds].map(([kind,count])=>({kind,residuals:count})),boxes:residualBoxes,money:utility.residuals.moneyInvariantFailures,dates:utility.residuals.legalDateInvariantFailures});
  return{modelEvidence:input.rescan.modelEvidence,residuals,utility:{status:utility.gates.utility,moneyInvariantFailures:utility.residuals.moneyInvariantFailures,legalDateInvariantFailures:utility.residuals.legalDateInvariantFailures},explicitlyKept:kept.length,unchangedPixelKeeps};
 }
 
@@ -223,12 +240,21 @@ export class VisualReviewSession {
  async renderApproved(){
   this.#editable();if(!this.#perception)throw new Error('visual_perception_models_required');if(this.#pages.some(page=>page.confirmed!==page.revision))throw new Error('visual_all_pages_must_be_confirmed');this.#phase='applying';
   try{const rendered:Awaited<ReturnType<typeof renderVisualPage>>[]=[],reports:Record<string,unknown>[]=[];
+   // 票30视觉半: every failing page is collected (the loop no longer stops at
+   // the first one) so the interception names 哪页、哪类、几处 in one body.
+   // The gate verdict is unchanged — any block still fails the delivery.
+   const blocks:VisualBlockPage[]=[];
    const check=async(i:number,analysis:Analysis,image:Uint8Array)=>{const page=this.#pages[i]!;
-    return visualRescanApproval({initial:this.#analyses[i]!.observations,initialOcrText:this.#analyses[i]!.ocr.text,rescan:analysis,page:{width:page.width,height:page.height,image:page.image},rescanImage:image,boxes:page.boxes});};
-   for(let i=0;i<this.#pages.length;i++){const page=this.#pages[i]!,masks=page.boxes.filter(box=>box.decision==='mask'),result=await renderVisualPage(page.image,masks),checked=await check(i,await observe(result.image,this.#perception,masks),result.image);rendered.push(result);reports.push({page:i,pixels:result.report,initial:this.#analyses[i]!.modelEvidence,rescan:checked,productionQualification:false});}
-   if(this.#phase!=='applying')throw new Error('visual_session_closed');const output=this.format==='pdf'?await rebuildVisualPdf(rendered.map((result,i)=>({...this.#pages[i]!,image:result.image}))):rendered[0]!.image;
-    if(this.format==='pdf'){const final=await openPdf(output);try{for(let i=0;i<this.#pages.length;i++){const image=await final.rasterizePage(i,[],{scale:2,jpegQuality:100,format:'png'});reports[i]!.finalBinaryPageRescan=await check(i,await observe(image,this.#perception,this.#pages[i]!.boxes.filter(box=>box.decision==='mask')),image);}}finally{await final.destroy();}}
+    try{return await visualRescanApproval({initial:this.#analyses[i]!.observations,initialOcrText:this.#analyses[i]!.ocr.text,rescan:analysis,page:{width:page.width,height:page.height,image:page.image},rescanImage:image,boxes:page.boxes});}
+    catch(error){if(!(error instanceof VisualBlockError))throw error;const detail=error.detail as VisualRescanBlockDetail,entries=detail.kinds.length?detail.kinds:[{kind:'ocr',residuals:0}];for(const kind of entries)blocks.push({page:i+1,kind:kind.kind,residuals:kind.residuals,money:detail.money,dates:detail.dates,boxes:detail.boxes.filter(box=>box.kind===kind.kind)});return null;}};
+   const blockError=()=>{const code=blocks.some(block=>block.residuals>0)?'visual_perception_residual_requires_review':'visual_ocr_legal_facts_changed';return new VisualBlockError(code,{pages:blocks});};
+   for(let i=0;i<this.#pages.length;i++){const page=this.#pages[i]!,masks=page.boxes.filter(box=>box.decision==='mask'),result=await renderVisualPage(page.image,masks),checked=await check(i,await observe(result.image,this.#perception,masks),result.image);rendered.push(result);if(checked)reports.push({page:i,pixels:result.report,initial:this.#analyses[i]!.modelEvidence,rescan:checked,productionQualification:false});}
    if(this.#phase!=='applying')throw new Error('visual_session_closed');
+   if(blocks.length)throw blockError();
+   const output=this.format==='pdf'?await rebuildVisualPdf(rendered.map((result,i)=>({...this.#pages[i]!,image:result.image}))):rendered[0]!.image;
+    if(this.format==='pdf'){const final=await openPdf(output);try{for(let i=0;i<this.#pages.length;i++){const image=await final.rasterizePage(i,[],{scale:2,jpegQuality:100,format:'png'});const checked=await check(i,await observe(image,this.#perception,this.#pages[i]!.boxes.filter(box=>box.decision==='mask')),image);if(checked)reports[i]!.finalBinaryPageRescan=checked;}}finally{await final.destroy();}}
+   if(this.#phase!=='applying')throw new Error('visual_session_closed');
+   if(blocks.length)throw blockError();
    // Ticket 34: the delivery status is derived from the actual gate results,
    // never asserted. Any failed gate (residuals, utility conservation, PDF
    // final rescan, or a blocking page state without a manual disposition)
@@ -267,7 +293,9 @@ export async function startVisualReviewServer(options:{session:VisualReviewSessi
   if(path==='/api/decision'){let size=0,body='';for await(const chunk of req){size+=chunk.length;if(size>16384)throw new Error('visual_request_too_large');body+=chunk.toString('utf8');}let value;try{value=JSON.parse(body);}catch{throw new Error('visual_json_invalid');}session.decision(value);options.onDraft?.(session.draft());json(res,200,session.snapshot());return;}
   json(res,404,{error:'visual_not_found'});
  }
- const server=createServer((req,res)=>{const work=handle(req,res).catch(error=>{const message=error instanceof Error&&/^visual_[a-z0-9_]+$/.test(error.message)?error.message:'visual_request_failed';json(res,409,{error:message});}).finally(()=>pending.delete(work));pending.add(work);});
+ // 票30视觉半: interception errors expose their structured page detail
+ // (page/kind/counts only) beside the code — the panel locates the page.
+ const server=createServer((req,res)=>{const work=handle(req,res).catch(error=>{const message=error instanceof Error&&/^visual_[a-z0-9_]+$/.test(error.message)?error.message:'visual_request_failed';const detail=error instanceof VisualBlockError&&'pages' in error.detail?error.detail:null;json(res,409,detail?{error:message,pages:detail.pages}:{error:message});}).finally(()=>pending.delete(work));pending.add(work);});
  function close(){if(cancelled)return;cancelled=true;session.cancel();server.close();server.closeAllConnections();}
  server.once('close',()=>{void(async()=>{try{try{await Promise.allSettled([...pending]);await session.dispose();}finally{releaseMatterLock(lock);}finish();}catch(error){fail(error);}})();});
  try{await new Promise<void>((resolve,reject)=>{server.once('error',reject);server.listen(options.port??0,'127.0.0.1',()=>resolve());});}catch(error){try{await session.dispose();}finally{releaseMatterLock(lock);}throw error;}

@@ -919,3 +919,103 @@ numbers taken as recorded; the bench numbers above come from the on-disk
 final state after the stale-paste finding, not from a fresh run).
 
 **Engine version:** 0.0.0.
+## 票30视觉半 (post-race ticket 30v: 拦截必须带可操作明细（视觉半）) — 2026-12-04
+
+Branch `w2a-postrace` on top of the committed ticket-33 state; five gates run
+by the pipeline, the ledger, the on-disk bench final state and the local
+commit recorded here.
+
+**Change scope.** Visual-track interceptions now answer a structured body
+`{error, pages:[{page, kind, residuals, money, dates, boxes}]}` — page
+numbers (1-based, the panel navigates by them), observation kinds, residual
+counts, the page's money/legal-date gate counts and the residual box
+geometry in integers. A box is geometry, never a surface (repo rule 2
+holds). `visualRescanApproval` no longer aborts the apply loop at the first
+failing page: every page's outcome is collected and one error carries all
+failing pages; the gate verdict and fail-closed behavior are unchanged, and
+the utility gate runs on every failing page so a residual page also reports
+its fact counts. The visual server's 409 handler (the ticket's `:194`
+anchor) exposes the detail beside the code. The panel renders a block list
+(第N页·类别·残留N处·金额差异N处·日期差异N处) with 转到该页 jump buttons and a
+per-residual-box 加框遮盖 button — the added box puts the page back to
+unconfirmed and the candidate must be re-viewed and re-confirmed, so
+nothing passes silently. R11/R16 measure-first was run on the real corpus
+(15 documents, 251 pages, two instrumentation rounds): 293 rescan
+residuals = boundary 184 (62.8%) / elsewhere 87 (29.7%) / inside 22
+(7.5%); 172 of 181 boundary OCR rows carry REAL ink outside the masks
+(modal background share median 0.30), overhangs P90 13–91 px with a tail
+to 639 px; the R16 money/date drifts attribute zero to masked or
+mask-adjacent lines. The ticket's expansion remedy (掩码框按字格对齐外扩)
+presupposes half-character rereads of already-decided content — measured
+false — so per the ticket's own decision tree the「都不是」branch applies:
+remaining items go back to the panel as per-box candidates with an event
+trail, nothing passes silently. `isVisualMaskOrBlankRegion` was NOT
+extended to seal/signature/face (inside artifacts are 7.5%, not the
+dominant cause); no mask expansion shipped; the withdrawn 12-02
+pixel-exclusion scheme was not reused. `actionForDetection` and the
+non-review scrub mask-first path untouched; no existing gate removed.
+
+**Five gates (exit codes; pipeline round):** build=0; test=1 — the gate's
+concurrent round hit 9 ledger-known reds, 0 new; the closing agent's serial
+full run (below) independently verified all 16 failure names inside the
+20-entry ledger, 0 new; bench=0 (withinAllGates=true, overGates=[]);
+brands=0 (gate.mjs brands, 0 hits); `git diff --check`=0.
+
+**Test denominator:** 605 pass / 621 total, 16 fail (2026-12-04 closing
+serial re-run: `npm run test:serial` = `node --test --test-concurrency=1
+--test-timeout=180000 --test-force-exit test/`; this round's summary block
+did land on disk: ℹ tests 621 / ℹ pass 605 / ℹ fail 16). All 16 failure
+names verified inside the 20-entry baseline ledger, 0 new; the ticket's 7
+new tests all pass inside this run. Honest variance note: the total is +25
+over ticket 35's recorded 580/596 while this ticket adds only 7 tests —
+the same dynamic-subtest registration variance ticket 33 already recorded;
+recorded as measured, not reconciled. Rounds are never summed.
+
+**Bench (gate round, on-disk final state, digit-for-digit identical with
+the close-out tail; withinAllGates=true, overGates=[]):** docx single file
+7.09 s; memory RSS p95 395.977 MB; kilo-char p95 1011.176 ms; PDF dual p95
+2.150953 s; xlsx p95 13.153284 s. All five inside the gates (docx ≤10 s,
+memory 730 MB compare-only, kilo-char ≤2000 ms, PDF ≤20 s, xlsx ≤30 s).
+Rounds are never summed; this round's final numbers only.
+
+**Targeted checks:** `ticket30-visual.test.ts` 7/7 (exit 0) — (30-2) the
+seal+signature synthetic scan, all suggestions accepted, apply via HTTP
+takes the「列明」branch: the 409 body is
+`{error:'visual_perception_residual_requires_review', pages:[{page:1,
+kind:'seal', residuals:1, money:0, dates:0, boxes:[…]}]}` (an independent
+probe reproduced that exact body; a seal + single-line probe took the
+「通过」branch with verification.status=pass — both ticket branches hold);
+every entry asserted integer page ≥1, string kind, three non-negative
+integer counts with at least one nonzero, and no output file exists on
+block. (30-3) the error body, the success receipt and the detail object
+contain none of the ten synthetic surfaces; unit tests add detail-level
+no-surface assertions; residual boxes carry integers only. Detail-shape
+units: R11 multi-kind kinds+boxes deep-equal, R16 money-only money=1, the
+mixed page reports its money/dates beside residuals with the residual code,
+and the pass path's return shape is unchanged. Aggregation: a 3-page
+fixture failing money on page 2 and dates on page 3 produces one
+`{error,pages}` containing page=2 money≥1 and page=3 dates≥1. Panel
+wiring: blockdetail/转到该页/加框遮盖(/blockfix/金额差异/日期差异/KIND_LABEL
+all asserted in the served HTML and the script passes `node --check`.
+Affected existing files at the final code state: mcp-visual +
+visual-review + visual-page-assessment + ticket32-docx-images +
+transcript-review = 40/40, exit 0. Changed-file brand grep: 0 hits.
+
+**Real-document regression:** 15 documents (the ticket's real-file row: 10
+R11 — C01-01/C01-02/C01-05/C03-04/C07-03/C08-03/C08-05/S08/S09/S10 — and 5
+R16 — C04-03/C05-01/C06-01/C08-04/S06), driven through this worktree.
+3/15 exported: C01-02 (1 page, 34 s, transcript docx beside it), C01-05
+(9 pages), S09 (1 page) — all three raced as R11-blocked and now export
+through the detail-driven per-box machine disposition (the driver masks
+exactly the residual boxes the 409 body names, ≤2 rounds). 12/15 blocked,
+every one naming 页码/类别/处数: residual-code S10 (1 page 2 boxes), C07-03
+(2 pages 2 boxes + 6 pages of fact counts), S06 (112 entries = 4 residual
+pages with 4 boxes + 102 money pages + 52 date pages), S08 (9 entries = 6
+residual pages with 9 boxes); fact-code C01-01 (4 pages, money 4/10/15/…,
+dates), C03-04, C04-03, C05-01, C06-01, C08-03, C08-04, C08-05 — each with
+per-page money/date counts. Fail-closed holds: blocked documents leave no
+output file; no crash, no as-is delivery, nothing killed. 15/15 satisfy the
+ticket row's「要么出成品，要么给出页码、类别、处数」. Note: the driver's
+disposition rules are a conservative borrowing of ticket 37's written lane
+rules (mask-only, no auto-box removal); driver artifacts stay in the race
+workspace, no original text entered the repo.
