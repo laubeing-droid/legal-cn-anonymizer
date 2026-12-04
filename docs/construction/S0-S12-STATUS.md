@@ -834,3 +834,88 @@ present as a runnable script (only a scratch .txt), so that half was not
 re-verified this session either.
 
 **Engine version:** 0.0.0.
+
+## 票33 (post-race ticket 33: xlsx 复核去重缓存) — 2026-12-04
+
+Branch `w2a-postrace` on top of the committed ticket-32 state; five gates run
+by the pipeline, the ledger, the on-disk bench final state and the local
+commit recorded here. This section was written by the closing agent; the
+change scope below is read first-hand from the working-tree diff, not
+transcribed from a construction narrative.
+
+**Change scope.** Review-mode xlsx cells with identical text share ONE
+detection run (去重缓存). `prepareDocumentReview` gains an optional `detect`
+hook mounted for xlsx only: the panel text keeps EVERY occurrence fragment
+(fragment records now carry their heading), detection itself runs once on a
+representative text holding each distinct fragment once, and each resulting
+span is mapped back into every occurrence — every cell keeps its own boxes at
+its own locator offsets, so identical values in different cells stay
+individually dispositionable (occurrenceReview semantics and the
+per-occurrence spreadsheet writeback seam untouched). A span that does not
+fall wholly inside one distinct fragment falls back to detecting the full
+panel text — the previous behavior — instead of dropping a candidate (fail
+closed, never "nothing found"). The review command dispatches through the
+hook when present and keeps the plain `engine.detectText(input)` call
+otherwise (docx/doc unchanged). Motivation, as recorded in the code comment:
+the combined panel text re-ran the model over every duplicate cell; a 5000
+duplicate-cell fixture measured 20.1 minutes in detection alone. A new
+targeted test file (5 tests, synthetic, rules-only detection with ner:false
+for determinism) covers the clause-by-clause behavior. actionForDetection and
+the non-review scrub mask-first path untouched; no existing gate removed.
+
+**Five gates (exit codes; pipeline round):**
+build=0; test=1 — the pipeline round's concurrent run hit 9 ledger-known
+reds, 0 new; the closing agent's serial full run below independently
+re-verified all 16 failure names inside the 20-entry ledger (serial wrapper
+exit 1, as expected); bench=0 (withinAllGates=true, overGates=[]);
+brands=0 (gate.mjs brands, 0 hits); `git diff --check`=0.
+
+**Test denominator:** 619 pass / 635 total, 16 fail (2026-12-04 closing
+serial re-run: `npm run test:serial` = `node --test --test-concurrency=1
+--test-timeout=180000 --test-force-exit test/`). Counting method: the
+`--test-force-exit` flag ended the run before node's count summary block
+printed, so the denominator is tallied from result lines in the run log —
+619 ✔ result lines, 16 distinct ✖ failure names, 0 skip/cancel/todo markers.
+All 16 failure names verified inside the 20-entry baseline ledger, 0 new;
+the ticket's 5 new tests all pass inside this run. Honest caveat: the
+line-tallied 635 does not reconcile with ticket 32's recorded 609 + 5 new
+= 614 — a difference of 21 result lines that this log cannot explain (its
+summary block was truncated, and prior rounds' summary numbers survive in no
+readable log; the preserved ticket-32 closing log is a different, unhealthy
+run with whole-file failures, not the source of its recorded denominator).
+Recorded as measured, not reconciled; rounds are never summed.
+
+**Bench (final on-disk numbers, withinAllGates=true, overGates=[]):** docx
+single file 6.869 s; memory RSS p95 390.926 MB; kilo-char p95 935.423 ms;
+PDF dual p95 1.967675 s; xlsx p95 4.192026 s — read from the on-disk
+perf.json final state (mtime 2026-12-04 08:47:57 +0800), which sits in this
+ticket's uncommitted change set (this round's gate write). Audit note: the
+close-out message's bench tail (8.681 / 407.867 / 1186.357 /
+2.4682890000000004 / 8.894343000000001) is digit-for-digit the ticket-34
+gate round's recorded numbers (recorded in both ticket-34's bench entry and
+ticket-32's audit note) — a stale paste of another round's output, the
+ticket-28/32 precedent type. Per that precedent (rounds are never summed,
+the on-disk final state is the record) this section records the on-disk
+numbers. Both readings are withinAllGates=true with overGates=[] and all
+five values sit inside the gates (docx ≤10 s, memory 730 MB compare-only per
+owner ruling, kilo-char ≤2000 ms, PDF ≤20 s, xlsx ≤30 s); the bench gate
+verdict is unaffected either way.
+
+**Targeted checks (inside the serial run, synthetic only):** the ticket's
+new test file 5/5. 33-1: same-text cells share one detection run and every
+cell keeps its own boxes mapped back to its own locator. 33-2: the reviewed
+plan renders every duplicate cell through the native writer. 33-3: per-cell
+disposition survives the shared detection (occurrenceReview semantics).
+33-4: a span without stable dedup geometry falls back to full-text detection
+instead of dropping a candidate. 33-5: non-xlsx document review keeps the
+old detection call (no dedupe hook). Brands gate: 0 hits on this ticket's
+changes.
+
+**Honest gaps.** No real-document regression was run or recorded for this
+ticket in this closing round (closing scope is the ledger entry and the
+commit); if ticket-33 real-document data is needed, the construction ticket
+owes that run. The closing agent did not re-run build/bench/brands (pipeline
+numbers taken as recorded; the bench numbers above come from the on-disk
+final state after the stale-paste finding, not from a fresh run).
+
+**Engine version:** 0.0.0.

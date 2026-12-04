@@ -1,6 +1,6 @@
 import JSZip from 'jszip';
 import sharp from 'sharp';
-import type { Engine, RenderPlan } from '../engine.ts';
+import type { DetectResult, Engine, RenderPlan } from '../engine.ts';
 import { CodeLedger } from '../ledger/ledger.ts';
 import { decodeXmlAttribute, normalizeXmlNames, scrubDocxBuffer } from '../writeback/docx.ts';
 import { scrubDoc97Buffer } from '../writeback/word97.ts';
@@ -97,7 +97,7 @@ async function replaceDocxImageParts(docx:Uint8Array,parts:readonly {part:string
 /** Collect the same parser inputs that the native writer consumes. No output is
  * published here; apply replays the reviewed ranges through the native writer.
  * 票32: docx media images ride along as an embedded-image review (images). */
-export async function prepareDocumentReview(input: Uint8Array, engine: Engine, ledger: CodeLedger, format:'docx'|'doc'|'xlsx'|'xls'='docx'): Promise<{text:string;images?:DocxImageReview;render(plan:RenderPlan):Promise<{bytes:Uint8Array;writeback:unknown;imagePlan?:DocxImagePlan}>}> {
+export async function prepareDocumentReview(input: Uint8Array, engine: Engine, ledger: CodeLedger, format:'docx'|'doc'|'xlsx'|'xls'='docx'): Promise<{text:string;images?:DocxImageReview;detect?:(runDetect:(text:string)=>Promise<DetectResult>)=>Promise<DetectResult>;render(plan:RenderPlan):Promise<{bytes:Uint8Array;writeback:unknown;imagePlan?:DocxImagePlan}>}> {
  if(format==='xls') return prepareXlsReview(input,engine,ledger);
  let images:DocxImageReview|undefined;
  if(format==='docx') {
@@ -113,7 +113,7 @@ export async function prepareDocumentReview(input: Uint8Array, engine: Engine, l
   const workbook=await zip.file('xl/workbook.xml')?.async('string');
   if(workbook && /<(?:\w+:)?definedName\b(?![^>]*\bname=["']_xlnm\.)/.test(workbook)) throw new Error('xlsx_defined_names_review_required');
  }
- const fragments:{text:string;start:number;end:number}[]=[];
+ const fragments:{text:string;heading:string;start:number;end:number}[]=[];
  let text='';
  const options={removeComments:true,removeWatermark:true,tableHeaderRows:[]};
  const write=async(source:Parameters<typeof scrubDocxBuffer>[1])=>{
@@ -129,12 +129,60 @@ export async function prepareDocumentReview(input: Uint8Array, engine: Engine, l
   return {bytes:result.docx,writeback:receipt,valid:receipt.strategy==='in_place'&&receipt.textRoundTrip&&receipt.residualHits===0&&(receipt.additionalStories?.residualHits??0)===0&&(receipt.headerFooter?.keptResidualHits??0)===0};
  };
  await write({scrubText:async(value,context?:{ledger?:CodeLedger;locator?:string})=>{
-  text+=`\n\n【${context?.locator??`文档部分 ${fragments.length+1}`}】\n`;
-  const start=text.length;text+=value;fragments.push({text:value,start,end:text.length});
+  const heading=`\n\n【${context?.locator??`文档部分 ${fragments.length+1}`}】\n`;
+  text+=heading;
+  const start=text.length;text+=value;fragments.push({text:value,heading,start,end:text.length});
   return {text:value,ledger,receipt:{spans:[],mode:engine.mode}};
  }});
  if(!fragments.some(fragment=>fragment.text.trim())) throw new Error('document_text_layer_empty_review_required');
- return {text,...(images!==undefined?{images}:{}),async render(plan:RenderPlan){
+ // 票33 复核去重缓存: same-text fragments share one detection run. The panel
+ // text keeps EVERY occurrence fragment — each cell's boxes map back to its
+ // own locator, and identical values in different cells stay individually
+ // dispositionable (occurrenceReview semantics; the per-occurrence seam in
+ // writeback/spreadsheet.ts is untouched). Detection itself runs on a
+ // representative text holding each distinct fragment once: NER segments are
+ // \n-bounded and never cross a fragment, and the sentence-bounded rule
+ // windows (lawyer keep, role tags) never see past the fragment's own
+ // newlines, so a duplicate's spans equal the first occurrence's spans
+ // shifted into its own offsets. This is where the panel-entry cost was:
+ // the combined text re-ran the model over every duplicate cell (ticket 33
+ // fixture: 5000 duplicate cells measured 20.1 min in detection alone). A
+ // span that does not fall wholly inside one distinct fragment has no stable
+ // geometry in the representative — fall back to detecting the full panel
+ // text (the previous behavior) instead of dropping a candidate (fail
+ // closed, never "nothing found").
+ let detect:((runDetect:(text:string)=>Promise<DetectResult>)=>Promise<DetectResult>)|undefined;
+ if(format==='xlsx') {
+  const repByText=new Map<string,{repStart:number;repEnd:number;occurrences:{start:number;end:number}[]}>();
+  let rep='';
+  for(const fragment of fragments){
+   let entry=repByText.get(fragment.text);
+   if(entry===undefined){
+    rep+=fragment.heading;
+    const repStart=rep.length;rep+=fragment.text;
+    entry={repStart,repEnd:rep.length,occurrences:[]};
+    repByText.set(fragment.text,entry);
+   }
+   entry.occurrences.push({start:fragment.start,end:fragment.end});
+  }
+  detect=async(runDetect)=>{
+   const result=await runDetect(rep);
+   const spans:DetectResult['spans']=[];
+   for(const span of result.spans){
+    let target:{repStart:number;repEnd:number;occurrences:{start:number;end:number}[]}|undefined;
+    for(const entry of repByText.values()){
+     if(entry.repStart<=span.start&&span.end<=entry.repEnd){target=entry;break;}
+    }
+    if(target===undefined) return await runDetect(text);
+    for(const occurrence of target.occurrences){
+     spans.push({...span,start:occurrence.start+(span.start-target.repStart),end:occurrence.start+(span.end-target.repStart)});
+    }
+   }
+   spans.sort((a,b)=>a.start-b.start);
+   return {...result,spans};
+  };
+ }
+ return {text,...(images!==undefined?{images}:{}),...(detect!==undefined?{detect}:{}),async render(plan:RenderPlan){
   for(const span of plan.spans) if(!fragments.some(fragment=>span.start>=fragment.start&&span.end<=fragment.end)) throw new Error('review_cross_part_span');
   let index=0;
   const result=await write({scrubText:async(value)=>{

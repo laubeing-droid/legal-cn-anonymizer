@@ -897,6 +897,50 @@
     "targeted": "本票定向测试文件八支全过（串行全量轮内实测，合成材料）：32-1 水印图 docx 进复核、图上出框、确认后导出——图已涂黑（遮框内逐像素纯黑）、文本已换（原文名/电话零残留）、重扫 residuals=0、输入只读；32-2 无观测图字节原样保留但仍须显式确认，未确认导出被 visual_all_pages_must_be_confirmed 具名拦（渲染内部门与提前具名检查同规则）；32-2b jpeg 按原格式重编码替换部件、遮框中心黑；32-3 scrub 路径遇嵌图/WMF 具名拒绝 docx_payload_visual_review_required（函数级+CLI 级 exit 1、无产物、输入不变），纯文本 docx 不被堵漏误伤；决定接口测试（visual_page_invalid/visual_revision_stale/visual_box_invalid/visual_operation_invalid/visual_box_missing，手工加框修订+1 且确认清空，移除=保留、恢复=遮盖）；HTTP 测试（state.images、/api/image 原图与 stale 422、未确认 apply 422 不产出、确认后 200 且收执含图片计划、定稿后图片决定封 review_applied）；真件形态测试（docProps 缩略图不挡门且成品整部件移除、word/media 的 wmf 仍具名拒绝）；面板测试（图片区 UI 元素齐备）。",
     "regression": "本收尾单未附本票真件回归结果记录，收尾会话未复跑真件回归（不在收尾范围）——如实留缺，后续票如需票32 真件数据由该票补跑。施工轮 scratch 驱动在施工门禁可见（读竞赛工作区原件副本 C01-03 只读拷贝走嵌图 detect 与 dist CLI 面板烟测、查 C06-04 回写子门各一），均无落盘结果文件，其运行结论本节不引用不代填。另：票32 定向测试文件头声明的 32-4 Word COM 打开探针（施工门禁/t32-word-open.mjs）该文件不存在（仅同名 .txt 草稿），本会话未复验此半条，如实留缺。"
    },
+   "33": {
+    "title": "xlsx 复核去重缓存",
+    "status": "COMPLETED_LOCAL",
+    "engine_version": "0.0.0",
+    "scope": "xlsx 复核同一写法单元格共享一次检测运行（去重缓存）：prepareDocumentReview 增可选 detect 钩子（仅 xlsx 挂载）——面板文本保留每一个出现处片段（片段结构增 heading），检测改在「每个去重片段只出现一次」的代表文本上单跑，结果跨度按偏移映射回每个出现处，每格各框各自映射回各自定位，不同格的同值仍逐格可单独处置（occurrenceReview 语义与写出器逐处缝未动）；完全不落任一去重片段内的跨度回退为对整面板文本检测（旧行为），不丢候选、fail-closed。lca review 分派：document.detect 存在即走钩子，否则原样 engine.detectText（docx/doc 调用不变）。动机（代码注释实录）：合并文本曾对每个重复格重跑模型，5000 重复格仅检测即量得 20.1 分钟。新增定向测试文件五支（合成材料、rules-only 检测 ner:false 定形）。actionForDetection 与非复核 scrub 先遮再发未动，现有安全门一个未删。",
+    "gates": {
+     "build": {
+      "command": "npm run build（engine 包）",
+      "exitCode": 0
+     },
+     "test": {
+      "command": "npm test（node --test --test-timeout=180000 --test-force-exit test/）",
+      "exitCode": 1,
+      "verdict": "exit 1 = 门禁轮并发跑命中 9 支台账红（BASELINE-REDS.json）、无新增失败；收尾代理另以串行全量复跑独立验证（SERIAL_EXIT=1），16 支失败名逐条比对全部在 20 支台账名单内、新增 0"
+     },
+     "bench": {
+      "command": "npm run bench",
+      "exitCode": 0,
+      "withinAllGates": true,
+      "overGates": []
+     },
+     "brands": {
+      "command": "施工门禁/gate.mjs brands <worktree>",
+      "exitCode": 0,
+      "hits": 0
+     },
+     "diffCheck": {
+      "command": "git diff --check",
+      "exitCode": 0
+     }
+    },
+    "test_denominator": "619 pass / 635 total，16 fail（2026-12-04 收尾施工代理串行复跑实测：npm run test:serial，即 node --test --test-concurrency=1 --test-timeout=180000 --test-force-exit test/；--test-force-exit 在汇总计数块打印前收束，分母改按日志结果行清点：✔ 结果行 619、不同名 ✖ 失败 16、skip/cancel/todo 标记 0；16 支失败名逐条比对全部在 BASELINE-REDS.json 20 支名单内、新增 0，本票新测试文件五支全过。口径留痕：结果行清点 635 与「票32 落盘分母 609+本票新增 5=614」差 21 行，本日志内无法解释——汇总块被截断、前轮汇总数未在任何可读日志留档（施工门禁 t32-close-test-run.log 实为整文件级失败的另一不健康轮、非其记录分母来源），动态子测试注册的两轮差异无从核对，如实记差异、不作调和。分轮不相加，只记本轮最终数）",
+    "bench_five": {
+     "source": "落盘 eval/results/perf.json 终态（mtime 2026-12-04 08:47:57 +0800，与本票施工增量同处一个未提交变更集的本轮写盘），withinAllGates=true、overGates=[]",
+     "docxSingleFileSeconds": 6.869,
+     "memoryP95Mb": 390.926,
+     "kiloCharsP95Ms": 935.423,
+     "pdfDualP95Seconds": 1.967675,
+     "xlsxP95Seconds": 4.192026,
+     "note": "审计留痕：收口贴数（8.681/407.867/1186.357/2.4682890000000004/8.894343000000001）与票34 门禁轮落盘数逐位相同（票34 bench_five、票32 审计注两处已录），判为旧轮输出误贴（票28/票32 同型先例）；本节按落盘终态记，分轮不相加。五数全门内（docx≤10、内存 730 只留数比较不阻断、千字≤2000、PDF≤20、xlsx≤30）；贴数与落盘两种读数均 withinAllGates=true、overGates=[]，bench 门判不变。"
+    },
+    "targeted": "本票定向测试文件五支全过（串行全量轮内实测，合成材料）：33-1 同写法单元格共享一次检测运行、每格各框各自映射回各自定位；33-2 复核计划逐重复格经原生写出器渲染出成品；33-3 共享检测后逐格处置保留（occurrenceReview 语义不丢）；33-4 无稳定去重几何的跨度回退整文检测（fail-closed 不丢候选）；33-5 非 xlsx 文档复核保持旧检测调用（无去重钩子）。brands 门本票改动 0 命中。",
+    "regression": "本收尾单未附本票真件回归记录，收尾会话未复跑真件回归（收尾两件事为留数与提交）——如实留缺，需票33 真件数据时由该施工票补跑。"
+   },
    "34": {
     "title": "扫描页零识别必须拦，整页框必须拦，校验状态不许写死",
     "status": "COMPLETED_LOCAL",

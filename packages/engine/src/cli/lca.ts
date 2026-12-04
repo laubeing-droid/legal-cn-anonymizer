@@ -739,7 +739,11 @@ async function review(args: CliArgs): Promise<void> {
     if (docxImages !== undefined) await docxImages.detect(engine, { vaultRoot });
     // Detection runs once; the panel edits the detected span set and apply
     // renders exactly the reviewed plan (no second detection pass).
-    const detection = await engine.detectText(input);
+    // 票33: xlsx review shares one detection run across same-text cells —
+    // every cell keeps its own boxes at its own locator.
+    const detection = document?.detect !== undefined
+      ? await document.detect((text) => engine.detectText(text))
+      : await engine.detectText(input);
     const session = new ReviewSession({
       text: input,
       detection,
