@@ -130,13 +130,20 @@ export class NerWorkerClient {
 
   async infer(
     text: string,
-    options: { seams?: readonly number[]; secondPass?: boolean } = {},
+    options: {
+      seams?: readonly number[];
+      secondPass?: boolean;
+      regions?: readonly { start: number; end: number }[];
+    } = {},
   ): Promise<InferResult> {
     const response = await this.call({
       type: "infer",
       text,
       ...(options.seams !== undefined ? { seams: [...options.seams] } : {}),
       ...(options.secondPass !== undefined ? { secondPass: options.secondPass } : {}),
+      ...(options.regions !== undefined
+        ? { regions: options.regions.map(({ start, end }) => ({ start, end })) }
+        : {}),
       ...this.modelOptions,
     });
     if (response.ok && response.type === "spans") {

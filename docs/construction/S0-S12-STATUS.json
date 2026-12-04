@@ -47,6 +47,35 @@
     "evidence": "workspace/staging-postrace2/ticket39/r1/result.json and per-command logs",
     "real_regression": "NOT_RUN: corpus unavailable; no substitution of synthetic results for the six real closure lines.",
     "round_accounting": "Final targeted 5/5, earlier combined 33/33 and full 628/642 are separate rounds and are not added."
+   },
+   "40": {
+    "title": "Spreadsheet review detection bounded by the physical cell ranges",
+    "status": "COMPLETED_LOCAL",
+    "completed_on": "2026-12-05",
+    "tested_revision": "8b879f9 plus ticket 40 source and test changes",
+    "engine_version": "0.0.0",
+    "scope": "detectText accepts optional physical field ranges; the xlsx review hook passes the cell ranges of its representative text. Sentence split is clipped at range edges, boundary-neighborhood rescan windows never cross a range edge and are clipped to their own range, a range piece without a single letter is not sent to the model (names/organizations/addresses cannot be digits-only; the rule scan still sees every cell), rule hits lying wholly in the locator headings are dropped, and same-writing propagation does not enter locator headings. Text detection without ranges is bit-identical to the previous behavior. The whole-text fallback for a span without stable geometry is unchanged. A token-budgeted batch-packing variant was measured slower on three synthetic texts and numerically different, and was reverted.",
+    "targeted": {"passed": 4, "total": 4, "source": "test/ticket40-xlsx-regions.test.ts"},
+    "affected_regression": {"ticket33_xlsx_dedupe": "5/5", "writing_propagation": "8/8", "text_detection_equivalence": "1120/1288/744 spans bit-identical to the saved baseline on three synthetic texts after the batch-packing revert"},
+    "gates": {
+     "build": {"command": "npm run build", "exitCode": 0},
+     "test": {"command": "npm run test:serial", "exitCode": 1, "tests": 646, "passed": 632, "failed": 14, "cancelled": 0, "skipped": 0, "known_failure_ledger_entries": 20, "new_failures": 0, "verdict": "PASS_BASELINE"},
+     "bench": {"command": "npm run bench", "exitCode": 0, "withinAllGates": true, "overGates": []},
+     "brands": {"command": "node workspace/施工门禁/gate.mjs brands <absolute worktree>", "exitCode": 0, "scannedFiles": 1834, "hits": 0},
+     "diffCheck": {"command": "git diff --check", "exitCode": 0}
+    },
+    "bench_five": {"docxSingleFileSeconds": 7.003, "memoryP95Mb": 402.164, "kiloCharsP95Ms": 899.85, "pdfDualP95Seconds": 2.8171939999999998, "xlsxP95Seconds": 3.614843},
+    "synthetic_profile": {
+     "source": "workspace/staging-postrace2/xlsx-profile.mjs and xlsx-*-before*.jsonl / xlsx-*-after4.jsonl; fresh synthetic workbooks, real model, each round measured alone",
+     "100_rows_unique_505_cells": {"before_detect_ms": 242414, "before_render": "refused review_cross_part_span", "after_detect_ms": 3458, "after_render_ms": 85, "model_calls": "2 then 1", "model_name_spans": 100},
+     "100_rows_repeated": {"after_detect_ms": 1208, "unique_cells": 22},
+     "500_rows_unique_2505_cells": {"after_detect_ms": 21708, "unique_cells": 2247},
+     "3000_rows_unique_15005_cells": {"after_detect_ms": 95756, "after_render_ms": 5162, "unique_cells": 12247},
+     "limit": "Throughput stays linear in unique cells (about 8 ms per cell on this machine); roughly twenty thousand unique cells would exceed 180 s. The real 1.4 MB workbook is unavailable and unknown; no real-file closure is claimed."
+    },
+    "evidence": "workspace/staging-postrace2/ticket40/r1/result.json and per-command logs",
+    "real_regression": "NOT_RUN: corpus unavailable under the owner's corpus-independent repair order.",
+    "round_accounting": "Targeted 4/4, affected suites and the full 632/646 are separate rounds and are not added."
    }
   }
  },

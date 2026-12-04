@@ -752,7 +752,7 @@ async function review(args: CliArgs): Promise<void> {
     // 票33: xlsx review shares one detection run across same-text cells —
     // every cell keeps its own boxes at its own locator.
     const detection = document?.detect !== undefined
-      ? await document.detect((text) => engine.detectText(text))
+      ? await document.detect((text, options) => engine.detectText(text, options))
       : await engine.detectText(input);
     const session = new ReviewSession({
       text: input,

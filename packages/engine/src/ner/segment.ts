@@ -148,24 +148,48 @@ export function sentenceBoundaryOffsets(text: string): number[] {
   return out;
 }
 
+export interface Region {
+  start: number;
+  end: number;
+}
+
+/** 票40: index of the sorted, disjoint region holding offset `at`, or -1. */
+export function regionIndexAt(regions: readonly Region[], at: number): number {
+  let lo = 0;
+  let hi = regions.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const region = regions[mid]!;
+    if (at < region.start) hi = mid - 1;
+    else if (at >= region.end) lo = mid + 1;
+    else return mid;
+  }
+  return -1;
+}
+
 // One neighborhood window per boundary: [b - floor(width/2), b + ceil(width/2))
 // clipped to the document and the token budget. Windows fully contained in an
 // already-emitted window are dropped (dense punctuation clusters share one
 // window), keeping the scan surface at the converged size the ruling asks for.
+// 票40: with regions, every window is also clipped to the region holding its
+// boundary, so no rescan window reads across a physical field edge.
 export function boundaryNeighborhoodWindows(
   text: string,
   budget: number,
   width: number,
   boundaries: readonly number[],
+  regions?: readonly Region[],
 ): Segment[] {
   const effective = Math.min(width, budget);
   const before = Math.floor(effective / 2);
   const after = Math.ceil(effective / 2);
   const candidates: Array<{ start: number; end: number }> = [];
   for (const boundary of boundaries) {
+    const region = regions === undefined ? undefined : regions[regionIndexAt(regions, boundary)];
+    if (regions !== undefined && region === undefined) continue;
     candidates.push({
-      start: Math.max(0, boundary - before),
-      end: Math.min(text.length, boundary + after),
+      start: Math.max(region?.start ?? 0, boundary - before),
+      end: Math.min(region?.end ?? text.length, boundary + after),
     });
   }
   candidates.sort((a, b) => a.start - b.start || b.end - a.end);

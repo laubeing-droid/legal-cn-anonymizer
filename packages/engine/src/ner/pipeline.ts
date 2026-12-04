@@ -22,7 +22,10 @@ import { BertWordPieceTokenizer } from "./tokenizer.ts";
 import {
   BUDGET_TOKENS,
   RESCAN_NEIGHBORHOOD_CHARS,
+  type Region,
+  type Segment,
   boundaryNeighborhoodWindows,
+  regionIndexAt,
   sentenceBoundaryOffsets,
   splitOverlong,
   splitSentences,
@@ -50,6 +53,8 @@ export interface NerPipelineOptions {
   seams?: readonly number[];
   /** Boundary-neighborhood second pass (台账 A11). Default true. */
   secondPass?: boolean;
+  /** 票40: physical field ranges (e.g. spreadsheet cells), sorted and disjoint. */
+  regions?: readonly Region[];
 }
 
 export interface NerPipelineMeta {
@@ -181,6 +186,44 @@ async function runPass(
   return { spans, units: rows.length, batches, inferMs };
 }
 
+/** 票40: cut every segment at the region edges and drop the pieces outside
+ *  all regions (offset-exact; a segment never reads across a field edge).
+ *  The model classes are names, organizations and addresses — a field piece
+ *  without a single letter cannot hold one, so it is not sent to the model
+ *  (the rule scan still sees every field). */
+function clipSegmentsToRegions(
+  text: string,
+  segments: readonly Segment[],
+  regions: readonly Region[],
+): Segment[] {
+  const out: Segment[] = [];
+  for (const segment of segments) {
+    let at = segment.start;
+    while (at < segment.end) {
+      const index = regionIndexAt(regions, at);
+      if (index < 0) {
+        // between fields: jump to the next region start
+        let lo = 0;
+        let hi = regions.length;
+        while (lo < hi) {
+          const mid = (lo + hi) >> 1;
+          if (regions[mid]!.start <= at) lo = mid + 1;
+          else hi = mid;
+        }
+        at = lo < regions.length ? Math.min(segment.end, regions[lo]!.start) : segment.end;
+        continue;
+      }
+      const end = Math.min(segment.end, regions[index]!.end);
+      const piece = text.slice(at, end);
+      if (piece.trim().length > 0 && /\p{L}/u.test(piece)) {
+        out.push({ start: at, end, text: piece });
+      }
+      at = end;
+    }
+  }
+  return out;
+}
+
 export async function runNerPipeline(
   text: string,
   ctx: NerContext,
@@ -195,9 +238,14 @@ export async function runNerPipeline(
   const memo = new Map<string, OffsetSpan[]>();
 
   // Pass 1 — 句切分（。！？；+换行）+ 512 超长前向切点回退.
-  const segments = splitSentences(text).flatMap((segment) =>
+  // 票40: with regions, a segment is cut at the physical field edges — a
+  // field edge is a real cut, not a segmentation artifact to rescan across,
+  // and text outside every field (panel locator headings) is not inferred.
+  const regions = options.regions;
+  const split = splitSentences(text).flatMap((segment) =>
     splitOverlong(segment, BUDGET_TOKENS, countTokens),
   );
+  const segments = regions === undefined ? split : clipSegmentsToRegions(text, split, regions);
   const pass1 = await runPass(segments, ctx, batchSize, memo);
 
   // Pass 2 — 边界邻域回扫 (A11): include the actual cuts created by packing
@@ -210,11 +258,20 @@ export async function runNerPipeline(
       if (segment.start > 0) boundaries.add(segment.start);
       if (segment.end < text.length) boundaries.add(segment.end);
     }
+    // 票40: a boundary is a rescan cut only when the characters on both of
+    // its sides lie in the same physical field.
+    const inOneRegion = (start: number, end: number): boolean => {
+      if (regions === undefined) return true;
+      const region = regionIndexAt(regions, start);
+      return region >= 0 && region === regionIndexAt(regions, end);
+    };
+    const cuts = [...boundaries].filter((boundary) => inOneRegion(boundary - 1, boundary));
     const windows = boundaryNeighborhoodWindows(
       text,
       BUDGET_TOKENS,
       RESCAN_NEIGHBORHOOD_CHARS,
-      [...boundaries],
+      cuts,
+      regions,
     );
     windowCount = windows.length;
     pass2 = await runPass(windows, ctx, batchSize, memo);

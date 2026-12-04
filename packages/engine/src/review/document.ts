@@ -1,6 +1,6 @@
 import JSZip from 'jszip';
 import sharp from 'sharp';
-import type { DetectResult, Engine, RenderPlan } from '../engine.ts';
+import type { DetectResult, DetectTextOptions, Engine, RenderPlan } from '../engine.ts';
 import { CodeLedger } from '../ledger/ledger.ts';
 import { decodeXmlAttribute, normalizeXmlNames, scrubDocxBuffer } from '../writeback/docx.ts';
 import { scrubDoc97Buffer } from '../writeback/word97.ts';
@@ -117,7 +117,7 @@ async function replaceDocxImageParts(docx:Uint8Array,parts:readonly {part:string
 /** Collect the same parser inputs that the native writer consumes. No output is
  * published here; apply replays the reviewed ranges through the native writer.
  * 票32: docx media images ride along as an embedded-image review (images). */
-export async function prepareDocumentReview(input: Uint8Array, engine: Engine, ledger: CodeLedger, format:'docx'|'doc'|'xlsx'|'xls'='docx'): Promise<{text:string;images?:DocxImageReview;detect?:(runDetect:(text:string)=>Promise<DetectResult>)=>Promise<DetectResult>;render(plan:RenderPlan):Promise<{bytes:Uint8Array;writeback:unknown;imagePlan?:DocxImagePlan}>}> {
+export async function prepareDocumentReview(input: Uint8Array, engine: Engine, ledger: CodeLedger, format:'docx'|'doc'|'xlsx'|'xls'='docx'): Promise<{text:string;images?:DocxImageReview;detect?:(runDetect:(text:string,options?:DetectTextOptions)=>Promise<DetectResult>)=>Promise<DetectResult>;render(plan:RenderPlan):Promise<{bytes:Uint8Array;writeback:unknown;imagePlan?:DocxImagePlan}>}> {
  if(format==='xls') return prepareXlsReview(input,engine,ledger);
  let images:DocxImageReview|undefined;
  if(format==='docx') {
@@ -171,7 +171,7 @@ export async function prepareDocumentReview(input: Uint8Array, engine: Engine, l
  // geometry in the representative — fall back to detecting the full panel
  // text (the previous behavior) instead of dropping a candidate (fail
  // closed, never "nothing found").
- let detect:((runDetect:(text:string)=>Promise<DetectResult>)=>Promise<DetectResult>)|undefined;
+ let detect:((runDetect:(text:string,options?:DetectTextOptions)=>Promise<DetectResult>)=>Promise<DetectResult>)|undefined;
  if(format==='xlsx') {
   const repByText=new Map<string,{repStart:number;repEnd:number;occurrences:{start:number;end:number}[]}>();
   let rep='';
@@ -185,8 +185,11 @@ export async function prepareDocumentReview(input: Uint8Array, engine: Engine, l
    }
    entry.occurrences.push({start:fragment.start,end:fragment.end});
   }
+  // 票40: the model sees the physical cell ranges only — the locator
+  // headings between them are not inferred and no span crosses a cell edge.
+  const regions=[...repByText.values()].map(entry=>({start:entry.repStart,end:entry.repEnd}));
   detect=async(runDetect)=>{
-   const result=await runDetect(rep);
+   const result=await runDetect(rep,{regions});
    const spans:DetectResult['spans']=[];
    for(const span of result.spans){
     let target:{repStart:number;repEnd:number;occurrences:{start:number;end:number}[]}|undefined;

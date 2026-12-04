@@ -56,6 +56,7 @@ import { CodeLedger, type LedgerStats, type SurfaceKey } from "./ledger/ledger.t
 import { creatorTag } from "./identity.ts";
 import { nullReviewSink, type ReviewSink } from "./review/hook.ts";
 import { NerWorkerClient, type InferMeta } from "./ner/client.ts";
+import { regionIndexAt } from "./ner/segment.ts";
 import type { NerSpan } from "./ner/continuation.ts";
 import { verifyDelivery, type VerifyReport } from "./verify/verify.ts";
 import {
@@ -310,12 +311,19 @@ export interface EngineOptions {
   customRules?: CompiledCustomRules;
 }
 
+/** 票40: physical field ranges (spreadsheet cells). Sentence split, boundary
+ *  rescan and stitching stay inside one range; text outside every range (the
+ *  panel's locator headings) is not sent to the model. */
+export interface DetectTextOptions {
+  regions?: readonly { start: number; end: number }[];
+}
+
 export interface Engine {
   readonly mode: Mode;
   /** Rules + NER + merge + role tags, without rendering. The review loop
    *  (ticket 6) drives this, edits the result through human decisions, and
    *  hands it back to scrubText as a render plan. */
-  detectText(text: string): Promise<DetectResult>;
+  detectText(text: string, options?: DetectTextOptions): Promise<DetectResult>;
   scrubText(text: string, options?: ScrubTextOptions): Promise<ScrubResult>;
   dispose(): Promise<void>;
 }
@@ -451,6 +459,9 @@ function lawyerNameKeep(text: string, span: { start: number; end: number }): boo
 export interface PropagateWritingsOptions {
   minWritingLength: number;
   keepConflicts: boolean;
+  /** 票40: physical field ranges — a writing never propagates into the
+   *  non-content text between them (panel locator headings). */
+  regions?: readonly { start: number; end: number }[];
 }
 
 export function propagateWritings(
@@ -478,6 +489,11 @@ export function propagateWritings(
       start = text.indexOf(surface, start + 1)
     ) {
       const end = start + surface.length;
+      // 票40: an occurrence outside every physical field is locator text.
+      if (options.regions !== undefined) {
+        const region = regionIndexAt(options.regions, start);
+        if (region < 0 || region !== regionIndexAt(options.regions, end - 1)) continue;
+      }
       // Fully covered by an existing non-keep span: already framed.
       if (spans.some((span) => span.track !== "keep" && span.start <= start && end <= span.end)) {
         continue;
@@ -632,12 +648,14 @@ export function createEngine(options: EngineOptions = {}): Engine {
 
   const runNer = async (
     text: string,
+    regions?: DetectTextOptions["regions"],
   ): Promise<{ spans: NerSpan[]; receipt: NerReceipt; meta?: InferMeta }> => {
     if (nerClient === null) {
       return { spans: [], receipt: { available: false, reason: "disabled" } };
     }
     const result = await nerClient.infer(text, {
       ...(nerSeams !== undefined ? { seams: nerSeams } : {}),
+      ...(regions !== undefined ? { regions } : {}),
       ...(nerOptions.secondPass !== undefined
         ? { secondPass: nerOptions.secondPass }
         : {}),
@@ -666,10 +684,10 @@ export function createEngine(options: EngineOptions = {}): Engine {
   // pass: the review loop propagates writings of length >= 2 (with keep
   // conflicts surfaced to the human), the non-review scrub path only length
   // >= 3 and never generates keep conflicts it cannot adjudicate.
-  const detect = async (text: string, propagation?: PropagateWritingsOptions): Promise<DetectResult> => {
+  const detect = async (text: string, propagation?: PropagateWritingsOptions, regions?: DetectTextOptions["regions"]): Promise<DetectResult> => {
     // Ticket F3: the engine scan emits GB11643 checksum mismatches as named
     // keep-track candidates — never silently rejected, the review loop decides.
-    const ner = await runNer(text);
+    const ner = await runNer(text, regions);
     let ruleSpans = runRules(text, rules, { retainOverlaps: true, checksumCandidates: true, personSpans: ner.spans.filter(span => span.type === "PER"), organizationSpans: ner.spans.filter(span => span.type === "ORG") });
     if (customRules !== undefined) {
       // Ticket 23: custom regex rules and blacklist literals join the
@@ -678,8 +696,16 @@ export function createEngine(options: EngineOptions = {}): Engine {
       ruleSpans = [
           ...ruleSpans,
           ...scanCustomRules(text, customRules),
-          ...scanBlacklist(text, customRules),
-        ];
+        ...scanBlacklist(text, customRules),
+      ];
+    }
+    // 票40: a rule hit lying wholly in the non-content text between physical
+    // fields is a locator-heading match, not document content (a hit that
+    // crosses a field edge is kept and fails closed downstream as before).
+    if (regions !== undefined) {
+      ruleSpans = ruleSpans.filter(
+        (span) => regionIndexAt(regions, span.start) >= 0 || regionIndexAt(regions, span.end - 1) >= 0,
+      );
     }
     reviewSink.onSpans(ruleSpans);
 
@@ -714,7 +740,8 @@ export function createEngine(options: EngineOptions = {}): Engine {
       spans = filterWhitelist(spans, text, customRules);
     }
     if (propagation !== undefined) {
-      const candidates = propagateWritings(text, spans, roleWords, propagation);
+      const candidates = propagateWritings(text, spans, roleWords,
+        regions === undefined ? propagation : { ...propagation, regions });
       spans = customRules !== undefined
         ? filterWhitelist([...spans, ...candidates], text, customRules)
         : [...spans, ...candidates];
@@ -737,7 +764,7 @@ export function createEngine(options: EngineOptions = {}): Engine {
     // Ticket 29: the review loop sees every same-writing occurrence (length
     // >= 2; keep conflicts become adjudication candidates). actionForDetection
     // itself is untouched — this is a new candidate class beside it.
-    detectText: (text: string) => detect(text, { minWritingLength: 2, keepConflicts: true }),
+    detectText: (text: string, options?: DetectTextOptions) => detect(text, { minWritingLength: 2, keepConflicts: true }, options?.regions),
     async scrubText(text: string, options?: ScrubTextOptions): Promise<ScrubResult> {
       const ledger = options?.ledger ?? sharedLedger ?? new CodeLedger();
       const seams = options?.pageSeams ?? pageSeams ?? [];

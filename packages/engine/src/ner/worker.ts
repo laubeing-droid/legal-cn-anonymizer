@@ -42,6 +42,7 @@ export type WorkerRequest =
       text: string;
       seams?: number[];
       secondPass?: boolean;
+      regions?: { start: number; end: number }[];
       modelDir?: string;
       vaultRoot?: string;
     };
@@ -136,6 +137,7 @@ port.on("message", (request: WorkerRequest) => {
       const options: NerPipelineOptions = {
         seams: request.seams,
         secondPass: request.secondPass,
+        ...(request.regions !== undefined ? { regions: request.regions } : {}),
       };
       const result = await runNerPipeline(request.text, ctx, options);
       const response: WorkerResponse = {

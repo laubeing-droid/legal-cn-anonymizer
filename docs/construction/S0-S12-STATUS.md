@@ -1281,3 +1281,38 @@ no real closure claimed. A fresh 100-row synthetic XLSX profile separately expos
 242414 ms in detection, two whole-text calls and a cross-part refusal. That
 boundary/second-pass root is ticket40, not an alias-gate failure and not patched
 into this ticket.
+
+## 赛后整改二批 · 票40 — 2026-12-05
+
+Baseline `8b879f9`, branch `w2a-postrace`, engine `0.0.0`. Spreadsheet review
+detection ran over the panel text including the generated locator headings, so
+sentence cuts multiplied into boundary-neighborhood windows, a span outside
+every cell forced a second whole-text detection, and the writeback then refused
+the cross-part spans. Detection is now bounded by the physical cell ranges:
+sentence split is clipped at cell edges, rescan windows stay inside one cell,
+a cell without a single letter is not sent to the model (the rule scan still
+sees it), rule hits lying wholly in locator headings are dropped, and
+same-writing propagation does not enter locator headings. The whole-text
+fallback for a span without stable geometry is unchanged. Text detection without
+ranges is bit-identical to the previous behavior. A token-budgeted batch-packing
+variant measured slower on three synthetic texts with confidence values changed
+by up to 0.039; it was reverted and the revert was verified bit-identical.
+
+**Targeted:** `test/ticket40-xlsx-regions.test.ts` 4/4; ticket33 dedupe 5/5,
+writing-propagation 8/8. Independent rounds, never added.
+
+**Five gates, r1:** build exit 0; `npm run test:serial` exit 1, **632 pass / 646
+total / 14 fail / 0 cancelled / 0 skipped**, all 14 in the 20-entry baseline
+ledger, **0 new**, PASS_BASELINE; bench exit 0, all five in-gate (DOCX 7.003 s;
+memory p95 402.164 MB compare-only; kilo-char p95 899.85 ms; PDF dual p95
+2.8171939999999998 s; XLSX p95 3.614843 s); brands exit 0, **0 hits / 1834
+files**; diff check exit 0. Evidence: `workspace/staging-postrace2/ticket40/r1/`.
+
+**Synthetic profile (real model, fresh workbooks, each round alone):** 100 rows
+unique / 505 cells: detection 242414 ms → **3458 ms**, model calls 2 → 1,
+render 85 ms (previously refused `review_cross_part_span`), 100 model name
+spans present. 100 rows repeated: 1208 ms. 500 rows unique / 2505 cells:
+21708 ms. 3000 rows unique / 15005 cells: **95756 ms**, render 5162 ms.
+Throughput stays linear in unique cells (about 8 ms per cell here); about
+twenty thousand unique cells would exceed 180 s. The real 1.4 MB workbook is
+unavailable and unknown — **no real-file closure is claimed**.
