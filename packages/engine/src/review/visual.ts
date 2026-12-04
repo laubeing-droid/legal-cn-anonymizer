@@ -160,6 +160,15 @@ export function assessPage(input:AssessPageInput,thresholds:VisualPageThresholds
  return{state,inkRatio:input.inkRatio,ocrLineCount:input.ocrLineCount,autoBoxCount:input.autoBoxes.length,maxBoxAreaRatio,maxLineHeightRatio,autoBoxUnionRatio};
 }
 
+/** 票35b: run `work` over indexes 0..count-1 with at most `limit` in flight;
+ * workers pull the next index, so per-page results stay independent. The
+ * caller owns ordering, error and stop semantics. */
+async function runBounded(count:number,limit:number,work:(index:number)=>Promise<void>):Promise<void>{
+ if(!Number.isInteger(limit)||limit<1)throw new Error('visual_detect_concurrency_invalid');
+ const running=Math.min(limit,count);let next=0;
+ await Promise.all(Array.from({length:running},async()=>{for(;;){const index=next++;if(index>=count)return;await work(index);}}));
+}
+
 /** The shared perception stack of the visual track (票32: also run verbatim
  * against each embedded docx media image). */
 export async function createVisualPerception(engine:Engine,options:{modelsDir?:string;vaultRoot?:string}={}):Promise<Perception>{
@@ -191,6 +200,7 @@ export async function observe(image:Uint8Array,perception:Perception,verifiedMas
 export class VisualReviewSession {
  readonly format:'image'|'pdf';readonly inputSha256:string;
  #input:Uint8Array;#pages:Page[];#perception:Perception|null=null;#analyses:Analysis[]=[];#phase:'reviewing'|'detecting'|'applying'|'applied'|'closed'='reviewing';#nextId=1;
+ #pageConcurrency=1;#panelGate:Promise<void>|null=null;#detectWork:Promise<void>|null=null;
  private constructor(input:Uint8Array,format:'image'|'pdf',pages:Page[]){this.#input=Uint8Array.from(input);this.inputSha256=hash(input);this.format=format;this.#pages=pages;}
  static async open(input:Uint8Array,format:'image'|'pdf'):Promise<VisualReviewSession>{
   input=Uint8Array.from(input); // immutable input snapshot before the first decode await
@@ -221,12 +231,72 @@ export class VisualReviewSession {
  }
  #page(index:number):Page{if(!Number.isInteger(index)||!this.#pages[index])throw new Error('visual_page_invalid');return this.#pages[index]!;}
  #editable(){if(this.#phase!=='reviewing')throw new Error('visual_session_busy_or_closed');}
- async detect(engine:Engine,options:{modelsDir?:string;vaultRoot?:string}={}):Promise<void>{
-  this.#editable();if(this.#perception)throw new Error('visual_perception_already_ready');this.#phase='detecting';
-  try{const perception=await createVisualPerception(engine,options);
-   try{const analyses:Analysis[]=[];for(const page of this.#pages)analyses.push(await observe(page.image,perception));if(this.#phase!=='detecting')throw new Error('visual_session_closed');this.#perception=perception;this.#analyses=analyses;for(let i=0;i<this.#pages.length;i++){const page=this.#pages[i]!,analysis=analyses[i]!;page.assessment=assessPage({width:page.width,height:page.height,inkRatio:page.inkRatio,ocrLineCount:analysis.ocr.lines.length,lineBoxes:analysis.ocr.lines.map(line=>rectangle(line.box,page.width,page.height)),autoBoxes:analysis.observations.map(item=>item.box)});page.boxes=analysis.observations.map(item=>({...item.box,id:this.#nextId++,kind:item.kind,...(item.category?{category:item.category}:{}),decision:'mask'}));page.revision++;page.confirmed=null;page.previewed=null;page.dispositions=[];}}
-   catch(error){const cleanup=await Promise.allSettled([perception.ocr.dispose(),perception.face.dispose(),perception.seal.dispose(),perception.signature.dispose()]);if(cleanup.some(result=>result.status==='rejected'))throw new Error('visual_perception_initialization_cleanup_failed',{cause:error});throw error;}}
-  finally{if(this.#phase==='detecting')this.#phase='reviewing';}
+ /** 票35b: the review panel may open once the FIRST page's perception results
+  * are published; the remaining pages arrive progressively. Resolves at that
+  * point, rejects if detection settled without publishing any page. */
+ panelReady():Promise<void>{
+  if(this.#panelGate===null)throw new Error('visual_panel_gate_not_armed');
+  return this.#panelGate;
+ }
+ /** Page-level bounded concurrency (票35b: 2–3 in flight; default 2 — the low
+  * end of the band, see the measured note below). Pages publish in page order
+  * regardless of completion order, so box ids, revisions and the snapshot stay
+  * identical to the serial run (逐页框一致). A page error fails the whole
+  * detection fail-closed; a session closed (cancelled) mid-run publishes
+  * nothing further and resolves without delivering anything.
+  *
+  * Measured (real-density fixture tiled from an actual scanned page, 8 pages,
+  * detect wall total): serial 292.6s, concurrency 2 266.6s (−9%), concurrency
+  * 3 316.7s (+8%, first page 3.1× slower); real 97-page text PDF S07: serial
+  * 229s (pre-change record) vs concurrency 3 514s. On dense real pages the
+  * shared ORT sessions contend, so 3 in flight regresses — 2 is the shipped
+  * default, 3 stays available via the option. */
+ async detect(engine:Engine,options:{modelsDir?:string;vaultRoot?:string;pageConcurrency?:number}={}):Promise<void>{
+  this.#editable();if(this.#perception)throw new Error('visual_perception_already_ready');
+  if(options.pageConcurrency!==undefined&&(!Number.isInteger(options.pageConcurrency)||options.pageConcurrency<1||options.pageConcurrency>3))throw new Error('visual_detect_concurrency_invalid');
+  this.#pageConcurrency=options.pageConcurrency??2;
+  this.#phase='detecting';
+  let openGate!:()=>void,failGate!:(error:unknown)=>void,opened=false;this.#panelGate=new Promise<void>((resolve,reject)=>{openGate=resolve;failGate=reject;});
+  // Callers that never await panelReady (e.g. the single-image MCP path) must
+  // not turn a detection failure into an unhandled rejection — the error is
+  // still surfaced by detect() itself and by every panelReady awaiter.
+  this.#panelGate.catch(()=>{});
+  const work=(async()=>{
+   try{const perception=await createVisualPerception(engine,options);
+    try{
+     const analyses=new Array<Analysis|undefined>(this.#pages.length);let published=0;
+     const publishReady=()=>{while(published<this.#pages.length&&analyses[published]!==undefined){
+      const index=published++;const page=this.#pages[index]!,analysis=analyses[index]!;
+      this.#analyses.push(analysis);
+      if(this.#perception===null)this.#perception=perception;
+      page.assessment=assessPage({width:page.width,height:page.height,inkRatio:page.inkRatio,ocrLineCount:analysis.ocr.lines.length,lineBoxes:analysis.ocr.lines.map(line=>rectangle(line.box,page.width,page.height)),autoBoxes:analysis.observations.map(item=>item.box)});
+      page.boxes=analysis.observations.map(item=>({...item.box,id:this.#nextId++,kind:item.kind,...(item.category?{category:item.category}:{}),decision:'mask'}));
+      page.revision++;page.confirmed=null;page.previewed=null;page.dispositions=[];}
+      if(!opened&&published>0){opened=true;openGate();}};
+     let failed:unknown=null;
+     await runBounded(this.#pages.length,this.#pageConcurrency,async index=>{
+      if(failed!==null||this.#phase!=='detecting')return;
+      try{analyses[index]=await observe(this.#pages[index]!.image,perception);}
+      catch(error){failed??=error;return;}
+      if(this.#phase!=='detecting')return;
+      publishReady();});
+     if(failed!==null)throw failed;
+     if(this.#phase!=='detecting')return; // cancelled mid-detection: nothing further is published or delivered
+     if(published!==this.#pages.length||this.#analyses.length!==this.#pages.length)throw new Error('visual_detection_incomplete');}
+    catch(error){
+     this.#perception=this.#perception===perception?null:this.#perception;
+     const cleanup=await Promise.allSettled([perception.ocr.dispose(),perception.face.dispose(),perception.seal.dispose(),perception.signature.dispose()]);if(cleanup.some(result=>result.status==='rejected'))throw new Error('visual_perception_initialization_cleanup_failed',{cause:error});
+     // 票35b: pages already published must not leave a half-detected session
+     // open for decisions — close it (fail-closed) before surfacing.
+     if(this.#analyses.length>0&&this.#phase!=='closed')this.#phase='closed';
+     if(!opened)failGate(this.#phase==='closed'?new Error('visual_session_closed'):error);
+     if(this.#phase==='closed')return; // cancelled: no panel opened, nothing delivered
+     throw error;}}
+   catch(error){if(!opened)failGate(error);throw error;}
+   finally{if(this.#phase==='detecting')this.#phase='reviewing';}
+  })();
+  this.#detectWork=work;
+  try{await work;}finally{if(this.#detectWork===work)this.#detectWork=null;}
  }
  async original(index:number):Promise<Uint8Array>{const page=this.#page(index);if(this.#phase==='closed')throw new Error('visual_session_closed');page.originalViewed=true;return Uint8Array.from(page.image);}
  async preview(index:number,revision:number){const page=this.#page(index);if(this.#phase==='closed'||revision!==page.revision)throw new Error('visual_preview_stale');const result=await renderVisualPage(page.image,page.boxes.filter(box=>box.decision==='mask'));if(page.revision!==revision||this.snapshot().phase==='closed')throw new Error('visual_preview_stale');page.previewed=revision;return result;}
@@ -239,22 +309,31 @@ export class VisualReviewSession {
  }
  async renderApproved(){
   this.#editable();if(!this.#perception)throw new Error('visual_perception_models_required');if(this.#pages.some(page=>page.confirmed!==page.revision))throw new Error('visual_all_pages_must_be_confirmed');this.#phase='applying';
-  try{const rendered:Awaited<ReturnType<typeof renderVisualPage>>[]=[],reports:Record<string,unknown>[]=[];
+  try{const rendered:Awaited<ReturnType<typeof renderVisualPage>>[]=[];
    // 票30视觉半: every failing page is collected (the loop no longer stops at
    // the first one) so the interception names 哪页、哪类、几处 in one body.
    // The gate verdict is unchanged — any block still fails the delivery.
-   const blocks:VisualBlockPage[]=[];
-   const check=async(i:number,analysis:Analysis,image:Uint8Array)=>{const page=this.#pages[i]!;
-    try{return await visualRescanApproval({initial:this.#analyses[i]!.observations,initialOcrText:this.#analyses[i]!.ocr.text,rescan:analysis,page:{width:page.width,height:page.height,image:page.image},rescanImage:image,boxes:page.boxes});}
-    catch(error){if(!(error instanceof VisualBlockError))throw error;const detail=error.detail as VisualRescanBlockDetail,entries=detail.kinds.length?detail.kinds:[{kind:'ocr',residuals:0}];for(const kind of entries)blocks.push({page:i+1,kind:kind.kind,residuals:kind.residuals,money:detail.money,dates:detail.dates,boxes:detail.boxes.filter(box=>box.kind===kind.kind)});return null;}};
-   const blockError=()=>{const code=blocks.some(block=>block.residuals>0)?'visual_perception_residual_requires_review':'visual_ocr_legal_facts_changed';return new VisualBlockError(code,{pages:blocks});};
-   for(let i=0;i<this.#pages.length;i++){const page=this.#pages[i]!,masks=page.boxes.filter(box=>box.decision==='mask'),result=await renderVisualPage(page.image,masks),checked=await check(i,await observe(result.image,this.#perception,masks),result.image);rendered.push(result);if(checked)reports.push({page:i,pixels:result.report,initial:this.#analyses[i]!.modelEvidence,rescan:checked,productionQualification:false});}
+   const perception=this.#perception;
+   // 票35b: the masked rescan and the re-rasterized final rescan run with the
+   // same page-level bounded concurrency as detection. Per-page blocks are
+   // merged in page order, so the interception detail and the reports arrays
+   // stay exactly the serial version's (逐页框一致).
+   const pageReports:(Record<string,unknown>|undefined)[]=new Array(this.#pages.length),pageBlocks:VisualBlockPage[][]=this.#pages.map(()=>[]);
+   const check=async(i:number,analysis:Analysis,image:Uint8Array):Promise<{checked:Awaited<ReturnType<typeof visualRescanApproval>>|null;blocks:VisualBlockPage[]}>=>{const page=this.#pages[i]!;
+    try{return{checked:await visualRescanApproval({initial:this.#analyses[i]!.observations,initialOcrText:this.#analyses[i]!.ocr.text,rescan:analysis,page:{width:page.width,height:page.height,image:page.image},rescanImage:image,boxes:page.boxes}),blocks:[]};}
+    catch(error){if(!(error instanceof VisualBlockError))throw error;const detail=error.detail as VisualRescanBlockDetail,entries=detail.kinds.length?detail.kinds:[{kind:'ocr',residuals:0}],produced:VisualBlockPage[]=[];for(const kind of entries)produced.push({page:i+1,kind:kind.kind,residuals:kind.residuals,money:detail.money,dates:detail.dates,boxes:detail.boxes.filter(box=>box.kind===kind.kind)});return{checked:null,blocks:produced};}};
+   const blockError=(blocks:VisualBlockPage[])=>{const code=blocks.some(block=>block.residuals>0)?'visual_perception_residual_requires_review':'visual_ocr_legal_facts_changed';return new VisualBlockError(code,{pages:blocks});};
+   const blocksOf=(list:VisualBlockPage[][])=>list.filter(blocks=>blocks.length>0).flat();
+   await runBounded(this.#pages.length,this.#pageConcurrency,async i=>{const page=this.#pages[i]!,masks=page.boxes.filter(box=>box.decision==='mask'),result=await renderVisualPage(page.image,masks),outcome=await check(i,await observe(result.image,perception,masks),result.image);rendered[i]=result;pageReports[i]=outcome.checked===null?undefined:{page:i,pixels:result.report,initial:this.#analyses[i]!.modelEvidence,rescan:outcome.checked,productionQualification:false};pageBlocks[i]=outcome.blocks;});
+   let blocks=blocksOf(pageBlocks);
    if(this.#phase!=='applying')throw new Error('visual_session_closed');
-   if(blocks.length)throw blockError();
+   if(blocks.length)throw blockError(blocks);
    const output=this.format==='pdf'?await rebuildVisualPdf(rendered.map((result,i)=>({...this.#pages[i]!,image:result.image}))):rendered[0]!.image;
-    if(this.format==='pdf'){const final=await openPdf(output);try{for(let i=0;i<this.#pages.length;i++){const image=await final.rasterizePage(i,[],{scale:2,jpegQuality:100,format:'png'});const checked=await check(i,await observe(image,this.#perception,this.#pages[i]!.boxes.filter(box=>box.decision==='mask')),image);if(checked)reports[i]!.finalBinaryPageRescan=checked;}}finally{await final.destroy();}}
+    if(this.format==='pdf'){const final=await openPdf(output);try{await runBounded(this.#pages.length,this.#pageConcurrency,async i=>{const image=await final.rasterizePage(i,[],{scale:2,jpegQuality:100,format:'png'}),outcome=await check(i,await observe(image,perception,this.#pages[i]!.boxes.filter(box=>box.decision==='mask')),image);if(outcome.checked!==null){pageReports[i]!.finalBinaryPageRescan=outcome.checked;pageBlocks[i]=[];}else pageBlocks[i]=outcome.blocks;});}finally{await final.destroy();}}
    if(this.#phase!=='applying')throw new Error('visual_session_closed');
-   if(blocks.length)throw blockError();
+   blocks=blocksOf(pageBlocks);
+   if(blocks.length)throw blockError(blocks);
+   const reports=pageReports as Record<string,unknown>[];
    // Ticket 34: the delivery status is derived from the actual gate results,
    // never asserted. Any failed gate (residuals, utility conservation, PDF
    // final rescan, or a blocking page state without a manual disposition)
@@ -270,7 +349,8 @@ export class VisualReviewSession {
  markApplied(){if(this.#phase!=='applying')throw new Error('visual_session_closed');this.#phase='applied';}
  publicationFailed(){if(this.#phase==='applying')this.#phase='reviewing';}
  cancel(){this.#phase='closed';}
- async dispose(){this.cancel();const perception=this.#perception;this.#perception=null;if(perception){const results=await Promise.allSettled([perception.ocr.dispose(),perception.face.dispose(),perception.seal.dispose(),perception.signature.dispose()]);if(results.some(result=>result.status==='rejected'))throw new Error('visual_perception_dispose_failed');}}
+ async dispose(){this.cancel();const work=this.#detectWork;this.#detectWork=null;if(work!==null){try{await work;}catch{/* cancelled mid-detection: a closing session discards detection outcomes — nothing can be delivered (fail-closed by phase) */}}
+  const perception=this.#perception;this.#perception=null;if(perception){const results=await Promise.allSettled([perception.ocr.dispose(),perception.face.dispose(),perception.seal.dispose(),perception.signature.dispose()]);if(results.some(result=>result.status==='rejected'))throw new Error('visual_perception_dispose_failed');}}
 }
 
 export const prepareVisualReview=(input:Uint8Array,options:{format:'image'|'pdf'})=>VisualReviewSession.open(input,options.format);

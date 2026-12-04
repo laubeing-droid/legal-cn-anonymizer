@@ -686,15 +686,25 @@ async function review(args: CliArgs): Promise<void> {
     let server:Awaited<ReturnType<typeof startVisualReviewServer>>|undefined;
     let transcriptServer:Awaited<ReturnType<typeof startReviewServer>>|undefined;
     const interrupted=()=>{server?.close();transcriptServer?.close();};
+    let transcriptPages:ReturnType<typeof session.transcriptPages>|null=null;
     try{
-      await session.detect(engine,{vaultRoot});
-      // Ticket 35: the transcript source (initial-scan OCR text + 票34 verdicts)
-      // is fixed once detection ran; the visual server disposes the session's
-      // perception on close, so the pages must be captured before that.
-      const transcriptPages=args.noTranscript?null:session.transcriptPages();
+      // 票35b: detection runs with page-level bounded concurrency and publishes
+      // pages progressively; the panel opens once the FIRST page is ready and
+      // the remaining pages arrive while the reviewer reads. `detect` still
+      // resolves only when every page is published — a detection failure
+      // closes the panel fail-closed (no transcript chain, no deliverable).
+      const detecting=session.detect(engine,{vaultRoot});
+      await session.panelReady();
       server=await startVisualReviewServer({session,vaultRoot,matterId:matter,outPath,...(args.port!==undefined?{port:args.port}:{})});
       process.on('SIGINT',interrupted);process.on('SIGTERM',interrupted);
       process.stdout.write(`review panel: ${server.url}\nmatter: ${matter}\nin: ${args.in}\nout: ${outPath}\n`);
+      await detecting;
+      // Ticket 35: the transcript source (initial-scan OCR text + 票34 verdicts)
+      // is fixed once detection fully ran; the visual server disposes the
+      // session's perception on close, so the pages are captured here — after
+      // the last page published, while the visual server is still open. A
+      // cancelled review (panel closed mid-detection) never opens the text chain.
+      if(!args.noTranscript&&session.snapshot().phase==='reviewing')transcriptPages=session.transcriptPages();
       await server.closed;
       // Ticket 35 (default on, --no-transcript to skip): only a visual review
       // that actually PUBLISHED its deliverable opens the text chain — the
@@ -709,7 +719,7 @@ async function review(args: CliArgs): Promise<void> {
       }else{
         await runTranscriptReview({pages:transcriptPages!,vaultRoot,matter,mode:args.mode,args,transcriptPath:transcriptOut,onServer:s=>{transcriptServer=s;}});
       }
-    }finally{process.off('SIGINT',interrupted);process.off('SIGTERM',interrupted);await session.dispose();await engine.dispose();}
+    }finally{process.off('SIGINT',interrupted);process.off('SIGTERM',interrupted);server?.close();await session.dispose();await engine.dispose();}
     return;
   }
   const ledgerPath = matterPathOrUnauthorized(vaultRoot, matter);

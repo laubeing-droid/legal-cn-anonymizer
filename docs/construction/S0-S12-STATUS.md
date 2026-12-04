@@ -1019,3 +1019,91 @@ ticket row's「要么出成品，要么给出页码、类别、处数」. Note: 
 disposition rules are a conservative borrowing of ticket 37's written lane
 rules (mask-only, no auto-box removal); driver artifacts stay in the race
 workspace, no original text entered the repo.
+
+## 票35b (post-race ticket 35b: 视觉轨提速) — 2026-12-04
+
+**Scope:** all three ticket root causes addressed in the visual track. (1) The
+serial per-page detect loop now runs with page-level bounded concurrency
+(runBounded; ticket band 2–3, shipped default 2 — measured: real-density
+fixture serial 292.6s / c2 266.6s (−9%) / c3 316.7s (+8%, first page 3.1×
+slower); real 97-page text PDF S07 c3 514s and c2 593s both worse than the
+229s serial record — shared ORT sessions contend on dense real pages, so 3
+regresses and stays an option via `pageConcurrency` 1..3 validated). Pages
+complete out of order but publish strictly in page order, so box ids,
+revisions and the whole snapshot stay identical to the serial run
+(逐页框一致). (2) `panelReady()` resolves once the FIRST page's perception
+results are published (rejects if detection settled without publishing); the
+CLI opens the review panel at that point and only then awaits full detection;
+the panel polls state every 1.5 s during `detecting` so remaining pages
+arrive progressively with a「正在逐页识别 N/M 页」status line. (3) Fail-closed
+preserved: a mid-detection failure closes the session (half-detected state
+must not accept decisions), cancel-during-detection resolves quietly with
+nothing delivered, dispose awaits the in-flight detection, the concurrency
+validation moved before the phase flip so a bad option cannot brick the
+session, and the panel gate carries a no-op observer so the single-image MCP
+path (which never awaits panelReady) cannot turn a detection failure into an
+unhandled rejection. renderApproved's masked rescan and re-rasterized final
+rescan loops run with the same bounded concurrency; the ticket-30 interception
+detail merges per-page blocks in page order (页/类/处 unchanged).
+actionForDetection and the non-review scrub mask-first path untouched; no
+safety gate removed.
+
+**Gates (this round, 分轮不相加):** `npm run build` exit 0 · `npm test`
+exit 1 = gate concurrent round 9 ledger reds (BASELINE-REDS.json), no new
+failures; the closing agent's serial full re-run shows 16 failures whose
+names all sit in the 20-name ledger, 0 new · `npm run bench` exit 0,
+withinAllGates=true overGates=[] (docx 7.146 s / memory p95 429.574 MB /
+per-1000-chars 894.608 ms / pdf dual 1.918193 s / xlsx 3.33816 s — all five
+in-gate; 分轮不相加，记本轮终数) · `施工门禁/gate.mjs brands` 0 hits ·
+`git diff --check` clean.
+
+**Test denominator:** 607 pass / 623 total, 16 fail (2026-12-04 closing-agent
+serial re-run `npm run test:serial`; summary block on disk: tests 623 / pass
+607 / fail 16; all 16 failure names individually matched against
+BASELINE-REDS.json's 20-name ledger — 0 new; both of this ticket's new test
+files passed in that round. +2 rows vs ticket 30v's 605/621 while this ticket
+adds 2 tests — the same dynamic-subtest round-to-round variance ticket 33
+documented; recorded as measured, not reconciled. 分轮不相加，只记本轮最终数).
+
+**Targeted checks:** 35b-1 panel entry — `node --expose-gc --test
+--test-timeout=900000 test/ticket35b-visual-concurrency.test.ts` PASS: 47-page
+synthetic scan firstPageReady 7.3 s, panel 7.9 s ≤ 180 s (18× headroom);
+CLI-level end to end through dist/cli/lca.js: URL printed 16.2 s, first page
+ready 17.0 s ≤ 180 s. 35b-1 memory — same test wholeRunRssP95 1305.0 MB
+(default concurrency 2, --expose-gc GC-before-sample, 213 samples) under the
+1800 MB bound; measured baselines recorded honestly: the visual track sits at
+~1146 MB serial and ~1394 MB at concurrency 3 (+22%, bounded) — the 730 MB
+figure is the bench TEXT-track metric (tools/bench.ts:343, non-blocking by
+owner disposition), a path this ticket does not touch. 35b-2 逐页框一致 — the
+same synthetic 6-page PDF detected at pageConcurrency 1/2/3, whole snapshots
+deep-equal (box ids, geometry, kinds, assessments, revisions) PASS with a
+per-page boxes>0 sanity floor. Existing visual/transcript surfaces re-run at
+the final code state: visual-review + visual-page-assessment + mcp-visual +
+transcript-review = 32/32, ticket30-visual + ticket32-docx-images = 15/15,
+ticket35b new fixture = 2/2 (re-run after the default moved to 2). Changed-file
+brand grep: 0 hits.
+
+**Real-document regression:** 5 documents — the full affected visual-track
+set (S07 97-page text PDF, S06 125-page scan PDF, S08 47-page scan PDF — the
+R10 reference document — and images S09/S10), driven through this worktree
+with the driver's three paths repointed; besides them the driver gained a
+3-line detecting-phase wait (required by this ticket's open-early panel
+lifecycle, disclosed in the driver comment). S07 blocked
+`visual_perception_residual_requires_review` ready 593 s / total 1233 s,
+3077 boxes / 97 pages; S06 same code ready 1126 s (inflated — it overlapped
+the closing agent's own serial measurement) / total 1862 s, 4701 boxes / 125
+pages; S08 same code ready 480 s vs the 497 s serial record (clean measurement
+−3.4%, full detection at parity with serial, panel opens strictly earlier),
+1880 boxes / 47 pages; S09 **ok** ready 40 s / total 83 s, 72 boxes, transcript
+docx produced ok; S10 same code ready 19 s / total 47 s, 46 boxes. All five
+box/page counts match the standing records exactly (the real-file side of
+逐页框一致), confirmFail 0 everywhere; S07's old record
+`visual_all_pages_must_be_confirmed` was the old driver's own failed confirm
+loop never reaching apply — with the detecting wait the confirm/dispose/apply
+flow completes and the same page-level behavior surfaces. Fail-closed holds:
+blocked documents leave no output file, no crash, no as-is delivery, nothing
+killed. Driver artifacts stay in the race workspace, no original text entered
+the repo. Honest caveat: same-day concurrent-vs-serial timings on real files
+were contaminated by the closing agent's own parallel measurements (the serial
+control measured 1105.8 s under contention); clean re-measurement is left to
+ticket 37's 50-document regression lane.

@@ -1072,6 +1072,50 @@
     },
     "targeted": "票30视觉半定向测试 ticket30-visual 七支全过（node --test --test-timeout=600000 test/ticket30-visual.test.ts，exit 0）：30-2 印章+签名合成扫描件全接受后 apply 走「列明」分支——409 体 {error:visual_perception_residual_requires_review,pages:[{page:1,kind:seal,residuals:1,money:0,dates:0,boxes:[…]}]}（独立探针复核该确切体；另一印章+单行探针走「通过」分支 verification.status=pass），测试断言逐条目 page 整数≥1/kind 串/三计数非负整数且至少一项>0/阻止输出文件；30-3 错误体、成功回执、明细对象均不含 10 个合成敏感值；R11 多类残留 kinds+boxes 深比对、R16 纯金额 money=1、混合页（残留>0 时同报金额/日期、码取残留码）、通过路径形状不变；3 页合成件两页分别金额/日期失败聚合为单个 {error,pages} 含 page=2 money≥1 与 page=3 dates≥1；面板接线 blockdetail/转到该页/加框遮盖(/blockfix/金额差异/日期差异/KIND_LABEL 断言全在位且脚本 node --check 过。受影响既有文件（最终代码态）：mcp-visual+visual-review+visual-page-assessment+ticket32-docx-images+transcript-review 40/40 exit 0。改动文件品牌字样 grep 0 命中",
     "regression": "真件 15 份（票面真件行：R11 10 份 C01-01/C01-02/C01-05/C03-04/C07-03/C08-03/C08-05/S08/S09/S10 + R16 5 份 C04-03/C05-01/C06-01/C08-04/S06，驱动三路径指本工作树，ours.mjs 增补票37书面处置规则的保守借用段+按拦截明细逐框加遮重试≤2轮——机测道只加遮不剔除任何机器框）：出成品 3/15（C01-02 1页34s 含文本稿 docx、C01-05 9页、S09 1页——三份竞赛日均被 R11 拦、现经明细处置导出，apply verification present）；正确拦截 12/15 且每份给出页码/类别/处数：残留类 S10 1页2框、C07-03 2页2框+6页事实计数、S06 112条目=4残留页4框+102金额页+52日期页、S08 9条目=6残留页9框；事实类 C01-01（4页 money 4/10/15/…+dates）、C03-04、C04-03、C05-01、C06-01、C08-03、C08-04、C08-05 均逐页金额/日期处数。fail-closed 保持：拦截文档目录无输出文件，无崩溃、无原样交付、无 killed；15/15 满足票面「要么出成品，要么给出页码、类别、处数」。驱动产物留竞赛工作区，原文未进仓。"
+   },
+   "35b": {
+    "title": "视觉轨提速",
+    "status": "COMPLETED_LOCAL",
+    "engine_version": "0.0.0",
+    "scope": "票面三落点全改：①detect 串行页循环改页间有界并发（runBounded，票面带 2–3，默认取下限 2——实测真密度页串行 292.6s/c2 266.6s(-9%)/c3 316.7s(+8%、首页 3.1×慢)，真件 S07 c3 514s 与 c2 593s 均劣于串行旧记 229s，共享 ORT 会话使并发 3 在密集真件倒退，3 保留为可选项 pageConcurrency 1..3 校验）；页完成顺序不定但按页序发布，box id/revision/快照与串行逐页全同（逐页框一致）。②panelReady() 门：第一页感知结果发布即解决（零发布即检测失败拒绝），CLI 先开面板再 await 全量检测；面板 detecting 期间 1.5s 轮询渐进到位、状态栏「正在逐页识别 N/M 页」。③fail-closed：检测半途失败关会话（半检测态不许决策）、取消中检测静默返回零交付、dispose 等待在途检测、并发参数校验移入 phase 置位前防会话卡死、panelGate 空观察防 MCP 单图路径未消费拒绝变 unhandled。renderApproved 涂黑后复扫与重栅格化终扫两循环同口径并发，票30 拦截明细按页序合并（页/类/处不变）；actionForDetection 与非复核 scrub 先遮再发未动，安全门一个未删。真件检测计时受本机自扰污染如实记：干净可用对照为合成夹具与 S08（480s vs 旧串行 497s 净测打平），干净复测留给票37 五十份回归道。",
+    "gates": {
+     "build": {
+      "command": "npm run build（engine 包）",
+      "exitCode": 0
+     },
+     "test": {
+      "command": "npm test（node --test --test-timeout=180000 --test-force-exit test/）",
+      "exitCode": 1,
+      "verdict": "exit 1 = 门禁并发轮 9 支台账红（BASELINE-REDS.json）、无新增失败；收尾施工代理串行全量复跑 16 支失败名逐条比对全部在台账 20 支名单内、新增 0，本票新测试两支在该轮全过"
+     },
+     "bench": {
+      "command": "npm run bench",
+      "exitCode": 0,
+      "withinAllGates": true,
+      "overGates": []
+     },
+     "brands": {
+      "command": "施工门禁/gate.mjs brands <worktree>",
+      "exitCode": 0,
+      "hits": 0
+     },
+     "diffCheck": {
+      "command": "git diff --check",
+      "exitCode": 0
+     }
+    },
+    "test_denominator": "607 pass / 623 total，16 fail（2026-12-04 收尾施工代理串行复跑实测：npm run test:serial，即 node --test --test-concurrency=1 --test-timeout=180000 --test-force-exit test/；本轮汇总块实际落盘：ℹ tests 623 / ℹ pass 607 / ℹ fail 16；16 支失败名逐条比对全部在 BASELINE-REDS.json 20 支名单内、新增 0，本票新测试文件两支在该轮全过。分母较票30v 落盘 605/621 +2 行而本票仅新增 2 支——动态子测试注册轮间差异同型，如实记实测数不作调和。分轮不相加，只记本轮最终数）",
+    "bench_five": {
+     "source": "门禁 bench 轮输出与落盘 eval/results/perf.json 终态一致（withinAllGates=true、overGates=[]）",
+     "docxSingleFileSeconds": 7.146,
+     "memoryP95Mb": 429.574,
+     "kiloCharsP95Ms": 894.608,
+     "pdfDualP95Seconds": 1.918193,
+     "xlsxP95Seconds": 3.33816,
+     "note": "五数全门内（docx≤10、内存 730 只留数比较不阻断、千字≤2000、PDF≤20、xlsx≤30）。分轮不相加，记本轮终数。"
+    },
+    "targeted": "35b-1 面板时间：node --expose-gc --test --test-timeout=900000 test/ticket35b-visual-concurrency.test.ts → PASS，47 页合成扫描件 firstPageReady=7.3s、panel=7.9s ≤180s（门 18 倍余量）；CLI 端到端（staging run-cli-check.mjs 跑 dist/cli/lca.js）：URL 打印 16.2s、第一页就绪 17.0s ≤180s。35b-1 内存：同测试 wholeRunRssP95=1305.0MB（默认并发 2，--expose-gc 每样本前 GC、213 样本）< 1800MB 界；实测基线如实记：视觉轨串行 ~1146MB、并发 3 ~1394MB（+22%，界内），730MB 是 bench 文本轨口径（tools/bench.ts:343，业主裁决 non-blocking、停止内存优化），本票未触碰该路径。35b-2 逐页框一致：同一合成 6 页 PDF 以 pageConcurrency 1/2/3 各跑一遍 deepEqual 全快照（box id、几何、类别、assessment、revision）完全一致 → PASS，每页 boxes>0 兜底。既有视觉/抄本面定向复跑：visual-review+visual-page-assessment+mcp-visual+transcript-review=32/32、ticket30-visual+ticket32-docx-images=15/15、ticket35b 新夹具=2/2（默认改 2 后复跑）。改动文件手工品牌字样 grep 0 命中。",
+    "regression": "真件 5 份（视觉轨受影响面全量：S07 97页文本PDF、S06 125页扫描PDF、S08 47页扫描PDF、S09/S10 图片；驱动三路径指本工作树，ours.mjs 除票面三路径外追加 3 行 detecting 等待适配——票35b 面板提前打开的生命周期所必需）：S07 blocked:visual_perception_residual_requires_review ready 593s/total 1233s、3077框/97页；S06 同码 ready 1126s（与串行实测并发跑有争用偏高）/total 1862s、4701框/125页；S08 同码 ready 480s vs 旧串行 497s（净测打平 -3.4%）、1880框/47页；S09 ok ready 40s/total 83s、72框、文本稿 docx 同步产出 ok；S10 同码 ready 19s/total 47s、46框。五份框页计数与既有记录逐项相同（逐页框一致的真件侧证），confirmFail 全 0；S07 旧记录 blocked:visual_all_pages_must_be_confirmed 系旧驱动确认循环自身失败未到 apply，新驱动 detecting 等待适配后走完确认+处置+apply 同一页级行为。fail-closed 保持：拦截无输出文件、无崩溃、无原样交付、无 killed；安全门未删（票34 页判定门、票30 明细、复扫 utility 门原样）。驱动产物留竞赛工作区，原文未进仓。当日真件并发/串行计时受本机自扰（并行实测相互争用）污染，干净复测留票37 回归道。"
    }
   }
  }
