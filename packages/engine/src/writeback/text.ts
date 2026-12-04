@@ -91,3 +91,110 @@ export function spliceChanges(
   }
   return out + text.slice(cursor);
 }
+
+// ─── 票38: occurrence-aware writeback residual counting ─────────────────────
+// The writeback self-check used a plain whole-text substring test, so a
+// homograph kept elsewhere (retained role label keeps) blocked the export as
+// a phantom residual. Exemption here is BY RANGE only — an occurrence wholly
+// inside a keep range or inside a replacement of this run is not a leak; the
+// same surface at an undispositioned position still counts.
+
+export interface OutputEdit {
+  start: number;
+  end: number;
+  replacement: string;
+  keep: boolean;
+}
+
+/** Receipt spans → the edits the deterministic re-render applies (keep passes
+ *  the surface through; code carries its allocated string; masks render). */
+export function outputEditsFromSpans(
+  inputText: string,
+  spans: readonly { start: number; end: number; action: Action; type: string; code?: string }[],
+): OutputEdit[] {
+  return spans.map((span) => {
+    const surface = inputText.slice(span.start, span.end);
+    const replacement =
+      span.action === "code"
+        ? (span.code ?? "")
+        : renderMask(span.action, span.type, surface);
+    return { start: span.start, end: span.end, replacement, keep: span.action === "keep" };
+  });
+}
+
+export interface ResidualCount {
+  hits: number;
+  /** Input-text offsets of the counted leftover occurrences (never surfaces).
+   *  Empty when the map is void — no positions are invented for drift. */
+  ranges: readonly { start: number; end: number }[];
+}
+
+/** Count, per replaced surface (or per explicit surface), whether the final
+ *  text still carries an occurrence outside every dispositioned range. The
+ *  ranges are trusted only when the output equals the FULL deterministic
+ *  re-render (edits, passthrough gaps and tail — the trailing-newline writer
+ *  convention tolerated); any overlap or drift voids the map and the
+ *  conservative whole-text semantics apply, so a bad scrub receipt can never
+ *  grade itself clean. */
+export function countSurfaceResiduals(
+  inputText: string,
+  edits: readonly OutputEdit[],
+  outputText: string,
+  surfaces?: readonly string[],
+): ResidualCount {
+  const sorted = [...edits].sort((a, b) => a.start - b.start);
+  const masked: { start: number; end: number }[] = [];
+  const gaps: { outStart: number; inputStart: number; length: number }[] = [];
+  let expected = "";
+  let inputCursor = 0;
+  let outCursor = 0;
+  let mappable = true;
+  for (const edit of sorted) {
+    if (edit.end <= edit.start) continue;
+    if (edit.start < inputCursor) {
+      mappable = false;
+      break;
+    }
+    gaps.push({ outStart: outCursor, inputStart: inputCursor, length: edit.start - inputCursor });
+    expected += inputText.slice(inputCursor, edit.start);
+    outCursor += edit.start - inputCursor;
+    const begin = outCursor;
+    expected += edit.replacement;
+    outCursor += edit.replacement.length;
+    masked.push({ start: begin, end: outCursor });
+    inputCursor = edit.end;
+  }
+  if (mappable) {
+    gaps.push({ outStart: outCursor, inputStart: inputCursor, length: inputText.length - inputCursor });
+    expected += inputText.slice(inputCursor);
+    mappable = outputText === expected || outputText === `${expected}\n`;
+  }
+  const toInput = (at: number): number => {
+    const gap = gaps.find((entry) => at >= entry.outStart && at <= entry.outStart + entry.length);
+    return gap === undefined ? -1 : gap.inputStart + (at - gap.outStart);
+  };
+  const leftoverRanges: { start: number; end: number }[] = [];
+  const carries = (surface: string): boolean => {
+    let found = false;
+    for (let at = outputText.indexOf(surface); at >= 0; at = outputText.indexOf(surface, at + 1)) {
+      if (mappable && masked.some((range) => range.start <= at && at + surface.length <= range.end)) continue;
+      found = true;
+      const start = mappable ? toInput(at) : -1;
+      if (start >= 0) leftoverRanges.push({ start, end: start + surface.length });
+    }
+    return found;
+  };
+  let hits = 0;
+  if (surfaces !== undefined) {
+    for (const surface of surfaces) {
+      if (surface.length > 0 && carries(surface)) hits += 1;
+    }
+  } else {
+    for (const edit of sorted) {
+      if (edit.keep) continue;
+      const surface = inputText.slice(edit.start, edit.end);
+      if (surface.length > 0 && carries(surface)) hits += 1;
+    }
+  }
+  return { hits, ranges: mappable ? leftoverRanges : [] };
+}

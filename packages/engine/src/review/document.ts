@@ -10,6 +10,23 @@ import { DocxImageReview, type DocxImagePlan, type DocxMediaImage } from './docx
 
 const relResolve=(base:string,spec:string):string=>{const out=base?base.split('/'):[];for(const step of spec.split('/')){if(step===''||step==='.')continue;if(step==='..')out.pop();else out.push(step);}return out.join('/');};
 
+// 票38: the native writeback self-check may refuse the package (residuals,
+// fallback, drift). The bare code left the reviewer without any actionable
+// detail; this carries the 票30 detail contract — stable reason enums, plain
+// counts and ordinals ONLY. Never a raw parser/fallback message, a part
+// name, or any original surface; unknown causes still fail closed.
+interface WritebackFailDetail {
+ reasons:string[];
+ gates:Record<string,string>;
+ residuals:Record<string,number|boolean>;
+ candidates:readonly {start:number;end:number;index?:number}[];
+}
+function writebackFailure(reasons:string[],residuals:Record<string,number|boolean>,candidates:readonly {start:number;end:number;index?:number}[]=[]):Error{
+ const error=new Error('review_document_writeback_failed') as Error & {detail?:WritebackFailDetail};
+ error.detail={reasons,gates:{},residuals,candidates};
+ return error;
+}
+
 /** `excluded` lists the word/media parts that already entered the embedded-
  * image review (票32); when empty the scan is byte-for-byte the old one. */
 async function hasImageParts(zip:JSZip,excluded:ReadonlySet<string>=new Set()):Promise<boolean> {
@@ -90,7 +107,10 @@ export async function assertDocxScrubPayloadBlocked(input:Uint8Array):Promise<vo
 async function replaceDocxImageParts(docx:Uint8Array,parts:readonly {part:string;bytes:Uint8Array}[]):Promise<Uint8Array>{
  if(!parts.length) return docx;
  const zip=await JSZip.loadAsync(docx);
- for(const item of parts){if(zip.file(item.part)===null) throw new Error('review_document_writeback_failed');zip.file(item.part,item.bytes);}
+ for(const [ordinal,item] of parts.entries()){
+  if(zip.file(item.part)===null) throw writebackFailure(['writeback_image_part_missing'],{imagePartsExpected:parts.length,imagePartOrdinal:ordinal+1});
+  zip.file(item.part,item.bytes);
+ }
  return await zip.generateAsync({type:'uint8array'});
 }
 
@@ -193,7 +213,36 @@ export async function prepareDocumentReview(input: Uint8Array, engine: Engine, l
    if(rendered.receipt.verify.status!=='pass') throw new Error('review_document_part_verification_failed');
    return rendered;
   }});
-  if(index!==fragments.length||!result.valid) throw new Error('review_document_writeback_failed');
+  if(index!==fragments.length||!result.valid){
+   // 票38: named, countable refusal — which validity channel failed and how
+   // many, plus the frame bookkeeping. The error code, every validity
+   // conjunct and every gate verdict stay exactly as before; the enum string
+   // never reflects a raw parser or fallback message.
+   const reasons:string[]=[];
+   const residuals:Record<string,number|boolean>={fragmentsWritten:index,fragmentsExpected:fragments.length};
+   if(index!==fragments.length) reasons.push('writeback_fragment_count_mismatch');
+   const receipt=(result.writeback??{}) as {residualHits?:unknown;strategy?:unknown;structurePreserved?:unknown;unprocessedStoryChars?:unknown;additionalStories?:{residualHits?:number};headerFooter?:{keptResidualHits?:number};comments?:{keptResidualHits?:number};residualRanges?:readonly {fragment:number;start:number;end:number}[]};
+   const residualHits=typeof receipt.residualHits==='number'?receipt.residualHits:0;
+   if(residualHits>0){reasons.push('writeback_residual_hits');residuals.residualHits=residualHits;}
+   const sidecarResiduals=(receipt.additionalStories?.residualHits??0)+(receipt.headerFooter?.keptResidualHits??0)+(receipt.comments?.keptResidualHits??0);
+   if(sidecarResiduals>0){reasons.push('writeback_sidecar_residual_hits');residuals.sidecarResidualHits=sidecarResiduals;}
+   if(receipt.structurePreserved===false){reasons.push('writeback_structure_flag');residuals.structurePreserved=false;}
+   const unprocessedStoryChars=typeof receipt.unprocessedStoryChars==='number'?receipt.unprocessedStoryChars:0;
+   if(unprocessedStoryChars>0){reasons.push('writeback_unprocessed_story_chars');residuals.unprocessedStoryChars=unprocessedStoryChars;}
+   const expectedStrategy=format==='xlsx'?'excel_model':format==='docx'?'in_place':undefined;
+   if(expectedStrategy!==undefined&&receipt.strategy!==undefined&&receipt.strategy!==expectedStrategy){reasons.push('writeback_strategy_fallback');residuals.strategyFallback=true;}
+   if(reasons.length===0) reasons.push('writeback_unspecified');
+   // 票38: the writer's mapped residual offsets land in the reviewed panel
+   // text (writer-walk channel 0 is the body fragment; the walk order is
+   // parser-drift-guarded). Unknown channels contribute no candidate — the
+   // refusal stays honest rather than inventing a position.
+   const candidates=(receipt.residualRanges??[]).flatMap((range)=>{
+    const fragment=fragments[range.fragment];
+    if(fragment===undefined) return [];
+    return [{start:fragment.start+range.start,end:fragment.start+range.end}];
+   });
+   throw writebackFailure(reasons,residuals,candidates);
+  }
   let bytes=result.bytes,imagePlan:DocxImagePlan|undefined;
   if(images!==undefined){const applied=await images.renderApproved();bytes=await replaceDocxImageParts(result.bytes,applied.parts);imagePlan=applied.plan;}
   return {bytes,writeback:result.writeback,...(imagePlan!==undefined?{imagePlan}:{})};

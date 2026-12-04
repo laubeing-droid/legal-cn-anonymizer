@@ -40,7 +40,7 @@ import type { Action, Mode } from "../modes.ts";
 import type { CodeLedger } from "../ledger/ledger.ts";
 import { loadCanon, type Canon } from "../rules/canon.ts";
 import { CHECKSUM_CANDIDATE_REASON } from "../rules/engine.ts";
-import { renderMask, spliceChanges } from "./text.ts";
+import { countSurfaceResiduals, outputEditsFromSpans, renderMask, spliceChanges } from "./text.ts";
 import {
   headerColumnSemantics,
   renderHeaderHitSpan,
@@ -154,6 +154,10 @@ export interface DocxWritebackReceipt {
   textRoundTrip: boolean;
   /** Original surfaces still present in the output text (0 expected). */
   residualHits: number;
+  // 票38: input-text offsets of the main-body residual occurrences, tagged
+  // with the writer-walk channel (0 = the document body). Offsets only —
+  // never a surface; the review maps them into panel coordinates.
+  residualRanges?: { fragment: number; start: number; end: number }[];
   // Word table engine (ticket 10, ledger B6): table/cell bookkeeping and
   // the header-row semantic map.
   tables: number;
@@ -1347,9 +1351,13 @@ export async function scrubDocxBuffer(
     if (finalText !== result.text) throw new Error(`docx_part_apply_failed:${name}:text_roundtrip`);
     additionalParts += 1;
     additionalReplacements += replacements.length;
-    for (const span of result.receipt.spans) {
-      if (span.action !== "keep" && finalText.includes(extractedPart.text.slice(span.start, span.end))) additionalResiduals += 1;
-    }
+    // 票38: occurrence-aware residual honesty (kept homographs in this part
+    // are dispositioned facts; undispositioned occurrences still count).
+    additionalResiduals += countSurfaceResiduals(
+      extractedPart.text,
+      outputEditsFromSpans(extractedPart.text, result.receipt.spans),
+      finalText,
+    ).hits;
     partOverrides.set(name, rewritten);
   }
   const headerFooterParts: string[] = [];
@@ -1407,12 +1415,12 @@ export async function scrubDocxBuffer(
       if (partVerify.text !== expectedPart) {
         throw new Error(`docx_part_apply_failed:${name}:text_roundtrip`);
       }
-      for (const span of partScrub.receipt.spans) {
-        if (span.action === "keep") continue;
-        if (partVerify.text.includes(partExtract.text.slice(span.start, span.end))) {
-          partResidualHits += 1;
-        }
-      }
+      // 票38: occurrence-aware residual honesty for kept header/footer parts.
+      partResidualHits += countSurfaceResiduals(
+        partExtract.text,
+        outputEditsFromSpans(partExtract.text, partScrub.receipt.spans),
+        partVerify.text,
+      ).hits;
       partOverrides.set(name, partXml);
     }
   }
@@ -1457,12 +1465,12 @@ export async function scrubDocxBuffer(
         if (cVerify.text !== cScrub.text) {
           throw new Error("docx_part_apply_failed:word/comments.xml:text_roundtrip");
         }
-        for (const span of cScrub.receipt.spans) {
-          if (span.action === "keep") continue;
-          if (cVerify.text.includes(cExtract.text.slice(span.start, span.end))) {
-            commentResidualHits += 1;
-          }
-        }
+        // 票38: occurrence-aware residual honesty for kept comments.
+        commentResidualHits += countSurfaceResiduals(
+          cExtract.text,
+          outputEditsFromSpans(cExtract.text, cScrub.receipt.spans),
+          cVerify.text,
+        ).hits;
         partOverrides.set("word/comments.xml", cXml);
       } else if (commentAuthorMasked > 0) {
         partOverrides.set("word/comments.xml", cCleaned.xml);
@@ -1518,19 +1526,24 @@ export async function scrubDocxBuffer(
 
   // Residual honesty: how many span surfaces still appear in the output text
   // (detection-layer misses reported, not silently swallowed). Header-hit
-  // surfaces are included in the same count.
-  let residualHits = 0;
-  for (const span of scrub.receipt.spans) {
-    if (span.action === "keep") continue;
-    if (verify.text.includes(extract.text.slice(span.start, span.end))) {
-      residualHits += 1;
-    }
-  }
-  for (const surface of header.surfaces) {
-    if (surface.length > 0 && verify.text.includes(surface)) {
-      residualHits += 1;
-    }
-  }
+  // surfaces are included in the same count. 票38: occurrence-aware over the
+  // ONE merged engine+header edit map (header hits only ever fill engine
+  // gaps, so the ranges stay disjoint; an accidental overlap falls back to
+  // the conservative whole-text count). Occurrences inside a dispositioned
+  // keep range or a rendering this run actually wrote are not residuals; an
+  // undispositioned occurrence, and any receipt/output drift, still counts.
+  const outputEdits = [
+    ...outputEditsFromSpans(extract.text, scrub.receipt.spans),
+    ...header.changes.map((change) => ({
+      start: change.start,
+      end: change.end,
+      replacement: change.replacement,
+      keep: false,
+    })),
+  ];
+  const mainResiduals = countSurfaceResiduals(extract.text, outputEdits, verify.text);
+  const headerResiduals = countSurfaceResiduals(extract.text, outputEdits, verify.text, header.surfaces);
+  const residualHits = mainResiduals.hits + headerResiduals.hits;
 
   const tableIds = new Set(extract.cells.map((cell) => cell.table));
   return {
@@ -1556,6 +1569,9 @@ export async function scrubDocxBuffer(
       zipReparsed: true,
       textRoundTrip: true,
       residualHits,
+      ...(mainResiduals.ranges.length > 0
+        ? { residualRanges: mainResiduals.ranges.map((range) => ({ fragment: 0, start: range.start, end: range.end })) }
+        : {}),
       tables: tableIds.size,
       tableCells: extract.cells.length,
       headerColumns: header.columns,

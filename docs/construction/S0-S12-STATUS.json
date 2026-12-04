@@ -1,4 +1,34 @@
 {
+ "post_race_second_batch_20261204": {
+  "status": "IN_PROGRESS",
+  "branch": "w2a-postrace",
+  "baseline_commit": "249ecf0",
+  "owner_override": "Continue source-based repairs with synthetic material without the unavailable real-document corpus or its residual records; never substitute synthetic results for the six real-document closure lines.",
+  "tickets": {
+   "38": {
+    "title": "Occurrence-aware native writeback checks and actionable failure detail",
+    "status": "COMPLETED_LOCAL",
+    "completed_on": "2026-12-05",
+    "tested_revision": "249ecf0 plus ticket 38 source and test changes",
+    "engine_version": "0.0.0",
+    "scope": "DOCX body, additional stories, retained headers/footers and comments count leftover occurrences against verified output ranges rather than global surface equality. Full deterministic output consistency is required before any range exemption. Body and header edits share the same mapping. Native writeback refusals retain the existing code and validity predicates and expose fixed reasons, counts, component ordinals and mapped original-text candidates only. No original surfaces, arbitrary fallback strings or part names enter public errors. Independent verifier, legacy binary writer and all safety gates remain unchanged.",
+    "targeted": {"passed": 8, "total": 8, "source": "test/ticket38-writeback-residual.test.ts"},
+    "affected_regression": {"passed": 122, "total": 122, "source": "implementation-agent targeted run; separate from the full-suite round"},
+    "gates": {
+     "build": {"command": "npm run build", "exitCode": 0},
+     "test": {"command": "npm run test:serial", "exitCode": 1, "tests": 637, "passed": 623, "failed": 14, "cancelled": 0, "skipped": 0, "known_failure_ledger_entries": 20, "new_failures": 0, "verdict": "PASS_BASELINE: all 14 failure names match BASELINE-REDS.json"},
+     "bench": {"command": "npm run bench", "exitCode": 0, "withinAllGates": true, "overGates": []},
+     "brands": {"command": "node workspace/施工门禁/gate.mjs brands <absolute worktree>", "exitCode": 0, "scannedFiles": 1750, "hits": 0},
+     "diffCheck": {"command": "git diff --check", "exitCode": 0}
+    },
+    "bench_five": {"docxSingleFileSeconds": 7.152, "memoryP95Mb": 392.461, "kiloCharsP95Ms": 1005.194, "pdfDualP95Seconds": 2.0945810000000002, "xlsxP95Seconds": 3.524101},
+    "evidence": "workspace/staging-postrace2/ticket38/r1/result.json and per-command logs; commands include absolute executable, prefix and cwd",
+    "evidence_correction": "The r1 wrapper mislabeled elapsed milliseconds as seconds. Raw r1 is preserved; divide those five elapsed fields by 1000 or use started/finished. The wrapper is corrected for subsequent rounds. Benchmark internal p95 units and all gate verdicts are unaffected.",
+    "real_regression": "NOT_RUN: corpus unavailable under the owner-authorized source-only repair mode. No real-file root attribution or six-line closure is claimed.",
+    "round_accounting": "This is one full gate round. Targeted 8/8, affected 122/122 and full 623/637 are separate denominators and are not added."
+   }
+  }
+ },
  "local_manual_review_delivery_20261202": {
   "status": "pass",
   "product_revision": "e524ba0d1b4085dd5458afa8289a959515b1ffe6",

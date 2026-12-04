@@ -1207,3 +1207,48 @@ no original text entered the repo or the report.
 **Bench five:** docxSingleFileSeconds 6.698、memoryP95Mb 429.27、kiloCharsP95Ms 881.029、pdfDualP95Seconds 1.940572、xlsxP95Seconds 3.37478——五数全门内。
 
 **Engine version:** 0.0.0.
+
+## 赛后整改二批 · 票38 — 2026-12-05
+
+Baseline `249ecf0`, branch `w2a-postrace`, engine `0.0.0`. The owner explicitly
+instructed source-based repairs without the missing real corpus or its residual
+records. Synthetic checks do not replace the original six real-document closure
+lines; no real-file closure or per-file root attribution is claimed.
+
+**Change:** occurrence-aware DOCX writeback residual checks in body, additional
+stories, retained headers/footers and comments. Range exemptions require the FULL
+actual output to match the deterministic re-render, including passthrough gaps
+and tail; overlapping edits or drift revert to conservative counting. Body and
+header replacements share one map. Genuine unreviewed occurrences still block.
+Native writeback errors retain their stable code and validity predicates, now
+carrying fixed reasons, counts, component ordinals and only justified original
+range candidates. No private surfaces, arbitrary fallback strings or part names
+are exposed. The independent verifier and binary Word writer are unchanged;
+rebuilt output remains refused by the review path and no safety gate was removed.
+
+**Targeted:** `test/ticket38-writeback-residual.test.ts` 8/8; affected regression
+122/122 (implementation-agent report). These are separate runs, not additions to
+the full-suite denominator. Ordinary cross-run text replacement was already
+supported; the initial contrary inference was withdrawn after source and synthetic
+checks. Only non-text gaps such as tabs cause that particular fallback.
+
+**Five gates, round r1:** `npm run build` exit 0; `npm run test:serial` exit 1,
+**623 pass / 637 total / 14 fail / 0 cancelled / 0 skipped**; all 14 failure names
+match the 20-entry `BASELINE-REDS.json`, **0 new failures**, so PASS_BASELINE.
+`npm run bench` exit 0, withinAllGates=true, overGates=[]; brands exit 0,
+1750 files scanned, **0 hits**; `git diff --check` exit 0.
+
+**Bench, this round only:** DOCX 7.152 s; memory p95 392.461 MB (compare-only);
+kilo-char p95 1005.194 ms; PDF dual p95 2.0945810000000002 s; XLSX p95 3.524101 s.
+Raw commands, absolute launchers/cwd, denominators and per-command logs:
+`workspace/staging-postrace2/ticket38/r1/result.json`.
+
+**Evidence correction:** r1's wrapper called elapsed milliseconds `seconds`.
+The raw artifact is preserved: divide those five elapsed fields by 1000 or use
+started/finished (2026-12-04T16:00:35.327Z to 16:21:00.485Z). The wrapper is fixed
+for later rounds. Benchmark internal p95 units and gate verdicts were correct.
+
+**Real regression:** NOT_RUN, corpus unavailable. This is a completed local source
+repair, not a claim that the five historical writeback incidents or the six real
+closure lines have passed. Next independent root: generated aliases falsely
+recognized by the independent rule rescan (ticket 39).
