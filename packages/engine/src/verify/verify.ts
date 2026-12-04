@@ -187,6 +187,10 @@ export function scanSurfaceResiduals(
       continue;
     }
     if (keepSurfaces.has(hitSurface)) continue; // booked keep
+    // A label can match a whole generated alias as its value. Exempt only a
+    // booked, bounded alias with no sensitive hit of its own, never a substring.
+    if (/^<[^<>\r\n]+>$/.test(hitSurface) && ledger.bwd(hitSurface) !== null &&
+        scanCanon(hitSurface, canon, { retainOverlaps: true }).every(nested => canon.categories.get(nested.type)?.track === "keep")) continue;
     // The partial mask style keeps head/tail fragments BY DESIGN (台账-named
     // 138****5678 style): a hit that is a substring of a mask rendering this
     // very run produced is a mask fragment, not a leak. A full surface can

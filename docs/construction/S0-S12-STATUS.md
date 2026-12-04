@@ -1252,3 +1252,32 @@ for later rounds. Benchmark internal p95 units and gate verdicts were correct.
 repair, not a claim that the five historical writeback incidents or the six real
 closure lines have passed. Next independent root: generated aliases falsely
 recognized by the independent rule rescan (ticket 39).
+
+## 赛后整改二批 · 票39 — 2026-12-05
+
+Baseline `19f2a29`, branch `w2a-postrace`, engine `0.0.0`.
+The independent rule rescan mistook generated representative/address aliases for
+new sensitive label values. It now recognizes a hit only if the WHOLE matched
+surface is a bounded ledger-known alias and a fresh overlapping scan of the alias
+itself contains no non-keep hit. Unknown tokens, substrings, embedded phone
+numbers, bare-number displays and adjacent raw identifiers remain residuals.
+Ledger-surface checks, integrity, money/date conservation and human confirmation
+requirements are unchanged; no detector or delivery gate was removed.
+
+**Targeted:** final 5/5, including actual nonempty money/legal-date preservation.
+Earlier combined affected run 33/33 (alias + delivery-check + block-detail + ticket38).
+These and the full run below are independent rounds, never added.
+
+**Five gates, r1:** build exit 0; `npm run test:serial` exit 1, **628 pass / 642
+total / 14 fail / 0 cancelled / 0 skipped**, all failures in the 20-entry baseline
+ledger, **0 new**, PASS_BASELINE; bench exit 0, all five in-gate; brands exit 0,
+**0 hits / 1792 files**; diff check exit 0. Benchmark values from this round only:
+DOCX 8.205 s; memory p95 399.57 MB (compare-only); kilo-char p95 1334.518 ms;
+PDF dual p95 2.362815 s; XLSX p95 4.140395000000001 s.
+Evidence: `workspace/staging-postrace2/ticket39/r1/result.json` and command logs.
+
+**Real regression:** NOT_RUN under the owner's corpus-independent repair order;
+no real closure claimed. A fresh 100-row synthetic XLSX profile separately exposed
+242414 ms in detection, two whole-text calls and a cross-part refusal. That
+boundary/second-pass root is ticket40, not an alias-gate failure and not patched
+into this ticket.

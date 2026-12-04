@@ -26,6 +26,27 @@
     "evidence_correction": "The r1 wrapper mislabeled elapsed milliseconds as seconds. Raw r1 is preserved; divide those five elapsed fields by 1000 or use started/finished. The wrapper is corrected for subsequent rounds. Benchmark internal p95 units and all gate verdicts are unaffected.",
     "real_regression": "NOT_RUN: corpus unavailable under the owner-authorized source-only repair mode. No real-file root attribution or six-line closure is claimed.",
     "round_accounting": "This is one full gate round. Targeted 8/8, affected 122/122 and full 623/637 are separate denominators and are not added."
+   },
+   "39": {
+    "title": "Recognize whole booked aliases without suppressing real identifier residues",
+    "status": "COMPLETED_LOCAL",
+    "completed_on": "2026-12-05",
+    "tested_revision": "19f2a29 plus ticket 39 source and test changes",
+    "engine_version": "0.0.0",
+    "scope": "An independent rule hit is exempt only when its whole surface is a bounded ledger-known alias and an independent overlapping scan of that alias contains no non-keep hit. Unknown tokens, alias substrings, embedded identifiers, bare-number displays and adjacent raw identifiers remain blocked. Ledger surface, integrity, utility and human-confirmation gates remain unchanged.",
+    "targeted": {"passed": 5, "total": 5, "source": "test/ticket39-generated-aliases.test.ts; final round includes nonempty money and legal-date assertions"},
+    "affected_regression": {"passed": 33, "total": 33, "includes_targeted": true, "source": "combined alias, delivery-check, block-detail and ticket38 run before adding the nonempty-fact assertions"},
+    "gates": {
+     "build": {"command": "npm run build", "exitCode": 0},
+     "test": {"command": "npm run test:serial", "exitCode": 1, "tests": 642, "passed": 628, "failed": 14, "cancelled": 0, "skipped": 0, "known_failure_ledger_entries": 20, "new_failures": 0, "verdict": "PASS_BASELINE"},
+     "bench": {"command": "npm run bench", "exitCode": 0, "withinAllGates": true, "overGates": []},
+     "brands": {"command": "node workspace/施工门禁/gate.mjs brands <absolute worktree>", "exitCode": 0, "scannedFiles": 1792, "hits": 0},
+     "diffCheck": {"command": "git diff --check", "exitCode": 0}
+    },
+    "bench_five": {"docxSingleFileSeconds": 8.205, "memoryP95Mb": 399.57, "kiloCharsP95Ms": 1334.518, "pdfDualP95Seconds": 2.362815, "xlsxP95Seconds": 4.140395000000001},
+    "evidence": "workspace/staging-postrace2/ticket39/r1/result.json and per-command logs",
+    "real_regression": "NOT_RUN: corpus unavailable; no substitution of synthetic results for the six real closure lines.",
+    "round_accounting": "Final targeted 5/5, earlier combined 33/33 and full 628/642 are separate rounds and are not added."
    }
   }
  },
