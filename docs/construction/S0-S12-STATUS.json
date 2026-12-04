@@ -76,6 +76,34 @@
     "evidence": "workspace/staging-postrace2/ticket40/r1/result.json and per-command logs",
     "real_regression": "NOT_RUN: corpus unavailable under the owner's corpus-independent repair order.",
     "round_accounting": "Targeted 4/4, affected suites and the full 632/646 are separate rounds and are not added."
+   },
+   "41": {
+    "title": "Scanned documents: first page actionable without decoding every page",
+    "status": "COMPLETED_LOCAL",
+    "completed_on": "2026-12-05",
+    "tested_revision": "00d043f plus ticket 41 source and test changes",
+    "engine_version": "0.0.0",
+    "scope": "A PDF review session rasterizes page 1 before it opens and rasterizes the remaining pages serially in the background, interleaved with detection (same one-page-at-a-time order on the pdfjs document as before). Every page's geometry is still validated up front. A failed rasterization rejects that page and every later one so detection fails closed; a closed session stops the chain. While detection is still running, pages already published accept decisions (original view, candidate preview, box edits, confirm); a page that is not published yet refuses every decision with visual_page_not_ready, and export still requires the whole detection plus every page confirmed. The visual panel gates per published page instead of on the whole detection and polls state only during detection (the current page is reloaded only when its revision or verdict changes). No confirmation, preview, disposition, rescan or money/date gate was removed.",
+    "targeted": {"passed": 4, "total": 4, "source": "test/ticket41-visual-first-page.test.ts"},
+    "gates": {
+     "build": {"command": "npm run build", "exitCode": 0},
+     "test": {"command": "npm run test:serial", "exitCode": 1, "tests": 650, "passed": 636, "failed": 14, "cancelled": 0, "skipped": 0, "known_failure_ledger_entries": 20, "new_failures": 0, "verdict": "PASS_BASELINE", "round": "r2"},
+     "bench": {"command": "npm run bench", "exitCode": 0, "withinAllGates": true, "overGates": []},
+     "brands": {"command": "node workspace/施工门禁/gate.mjs brands <absolute worktree>", "exitCode": 0, "scannedFiles": 1917, "hits": 0},
+     "diffCheck": {"command": "git diff --check", "exitCode": 0}
+    },
+    "bench_five": {"docxSingleFileSeconds": 9.158, "memoryP95Mb": 432.578, "kiloCharsP95Ms": 1357.613, "pdfDualP95Seconds": 2.077386, "xlsxP95Seconds": 4.557348},
+    "blocked_round_r1": "Round r1 of the same change set was rejected by the test gate: 634/650 with 2 failures outside the baseline ledger, both ticket35b tests, same cause — the barcode library's first fetch of its local wasm failed (TypeError: fetch failed, then Aborted). Not a box-equality difference: in the three earlier passing rounds that loader message never appears, and the failure occurred at second 28 while the background rasterization of the light fixture had finished within 1–2 s. Isolation rerun passed both tests (npm run test:iso, ok 69/70) and three further standalone runs of the file each passed 2/2. Recorded as an environmental transient file-read failure. r2 above is the commit basis. Product-side note kept for a later ticket: that library has no synchronous fallback, so one failed wasm fetch fails the whole detection.",
+    "synthetic_profile": {
+     "source": "workspace/staging-postrace2/visual-47x40-before.jsonl and visual-47x40-after.jsonl; fresh 47-page dense synthetic scan (40 lines per page), real models, each round measured alone",
+     "before": {"open_ms": 7741, "first_page_ready_after_open_ms": 40265, "total_to_first_page_ms": 48006, "first_page_boxes": 56},
+     "after": {"open_ms": 359, "first_page_ready_after_open_ms": 31651, "total_to_first_page_ms": 32010, "first_page_boxes": 56},
+     "decode_heavier_variant": "a 300-dpi JPEG 47-page synthetic scan takes 27881 ms just to open under the old all-pages-first order",
+     "limit": "The historical real 47-page file (498 s to panel) cannot be re-measured. By elimination its extra ~450 s sat in the all-pages decode prefix that this ticket removes; the real-file value is UNKNOWN and no real closure is claimed."
+    },
+    "evidence": "workspace/staging-postrace2/ticket41/r1 (rejected round), ticket41/iso-35b.log, ticket41/loop35b-1..3.log, ticket41/r2/result.json",
+    "real_regression": "NOT_RUN: corpus unavailable under the owner's corpus-independent repair order.",
+    "round_accounting": "Targeted 4/4, r1 (rejected), isolation and loop reruns, and r2 636/650 are separate rounds and are never added."
    }
   }
  },

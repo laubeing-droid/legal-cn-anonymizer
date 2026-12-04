@@ -1316,3 +1316,51 @@ spans present. 100 rows repeated: 1208 ms. 500 rows unique / 2505 cells:
 Throughput stays linear in unique cells (about 8 ms per cell here); about
 twenty thousand unique cells would exceed 180 s. The real 1.4 MB workbook is
 unavailable and unknown — **no real-file closure is claimed**.
+
+## 赛后整改二批 · 票41 — 2026-12-05
+
+Baseline `00d043f`, branch `w2a-postrace`, engine `0.0.0`. A PDF review session
+used to rasterize every page before it opened, and even after the panel opened
+no page accepted a decision until the whole detection finished. Now page 1 is
+rasterized before the session opens, the remaining pages are rasterized serially
+in the background and interleaved with detection (same one-page-at-a-time order
+on the pdfjs document), every page's geometry is still validated up front, a
+failed rasterization rejects that page and every later one so detection fails
+closed, and a closed session stops the chain. During detection the pages already
+published accept decisions; a page not published yet refuses every decision with
+`visual_page_not_ready`; export still requires the whole detection and every page
+confirmed. The panel gates per published page and polls state only during
+detection. No confirmation, preview, disposition, rescan or money/date gate was
+removed.
+
+**Targeted:** `test/ticket41-visual-first-page.test.ts` 4/4 (page 1 ready on
+open and later pages byte-identical to a plain rasterization; decisions on a
+published page during detection, refusal on an unpublished page, export refused;
+cancel settles without hanging; panel gating strings).
+
+**Rejected round r1:** build/bench/brands/diff passed, but the serial suite gave
+634/650 with **2 failures outside the baseline ledger** — both ticket35b tests,
+same cause: the barcode library's first `fetch` of its local wasm failed
+(`TypeError: fetch failed`, then `Aborted`). Not a box-equality difference: the
+loader message never appears in the three earlier passing rounds, and the
+failure hit at second 28 while the light fixture's background rasterization had
+finished within 1–2 s. `npm run test:iso` passed both (ok 69/70) and three more
+standalone runs of the file each passed 2/2. Recorded as an environmental
+transient file-read failure. Product-side note for a later ticket: that library
+has no synchronous fallback, so one failed wasm fetch fails the whole detection.
+
+**Five gates, r2 (commit basis):** build exit 0; `npm run test:serial` exit 1,
+**636 pass / 650 total / 14 fail / 0 cancelled / 0 skipped**, all 14 in the
+20-entry baseline ledger, **0 new**, PASS_BASELINE; bench exit 0, all five
+in-gate (DOCX 9.158 s; memory p95 432.578 MB compare-only; kilo-char p95
+1357.613 ms; PDF dual p95 2.077386 s; XLSX p95 4.557348 s); brands exit 0,
+**0 hits / 1917 files**; diff check exit 0. Evidence:
+`workspace/staging-postrace2/ticket41/` (r1, iso-35b.log, loop35b-1..3.log, r2).
+
+**Synthetic profile (fresh 47-page dense synthetic scan, 40 lines per page,
+real models, each round alone):** open 7741 ms → **359 ms**; first page ready
+48.0 s → **32.0 s** after start; first page keeps its 56 boxes. A 300-dpi JPEG
+variant takes 27881 ms just to open under the old all-pages-first order. The
+historical real 47-page file (498 s) cannot be re-measured; by elimination its
+extra ~450 s sat in the all-pages decode prefix this ticket removes — the
+real-file value is **UNKNOWN**, no real closure claimed.
