@@ -104,6 +104,27 @@
     "evidence": "workspace/staging-postrace2/ticket41/r1 (rejected round), ticket41/iso-35b.log, ticket41/loop35b-1..3.log, ticket41/r2/result.json",
     "real_regression": "NOT_RUN: corpus unavailable under the owner's corpus-independent repair order.",
     "round_accounting": "Targeted 4/4, r1 (rejected), isolation and loop reruns, and r2 636/650 are separate rounds and are never added."
+   },
+   "42": {
+    "title": "Page-scoped batch keep for visual review",
+    "status": "COMPLETED_LOCAL",
+    "completed_on": "2026-12-05",
+    "tested_revision": "bc14c49 plus ticket 42 source and test changes",
+    "engine_version": "0.0.0",
+    "scope": "Two page-scoped decision ops: keep_many (listed box ids) and keep_category (every mask box of one category on that page). The batch is validated whole before anything changes, bumps the page revision once, and leaves each box's own mask/keep decision in the signed plan exactly as single-box ops do. It is a disposition, not a confirmation: the page goes back to unconfirmed, needs a fresh candidate view and its own confirm; unknown ids, malformed batches and unknown categories are named; there is no confirm-all. The visual panel offers one per-page, per-category keep button for categories with two or more mask boxes. Rescan, utility, disposition and all-pages-confirmed gates are untouched.",
+    "targeted": {"passed": 2, "total": 2, "source": "test/ticket42-visual-batch.test.ts"},
+    "affected_regression": {"passed": 36, "total": 36, "includes_targeted": true, "source": "ticket42 + visual-review + visual-page-assessment + mcp-visual + ticket30-visual, one serial run"},
+    "gates": {
+     "build": {"command": "npm run build", "exitCode": 0},
+     "test": {"command": "npm run test:serial", "exitCode": 1, "tests": 652, "passed": 638, "failed": 14, "cancelled": 0, "skipped": 0, "known_failure_ledger_entries": 20, "new_failures": 0, "verdict": "PASS_BASELINE"},
+     "bench": {"command": "npm run bench", "exitCode": 0, "withinAllGates": true, "overGates": []},
+     "brands": {"command": "node workspace/施工门禁/gate.mjs brands <absolute worktree>", "exitCode": 0, "scannedFiles": 1959, "hits": 0},
+     "diffCheck": {"command": "git diff --check", "exitCode": 0}
+    },
+    "bench_five": {"docxSingleFileSeconds": 7.355, "memoryP95Mb": 429.473, "kiloCharsP95Ms": 977.877, "pdfDualP95Seconds": 2.073518, "xlsxP95Seconds": 3.7940810000000003},
+    "evidence": "workspace/staging-postrace2/ticket42/r1/result.json and per-command logs",
+    "real_regression": "NOT_RUN: corpus unavailable under the owner's corpus-independent repair order. The real human-lane budget (10 documents, actions <= entities + 5) is not measured here.",
+    "round_accounting": "Targeted 2/2, affected 36/36 and the full 638/652 are separate rounds and are not added."
    }
   }
  },

@@ -1364,3 +1364,32 @@ variant takes 27881 ms just to open under the old all-pages-first order. The
 historical real 47-page file (498 s) cannot be re-measured; by elimination its
 extra ~450 s sat in the all-pages decode prefix this ticket removes — the
 real-file value is **UNKNOWN**, no real closure claimed.
+
+## 赛后整改二批 · 票42 — 2026-12-05
+
+Baseline `bc14c49`, branch `w2a-postrace`, engine `0.0.0`. The visual lane only
+had per-box toggles, so a reviewer removing many boxes on a dense page paid one
+action and one revision each. Two page-scoped decision ops were added:
+`keep_many` (listed box ids) and `keep_category` (every mask box of one
+category on that page). The batch is validated whole before anything changes,
+bumps the page revision once, and leaves each box's own mask/keep decision in
+the signed plan exactly as single-box ops do. It is a disposition, not a
+confirmation: the page goes back to unconfirmed, needs a fresh candidate view
+and its own confirm. Unknown ids, malformed batches and unknown categories are
+named; there is no confirm-all. The panel offers one per-page, per-category keep
+button for categories with two or more mask boxes. Rescan, utility, disposition
+and all-pages-confirmed gates are untouched.
+
+**Targeted:** `test/ticket42-visual-batch.test.ts` 2/2; affected visual suites
+(visual-review, visual-page-assessment, mcp-visual, ticket30-visual) with it
+36/36 in one serial run. Independent rounds, never added.
+
+**Five gates, r1:** build exit 0; `npm run test:serial` exit 1, **638 pass / 652
+total / 14 fail / 0 cancelled / 0 skipped**, all 14 in the 20-entry baseline
+ledger, **0 new**, PASS_BASELINE; bench exit 0, all five in-gate (DOCX 7.355 s;
+memory p95 429.473 MB compare-only; kilo-char p95 977.877 ms; PDF dual p95
+2.073518 s; XLSX p95 3.7940810000000003 s); brands exit 0, **0 hits / 1959
+files**; diff check exit 0. Evidence: `workspace/staging-postrace2/ticket42/r1/`.
+
+**Real regression:** NOT_RUN — corpus unavailable. The real human-lane budget
+(10 documents, actions ≤ entities + 5) is **not measured** by this ticket.

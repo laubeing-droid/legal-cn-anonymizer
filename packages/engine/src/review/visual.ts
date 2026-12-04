@@ -315,7 +315,7 @@ export class VisualReviewSession {
  }
  async original(index:number):Promise<Uint8Array>{const page=this.#page(index);if(this.#phase==='closed')throw new Error('visual_session_closed');await page.ready;page.originalViewed=true;return Uint8Array.from(page.image);}
  async preview(index:number,revision:number){const page=this.#page(index);if(this.#phase==='closed'||revision!==page.revision)throw new Error('visual_preview_stale');await page.ready;if(this.snapshot().phase==='closed')throw new Error('visual_session_closed');const result=await renderVisualPage(page.image,page.boxes.filter(box=>box.decision==='mask'));if(page.revision!==revision||this.snapshot().phase==='closed')throw new Error('visual_preview_stale');page.previewed=revision;return result;}
- decision(body:{op:string;page:number;revision:number;id?:number;box?:ImageMaskBox}):void{
+ decision(body:{op:string;page:number;revision:number;id?:number;box?:ImageMaskBox;ids?:number[];category?:string}):void{
   const page=this.#page(body.page);
   // 票41: while later pages are still being recognized, the pages already
   // published are actionable (the reviewer reads page 1 meanwhile); a page
@@ -327,6 +327,19 @@ export class VisualReviewSession {
   if(body.op==='confirm'){if(!page.originalViewed||page.previewed!==page.revision)throw new Error('visual_actual_preview_required');if(page.assessment!==null&&blockingPageState(page.assessment.state)&&!page.boxes.some(box=>box.kind==='manual'&&box.decision==='mask'))throw new Error('visual_unresolved_page_requires_disposition');page.confirmed=page.revision;return;}
   if(body.op==='add'){const box=body.box;if(!box||box.shape!=='rect'||![box.x,box.y,box.width,box.height].every(Number.isFinite)||box.x<0||box.y<0||box.width<=0||box.height<=0||box.x+box.width>page.width||box.y+box.height>page.height)throw new Error('visual_box_invalid');page.boxes.push({x:box.x,y:box.y,width:box.width,height:box.height,shape:'rect',id:this.#nextId++,kind:'manual',decision:'mask'});if(page.assessment!==null&&blockingPageState(page.assessment.state))page.dispositions.push({kind:box.x<=0&&box.y<=0&&box.x+box.width>=page.width&&box.y+box.height>=page.height?'blacken':'boxes',revision:page.revision+1});}
   else if(body.op==='remove'||body.op==='restore'){const box=page.boxes.find(box=>box.id===body.id);if(!box)throw new Error('visual_box_missing');box.decision=body.op==='remove'?'keep':'mask';}
+  else if(body.op==='keep_many'||body.op==='keep_category'){
+   // 票42: one explicit page-scoped "keep" for several boxes — the listed ids,
+   // or every mask box of one category on this page. Validated whole before
+   // anything changes; one revision bump; each box keeps its own mask/keep
+   // decision in the signed plan. This is a disposition, not a confirmation:
+   // the page still needs a fresh candidate view and its own confirm.
+   const wanted=body.op==='keep_many'?body.ids:body.category;
+   if(body.op==='keep_many'&&(!Array.isArray(wanted)||!wanted.every(id=>Number.isSafeInteger(id))))throw new Error('visual_box_invalid');
+   if(body.op==='keep_category'&&(typeof wanted!=='string'||wanted.length===0))throw new Error('visual_box_invalid');
+   const targets=body.op==='keep_many'?[...new Set(wanted as number[])].map(id=>page.boxes.find(box=>box.id===id)):page.boxes.filter(box=>box.decision==='mask'&&box.category===wanted);
+   if(targets.length===0||targets.some(box=>box===undefined))throw new Error('visual_box_missing');
+   for(const box of targets)box!.decision='keep';
+  }
   else throw new Error('visual_operation_invalid');page.revision++;page.confirmed=null;page.previewed=null;
  }
  async renderApproved(){
