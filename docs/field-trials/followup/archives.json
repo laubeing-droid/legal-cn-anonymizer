@@ -1,0 +1,31 @@
+{
+  "legal-cn-anonymizer-win32-x64-ff0badd3.zip": {
+    "bytes": 343260538,
+    "sha256": "365e60f4632338f7290b41653b1be4d730d30514163fa7c4fa6a89d4b488af27",
+    "members": 15529,
+    "portableBytes": 597756459
+  },
+  "legal-cn-anonymizer-dsh-ff0badd3.zip": {
+    "bytes": 15603,
+    "sha256": "9270d612303104b2429072b9520bb2b5e6df5ea35f8fe57922b4922328a34678",
+    "members": 8,
+    "portableBytes": null
+  },
+  "legal-cn-anonymizer-linux-x64-ff0badd3.tar.gz": {
+    "bytes": 350523519,
+    "sha256": "0821e6edc21d1c5d9d14c9d5a3cae078a6b14708cf7aa3eb8ea2b8b7eb4283a0",
+    "members": 15533,
+    "portableBytes": 620792215
+  },
+  "legal-cn-anonymizer-browser-ff0badd3.zip": {
+    "bytes": 187885818,
+    "sha256": "eb87bbca384fe22f8dbfcb038d6fe54ee69df7843f0e47074015f3cd2aa5e6ef",
+    "members": 52,
+    "extractedBytes": 267162164
+  },
+  "juscite-connector-ff0badd3.zip": {
+    "bytes": 765850,
+    "sha256": "e02f3cf776cf672b63503885cb91358eceeec11ba3ac6177e70dcc5f0ce8be10",
+    "members": 197
+  }
+}

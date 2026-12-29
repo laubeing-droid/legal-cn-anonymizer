@@ -8,6 +8,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+import psutil
 from functools import partial
 from http.server import ThreadingHTTPServer
 from threading import Thread
@@ -42,6 +43,17 @@ metrics = dict(sha256=original, externalRequests=0)
 errors = []
 
 
+def cpu_seconds():
+    seconds = 0
+    for proc in psutil.Process().children(recursive=True):
+        try:
+            t = proc.cpu_times()
+            seconds += t.user + t.system
+        except psutil.NoSuchProcess:
+            pass
+    return seconds
+
+
 def confirm():
     for n in range(5):
         page.locator("#finish:enabled,#checked:enabled").first.wait_for()
@@ -54,6 +66,7 @@ def confirm():
 def download(stage):
     calls = page.evaluate("window.reads")
     page.locator("#finish").click()
+    cpu = cpu_seconds()
     start = time.perf_counter()
     page.locator("#accept").click()
     with page.expect_download(timeout=120000) as event:
@@ -61,6 +74,7 @@ def download(stage):
     path = out / (stage + ".pdf")
     event.value.save_as(path)
     metrics[stage + "Ms"] = round(1000 * (time.perf_counter()-start))
+    metrics[stage + "ChildrenCpuSeconds"] = round(cpu_seconds() - cpu, 2)
     metrics[stage + "Calls"] = page.evaluate("window.reads") - calls
     pdf = PdfReader(path)
     assert not pdf.attachments and len(pdf.pages) == 4
@@ -123,6 +137,19 @@ with sync_playwright() as w:
     assert "已核 0 页" in page.locator("#pageNo").text_content()
     page.locator("#audience").select_option("AI")
     page.locator("#download").wait_for()
+    # From page 4, add a term found only on page 2. Then change all pages.
+    if "--check-jump" in sys.argv:
+        page.locator("#q").fill("第2页")
+        page.locator("#mark").click()
+        page.locator("#checked:enabled").wait_for()
+        assert page.locator("#download").is_hidden()
+        metrics["singleHit"] = page.locator("#pageNo").text_content()
+        assert metrics["singleHit"] == "第 2 / 4 页 · 已核 3 页"
+        page.locator("#q").fill("联系电话")
+        page.locator("#mark").click()
+        metrics["allHit"] = page.locator("#pageNo").text_content()
+        assert "已核 0 页" in metrics["allHit"]
+        assert confirm() == 4
     assert not errors and hashlib.sha256(source.read_bytes()).hexdigest() == original
     print(json.dumps(metrics, ensure_ascii=False, indent=2))
     browser.close()

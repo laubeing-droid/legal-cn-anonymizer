@@ -55,6 +55,56 @@ def score(case, observed):
                 preservedTermsChanged=altered)
 
 
+def narrow_with_key(p, case):
+    """Simulate a reader who knows the exact labels. No access to engine data."""
+    desired = set()
+    for t in case["targets"]:
+        assert case["text"][t["start"]:t["end"]] == t["surface"]
+        desired.update(range(t["start"], t["end"]))
+    steps = []
+    for _ in range(40):
+        proposed = p.locator("#original mark").evaluate_all("""nodes => nodes.map(n=>{
+            const r=document.createRange();
+            r.setStart(n.parentElement,0);
+            r.setEndBefore(n);
+            return [r.toString().length,n.textContent.length,Number(n.dataset.idx)+1];
+        })""")
+        for start, size, number in proposed:
+            indexes = range(start, start + size)
+            if not any(i not in desired and not case["text"][i].isspace() for i in indexes):
+                continue
+            target_indexes = [i for i in indexes if i in desired]
+            spans = p.locator(".entry").filter(has=p.locator(".position").filter(
+                has_text=re.compile(r"^" + str(number) + r"\s")))
+            if not spans.count():
+                continue
+            if not target_indexes:
+                toggle = spans.get_by_role("button", name="保留此处")
+                if not toggle.count():
+                    continue
+                toggle.click()
+                p.locator("#accept").click()
+                steps.append("keep")
+            else:
+                edit = spans.get_by_role("button", name="调整范围")
+                if not edit.count():
+                    continue
+                edit.click()
+                field = p.locator("#segment")
+                is_full = field.input_value() == case["text"][start:start+size]
+                a, b = min(target_indexes) - start, max(target_indexes) - start + 1
+                if not is_full or b - a == size:
+                    p.keyboard.press("Escape")
+                    continue
+                field.evaluate("(el, bounds) => el.setSelectionRange(...bounds)", [a, b])
+                p.locator("#applyBounds").click()
+                steps.append("narrow")
+            break
+        else:
+            return steps
+    raise AssertionError("no progress correcting the displayed ranges")
+
+
 def trial(p, case):
     p.locator("#create").click()
     p.locator("#source").fill(case["text"])
@@ -81,6 +131,8 @@ def trial(p, case):
             p.locator("#mark").click()
             fixes += 1
     result["manualTerms"] = fixes
+    if "--narrow" in sys.argv:
+        result["manualEdits"] = narrow_with_key(p, case)
     p.locator("#finish").click()
     p.locator("#accept").click()
     p.locator("#review:not([inert])").wait_for()
@@ -95,7 +147,7 @@ def trial(p, case):
 def main():
     data = Path(sys.argv[1]).read_bytes()
     cases = json.loads(data)
-    dist = Path(sys.argv[2] if len(sys.argv) > 2 else "packages/browser/dist").resolve()
+    dist = Path(sys.argv[2] if len(sys.argv) > 2 and sys.argv[2] != "--narrow" else "packages/browser/dist").resolve()
     assert (dist / "index.html").is_file()
     server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=dist))
     threading.Thread(target=server.serve_forever, daemon=True).start()
