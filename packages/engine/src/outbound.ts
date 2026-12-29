@@ -139,6 +139,8 @@ export function createOutboundSession(scope: OutboundScope) {
   const approved = new Map<string, string>(),
     safe = new Set<string>(),
     pictures = new Map<string, { bytes: string; check: () => Promise<void> }>();
+  const folded = new Map<string, string | null>();
+  const ambiguous = new Set<string>();
   const constants = new Set(scope.constants);
   const terms = [...new Set([...scope.required, threadId, ...(scope.tools ?? []).map((t) => t.value)])].filter(
     (s) => literalKey(s),
@@ -150,10 +152,26 @@ export function createOutboundSession(scope: OutboundScope) {
   const edges = new Map<string, { first: string; last: string }>();
   const checkedFields = new Set<string>();
   const residual = (text: string) => keys.some(key => text.includes(key));
+  // Only remove layout gaps inside explicitly protected Chinese company
+  // names. Spaces in the rest of the question (including numbers) matter.
+  const companies = scope.required.map(literalKey).filter(k =>
+    /^[\p{Script=Han}]{2,}(?:有限公司|合伙企业|律师事务所)$/u.test(k) && k !== literalKey(threadId) &&
+    !scope.tools?.some(t => literalKey(t.value) === k));
+  function companyLayout(text: string) {
+    const trimmed = text.trimEnd();
+    const hits = findProtectedLiterals(trimmed, companies);
+    if (hits.length !== 1) return;
+    const { start, end } = hits[0]!;
+    const name = literalKey(trimmed.slice(start, end));
+    if (!companies.includes(name)) return;
+    const before = trimmed.slice(0, start);
+    return { key: before + name + trimmed.slice(end), name, before, after: text.slice(end) };
+  }
   let revoked = false;
   function revoke() {
     revoked = true;
-    for (const m of [known, reverse, approved, safe, pictures, paths, ids, constants, edges, checkedFields]) m.clear();
+    for (const m of [known, reverse, approved, folded, ambiguous, safe, pictures, paths, ids, constants, edges, checkedFields]) m.clear();
+    companies.length = 0;
     keys.length = 0;
     terms.length = 0;
   }
@@ -186,8 +204,9 @@ export function createOutboundSession(scope: OutboundScope) {
     let at = 0,
       out = "";
     for (const hit of findProtectedLiterals(text, terms)) {
-      out +=
-        text.slice(at, hit.start) + (known.get(literalKey(text.slice(hit.start, hit.end))) ?? "〔已遮盖〕");
+      const name = literalKey(text.slice(hit.start, hit.end));
+      if (ambiguous.has(name)) stop("review_new_text");
+      out += text.slice(at, hit.start) + (known.get(name) ?? "〔已遮盖〕");
       at = hit.end;
     }
     return out + text.slice(at);
@@ -208,6 +227,25 @@ export function createOutboundSession(scope: OutboundScope) {
     safe.add(value);
   }
   for (const { original, copy } of scope.reviewed ?? []) admit(original, copy);
+  // Reuse only an unambiguous, single role substitution. Do not infer
+  // identity from an edited summary, multiple changes or a partial match.
+  const roles = new Map<string, string>(), owners = new Map<string, string>();
+  for (const [original, copy] of approved) {
+    if (!companies.length) break;
+    const layout = companyLayout(original);
+    if (!layout) continue;
+    const { key, name, before, after } = layout;
+    folded.set(key, !folded.has(key) || folded.get(key) === copy ? copy : null);
+    if (!copy.startsWith(before) || !copy.endsWith(after) || before.length + after.length >= copy.length) continue;
+    const alias = copy.slice(before.length, copy.length - after.length);
+    if (!/^(?:(?:原告|被告|承租方|出租方|企业|公司|机构|委托人|申请人|被申请人)[甲乙丙丁戊己庚辛壬癸]|<[\p{Script=Han}]{1,10}·[A-Za-z0-9_-]{6,32}>)$/u.test(alias)) continue;
+    if (roles.has(name) && roles.get(name) !== alias) ambiguous.add(name);
+    const previous = owners.get(alias);
+    if (previous && previous !== name) { ambiguous.add(previous); ambiguous.add(name); }
+    owners.set(alias, name);
+    roles.set(name, alias);
+    known.set(name, alias);
+  }
   for (const value of constants) admit(value, value);
   for (const { original, copy } of scope.images ?? []) {
     const src = Buffer.from(original).toString("base64"),
@@ -299,6 +337,16 @@ export function createOutboundSession(scope: OutboundScope) {
       const mapped = key === "path" ? paths.get(value) : undefined;
       if (key === "path" && !mapped && !safe.has(value)) stop("tool_reference");
       let output = mapped ?? approved.get(value);
+      if (output === undefined && folded.size && !safe.has(value) && !protocol.has(value) &&
+          ["text", "content", "input", "query", "documents"].includes(key)) {
+        const layout = companyLayout(value);
+        const reviewed = layout && folded.get(layout.key);
+        if (reviewed === null) return stop("review_new_text");
+        if (reviewed !== undefined) {
+          cleanFacts(value, reviewed, terms);
+          output = reviewed;
+        }
+      }
       if (output === undefined) {
         if (!value || safe.has(value) || protocol.has(value)) output = value;
         else if (instruction.test(value.trim()) || known.has(literalKey(value))) output = redact(value);
@@ -337,7 +385,18 @@ export function createOutboundSession(scope: OutboundScope) {
     current();
     return copy;
   }
-  return { prepareOutbound, resolveTool, revoke };
+  // The host may supply fewer routing fields for a background job. Compare
+  // every identity it does have without exposing private scope values.
+  function matchesRoute(route: {
+    recipient: string; threadId?: string; matter?: string; version?: string; task?: string;
+  }) {
+    return !revoked && route.recipient === recipient &&
+      (route.threadId === undefined || route.threadId === threadId) &&
+      (route.matter === undefined || route.matter === matter) &&
+      (route.version === undefined || route.version === version) &&
+      (route.task === undefined || route.task === task);
+  }
+  return { prepareOutbound, resolveTool, revoke, matchesRoute };
 }
 
 // Studio bridge for active, signed text and PNG copies. The local record binds

@@ -10,6 +10,29 @@ const key = (route) => JSON.stringify(
   }),
 );
 
+// One session may be rebound for subsequent turns on the same route only.
+// In particular, a shared server URL does not identify a tool or account.
+const registered = new WeakMap();
+function checkSession(session, route, id) {
+  const { provider, api, model, baseUrl, threadId, sessionId, caseId, revision, purpose } = route;
+  const previous = registered.get(session);
+  if (previous && previous !== id) blocked();
+  if (api === "mcp-streamable-http" && (!threadId || !session.matchesRoute)) blocked();
+  // Editor and KS template adapters create their own sessions per request.
+  if (session.matchesRoute) {
+    const identity = {
+      threadId: threadId ?? sessionId, matter: caseId, task: purpose,
+      version: revision === undefined ? undefined : String(revision),
+    };
+    const recipients = [baseUrl, JSON.stringify([provider, api, model, baseUrl])];
+    // The OCR authorization names the service, before its fixed submit path.
+    if (provider === "ocr" && api === "ocr" && baseUrl.endsWith("/submit"))
+      recipients.push(baseUrl.slice(0, -"/submit".length));
+    if (!recipients.some(recipient => session.matchesRoute({ ...identity, recipient }))) blocked();
+  }
+  registered.set(session, id);
+}
+
 export function bindJuscite(entries) {
   const routes = new Map(), tools = new Map();
   for (const { route, session, turnId, channels } of entries) {
@@ -18,6 +41,7 @@ export function bindJuscite(entries) {
     }
     const recipient = key(route);
     if (routes.has(recipient) || !channels?.length) blocked();
+    checkSession(session, route, recipient);
     routes.set(recipient, { session, allowed: new Set(channels) });
     if (turnId !== undefined) {
       if (!turnId || !route.threadId || !channels.includes("pi")) blocked();

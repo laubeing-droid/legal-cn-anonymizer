@@ -223,6 +223,9 @@ select.input{padding-right:var(--sp-inline)}
 .opt[aria-checked="true"] .radio::after{content:"";position:absolute;inset:3px;border-radius:9999px;background:var(--text)}
 .opt-label{grid-column:2}
 .opt-desc{grid-column:2;color:var(--text-muted);font-size:var(--fs-sm);letter-spacing:.01em}
+.fact-check{margin-top:var(--sp-inline);padding:var(--sp-inline);background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg)}
+.fact-check .fact-link{display:block;color:var(--accent);padding:4px 0;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere;text-align:left}
+.fact-check .btn{margin-top:var(--sp-unit)}
 .rc-note{margin-top:var(--sp-inline);padding:var(--sp-inline) var(--sp-compact);border-radius:var(--radius-lg);background:var(--warning-surface);color:var(--on-warning-surface);font-size:var(--fs-sm);letter-spacing:.01em}
 .rc-actions{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-inline);margin-top:var(--sp-compact);flex-wrap:wrap}
 .rc-actions .group{display:flex;gap:var(--sp-unit)}
@@ -622,6 +625,16 @@ function rowHtml(e) {
     <div class="occs">\${occRows}</div>
   </details>\`;
 }
+function factCheck(span) {
+  const page = data.factPages?.find(group => group.includes(span.index) && group.every(i => isPending(data.spans[i])));
+  if (!page) return "";
+  const rows = page.map(i => {
+    const v = data.spans[i];
+    return '<button type="button" class="fact-link" data-i="'+i+'" title="定位到原文">'+(v.type==="date"?"日期":"金额")+"　"+esc(v.surface)+"</button>";
+  });
+  return '<section class="fact-check" aria-label="核对保留项"><p class="small">以下内容将原样显示。点选可查看原文。</p>'+rows.join("")+
+    '<button type="button" class="btn btn-secondary" data-act="confirmFacts" data-page-id="'+page.join("-")+'">确认保留这 '+page.length+' 项</button></section>';
+}
 function reviewCardHtml() {
   const cur = current();
   const c = counts();
@@ -661,7 +674,7 @@ function reviewCardHtml() {
         </div>\`;
   return \`<section class="review-card" tabindex="-1" aria-label="复核当前项">
     <div class="rc-head"><div><div class="rc-value">\${esc(span.surface)} \${stateTag}</div><div class="rc-meta"><span>\${esc(span.typeLabel)}</span><span>来源 \${esc(PROV[span.provenance] || span.provenance)}</span><span>\${where}</span>\${adjust}</div></div>\${pager}</div>
-    \${off ? "" : \`<div class="opts" role="radiogroup" aria-label="处置方式">\${opts}</div>\`}\${warn}\${footer}</section>\`;
+    \${factCheck(span)}\${off ? "" : \`<div class="opts" role="radiogroup" aria-label="处置方式">\${opts}</div>\`}\${warn}\${footer}</section>\`;
 }
 function typeDefaultHtml() {
   const keys = data.types.map((t) => t.key);
@@ -1663,6 +1676,9 @@ document.addEventListener("click", (ev) => {
     case "doExport": doExport(); return;
     case "stopExport": stopExport(); return;
     case "confirm": confirmEntity(false); return;
+    case "confirmFacts":
+      op({ op:"confirm_facts", previewId:d.pageId }).then(ok => { if (ok) step(1); });
+      return;
     case "confirmOne": confirmEntity(true); return;
     case "exempt": exemptEntity(); return;
     case "unexempt": unexemptEntity(); return;

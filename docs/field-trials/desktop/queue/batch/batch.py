@@ -193,11 +193,28 @@ def run(kit,out,samples,report,restore=False):
                 print('opened',rec,flush=True)
                 if not sequence or name.endswith('docx'):
                     shot('first' if not sequence else 'word')
+                rec['factPages']=[]
                 for step in range(50):
                     if frame.locator('[data-act="sign"]').is_enabled():
                         break
+                    keep=frame.locator('[data-act="confirmFacts"]:visible')
+                    grouped=keep.count()>0
+                    if grouped:
+                        links=frame.locator('.fact-link')
+                        size=links.count()
+                        assert 2 <= size <= 4 and str(size) in keep.inner_text()
+                        if not any(r['factPages'] for r in rows):
+                            keep.scroll_into_view_if_needed()
+                            shot('facts')
+                            (out/'facts-ax.txt').write_text(frame.locator('.fact-check').aria_snapshot(),encoding='utf8')
+                        rec['factPages'].append(size)
                     with page.expect_response(lambda r:r.url.endswith('/api/decision')) as resp:
-                        frame.locator('[data-act="confirm"]:enabled').click()
+                        if grouped:
+                            keep.press('Space')
+                        else:
+                            frame.locator('[data-act="confirm"]:enabled').click()
+                    if grouped:
+                        assert len(resp.value.json()['confirmedIndices'])==size
                     assert resp.value.ok
                     frame.locator('[data-act="confirm"]:enabled,[data-act="sign"]:enabled').first.wait_for()
                 rec.update(confirmations=step,confirmMs=ms(start))

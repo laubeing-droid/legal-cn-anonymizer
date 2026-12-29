@@ -113,7 +113,7 @@ jobs:
             & $python "$dir/$job.py" $session.portable $out
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
             $r = Get-Content -Raw "$out/result.json" | ConvertFrom-Json
-            Write-Output "::notice title=Windows $($job)::$($r.rows.Count) signed in $($r.elapsedMs) ms, first $($r.rows[0].readyMs) ms, peak $($r.peakTreeMiB) MiB, sampled CPU $($r.sampledCpuMs) ms, restored $($r.restored.Count), unchanged $($r.originalsUnchanged), external $($r.externalHTTP), passed $($r.passed)"
+            Write-Output "::notice title=Windows $($job)::$($r.rows.Count) signed in $($r.elapsedMs) ms, decisions $(($r.rows | Measure-Object confirmations -Sum).Sum), grouped $(($r.rows.factPages | Measure-Object).Count), first $($r.rows[0].readyMs) ms, peak $($r.peakTreeMiB) MiB, sampled CPU $($r.sampledCpuMs) ms, restored $($r.restored.Count), unchanged $($r.originalsUnchanged), external $($r.externalHTTP), passed $($r.passed)"
           }
       - name: Compile WebView2 desktop host
         if: ${{ !cancelled() }}

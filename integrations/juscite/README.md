@@ -165,7 +165,13 @@ LCA_TRIAL_LONG=1 node "$LCA/integrations/juscite/tool-trial.mjs"
 
 ## 远程 MCP 只读检索
 
-[旧版对照](../../docs/field-trials/desktop/queue/host/mcp-before.json)中，远程端收到原检索词，初始化的客户端名也含本地服务别名。[本轮隔离实收](../../docs/field-trials/desktop/queue/host/mcp-clean.json)使用 e02b580 的 McpToolProvider、锁定的 MCP SDK 和本机 HTTP 接收端。5 次工具调用均收到指定副本，金额未变。两次断线中，一次重连成功，一次撤销后没有再次提交。9 项拒发含并发异会话、换账号、空会话、额外路径、未知内容和写工具。只在本机使用合成数据。
+[旧版对照](../../docs/field-trials/desktop/queue/host/mcp-before.json)中，远程端收到原检索词，初始化的客户端名也含本地服务别名。[上轮隔离实收](../../docs/field-trials/desktop/queue/host/mcp-clean.json)使用 e02b580 的 McpToolProvider、锁定的 MCP SDK 和本机 HTTP 接收端。5 次工具调用均收到指定副本，金额未变。两次断线中，一次重连成功，一次撤销后没有再次提交。9 项拒发含并发异会话、换账号、空会话、额外路径、未知内容和写工具。只在本机使用合成数据。
+
+本轮已在相同宿主验证以下变更。
+
+- 注册时比对 LCA 授权的接收方及路由中可用的线程、材料、版本与用途，同一会话不能切到另一条路由。首次核定服务、账号及其权限仍由宿主负责。
+- 重连后先重读工具清单。工具撤回只读属性、标为可破坏、下线、重名或参数结构发生变化时禁止重发。仍只允许单个 query 字段。首次已送达的请求不能撤回。
+- 同一已核短句里只有一家指定中文机构时，机构名内部的排版空隙和句末空白可复用同一个已核副本。仅当其他文字完全一致、角色代号可识别且唯一时，后续单独查该机构可沿用代号。不同角色有冲突时需明确指代。新增案情和金额更改需另行核定。
 
 将本版 outbound.patch 一次应用于干净的 e02b580。与主对话共用 startReviewedRuntime 的 resolveOutbound 和 resolveTool。Pi 声明和运行时路由分别传递已验证会话，原有工具审批仍看原参数。仅在启用接线的运行时，远程初始化使用固定客户端名。每次 SDK 组装 HTTP POST 后，按线程、服务、工具、地址及有值时的 principalId 重新绑定。调用方需在可信宿主中为目标检索工具登记独立的接收方和会话，例如
 

@@ -949,23 +949,24 @@ index a4b466a..d4ca3de 100644
 +  resolveOutbound?: import('../delegate/pi/outbound.js').ResolveOutbound;
    assertOutbound?: McpOutboundGate;
 diff --git a/runtime/src/mcp/provider.ts b/runtime/src/mcp/provider.ts
-index c691d37..745db3b 100644
+index c691d37..efaabea 100644
 --- a/runtime/src/mcp/provider.ts
 +++ b/runtime/src/mcp/provider.ts
-@@ -5,2 +5,3 @@
+@@ -5,2 +5,4 @@
   */
++import { isDeepStrictEqual } from 'node:util';
 +import { mcpScope } from './mcp-review.js';
  import type { McpCapabilityConfig, McpServerConfig } from './config.js';
-@@ -49,2 +50,3 @@ export class McpToolProvider {
+@@ -49,2 +51,3 @@ export class McpToolProvider {
    constructor(options: McpProviderOptions) {
 +    if (options.resolveOutbound && options.clientFactory) throw Error('outbound_mcp_transport');
      this.s = createProviderState(options);
-@@ -171,3 +173,3 @@ export class McpToolProvider {
+@@ -171,3 +174,3 @@ export class McpToolProvider {
      args: Record<string, unknown>,
 -    options: { signal?: AbortSignal; timeoutMs?: number; imaGeneration?: string; principalId?: string } = {},
 +    options: { threadId?: string; signal?: AbortSignal; timeoutMs?: number; imaGeneration?: string; principalId?: string } = {},
    ): Promise<unknown> {
-@@ -175,2 +177,10 @@ export class McpToolProvider {
+@@ -175,2 +178,10 @@ export class McpToolProvider {
      const principalId = options.principalId?.trim() || currentRequestPrincipal();
 +    return mcpScope.run({ threadId: options.threadId, principalId }, () =>
 +      this.dispatchTool(toolId, args, options, principalId));
@@ -976,17 +977,41 @@ index c691d37..745db3b 100644
 +    principalId?: string | null,
 +  ): Promise<unknown> {
      const slash = toolId.indexOf('/');
-@@ -209,2 +219,5 @@ export class McpToolProvider {
+@@ -209,2 +220,25 @@ export class McpToolProvider {
    ): Promise<unknown> {
-+    if (this.s.resolveOutbound && state.server.transport !== 'stdio' &&
-+        (record.annotations?.readOnlyHint !== true || state.server.transport !== 'streamable-http'))
-+      throw Error('outbound_mcp_review');
++    const target = state.server;
++    // Reconnection can select another configured target and always refreshes
++    // the catalog. Only replay the same authorized, read-only query contract.
++    const checkTarget = () => {
++      if (!this.s.resolveOutbound) return;
++      if (target.transport !== state.server.transport) throw Error('outbound_mcp_review');
++      if (target.transport === 'stdio') return;
++      const listed = state.listed.filter(tool => tool.name === record.toolName);
++      const tool = listed[0];
++      const schema = record.inputSchema as {
++        type?: unknown; properties?: { query?: { type?: unknown } }; required?: unknown;
++      };
++      if (target.transport !== 'streamable-http' || target.url !== state.server.url ||
++          !isDeepStrictEqual(target.headers, state.server.headers) ||
++          listed.length !== 1 || tool.annotations?.readOnlyHint !== true ||
++          tool.annotations.destructiveHint === true || record.annotations?.readOnlyHint !== true ||
++          !isDeepStrictEqual(tool.inputSchema, record.inputSchema) ||
++          schema?.type !== 'object' || schema.properties?.query?.type !== 'string' ||
++          (schema.required !== undefined &&
++           (!Array.isArray(schema.required) || schema.required.some(k => k !== 'query'))))
++        throw Error('outbound_mcp_review');
++    };
++    checkTarget();
      try {
-@@ -214,3 +227,3 @@ export class McpToolProvider {
+@@ -214,3 +248,3 @@ export class McpToolProvider {
      } catch (error) {
 -      if (options.signal?.aborted) throw error;
 +      if (options.signal?.aborted || (error instanceof Error && error.message === 'outbound_mcp_review')) throw error;
        if (record.serverId === IMA_SERVER) throw redactedMcpError(error, servers, this.s.projectedSecretValues);
+@@ -229,2 +263,3 @@ export class McpToolProvider {
+         const client = await this.reconnect(state);
++        checkTarget();
+         gateOutbound(this.s, record.serverId, state.server.transport);
 diff --git a/runtime/src/server/http-routes-runtime.ts b/runtime/src/server/http-routes-runtime.ts
 index 312f24b..7affa2f 100644
 --- a/runtime/src/server/http-routes-runtime.ts

@@ -588,6 +588,57 @@ export class ReviewSession {
     }
   }
 
+  /** Show up to four distinct narrative facts in reading order. Membership
+   * stays fixed across compact confirm replies. Never infer a user's choice
+   * on the remaining rows from a decision on one of them. */
+  factPages(views: readonly ReviewSpanView[]): number[][] {
+    const ordered = views.slice().sort((a, b) => a.start - b.start);
+    const counts = new Map<string, number>();
+    for (const v of views) counts.set(v.surface, (counts.get(v.surface) ?? 0) + 1);
+    const pages: number[][] = [];
+    let end = -1;
+    for (const [i, v] of ordered.entries()) {
+      const alone = end <= v.start && v.end <= (ordered[i + 1]?.start ?? Infinity);
+      end = Math.max(end, v.end);
+      if (!alone || (v.type !== "date" && v.type !== "money") || counts.get(v.surface) !== 1 ||
+          v.status !== "active" || v.role !== null || v.provenance !== "ruleOverride" ||
+          v.reviewRequired !== false || v.reason || v.adjustedFrom || this.state.actions.has(v.index) ||
+          this.detected[v.index]?.frame || this.detected[v.index]?.track !== "keep" ||
+          v.action !== "keep" || v.preview !== v.surface || v.sourceSpans?.length !== 1) continue;
+      const source = v.sourceSpans[0]!;
+      if (source.start !== v.start || source.end !== v.end || source.type !== v.type ||
+          source.ruleId !== v.ruleId || v.ruleId !== (v.type === "date" ? "date.cn" : "money.arabic")) continue;
+      // Only ordinary spacing before a unit is optional. Never join digits.
+      if (!fitsColumn(v.type, v.surface.replace(/[ 　]+(?=元)/u, ""))) continue;
+      const before = this.text.slice(Math.max(0, v.start - 40), v.start);
+      const after = this.text.slice(v.end, v.end + 12);
+      if (/出生|生于|生日|生辰|户籍|证件|身份证|护照|账号|卡号|病历|birth|dob/iu.test(before + after)) continue;
+      if (v.type === "date") {
+        const labelled = /(?:签订|签署|订立|到期|开庭|立案|判决|支付|交付|截至|收据|还款|履行|收款|付款|转账)(?:日期|日|时间)?[为于：: ]*$/u.test(before);
+        const event = /(?:于|自)[ ]*$/u.test(before) && /^[前后起 ]*(?:签订|支付|交付|开庭|到期|还款|履行|收款|付款|转账)/u.test(after);
+        if (!labelled && !event) continue;
+      } else if (!/(?:金额|价款|租金|支付|尚欠|合计|还款|付款|借款|本金|利息|欠款|违约金)[为共计：: ]*$/u.test(before)) continue;
+      if (!pages.length || pages[pages.length - 1]!.length === 4) pages.push([]);
+      pages[pages.length - 1]!.push(v.index);
+    }
+    return pages.filter(page => page.length >= 2 && page.every(i => views[i]!.confirmed === false));
+  }
+
+  confirmFacts(id: string): void {
+    this.guardEditable();
+    const views = this.spansView();
+    const pending = new Set(this.pending(views).map(v => v.index));
+    for (const view of views) view.confirmed = !pending.has(view.index);
+    const page = this.factPages(views).find(indices => indices.join("-") === id);
+    if (!page) throw Error("review_revision_stale");
+    this.archive.appendBatch(() => {
+      for (const index of page) {
+        const v = views[index]!;
+        this.recordGroup(v.surface, null, [v], { type: v.type, action: "keep", count: page.length });
+      }
+    });
+  }
+
   /** A human can accept one proposed action for a bounded column of mobile
    * numbers or explicitly retain a column of unchanged business facts.
    * The closure captures only this preview at this revision.

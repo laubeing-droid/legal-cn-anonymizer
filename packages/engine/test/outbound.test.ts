@@ -146,3 +146,23 @@ test("approved histories keep checking both ends across short, reordered and fol
   revoke();
   await assert.rejects(send([padding]), /stale/);
 });
+
+test("Reviewed company layout and role do not authorize a changed question, fact or identity", async () => {
+  const name = "秋岭虚构仓储有限公司", variant = "秋岭虚构\n 仓储有限公司";
+  const original = name + " 支付租金 990 元", copy = "承租方甲 支付租金 990 元";
+  const config = {...setup, required:[name], reviewed:[{original,copy}]};
+  const active = createOutboundSession(config);
+  const send = async (query:string, session = active) =>
+    (await session.prepareOutbound({channel:"pi-payload",request:{query}}) as {query:string}).query;
+  assert.ok(await send(original.replace(name,variant)+"\r\n") === copy);
+  assert.ok(await send("查看"+variant) === "查看承租方甲");
+  assert.ok(await send(name) === "承租方甲");
+  for (const extra of [original+"，另案。",original.replace("990","9900"),original.replace("990","9 90"),"查看"+variant+"的地址"]) {
+    await assert.rejects(send(extra),/review_new_text/);
+  }
+  const conflict = createOutboundSession({...config,reviewed:[...config.reviewed,{original:"被告"+name,copy:"被告公司乙"}]});
+  await assert.rejects(send("查看"+variant,conflict),/review_new_text/);
+  assert.ok(await send(original,conflict) === copy);
+  active.revoke();
+  await assert.rejects(send(original),/stale/);
+});

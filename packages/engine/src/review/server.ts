@@ -183,6 +183,7 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
     process.env.LCA_STUDIO_EDITION, session, options.nonContent, options.images) : undefined;
   const columns=options.inputBytes&&options.renderDocument&&options.nonContent?
     reviewColumns(session.text,options.nonContent):[];
+  const narrative = !options.renderDocument || /\.docx?$/i.test(options.outPath);
   const columnChoices=columns.map(({cells,...value})=>value);
   let pendingColumn:{id:string;fact:boolean;commit:()=>void}|undefined;
 
@@ -203,6 +204,10 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
         // Ticket 29 (按实体确认): one request, one archived confirm event per
         // active span of the entity group (writing + role).
         session.confirmGroup(String(body.surface), body.role === null || body.role === undefined ? null : String(body.role));
+        return;
+      case "confirm_facts":
+        if (!narrative || body.revisionId === undefined || !body.previewId) throw Error("review_revision_stale");
+        session.confirmFacts(body.previewId);
         return;
       case "exempt":
         session.exempt(Number(body.index));
@@ -259,11 +264,13 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
   const stateView = (): ReviewSnapshot & {
     images?: ReturnType<DocxImageReview["snapshot"]>["images"];
     outPath: string;
+    factPages?: number[][];
     headings?: ReviewServerOptions["nonContent"];
   } => {
     const snapshot = session.snapshot();
     return {
       ...snapshot,
+      ...(narrative ? {factPages: session.factPages(snapshot.spans)} : {}),
       ...(draft?.note ? { draftNote: draft.note } : {}),
       outPath: options.outPath,
       headings: options.nonContent,
@@ -459,9 +466,9 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
             pendingColumn=undefined;
             dispatchDecision(body);
           }
-          if (!["confirm", "confirm_group", "rename_code"].includes(body.op ?? "")) draft?.save();
+          if (!["confirm", "confirm_group", "confirm_facts", "rename_code"].includes(body.op ?? "")) draft?.save();
           if(body.compact===true&&body.revisionId!==undefined&&
-             ['confirm_group','confirm','confirm_phone_column','confirm_fact_column'].includes(body.op??'')){
+             ['confirm_group','confirm','confirm_facts','confirm_phone_column','confirm_fact_column'].includes(body.op??'')){
             sendJson(res,200,{...session.confirmationDelta(body.revisionId), draftNote:draft?.note});
             return;
           }

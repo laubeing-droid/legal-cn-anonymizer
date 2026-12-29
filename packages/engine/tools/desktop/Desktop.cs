@@ -320,7 +320,7 @@ internal sealed class Desktop : Form
             return true;
         })()") != "true") throw new InvalidOperationException();
         testStage = 25;
-        bool returned = false;
+        bool returned = false, factsChecked = false;
         for (int i = 0; i < 300 && !closing; i++) {
             await Task.Delay(500);
             if (reviewFrame == null) continue;
@@ -357,10 +357,19 @@ internal sealed class Desktop : Form
                     finish.click();
                     return 1;
                 }
+                const keep=q('[data-act=confirmFacts]:enabled');
+                if (keep) {
+                    const rows=[...document.querySelectorAll('.fact-check .fact-link')];
+                    if (rows.length !== 2 || !rows[0].textContent.includes('2025年4月2日') ||
+                        !rows[1].textContent.includes('3500元')) return -1;
+                    keep.click();
+                    return 2;
+                }
                 q('[data-act=confirm]:enabled')?.click();
                 return 0;
             })()");
-            if (action == "1") return;
+            if (action == "2") { factsChecked = true; continue; }
+            if (action == "1" && factsChecked) return;
             if (action != "0") throw new InvalidDataException();
         }
         throw new TimeoutException();

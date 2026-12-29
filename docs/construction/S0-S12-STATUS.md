@@ -1,5 +1,7 @@
 # S0–S12 construction status
 
+[文书金额与日期核对](../../packages/engine/test/review-facts.test.ts) · 合成五件确认 28 → 24 次，云机 Chromium 逐件签署并独立复开。[隔离 MCP](../../integrations/juscite/mcp-trial.mjs) 13 次实收均为指定副本，重连时撤回只读、移除工具或改变输入结构均未重发。托管 Windows 与全量回归另记。
+
 [Windows 桌面 8617ec56、宿主接线 cfc1aff5 与十二票](../field-trials/desktop/queue/README.md) · 托管 Windows 追加两批 10 件实收，折行 5 份均还原。云端独立历史草稿回归 751/751，托管回归仍各缺两项。未交付独立网页或 Linux 产品，未发布。
 
 [五件混合项目](../field-trials/desktop/queue/batch/packed.json)和[五份折行还原](../field-trials/desktop/queue/frozen/result.json) · 云机用桌面包编译文件处理和复开，新增托管 Windows 实跑。未验证实际办公低配设备。
