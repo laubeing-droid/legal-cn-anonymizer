@@ -1,0 +1,58 @@
+{
+  "browser": "156.0.8078.79",
+  "original": "c0e2903aa5d54605d4a4062a7a26acc8d09040a599d0244341c930bc4e601893",
+  "downloaded": "5b286e16f9056921a8402c63de5cf9d2726b5cd1e7c909d6558b512828b35ae1",
+  "preserved": true,
+  "external": 0,
+  "errors": 0,
+  "events": [
+    {
+      "event": "studio",
+      "elapsedMs": 620
+    },
+    {
+      "event": "loaded",
+      "elapsedMs": 1211
+    },
+    {
+      "event": "first",
+      "elapsedMs": 14593
+    },
+    {
+      "event": "ready",
+      "elapsedMs": 19788
+    },
+    {
+      "event": "key-next",
+      "elapsedMs": 21842
+    },
+    {
+      "event": "partial-warning",
+      "elapsedMs": 23077
+    },
+    {
+      "event": "undo",
+      "elapsedMs": 23542
+    },
+    {
+      "event": "click-next",
+      "elapsedMs": 24495
+    },
+    {
+      "event": "reviewed",
+      "elapsedMs": 26019
+    },
+    {
+      "event": "signed",
+      "elapsedMs": 37634
+    },
+    {
+      "event": "saved",
+      "elapsedMs": 39284
+    },
+    {
+      "event": "closed",
+      "elapsedMs": 45468
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+{"name":"open","pages":47,"wallMs":397,"cpuMs":518,"peakMiB":600}
+{"name":"panelReady","pages":47,"wallMs":6837,"cpuMs":11769,"peakMiB":1195}
+{"name":"preview","pages":47,"wallMs":8539,"cpuMs":15154,"peakMiB":1318,"avgMs":567}
+{"name":"done","pages":47,"wallMs":76236,"cpuMs":141498,"peakMiB":1574,"boxes":[4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4],"transcriptHash":"9884bd705a4e84694f93030bd1b932f29d5178238ea0b80918b41ce3b7c8c297","assessmentHash":"3ed3df78bd30243bf24394dc4c19933073ce9cafdb4521cd748a6d0e719dfb74","geometryHash":"0b89d25ffad2c20153dc78727d4abb140a2e8eb38d7fbc8919e6480e0e20dfac"}

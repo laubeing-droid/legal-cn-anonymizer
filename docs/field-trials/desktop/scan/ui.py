@@ -16,6 +16,7 @@ sys.excepthook = report_error
 cli = argparse.ArgumentParser()
 cli.add_argument("input", type=Path, help="冻结的合成三页扫描 PDF")
 cli.add_argument("out", type=Path)
+cli.add_argument("--mixed", action="store_true", help="同批加入损坏的 Word 和一封正常通知")
 cli.add_argument("--node", default="node")
 cli.add_argument("--cli", default="src/cli/lca.ts", help="在 packages/engine 中运行或指定编译后的 CLI")
 args = cli.parse_args()
@@ -64,7 +65,15 @@ with tempfile.TemporaryDirectory() as vault, sync_playwright() as pw:
         log('studio')
         page.goto(url)
         page.locator('#terms').fill('临澜桥实业有限公司\n沈明珂\n宋亦葵\n13800000462\n15700000674\n6200000000000745')
-        page.locator('#picker').set_input_files(src)
+        inputs=[src]
+        if args.mixed:
+            damaged = out/'损坏文件.docx'
+            note = out/'付款通知.txt'
+            damaged.write_bytes(b'PK\x03\x04truncated-synthetic')
+            note.write_text('收款人：沈明珂。联系电话：13800000462。付款日为2025年4月23日，金额86240.50元。',encoding='utf8')
+            other = [digest(damaged),digest(note)]
+            inputs += [damaged,note]
+        page.locator('#picker').set_input_files(inputs)
         log('loaded')
         loc('#candidate[src]').wait_for()
         log('first')
@@ -109,6 +118,34 @@ with tempfile.TemporaryDirectory() as vault, sync_playwright() as pw:
         dest = out/'copy.pdf'
         got.value.save_as(dest)
         log('saved')
+        if args.mixed:
+            failed = page.locator('#jobs .row').filter(has_text=damaged.name)
+            ok = page.locator('#jobs .row').filter(has_text=note.name)
+            failed.locator('.failed').wait_for(timeout=30000)
+            assert not failed.get_by_text('下载副本',exact=True).count()
+            log('bad-file-isolated')
+            ok.get_by_text('开始核对',exact=True).click(timeout=30000)
+            loc('#srcDoc').wait_for()
+            assert note.name in page.locator('#label').inner_text()
+            for step in range(20):
+                if loc('[data-act="sign"]').is_enabled():
+                    break
+                with page.expect_response(lambda r:r.url.endswith('/api/decision')):
+                    loc('[data-act="confirm"]:enabled').click()
+                loc('[data-act="confirm"]:enabled,[data-act="sign"]:enabled').first.wait_for()
+            loc('[data-act="sign"]').click()
+            with page.expect_response(lambda r:r.url.endswith('/api/apply')) as signed:
+                loc('[data-act="doExport"]').click()
+            assert signed.value.ok
+            with page.expect_download() as text_file:
+                ok.get_by_text('下载副本',exact=True).click()
+            text_file.value.save_as(out/'received.txt')
+            result=(out/'received.txt').read_text(encoding='utf-8-sig')
+            assert '沈明珂' not in result and '13800000462' not in result
+            assert '86240.50元' in result and '2025年4月23日' in result
+            assert other==[digest(damaged),digest(note)]
+            log('next-file-verified')
+            snap('mixed')
         page.locator('#exit').click()
         assert child.wait(timeout=30) == 0
         log('closed')

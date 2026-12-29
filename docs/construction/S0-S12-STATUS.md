@@ -1,5 +1,7 @@
 # S0–S12 construction status
 
+[ceff4393 Windows 内部候选、扫描实物和十二票](../field-trials/desktop/scan/README.md) · 云端私有回归 745/745，托管回归各缺两项。[Windows 扫描验证](https://github.com/laubeing-droid/legal-cn-anonymizer/actions/runs/52608379531) · 同源重建的 Windows 包中，三页签署副本与云机下载的 PDF 逐字节一致，接线包复验 25 次 OCR 回环请求。
+
 [Windows 独立复开定位](../field-trials/desktop/scan/ci/162785523292.json) · 脚本未取到本机地址。按现有工作台验收方式让程序新建资料库，隔离调用者的 PowerShell 模块目录。
 
 [首轮托管扫描复开失败](https://github.com/laubeing-droid/legal-cn-anonymizer/actions/runs/52604140337) · 拆开浏览器签署和收件检查，保留原断言。日志下载遭拒，不能据其他步骤通过判定 Windows 扫描成功。

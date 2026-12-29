@@ -1,0 +1,3 @@
+{"name":"first","ms":9096,"cpu":12392,"peak":1097}
+{"name":"ready","ms":14796,"cpu":20992,"peak":1334,"auto":[4,7,3],"states":["clean","clean","clean"],"lengths":[203,189,179]}
+{"name":"viewed","ms":16793,"cpu":23747,"peak":1397}
