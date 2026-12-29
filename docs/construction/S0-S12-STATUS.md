@@ -1,5 +1,7 @@
 # S0–S12 construction status
 
+[52da20da Windows 实物、性能复验与 12 票状态](../field-trials/desktop/windows/README.md) · [Windows 产品验收](https://github.com/laubeing-droid/legal-cn-anonymizer/actions/runs/52591224772)通过。云端使用独立私有草稿通过 730/730。托管两端各有两项缺草稿。原票保留，限内部试用。
+
 [Office 接收方复验、接线包复跑及标签兼容修正](../field-trials/desktop/resume/README.md#交付前复跑)
 
 [Office 嵌图对照与 ZIP 备注复验](../field-trials/desktop/resume/README.md#office) · [a9ec5892 本地完整回归](../field-trials/desktop/resume/regression-a9ec5892.json)

@@ -1,6 +1,6 @@
 # 法律文书脱敏 · Windows x64 交接
 
-**[3205eaf4 新版程序、原票、复开副本及性能](follow-on/README.md)** · 下文保留 d37ee073 及之前各轮实测。
+**[52da20da 桌面实测、下载副本及 12 票状态](windows/README.md)** · [3205eaf4 上一版程序、原票、复开副本及性能](follow-on/README.md) · 下文保留 d37ee073 及之前各轮实测。
 
 [安装与第一份材料](../../LOCAL-WORKBENCH.md) · [本机工作台](evidence/start.png) · [项目领取](evidence/select-copies.png) · [实际签署的混合副本](copies/mix.zip) · [宿主接线](../../../integrations/juscite/README.md)
 

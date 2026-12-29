@@ -1,0 +1,214 @@
+{
+  "platform": "linux",
+  "arch": "x64",
+  "logicalCPUs": 2,
+  "memoryMiB": 34088,
+  "runs": [
+    {
+      "label": "旧版",
+      "rows": [
+        {
+          "kind": "txt",
+          "inputHash": "167eff73abb8a971ccc863523b95fc9c361a8bf1d58652add59d65aefc0827ad",
+          "passed": true,
+          "stage": "重新启动并还原",
+          "firstReviewMs": 11349,
+          "allReadyMs": 11349,
+          "editMs": 62,
+          "confirmations": 11,
+          "spans": 121,
+          "reviewMs": 237,
+          "signAndExportMs": 141,
+          "signedMs": 11789,
+          "process": {
+            "cpuMs": 12083,
+            "peakMiB": 474,
+            "node": "v26.15.1"
+          },
+          "outputBytes": 5424,
+          "outputHash": "128b72f395f0f150f3c54a902fd239bb250b1f8be019a35ffeb8b7e20e9818e0",
+          "readbackMs": 1,
+          "restoreProcess": {
+            "cpuMs": 318,
+            "peakMiB": 74,
+            "node": "v26.15.1"
+          },
+          "restoreMs": 361,
+          "totalMs": 15296,
+          "sourceIntact": true
+        },
+        {
+          "kind": "docx",
+          "inputHash": "d436b797d940086347492331b74c0ca70fe8105f2ca65c0afe2766b033d8eb02",
+          "passed": true,
+          "stage": "提取正文并还原代号",
+          "firstReviewMs": 9264,
+          "allReadyMs": 9265,
+          "confirmations": 10,
+          "spans": 240,
+          "reviewMs": 306,
+          "signAndExportMs": 83,
+          "signedMs": 9663,
+          "process": {
+            "cpuMs": 9774,
+            "peakMiB": 433,
+            "node": "v26.15.1"
+          },
+          "outputBytes": 10694,
+          "outputHash": "85e63000747c1a233ac33c53007fc6faabf8b06bf9bfe0d6b8ac3fc0d820e3b5",
+          "readbackMs": 1037,
+          "restoreProcess": {
+            "cpuMs": 686,
+            "peakMiB": 74,
+            "node": "v26.15.1"
+          },
+          "restoreMs": 659,
+          "totalMs": 14692,
+          "sourceIntact": true
+        },
+        {
+          "kind": "pdf",
+          "inputHash": "3c69243aae2fa73679a50ab757f4f6784e1cff61015fab635ba91fb8fd67b7eb",
+          "passed": true,
+          "stage": "重开副本",
+          "firstReviewMs": 7844,
+          "allReadyMs": 10439,
+          "confirmations": 2,
+          "boxes": [
+            1,
+            1
+          ],
+          "reviewMs": 215,
+          "signAndExportMs": 4478,
+          "signedMs": 15133,
+          "process": {
+            "cpuMs": 22723,
+            "peakMiB": 1287,
+            "node": "v26.15.1"
+          },
+          "outputBytes": 66284,
+          "outputHash": "d7f77cdbc4f036ce6b941aa6e224213a7668484d15c945db4484be9cd5c012e5",
+          "readbackMs": 1210,
+          "totalMs": 16523,
+          "sourceIntact": true
+        }
+      ],
+      "revision": "3205eaf4731b44627467676dbf16a5913cdb744b",
+      "studio": {
+        "readyMs": 654,
+        "empty": true,
+        "process": {
+          "cpuMs": 664,
+          "peakMiB": 75,
+          "node": "v26.15.1"
+        }
+      },
+      "cliHash": "b2f086fb3e08a9f138d80ceb8803fc4b5e4d628ff75b1b85e2c94d37949d13b3",
+      "modelHash": "22182b3d3b7230ddd0a52eb4762a091466ca0493caa6e4547b465d43fde0546f"
+    },
+    {
+      "label": "新版",
+      "rows": [
+        {
+          "kind": "txt",
+          "inputHash": "167eff73abb8a971ccc863523b95fc9c361a8bf1d58652add59d65aefc0827ad",
+          "passed": true,
+          "stage": "重新启动并还原",
+          "firstReviewMs": 18735,
+          "allReadyMs": 18735,
+          "editMs": 68,
+          "confirmations": 11,
+          "spans": 121,
+          "reviewMs": 135,
+          "signAndExportMs": 45,
+          "signedMs": 18984,
+          "process": {
+            "cpuMs": 19745,
+            "peakMiB": 476,
+            "node": "v26.15.1"
+          },
+          "outputBytes": 5424,
+          "outputHash": "128b72f395f0f150f3c54a902fd239bb250b1f8be019a35ffeb8b7e20e9818e0",
+          "readbackMs": 5,
+          "restoreProcess": {
+            "cpuMs": 589,
+            "peakMiB": 73,
+            "node": "v26.15.1"
+          },
+          "restoreMs": 536,
+          "totalMs": 23703,
+          "sourceIntact": true
+        },
+        {
+          "kind": "docx",
+          "inputHash": "d436b797d940086347492331b74c0ca70fe8105f2ca65c0afe2766b033d8eb02",
+          "passed": true,
+          "stage": "提取正文并还原代号",
+          "firstReviewMs": 10576,
+          "allReadyMs": 10576,
+          "confirmations": 10,
+          "spans": 240,
+          "reviewMs": 615,
+          "signAndExportMs": 193,
+          "signedMs": 11385,
+          "process": {
+            "cpuMs": 11603,
+            "peakMiB": 434,
+            "node": "v26.15.1"
+          },
+          "outputBytes": 1642,
+          "outputHash": "7bf33b115922a77029444e40e967ebb8f00443ddcc48663d50afdc50d1be96ac",
+          "readbackMs": 135,
+          "restoreProcess": {
+            "cpuMs": 1103,
+            "peakMiB": 69,
+            "node": "v26.15.1"
+          },
+          "restoreMs": 1109,
+          "totalMs": 16105,
+          "sourceIntact": true
+        },
+        {
+          "kind": "pdf",
+          "inputHash": "3c69243aae2fa73679a50ab757f4f6784e1cff61015fab635ba91fb8fd67b7eb",
+          "passed": true,
+          "stage": "重开副本",
+          "firstReviewMs": 6888,
+          "allReadyMs": 9464,
+          "confirmations": 2,
+          "boxes": [
+            1,
+            1
+          ],
+          "reviewMs": 122,
+          "signAndExportMs": 4086,
+          "signedMs": 13675,
+          "process": {
+            "cpuMs": 20702,
+            "peakMiB": 1307,
+            "node": "v26.15.1"
+          },
+          "outputBytes": 66284,
+          "outputHash": "d7f77cdbc4f036ce6b941aa6e224213a7668484d15c945db4484be9cd5c012e5",
+          "readbackMs": 298,
+          "totalMs": 14105,
+          "sourceIntact": true
+        }
+      ],
+      "revision": "52da20da37711bb385045325aa53873259451053",
+      "studio": {
+        "readyMs": 174,
+        "empty": true,
+        "process": {
+          "cpuMs": 281,
+          "peakMiB": 97,
+          "node": "v26.15.1"
+        }
+      },
+      "cliHash": "b2f086fb3e08a9f138d80ceb8803fc4b5e4d628ff75b1b85e2c94d37949d13b3",
+      "modelHash": "22182b3d3b7230ddd0a52eb4762a091466ca0493caa6e4547b465d43fde0546f"
+    }
+  ],
+  "failures": 0,
+  "passed": 8
+}
