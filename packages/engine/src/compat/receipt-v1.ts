@@ -26,7 +26,7 @@ import { join } from "node:path";
 import { canonicalHash, canonicalJsonBytes, hmacSha256Hex } from "./canonical.ts";
 import { lapxNow } from "./lapx.ts";
 import type { ScrubReceipt } from "../engine.ts";
-import { VERSION } from "../index.ts";
+import { VERSION } from "../identity.ts";
 import {assertVaultPath} from '../ledger/security.ts';
 import {atomicWriteFileSync as atomicWrite} from '../storage.ts';
 

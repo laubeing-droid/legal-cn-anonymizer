@@ -31,52 +31,24 @@ import { basename, dirname, extname, join, resolve } from "node:path";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { atomicWriteFileSync, publishNewFileSync as writeNewOutput } from "../storage.ts";
 import { fileURLToPath } from "node:url";
-import {
-  CodeLedger,
-  compileCustomRules,
-  createEngine,
-  creatorTag,
-  defaultRulesStorePath,
-  ENGINES_NODE,
-  identityTriple,
-  isMode,
-  loadRulesStore,
-  loadOrt,
-  matterLedgerPath,
-  MODES,
-  acquireMatterLock,
-  releaseMatterLock,
-  MatterBusyError,
-  ModelUnavailableError,
-  ReviewArchive,
-  ReviewSession,
-  reviewEventsPath,
-  resolveNerModelSource,
-  RulesStoreError,
-  applyRulesChange,
-  saveRulesStore,
-  scrubPdfBuffer,
-  scrubXlsxBuffer,
-  scrubDocxBuffer,
-  scrubDoc97Buffer,
-  scrubXls97Buffer,
-  scrubMd,
-  scrubImageBuffer,
-  startReviewServer,
-  unsealLapx,
-  migrateLapxPrivateToCodeTable,
-  exportCodeTableToLapx,
-  PortableError,
-} from "../index.ts";
+// Keep document parsers and native image runtimes out of small CLI calls.
+import { CodeLedger, matterLedgerPath } from "../ledger/ledger.ts";
+import { acquireMatterLock, releaseMatterLock, MatterBusyError } from "../ledger/matterlock.ts";
+import { creatorTag, ENGINES_NODE, identityTriple } from "../identity.ts";
+import { compileCustomRules, defaultRulesStorePath, loadRulesStore, RulesStoreError, applyRulesChange, saveRulesStore } from "../rules/custom.ts";
+import { isMode, MODES } from "../modes.ts";
+import { unsealLapx, migrateLapxPrivateToCodeTable, exportCodeTableToLapx, PortableError } from "../compat/lapx.ts";
+import { ModelUnavailableError, resolveNerModelSource } from "../ner/model-source.ts";
+import { loadOrt } from "../ner/inference.ts";
+import { ReviewSession } from "../review/session.ts";
+import { ReviewArchive, reviewEventsPath } from "../review/archive.ts";
+import { startReviewServer } from "../review/server.ts";
 import type { CompiledCustomRules, ImageMaskBox, ImageMaskShape } from "../index.ts";
 import { defaultVaultRoot, latestInstalledTag } from "../dist/vault.ts";
 import { PDF_FONT_ASSET_ID } from "../dist/font.ts";
 import { readClipboard, writeClipboard } from "./clipboard.ts";
-import { assessDelivery, type ScrubReceipt } from "../engine.ts";
-import { assertDocxScrubPayloadBlocked, prepareDocumentReview } from "../review/document.ts";
+import { createEngine, assessDelivery, type ScrubReceipt } from "../engine.ts";
 import type { DocxImageReview } from "../review/docx-images.ts";
-import { prepareVisualReview,startVisualReviewServer } from '../review/visual.ts';
-import { buildTranscriptDocx, buildTranscriptText } from "../review/transcript.ts";
 import { verifyTextReviewApproval } from "../review/approval.ts";
 import type { Mode } from "../modes.ts";
 
@@ -500,6 +472,7 @@ async function scrub(args: CliArgs): Promise<void> {
 }
 
 async function scrubDocument(args: CliArgs, format: string): Promise<void> {
+  const {scrubPdfBuffer,scrubXlsxBuffer,scrubDocxBuffer,scrubDoc97Buffer,scrubXls97Buffer,scrubMd}=await import("../index.ts");
   if (args.out === undefined) usageError("document scrub requires --out <file> (binary output never goes to stdout)");
   if (existsSync(args.out)) throw new Error("output_already_exists");
   if (args.in !== undefined && resolve(args.in) === resolve(args.out)) throw new Error("input_output_same_file");
@@ -531,6 +504,7 @@ async function scrubDocument(args: CliArgs, format: string): Promise<void> {
       // 票32堵漏: embedded images / OLE embeddings / macros must never ride out
       // of the non-review scrub path behind a text-only signature — the same
       // named rejection the review path has always raised.
+      const {assertDocxScrubPayloadBlocked}=await import("../review/document.ts");
       await assertDocxScrubPayloadBlocked(input);
       const result = await scrubDocxBuffer(input, source, { removeWatermark: true, removeComments: true });
       if (!result.writeback.textRoundTrip || result.writeback.residualHits !== 0) throw new Error("docx_delivery_blocked");
@@ -602,6 +576,7 @@ async function runTranscriptReview(options: {
   /** Exposes the panel handle so the caller's signal handling reaches it. */
   onServer?: (server: Awaited<ReturnType<typeof startReviewServer>>) => void;
 }): Promise<void> {
+  const {buildTranscriptText,buildTranscriptDocx}=await import("../review/transcript.ts");
   const transcriptText = buildTranscriptText(options.pages);
   const fileLabel = basename(options.transcriptPath);
   const ledgerPath = matterPathOrUnauthorized(options.vaultRoot, options.matter);
@@ -683,6 +658,7 @@ async function review(args: CliArgs): Promise<void> {
     // Ticket 35: the recognized-text transcript is a docx beside the image
     // deliverable (<out stem>.transcript.docx).
     const transcriptOut=`${outPath.replace(/\.(?:pdf|png)$/i,"")}.transcript.docx`;
+    const {prepareVisualReview,startVisualReviewServer}=await import("../review/visual.ts");
     const session=await prepareVisualReview(readFileSync(args.in),{format:reviewFormat==='.pdf'?'pdf':'image'});
     const engine=createEngine({mode:args.mode,...(args.noNer?{ner:false}:{}),...(args.modelDir!==undefined?{ner:{modelDir:args.modelDir}}:{}),...customRulesOption(args)});
     let server:Awaited<ReturnType<typeof startVisualReviewServer>>|undefined;
@@ -745,7 +721,7 @@ async function review(args: CliArgs): Promise<void> {
   });
   let docxImages: DocxImageReview | undefined;
   try {
-    const document = inputBytes === undefined ? undefined : await prepareDocumentReview(inputBytes, engine, ledger, reviewFormat === ".doc" ? "doc" : reviewFormat === ".xlsx" ? "xlsx" : reviewFormat === ".xls" ? "xls" : "docx");
+    const document = inputBytes === undefined ? undefined : await (await import("../review/document.ts")).prepareDocumentReview(inputBytes, engine, ledger, reviewFormat === ".doc" ? "doc" : reviewFormat === ".xlsx" ? "xlsx" : reviewFormat === ".xls" ? "xls" : "docx");
     if (document !== undefined) input = document.text;
     // 票32: image-bearing docx runs the shared perception stack over every
     // embedded word/media part before the panel opens — the same place the
@@ -1052,6 +1028,7 @@ async function maskImage(args: CliArgs): Promise<void> {
     usageError("mask-image requires at least one box: --rect/--ellipse or --boxes-file");
   }
   const bytes = readFileSync(args.in);
+  const {scrubImageBuffer}=await import("../writeback/image.ts");
   const result = await scrubImageBuffer(
     new Uint8Array(bytes),
     boxes,
@@ -1180,29 +1157,36 @@ async function readPassword(args: CliArgs): Promise<string> {
         data += chunk;
         const newline = data.indexOf("\n");
         if (newline >= 0) {
-          resolvePw(data.slice(0, newline).replace(/\r$/, ""));
+          const password=data.slice(0,newline).replace(/\r$/, "");
+          if (!password) rejectPw(new Error("empty password")); else resolvePw(password);
           process.stdin.destroy();
         }
       });
       process.stdin.on("end", () => {
-        if (data.length > 0) resolvePw(data.replace(/\r$/, ""));
+        const password = data.replace(/\r$/, "");
+        if (password) resolvePw(password);
         else rejectPw(new Error("empty password"));
       });
       process.stdin.on("error", rejectPw);
     });
   }
-  // TTY: muted-ish prompt (the old getpass convention — never argv). Echo is
-  // suppressed by routing the prompt through readline's question on stderr.
-  const { createInterface } = await import("node:readline");
-  const rl = createInterface({ input: process.stdin, output: process.stderr, terminal: true });
-  return new Promise((resolvePw, rejectPw) => {
-    rl.question("导出/导入密码: ", (answer) => {
-      rl.close();
-      process.stderr.write("\n");
-      if (answer.length === 0) rejectPw(new Error("empty password"));
-      else resolvePw(answer);
-    });
-  });
+  // Readline writes edited characters to its output. Keep that output off
+  // the console, including redraws and cursor movement on a real TTY.
+  const { createInterface } = await import("node:readline/promises");
+  const { Writable } = await import("node:stream");
+  const sink = new Writable({ write(_value, _encoding, done) { done(); } });
+  const rl = createInterface({ input: process.stdin, output: sink, terminal: true, historySize: 0 });
+  const cancel = new AbortController();
+  rl.once("SIGINT", () => cancel.abort());
+  process.stderr.write("导出/导入密码（输入不显示） ");
+  try {
+    const password = await rl.question("", { signal: cancel.signal });
+    if (!password) throw new Error("empty password");
+    return password;
+  } finally {
+    rl.close();
+    process.stderr.write("\n");
+  }
 }
 
 async function lapxImport(args: CliArgs): Promise<void> {

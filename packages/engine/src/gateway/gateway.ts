@@ -20,7 +20,7 @@ import { createServer, type Server, type Socket } from "node:net";
 import { existsSync, rmSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { VERSION } from "../index.ts";
+import { VERSION } from "../identity.ts";
 import {
   GATEWAY_DISCOVERY_SCHEMA,
   GATEWAY_PROTOCOL_VERSION,
