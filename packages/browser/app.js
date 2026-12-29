@@ -288,8 +288,10 @@ function locate(row, id) {
   if (box) {
     const c = $("original").querySelector("canvas");
     if (!c) return;
-    const k = c.clientWidth / c.width;
-    $("original").scrollTo({ left: box.x * k - 60, top: box.y * k - 50 });
+    const k = (c.clientWidth || $("result").querySelector("canvas").clientWidth) / c.width;
+    for (const host of [$("original"), $("result")]) {
+      host.scrollTo({ left: box.x * k - 60, top: box.y * k - 50 });
+    }
   } else {
     const node = $("original").querySelector('[data-idx="' + id + '"]');
     if (node) {

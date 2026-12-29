@@ -69,9 +69,10 @@ jobs:
         if: runner.os == 'Linux'
         working-directory: packages/browser
         run: |
-          npm ci --ignore-scripts --no-fund --no-audit
-          npm run build
-          LCA_CHROMIUM="$(command -v google-chrome)" LCA_BROWSER_FILE=1 npm test
+          npm ci --ignore-scripts --no-fund --no-audit || { echo "::error::Browser installation failed"; exit 1; }
+          node --import ../engine/tools/ci-diagnostics.mjs build.mjs
+          echo "::notice::Browser resources built"
+          LCA_CHROMIUM="$(command -v google-chrome)" LCA_BROWSER_FILE=1 node --import ../engine/tools/ci-diagnostics.mjs browser.test.mjs
       - name: Test Windows clipboard on a separate window station
         if: ${{ !cancelled() && runner.os == 'Windows' }}
         shell: powershell

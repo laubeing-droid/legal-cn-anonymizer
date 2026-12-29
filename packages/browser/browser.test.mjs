@@ -193,6 +193,11 @@ try {
   await ready("chatImageMs");
   await p.locator(".entry button").first().click();
   await p.mouse.move(0, 0);
+  await p.waitForFunction(
+    () => ["original", "result"].every((id) => document.getElementById(id).scrollTop > 300),
+    undefined,
+    { timeout: 3000 },
+  );
   await shot("05-chat");
   assert((await p.locator(".entry").count()) > 0);
   await p.locator("#original").evaluate((e) => (e.scrollTop = 0));
@@ -265,8 +270,24 @@ try {
   metrics.outsideRequests = external.length;
   record("browser.json", JSON.stringify(metrics, null, 2) + "\n");
   console.log(metrics);
+  if (process.env.GITHUB_ACTIONS) console.log("::notice title=Local browser::" + JSON.stringify(metrics));
 } catch (e) {
-  console.error("state", await p.textContent("#state"), await p.textContent("#notice"));
+  const status = await p
+    .evaluate(() =>
+      ["state", "notice"].map((id) => document.getElementById(id)?.textContent?.slice(0, 70)).join(" "),
+    )
+    .catch(() => "navigation");
+  console.error("state", status);
+  if (process.env.GITHUB_ACTIONS)
+    console.log(
+      "::error title=Browser test::" +
+        [
+          Object.keys(metrics).at(-1),
+          e.name,
+          String(e.stack).match(/browser[.]test[.]mjs:\d+/)?.[0],
+          status,
+        ].join(" "),
+    );
   if (output) await p.screenshot({ path: resolve(output, "failure.png"), fullPage: true });
   throw e;
 } finally {
