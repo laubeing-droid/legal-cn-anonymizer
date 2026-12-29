@@ -175,6 +175,8 @@ try {
   await p.keyboard.press("Control+Shift+z");
   assert.doesNotMatch(await p.textContent("#result"), /芍乙/);
   await p.selectOption("#audience", "同事");
+  const feedback = await p.locator("#notice").boundingBox();
+  assert(feedback && feedback.y + feedback.height <= (await p.locator("#compare").boundingBox()).y);
   await shot("04-review");
   const tree = await p.locator("body").ariaSnapshot();
   assert.match(tree, /button "核对并签署"/);
@@ -199,10 +201,12 @@ try {
   assert(!(await p.isVisible("#download")));
   await click("create");
   const png = sampleImage();
-  await p.fill("#terms", "13812345678");
+  await p.fill("#terms", "13812345678\n另件用名");
   start = performance.now();
   await transfer("paste", [["长聊天截图.png", "image/png", png]]);
   await ready("chatImageMs");
+  assert.match(await p.innerText("#unlocated"), /另件用名/);
+  assert.doesNotMatch(await p.innerText("#unlocated"), /13812345678/);
   await p.locator(".entry button").first().click();
   await p.mouse.move(0, 0);
   await p.waitForFunction(
@@ -256,6 +260,7 @@ try {
   await click("retry");
   await p.getByRole("button", { name: /合同和扫描件/ }).click();
   await ready("contractMs");
+  assert(!(await p.isVisible("#unlocated")));
   await shot("06-contract");
   for (let i = 1; i <= 3; i++) {
     await p.locator("#checked:enabled").waitFor();

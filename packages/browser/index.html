@@ -20,6 +20,7 @@
         <rect x="8" y="13" width="16" height="6" rx="1.5" fill="var(--paper)" />
       </svg>
       <strong>文书脱敏</strong><span class="hint">浏览器离线版</span>
+      <div id="feedback"><div id="notice" role="status" hidden></div></div>
       <button id="how" data-command="使用说明">使用说明</button>
       <button data-palette title="命令（Ctrl 或 ⌘ + K）">命令 <kbd>Ctrl K</kbd></button>
     </header>
@@ -127,6 +128,7 @@
               ><button id="copy" data-command="复制副本" hidden>复制副本</button
               ><button id="download" class="primary" data-command="下载副本" hidden>下载副本</button>
             </div>
+            <p id="unlocated" role="status" hidden></p>
             <p class="note" id="tip"></p>
             <div class="line wide">
               <input
@@ -143,7 +145,6 @@
         </section>
       </main>
     </div>
-    <div id="notice" role="status" hidden></div>
     <dialog id="decision" aria-labelledby="dlgTitle">
       <h2 id="dlgTitle"></h2>
       <p id="detail"></p>

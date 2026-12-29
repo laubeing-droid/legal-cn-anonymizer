@@ -106,6 +106,12 @@ export function begin(frames, terms) {
     return rows;
   });
   const draft = { terms: [], changes, checked: [], undo: [], redo: [], version: 1 };
+  // The task list can apply to several documents. Absence here does not
+  // mean we have verified that a name is absent from the underlying pixels.
+  if (terms.length) {
+    const flat = literalKey(frames.map((frame) => frame.text).join("\n"));
+    draft.unlocated = terms.filter((term) => !flat.includes(literalKey(term)));
+  }
   addTerms(frames, draft, terms);
   return draft;
 }

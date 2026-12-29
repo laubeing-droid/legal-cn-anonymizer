@@ -254,6 +254,7 @@ $("audience").onchange = (e) => {
   if (!draft())
     job.editions[job.recipient] = {
       ...structuredClone({ changes: prev.changes, terms: prev.terms }),
+      unlocated: prev.unlocated,
       version: 1,
       checked: [],
       undo: [],
@@ -462,11 +463,12 @@ async function render() {
   $("tip").textContent = visual
     ? "请检查文字边缘、头像、签名、印章和二维码。在原图拖框或按坐标补框。图片遮盖不可还原。"
     : "检查高亮内容、金额和日期。可选择原文或输入文字，一次补遮多处。星号不可还原。";
-  if (
-    visual &&
-    (!f.text.trim() || (d.terms.length && !d.changes.some((rows) => rows.some((r) => r.required))))
-  )
-    $("tip").textContent = "未定位到文字或指定内容，可能有遗漏。" + $("tip").textContent;
+  if (visual && !f.text.trim())
+    $("tip").textContent = "本页未识别到文字，请逐处检查画面。" + $("tip").textContent;
+  $("unlocated").hidden = !d.unlocated?.length;
+  $("unlocated").textContent = d.unlocated?.length
+    ? "本份材料未定位到以下指定内容，请检查是否有其他写法或识别遗漏。" + d.unlocated.join("、")
+    : "";
   const a = $("original"),
     b = $("result"),
     top = a.scrollTop,
