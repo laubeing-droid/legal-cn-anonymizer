@@ -203,7 +203,21 @@ test("F3: in the merge a candidate yields to a model span on an exact tie (rank 
   const merged = mergeRuleAndNerSpans([candidate], [nerSpan], canon);
   assert.equal(merged.length, 1, "the model span wins the exact tie");
   assert.equal(merged[0]!.type, "name");
-  assert.equal(merged[0]!.provenance, "modelConfirmed");
+  // Winning an overlap is independent of the calibrated confidence tier.
+  assert.equal(merged[0]!.provenance, "defaultMasked");
+  assert.equal(merged[0]!.start, candidate.start);
+  assert.equal(merged[0]!.end, candidate.end);
+  assert.equal(merged[0]!.entropy, nerSpan.entropy);
+  // Keep the confirmed-path assertion with a matching synthetic test identity.
+  const modelSha256 = "a".repeat(64);
+  const options = {modelSha256, calibration: {
+    schema: "ner-entropy-calibration-v1" as const, qualified:true, modelSha256, rulesSha256:canon.sourceSha256,
+    thresholds:{PER:{heldoutConfirmed:300,heldoutErrors:0,precisionLower95:0.99006,maxEntropy:0.2}},
+  }};
+  const confirmed = mergeRuleAndNerSpans([candidate], [nerSpan], canon, options);
+  assert.equal(confirmed.length, 1);
+  assert.equal(confirmed[0]!.provenance, "modelConfirmed");
+  assert.equal(confirmed[0]!.type, "name");
 });
 
 test("F3: other checksum families keep the silent reject (ruling scoped to GB11643)", () => {

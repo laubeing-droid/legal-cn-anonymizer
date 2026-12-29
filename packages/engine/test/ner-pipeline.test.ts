@@ -22,7 +22,10 @@ import {
 } from "../src/ner/segment.ts";
 import { isPureEntity } from "../src/ner/purity.ts";
 import { mergeContinuations } from "../src/ner/continuation.ts";
-import { createEngine } from "../src/engine.ts";
+import { createEngine, assessDelivery } from "../src/engine.ts";
+import { ReviewSession } from "../src/review/session.ts";
+import { ReviewArchive } from "../src/review/archive.ts";
+import { CodeLedger } from "../src/ledger/ledger.ts";
 import {
   createNerSession,
   decodeOffsetSpans,
@@ -533,15 +536,28 @@ test("engine scrubText: NER joins the pipeline, receipt records model source", a
     );
     assert.ok(modelSpans.length >= 2, "model spans present");
     assert.ok(modelSpans.every((s) => s.type === "name" || s.type === "org_suffix" || s.type === "address_label"));
-    // Alias mode: names become codes; the phone rule still applies. Role
-    // words governing a name override the code prefix (ticket 5 seam:
-    // 原告张三 -> <原告A>, 被告李四 -> <被告A>).
-    assert.ok(!result.text.includes("张三"));
+    // Until calibration qualifies, unattended drafts hide both names.
+    assert.ok(!result.text.includes("张三") && !result.text.includes("李四"));
     assert.ok(!result.text.includes("13812345678"));
-    assert.ok(result.text.includes("<原告"));
-    assert.ok(result.text.includes("<被告"));
     assert.ok(result.text.includes("<手机号"));
-    assert.ok(result.receipt.counts.code >= 2);
+    assert.equal(assessDelivery(result.receipt).status, "review_required");
+    assert.equal(result.receipt.counts.code, 1);
+    assert.ok(modelSpans.every(s => s.provenance === "defaultMasked" && s.action === "fullMask" && !s.reversible));
+
+    // Alias mode still offers role-specific, reversible names to the reviewer.
+    const ledger = new CodeLedger("reviewed-alias");
+    const session = new ReviewSession({text, mode:"alias", detection:await engine.detectText(text), ledger,
+      archive: ReviewArchive.loadOrCreate(null, ledger.matterId)});
+    assert.throws(() => session.assertReviewComplete(), /review_confirmation_required/);
+    for (const hit of session.snapshot().spans) session.confirm(hit.index);
+    session.assertReviewComplete();
+    const reviewed = await engine.scrubText(text, {ledger,plan:session.buildPlan()});
+    assert.ok(reviewed.text.includes("<原告"));
+    assert.ok(reviewed.text.includes("<被告"));
+    assert.ok(reviewed.text.includes("<手机号"));
+    assert.ok(reviewed.receipt.counts.code >= 2);
+    assert.equal(reviewed.receipt.verify.status,"pass");
+    assert.equal(ledger.restore(reviewed.text).text,text);
     // Receipt never carries original surfaces.
     const receiptJson = JSON.stringify(result.receipt);
     assert.ok(!receiptJson.includes("张三"));
