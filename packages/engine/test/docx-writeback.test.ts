@@ -315,3 +315,36 @@ test("docx spansToChanges: keep spans skipped, code spans use receipt codes", ()
     /docx_span_missing_code/,
   );
 });
+
+test("docx repack preserves nested namespace scopes and reopens unchanged input on fallback", async () => {
+  const zip = new JSZip();
+  const ns = W_NS.replace("xmlns:w", "xmlns:d");
+  zip.file("word/document.xml", '<d:document ' + ns + '><d:body>' +
+    '<d:p><d:r><d:t>签约日期2026年1月2日</d:t></d:r></d:p>' +
+    '<x:meta xmlns:x="urn:example" xmlns:d="urn:other"><d:tag/></x:meta>' +
+    '<d:p><d:r><d:t>电话' + PHONE + '</d:t></d:r></d:p></d:body></d:document>');
+  zip.file("docProps/core.xml", "<properties/>");
+  const bytes = await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+  const before = Buffer.from(bytes);
+  const engine = createEngine({ mode: "full", ner: false });
+  try {
+    for (const forceFallback of [false, true]) {
+      const result = await scrubDocxBuffer(bytes, {
+        async scrubText(text) {
+          const rendered = await engine.scrubText(text);
+          // Force verification of the first serialization to detect drift.
+          if (forceFallback) rendered.text += "附注\n";
+          return rendered;
+        },
+      });
+      assert.equal(result.writeback.strategy, forceFallback ? "rebuilt" : "in_place");
+      assert.equal(result.writeback.packageSurfaces?.metadataPartsRemoved, 1);
+      const copy = await JSZip.loadAsync(result.docx, { checkCRC32: true });
+      const xml = await copy.file("word/document.xml")!.async("string");
+      assert.equal(copy.file("docProps/core.xml"), null);
+      assert.ok(xml.includes("签约日期2026年1月2日") && !xml.includes(PHONE));
+      assert.equal(xml.includes("附注"), forceFallback);
+      assert.ok(bytes.equals(before));
+    }
+  } finally { await engine.dispose(); }
+});

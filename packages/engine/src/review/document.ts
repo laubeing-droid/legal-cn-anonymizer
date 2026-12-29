@@ -2,14 +2,10 @@ import { crossCellTerms, includeCellTerms, unprotectedCellTerms } from '../rules
 import { regionIndexAt } from '../ner/segment.ts';
 import JSZip from 'jszip';
 import { verifyPackageTerms, sheetImageLayout } from './recipient.ts';
-import sharp from 'sharp';
 import type { DetectResult, DetectTextOptions, Engine, RenderPlan } from '../engine.ts';
 import { CodeLedger } from '../ledger/ledger.ts';
 import { decodeXmlAttribute, normalizeXmlNames, scrubDocxBuffer } from '../writeback/docx.ts';
-import { scrubDoc97Buffer } from '../writeback/word97.ts';
-import { scrubXlsxBuffer } from '../writeback/spreadsheet.ts';
-import { prepareXlsReview } from './xls.ts';
-import { DocxImageReview, type DocxImagePlan, type DocxMediaImage } from './docx-images.ts';
+import type { DocxImageReview, DocxImagePlan, DocxMediaImage } from './docx-images.ts';
 
 const relResolve=(base:string,spec:string):string=>{const out=base?base.split('/'):[];for(const step of spec.split('/')){if(step===''||step==='.')continue;if(step==='..')out.pop();else out.push(step);}return out.join('/');};
 
@@ -95,6 +91,7 @@ async function collectOfficeImages(zip:JSZip,format:'docx'|'xlsx'):Promise<DocxM
   // (valid header, broken IDAT) that must fail closed, not enter review.
   try{
    // A single-page decode alone can report one page for animated media.
+   const {default:sharp}=await import('sharp');
    const source=sharp(bytes),meta=await source.metadata();
    if((meta.pages??1)>1)throw Error(reason);
    const proof=await source.toBuffer({resolveWithObject:true});
@@ -141,13 +138,15 @@ async function replaceOfficeImages(bytes:Uint8Array,parts:readonly {part:string;
  * published here; apply replays the reviewed ranges through the native writer.
  * 票32: docx media images ride along as an embedded-image review (images). */
 export async function prepareDocumentReview(input: Uint8Array, engine: Engine, ledger: CodeLedger, format:'docx'|'doc'|'xlsx'|'xls'='docx'): Promise<{text:string;images?:DocxImageReview;detect?:(runDetect:(text:string,options?:DetectTextOptions)=>Promise<DetectResult>)=>Promise<DetectResult>;/** 票46: locator-heading ranges of the panel text — program text, never document content. */headings?:{start:number;end:number}[];render(plan:RenderPlan):Promise<{bytes:Uint8Array;writeback:unknown;imagePlan?:DocxImagePlan}>}> {
- if(format==='xls') return prepareXlsReview(input,engine,ledger);
+ // A text-only DOCX needs neither ExcelJS nor the native PDF/image stack.
+ // Keep the image signature and package checks unconditional above.
+ if(format==='xls') return (await import('./xls.ts')).prepareXlsReview(input,engine,ledger);
  let images:DocxImageReview|undefined;
  let sheetImages:{layout:string;media:DocxMediaImage[]}|undefined;
  if(format==='docx') {
   const zip=await JSZip.loadAsync(input);
   const media=await collectDocxMediaImages(zip);
-  images=media.length>0?await DocxImageReview.open(media):undefined;
+  images=media.length>0?await (await import('./docx-images.ts')).DocxImageReview.open(media):undefined;
  }
  if(format==='xlsx') {
   const zip=await JSZip.loadAsync(input);
@@ -159,7 +158,7 @@ export async function prepareDocumentReview(input: Uint8Array, engine: Engine, l
   }
   if(media.length){
    sheetImages={layout:await sheetImageLayout(zip),media};
-   images=await DocxImageReview.open(media);
+   images=await (await import('./docx-images.ts')).DocxImageReview.open(media);
   }
   const workbook=await zip.file('xl/workbook.xml')?.async('string');
   if(workbook && /<(?:\w+:)?definedName\b(?![^>]*\bname=["']_xlnm\.)/.test(workbook)) throw new Error('xlsx_defined_names_review_required');
@@ -169,10 +168,12 @@ export async function prepareDocumentReview(input: Uint8Array, engine: Engine, l
  const options={removeComments:true,removeWatermark:true,tableHeaderRows:[]};
  const write=async(source:Parameters<typeof scrubDocxBuffer>[1], delivering=false)=>{
   if(format==='xlsx') {
+   const {scrubXlsxBuffer}=await import('../writeback/spreadsheet.ts');
    const result=await scrubXlsxBuffer(input,source,{ledger,storeRules:false,spreadsheetHeaderSearchRows:[],occurrenceReview:true,mandatoryTerms:delivering?engine.mandatoryTerms:undefined});
    return {bytes:result.xlsx,writeback:result.writeback,valid:result.writeback.strategy==='excel_model'&&result.writeback.structurePreserved&&result.writeback.residualHits===0};
   }
   if(format==='doc') {
+   const {scrubDoc97Buffer}=await import('../writeback/word97.ts');
    const result=await scrubDoc97Buffer(input,source,{ledger});
    return {bytes:result.doc,writeback:result.writeback,valid:result.writeback.structurePreserved&&result.writeback.unprocessedStoryChars===0&&result.writeback.residualHits===0};
   }

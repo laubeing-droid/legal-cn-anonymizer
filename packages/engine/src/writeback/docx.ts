@@ -925,7 +925,7 @@ interface RepackRemovals {
 }
 
 async function repackDocx(
-  input: Uint8Array,
+  zip: JSZip,
   docXml: string,
   removals: RepackRemovals,
 ): Promise<{
@@ -940,7 +940,6 @@ async function repackDocx(
   revisionAuthorsMasked: number;
   additionalWatermarksRemoved: number;
 }> {
-  const zip = await JSZip.loadAsync(input);
   // Central-directory annotations are independent of package XML and the
   // document properties. A reader can inspect both even without opening Word.
   (zip as JSZip & { comment?: string }).comment = "";
@@ -1225,11 +1224,15 @@ export function normalizeXmlNames(raw: string, namespace=WORD_NAMESPACE, prefix=
     if (element) {
       const closing = element[1] === "/";
       const parent = frames.at(-1)!;
-      const namespaces = new Map(parent.namespaces);
+      // Word repeats the same root namespace bindings across most tags.
+      // A child must get a private map only when it declares a namespace.
+      let namespaces = parent.namespaces;
       if (!closing) for (const attr of tag.matchAll(attribute)) {
         const value=decodeXmlAttribute(attr[4]!);
-        if (attr[1] === "xmlns") namespaces.set("", value);
-        else if (attr[1]!.startsWith("xmlns:")) namespaces.set(attr[1]!.slice(6), value);
+        if (attr[1] === "xmlns" || attr[1]!.startsWith("xmlns:")) {
+          if (namespaces === parent.namespaces) namespaces = new Map(parent.namespaces);
+          namespaces.set(attr[1]!.slice(6), value);
+        }
       }
       const wordName = (name: string, isAttribute = false): boolean => {
         const colon = name.indexOf(":");
@@ -1258,6 +1261,27 @@ export function normalizeXmlNames(raw: string, namespace=WORD_NAMESPACE, prefix=
   return output + raw.slice(cursor);
 }
 
+// Repack mutates this private parsed package. Keep the source bytes intact
+// and parse them afresh only on fallback. Verification still independently
+// reopens the serialized output in either strategy.
+async function openDocxPackage(input: Uint8Array): Promise<JSZip> {
+  const zip = await JSZip.loadAsync(input);
+  for (const name of Object.keys(zip.files).filter(path => /^word\/.*\.xml$/.test(path))) {
+    const raw = await zip.file(name)!.async("string");
+    const normalized = normalizeXmlNames(normalizeXmlNames(raw,WORD_NAMESPACE,'w',name==='word/document.xml'?'document':undefined),'http://schemas.openxmlformats.org/officeDocument/2006/relationships','r');
+    if (normalized !== raw) zip.file(name, normalized);
+  }
+  for(const name of Object.keys(zip.files).filter(name=>name.endsWith('.rels')||name==='[Content_Types].xml')) {
+    const raw=await zip.file(name)!.async('string');
+    const types=name==='[Content_Types].xml';
+    let normalized=normalizeXmlNames(raw,`http://schemas.openxmlformats.org/package/2006/${types?'content-types':'relationships'}`,'',types?'Types':'Relationships');
+    normalized=normalized.replace(/<(Relationship|Override|Default)\b([^>]*)>\s*<\/\1>/g,'<$1$2/>');
+    if(/<(?:Relationship|Override|Default)\b[^>]*[^/]>/.test(normalized)) throw new Error('docx_package_nonempty_element');
+    if(normalized!==raw) zip.file(name,normalized);
+  }
+  return zip;
+}
+
 export async function scrubDocxBuffer(
   input: Uint8Array,
   engine: SpanSource,
@@ -1267,22 +1291,7 @@ export async function scrubDocxBuffer(
   const removeHeaderFooter = options.removeHeaderFooter ?? false;
   const removeWatermark = options.removeWatermark ?? false;
   const removeComments = options.removeComments ?? false;
-  const zip = await JSZip.loadAsync(input);
-  let namesNormalized = false;
-  for (const name of Object.keys(zip.files).filter(path => /^word\/.*\.xml$/.test(path))) {
-    const raw = await zip.file(name)!.async("string");
-    const normalized = normalizeXmlNames(normalizeXmlNames(raw,WORD_NAMESPACE,'w',name==='word/document.xml'?'document':undefined),'http://schemas.openxmlformats.org/officeDocument/2006/relationships','r');
-    if (normalized !== raw) { zip.file(name, normalized); namesNormalized = true; }
-  }
-  for(const name of Object.keys(zip.files).filter(name=>name.endsWith('.rels')||name==='[Content_Types].xml')) {
-    const raw=await zip.file(name)!.async('string');
-    const types=name==='[Content_Types].xml';
-    let normalized=normalizeXmlNames(raw,`http://schemas.openxmlformats.org/package/2006/${types?'content-types':'relationships'}`,'',types?'Types':'Relationships');
-    normalized=normalized.replace(/<(Relationship|Override|Default)\b([^>]*)>\s*<\/\1>/g,'<$1$2/>');
-    if(/<(?:Relationship|Override|Default)\b[^>]*[^/]>/.test(normalized)) throw new Error('docx_package_nonempty_element');
-    if(normalized!==raw){zip.file(name,normalized);namesNormalized=true;}
-  }
-  if (namesNormalized) input = await zip.generateAsync({ type: "uint8array" });
+  const zip = await openDocxPackage(input);
   const documentEntry = zip.file("word/document.xml");
   if (documentEntry === null) throw new Error("docx_missing_document_xml");
   const rawDoc = await documentEntry.async("string");
@@ -1526,7 +1535,7 @@ export async function scrubDocxBuffer(
     }
   }
 
-  let packed = await repackDocx(input, docXmlOut, removals);
+  let packed = await repackDocx(zip, docXmlOut, removals);
   let verify = await verifyOutput(
     packed.docx,
     countsBefore,
@@ -1538,7 +1547,7 @@ export async function scrubDocxBuffer(
     strategy = "rebuilt";
     fallbackReason = `verify:${verify.reason}`;
     docXmlOut = buildRebuiltDocumentXml(rawDoc, fullSanitized);
-    packed = await repackDocx(input, docXmlOut, removals);
+    packed = await repackDocx(await openDocxPackage(input), docXmlOut, removals);
     verify = await verifyOutput(packed.docx, countsBefore, fullSanitized, false, {
       removeComments,
       removeHeaderFooter,
