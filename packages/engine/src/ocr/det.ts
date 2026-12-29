@@ -64,6 +64,35 @@ function nextMul32(v: number): number {
   return v % 32 === 0 ? v : 32 * (Math.floor(v / 32) + 1);
 }
 
+interface TileDetection {
+  box: DetBox;
+  original: DetBox;
+  bounds: PixelBox;
+  tile: number;
+  xCut: boolean;
+  yCut: boolean;
+}
+
+// Resizing, unclip and integer mapping can put a clipped line one source
+// pixel inside the tile. Require a real cross-seam detection in the adjacent
+// tile, not just a bounding union, that covers every pixel of the fragment.
+// Its far edge must align too. The full crop still goes through recognition.
+function insetSeamDuplicate(full: TileDetection, part: TileDetection): boolean {
+  const a = full.original, b = part.original, edge = part.bounds;
+  if (b.x0 < a.x0 || b.y0 < a.y0 || b.x1 > a.x1 || b.y1 > a.y1) return false;
+  const aw = a.x1 - a.x0, ah = a.y1 - a.y0;
+  const bw = b.x1 - b.x0, bh = b.y1 - b.y0;
+  if (bw >= 0.8 * aw && bh < 0.8 * ah && a.y0 > full.bounds.y0 && a.y1 < full.bounds.y1) {
+    return (b.y0 === edge.y0 + 1 && a.y0 < edge.y0 && a.y1 - b.y1 <= 1) ||
+      (b.y1 === edge.y1 - 1 && a.y1 > edge.y1 && b.y0 - a.y0 <= 1);
+  }
+  if (bh >= 0.8 * ah && bw < 0.8 * aw && a.x0 > full.bounds.x0 && a.x1 < full.bounds.x1) {
+    return (b.x0 === edge.x0 + 1 && a.x0 < edge.x0 && a.x1 - b.x1 <= 1) ||
+      (b.x1 === edge.x1 - 1 && a.x1 > edge.x1 && b.x0 - a.x0 <= 1);
+  }
+  return false;
+}
+
 export async function runDet(
   session: OrtTypes.InferenceSession,
   input: Uint8Array,
@@ -84,18 +113,34 @@ export async function runDet(
   // public PaddleOCR slice mechanism; ordinary page geometry keeps its old path.
   // https://www.paddleocr.ai/v2.9/en/ppocr/blog/slice.html
   if(Math.max(width,height)<=opts.maxSideLen||Math.max(width,height)<=2*Math.min(width,height))return runDetSingle(session,input,opts,width,height);
-  const side=Math.floor(opts.maxSideLen),overlap=Math.min(128,Math.floor(side/4)),candidates:{box:DetBox;tile:number;xCut:boolean;yCut:boolean}[]=[];let tiles=0;
-  for(let y=0;y<height;y+=side){const h=Math.min(side+overlap,height-y);
-   for(let x=0;x<width;x+=side){const w=Math.min(side+overlap,width-x),patch=await sharp(input).extract({left:x,top:y,width:w,height:h}).png().toBuffer(),det=await runDetSingle(session,patch,opts,w,h),tile=tiles++;
-    for(const box of det.boxes)candidates.push({tile,xCut:x>0&&box.x0===0||x+w<width&&box.x1===w,yCut:y>0&&box.y0===0||y+h<height&&box.y1===h,box:{...box,x0:box.x0+x,x1:box.x1+x,y0:box.y0+y,y1:box.y1+y}});
-    if(x+w>=width)break;
-   }
-   if(y+h>=height)break;
+  const side = Math.floor(opts.maxSideLen), overlap = Math.min(128, Math.floor(side / 4));
+  const candidates: TileDetection[] = [];
+  let tiles = 0;
+  for (let y = 0; y < height; y += side) {
+    const h = Math.min(side + overlap, height - y);
+    for (let x = 0; x < width; x += side) {
+      const w = Math.min(side + overlap, width - x);
+      const patch = await sharp(input).extract({ left: x, top: y, width: w, height: h }).png().toBuffer();
+      const det = await runDetSingle(session, patch, opts, w, h);
+      const bounds = { x0: x, y0: y, x1: x + w, y1: y + h };
+      for (const box of det.boxes) {
+        const global = { ...box, x0: box.x0 + x, x1: box.x1 + x, y0: box.y0 + y, y1: box.y1 + y };
+        candidates.push({
+          box: global, original: global, bounds, tile: tiles,
+          xCut: (x > 0 && box.x0 === 0) || (x + w < width && box.x1 === w),
+          yCut: (y > 0 && box.y0 === 0) || (y + h < height && box.y1 === h),
+        });
+      }
+      tiles++;
+      if (x + w >= width) break;
+    }
+    if (y + h >= height) break;
   }
   const area=(box:PixelBox)=>(box.x1-box.x0)*(box.y1-box.y0),merged:typeof candidates=[];
   for(const candidate of candidates.sort((a,b)=>area(b.box)-area(a.box))){
    const match=merged.find(other=>{
     if(other.tile===candidate.tile)return false;
+    if (insetSeamDuplicate(other, candidate)) return true;
     const a=other.box,b=candidate.box,aw=a.x1-a.x0,bw=b.x1-b.x0,ah=a.y1-a.y0,bh=b.y1-b.y0;
     if(!(aw<bw?other.xCut:candidate.xCut)&&Math.min(aw,bw)<.8*Math.max(aw,bw)||!(ah<bh?other.yCut:candidate.yCut)&&Math.min(ah,bh)<.8*Math.max(ah,bh))return false;
     return Math.max(0,Math.min(a.x1,b.x1)-Math.max(a.x0,b.x0))*Math.max(0,Math.min(a.y1,b.y1)-Math.max(a.y0,b.y0))>=.9*Math.min(area(a),area(b));

@@ -16,10 +16,10 @@ $root = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Progra
 $entry = Join-Path $root 'LCA.exe'
 $remove = Join-Path $root 'Uninstall.exe'
 $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\LegalCNAnonymizer'
-$links = @(
-    (Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) '法律文书脱敏.lnk')
-    (Join-Path ([Environment]::GetFolderPath('Programs')) '法律文书脱敏.lnk')
-)
+$links = @('DesktopDirectory','Programs') | ForEach-Object {
+    Join-Path ([Environment]::GetFolderPath($_, 'DoNotVerify')) '法律文书脱敏.lnk'
+}
+$linkFailures = [Collections.Generic.List[string]]::new()
 $session = [Guid]::NewGuid().ToString('N')
 $scratch = Join-Path ([IO.Path]::GetTempPath()) "LCA-Smoke-$session"
 $legacy = Join-Path $root 'data\vault'
@@ -52,11 +52,17 @@ function Assert-Installed {
     if ($registration.InstallLocation -ne $root -or $registration.QuietUninstallString -ne ('"' + $remove + '" /S')) {
         throw 'desktop_bad_registration'
     }
-    $shell = New-Object -ComObject WScript.Shell
-    foreach ($shortcut in $links) {
-        if (-not (Test-Path -LiteralPath $shortcut) -or $shell.CreateShortcut($shortcut).TargetPath -ne $entry) {
-            throw 'desktop_bad_shortcut'
+    # Inspect the existing link with the Unicode Shell API. WScript.Shell
+    # CreateShortcut may open a new blank link on non-Chinese system locales.
+    $shell = New-Object -ComObject Shell.Application
+    for ($i=0; $i -lt $links.Count; $i++) {
+        $shortcut = $links[$i]
+        if (-not [IO.File]::Exists($shortcut)) {
+            $linkFailures.Add("missing_$i")
+            continue
         }
+        $item = $shell.NameSpace([IO.Path]::GetDirectoryName($shortcut)).ParseName([IO.Path]::GetFileName($shortcut))
+        if (-not $item.IsLink -or $item.GetLink.Path -ne $entry) { $linkFailures.Add("target_$i") }
     }
 }
 
@@ -145,6 +151,7 @@ try {
     [IO.Directory]::Delete($legacy)
     [IO.Directory]::Delete((Join-Path $root 'data'))
     [IO.Directory]::Delete($root)
+    if ($linkFailures.Count) { throw ('desktop_bad_shortcut_' + ($linkFailures -join '_')) }
     Write-Output '{"desktop":"passed","install":true,"upgrade":true,"webviewReview":true,"signed":true,"downloaded":true,"reopenedAndMatched":true,"closed":true,"uninstall":true,"retainedUserFiles":true}'
 } finally {
     $env:LCA_DESKTOP_TEST_SESSION = $oldSession

@@ -107,7 +107,7 @@ header h1{font-size:18px}
  <div id="boxes"></div>
  <small id="hint"><span class="mask">橙框遮盖</span> · <span class="keep">绿框保留</span><br>同一区域有重叠时，以实际结果为准。</small></aside>
 </main>
-<div id="blockdetail" hidden></div>
+<div id="blockdetail" role="region" aria-label="复查疑点" hidden></div>
 <footer><p id="status" role="status">正在获取预览…</p><button id="retry" hidden>重新载入</button><button id="confirm" class="primary" title="确认本页（Ctrl + Enter）" disabled>确认本页</button></footer>
 <dialog id="question" aria-labelledby="askText">
  <p id="askText"></p>
@@ -118,7 +118,7 @@ header h1{font-size:18px}
 const $=id=>document.getElementById(id),base=location.pathname.replace(/\/$/,''),canvas=$('original'),ctx=canvas.getContext('2d');
 const studioToken=new URLSearchParams(location.hash.slice(1)).get('studio'), mobile=matchMedia('(max-width:780px)');
 const STATE_LABEL={blank:'可能空白',unsolved:'未识别',abnormal:'范围异常',overmask:'遮盖过多'},BLOCKING=['unsolved','abnormal','overmask'];
-const KIND_LABEL={ocr:'文本识别',seal:'印章',signature:'签名',face:'人脸',barcode:'条码',manual:'手工',name:'姓名',person:'姓名',org:'机构',organization:'机构',address:'地址',location:'地点',phone:'手机号',email:'邮箱',ocr_low_confidence:'识别不确定',id_card:'身份证号',case_no:'案号',bank_card:'银行卡号',bank_account:'银行账户',landline:'固定电话',passport:'护照号',uscc:'信用代码',plate:'车牌号',age:'年龄',gender:'性别',birth_date:'出生日期',date:'日期',money:'金额',weixin:'微信号',url:'网址'};
+const KIND_LABEL={ocr:'文本识别',seal:'印章',signature:'签名',face:'人脸',barcode:'二维码或条码',manual:'手工',name:'姓名',person:'姓名',org:'机构',organization:'机构',address:'地址',location:'地点',phone:'手机号',email:'邮箱',ocr_low_confidence:'识别不确定',id_card:'身份证号',case_no:'案号',bank_card:'银行卡号',bank_account:'银行账户',landline:'固定电话',passport:'护照号',uscc:'信用代码',plate:'车牌号',age:'年龄',gender:'性别',birth_date:'出生日期',date:'日期',money:'金额',weixin:'微信号',url:'网址'};
 const MESSAGES={
  visual_unresolved_page_requires_disposition:'本页需先手动补框或整页涂黑，再复核结果。',
  visual_delivery_gate_failed:'交付检查未通过，请重新核对本页。',
@@ -136,6 +136,7 @@ const MESSAGES={
 };
 const category=b=>KIND_LABEL[b.category]||(b.category&&b.category.startsWith('org_')?'机构':KIND_LABEL[b.kind]||'待核区域');
 let state,page=0,busy=false,drag=null,scale=100,previewLoaded=false,seen=false,selected=null,image=null,imagePage=-1;
+let finding=null;
 const current=()=>state.pages[page];
 const reviewing=()=>state&&['reviewing','detecting'].includes(state.phase);
 const blocking=p=>p.assessment&&BLOCKING.includes(p.assessment.state);
@@ -198,9 +199,15 @@ function paint(){
   const y=Math.min(canvas.height-size*1.35,Math.max(0,b.y>size*1.35?b.y-size*1.35:b.y+b.height));
   ctx.fillStyle=ctx.strokeStyle;ctx.fillRect(x,y,tw,size*1.35);ctx.fillStyle='white';ctx.fillText(text,x+size*.14,y+size);
  }
+ if(finding){
+  const {x,y,width,height}=finding;
+  ctx.save();ctx.strokeStyle='#004dad';ctx.setLineDash([6*unit,3*unit]);
+  ctx.strokeRect(x-2*unit,y-2*unit,width+4*unit,height+4*unit);ctx.restore();
+ }
  if(drag){ctx.strokeStyle='#205fc0';ctx.strokeRect(drag.x,drag.y,drag.ex-drag.x,drag.ey-drag.y);}
 }
 function locate(b,fromCanvas=false){
+ finding=b.id===null?b:null;
  $('hideBoxes').ariaPressed='false';$('hideBoxes').textContent='隐藏框线';selected=b.id;
  if(fromCanvas&&$('filter').value!=='all'&&$('filter').value!==b.decision){$('filter').value='all';list();}
  for(const row of $('boxes').children)row.classList.toggle('selected',Number(row.dataset.id)===selected);
@@ -256,6 +263,7 @@ function list(){
  area.scrollTop=top;controls();
 }
 function showBlocks(pages){
+ if(finding){finding=null;paint();}
  const area=$('blockdetail');area.replaceChildren();area.hidden=!pages?.length;
  for(const item of pages||[]){
   const row=document.createElement('div');row.className='blockrow';
@@ -263,12 +271,19 @@ function showBlocks(pages){
   if(item.money)parts.push('金额差异 '+item.money+' 处');
   if(item.dates)parts.push('日期差异 '+item.dates+' 处');
   row.append(parts.join('，'),button('转到该页',()=>run(()=>go(item.page-1))));
+  let index=0;
   for(const {x,y,width,height} of item.boxes||[]){
+   const n=++index;
+   const jump=button('定位第 '+n+' 处',()=>run(async()=>{
+    if(page!==item.page-1)await go(item.page-1);
+    locate({x,y,width,height,id:null});
+    say('蓝色虚线是复查疑点，尚未补遮。请对照原图确认范围。');
+   }));
    const fix=button('加框遮盖('+x+','+y+' '+width+'×'+height+')',()=>run(async()=>{
     if(page!==item.page-1)await go(item.page-1);
     await change({op:'add',box:{x,y,width,height,shape:'rect'}});
    }));
-   fix.className='blockfix';row.append(fix);
+   fix.className='blockfix';row.append(jump,fix);
   }
   area.append(row);
  }
@@ -316,7 +331,7 @@ async function refresh(snapshot){
 }
 async function go(index){
  if(!Number.isInteger(index)||index<0||index>=state.pages.length)throw Error('visual_page_not_ready');
- $('hideBoxes').ariaPressed='false';$('hideBoxes').textContent='隐藏框线';page=index;selected=null;previewLoaded=false;$('filter').value='all';
+ $('hideBoxes').ariaPressed='false';$('hideBoxes').textContent='隐藏框线';page=index;selected=null;finding=null;previewLoaded=false;$('filter').value='all';
  switchPane(false);$('left').scrollTo(0,0);$('right').scrollTo(0,0);$('boxes').scrollTop=0;
  await refresh();
 }

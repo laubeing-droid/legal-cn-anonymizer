@@ -85,8 +85,15 @@ Section "安装工作台"
   File /r "${PAYLOAD}\*"
   SetOutPath "$INSTDIR"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
+  CreateDirectory "$DESKTOP"
+  CreateDirectory "$SMPROGRAMS"
+  ClearErrors
   CreateShortcut "$DESKTOP\法律文书脱敏.lnk" "$INSTDIR\LCA.exe"
   CreateShortcut "$SMPROGRAMS\法律文书脱敏.lnk" "$INSTDIR\LCA.exe"
+  ${If} ${Errors}
+    MessageBox MB_OK|MB_ICONEXCLAMATION "未能创建全部快捷方式。可从 $INSTDIR\LCA.exe 打开工作台。" /SD IDOK
+    SetErrorLevel 8
+  ${EndIf}
   WriteRegStr HKCU "${KEY}" "DisplayName" "法律文书脱敏"
   WriteRegStr HKCU "${KEY}" "DisplayVersion" "${REVISION}"
   WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\LCA.exe"
