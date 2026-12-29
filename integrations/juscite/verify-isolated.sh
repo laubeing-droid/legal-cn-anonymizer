@@ -68,6 +68,7 @@ elif [[ -n "${2:-}" ]]; then
 fi
 npm ci --ignore-scripts --no-fund --no-audit >&2
 npm run build >&2
+node "$here/mcp-trial.mjs" "$work" >&2
 if [[ -n "${JUSCITE_OFFICE_PYTHON:-}" ]]; then
   node "$here/ocr-trial.mjs" "$work" > "$work/ocr-trial.json"
   export LCA_OCR_TRIAL="$work/ocr-trial.json"

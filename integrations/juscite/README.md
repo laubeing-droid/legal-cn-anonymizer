@@ -162,3 +162,24 @@ LCA_TRIAL_LONG=1 node "$LCA/integrations/juscite/tool-trial.mjs"
 7,230 字合成 Word 已有本机核准副本。起始两次请求完成附件调用，随后十轮普通追问各一次请求，未另行登记这些问题。下一条未经复核的别案问题被拒，查询本机原会话仍看得到原句。再问一句成功到达，收件端未见被拒原句。跨线程与撤销各零次请求。另一次允许的请求收到无效附件代号，本机拒绝调用。回环 HTTP 记录 14 份正文共 209,583 字节，包含反例的那一次请求。仍重复传输已核历史，模型用量并未随本地检查一起减少。
 
 只改数据库回放时，Pi 仍保留失败请求。现在遇到 outbound_review_new_text 时让该线程下次重建模型上下文。仅外发投影排除该错误码、状态失败、恰好仅有一条用户问题和一条错误的回合。含工具操作、答复、其他错误或额外事件时不丢弃，仍须核准。没有删改本机记录。宿主合入时同时更新补丁和附件适配器。这个试验覆盖已核单附件、已知指令和固定合成回复，不代表自由对话或所有工具已接通。
+
+## 远程 MCP 只读检索
+
+[旧版对照](../../docs/field-trials/desktop/queue/host/mcp-before.json)中，远程端收到原检索词，初始化的客户端名也含本地服务别名。[本轮隔离实收](../../docs/field-trials/desktop/queue/host/mcp-clean.json)使用 e02b580 的 McpToolProvider、锁定的 MCP SDK 和本机 HTTP 接收端。5 次工具调用均收到指定副本，金额未变。两次断线中，一次重连成功，一次撤销后没有再次提交。9 项拒发含并发异会话、换账号、空会话、额外路径、未知内容和写工具。只在本机使用合成数据。
+
+将本版 outbound.patch 一次应用于干净的 e02b580。与主对话共用 startReviewedRuntime 的 resolveOutbound 和 resolveTool。Pi 声明和运行时路由分别传递已验证会话，原有工具审批仍看原参数。仅在启用接线的运行时，远程初始化使用固定客户端名。每次 SDK 组装 HTTP POST 后，按线程、服务、工具、地址及有值时的 principalId 重新绑定。调用方需在可信宿主中为目标检索工具登记独立的接收方和会话，例如
+
+```js
+const route = {threadId, provider:serverId, api:"mcp-streamable-http",
+  baseUrl:new URL(serviceUrl).href, model:toolName, ...(principalId ? {principalId} : {})};
+const entry = {route, session:reviewedSearchSession, channels:["pi-payload"]};
+```
+
+此处 pi-payload 表示复用已有最终 JSON 检查器。用本机核定的只读服务、查询工具名和账户建立登记，禁止从传入的调用临时批准接收方。session 的 isCurrent 必须随撤销、材料或接收方变更即时失效。不要给检索服务复用聊天模型的允许列表。运行以下命令核对实收。旧版对照仅限本机、未应用此轮 MCP 变更的隔离副本。
+
+```sh
+node integrations/juscite/mcp-trial.mjs "$LCA_HOST"
+node integrations/juscite/mcp-trial.mjs "$LCA_OLD_HOST" --control
+```
+
+试验对 Provider 调用和正式 SDK 传输做了实测。手动路由和 Pi 两个上游入口已编译，未在完整 Electron 界面各跑一次。范围只含已授权、带 readOnlyHint 的 Streamable HTTP 单字段 query。受保护模式下，其他远程调用需另行核定，暂不转交。服务地址、认证头和工具名称须预先核准，不能含案件信息。本地 stdio、任意 Python 子进程自发联网、服务端自行转发和第三方追踪均不在这次证明范围内。

@@ -1,0 +1,13 @@
+{
+  "control": false,
+  "localOnly": true,
+  "clientNameDisclosed": false,
+  "refused": 9,
+  "initialized": 3,
+  "listed": 3,
+  "calls": 5,
+  "errors": 2,
+  "raw": 0,
+  "routed": 0,
+  "exact": 5
+}

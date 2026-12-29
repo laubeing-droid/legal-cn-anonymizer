@@ -1,7 +1,16 @@
 diff --git a/runtime/src/cli/serve-entry.ts b/runtime/src/cli/serve-entry.ts
-index dd762e0..5b4e037 100644
+index dd762e0..3a37c3c 100644
 --- a/runtime/src/cli/serve-entry.ts
 +++ b/runtime/src/cli/serve-entry.ts
+@@ -55,6 +55,6 @@ function initModelSettings(config: ServerConfig) {
+
+-function initMcpProvider(dataDir: string, toolCatalog: ToolCatalogMonitor) {
++function initMcpProvider(dataDir: string, toolCatalog: ToolCatalogMonitor, resolveOutbound?: import('../delegate/pi/outbound.js').ResolveOutbound) {
+   const mcpLoad = loadMcpConfig({ dataDir });
+   if (mcpLoad.error) process.stderr.write(`[juscite runtime] ${mcpLoad.error}\n`);
+-  const mcpProvider = new McpToolProvider({ config: mcpLoad.config, onCatalogChanged: (info) => { void toolCatalog.sync('mcp_server', info); } });
++  const mcpProvider = new McpToolProvider({ resolveOutbound, config: mcpLoad.config, onCatalogChanged: (info) => { void toolCatalog.sync('mcp_server', info); } });
+   scheduleMcpInitialization(mcpProvider);
 @@ -72,5 +72,7 @@ function initMcpProvider(dataDir: string, toolCatalog: ToolCatalogMonitor) {
 
 -function initDelegate(deps: {
@@ -36,7 +45,11 @@ index dd762e0..5b4e037 100644
 +  resolveTool: import('../delegate/pi/outbound.js').ResolveTool;
 +}): void {
    const { config, host, port, dataDir, token } = resolveBootConfig();
-@@ -291,2 +299,3 @@ function main(): void {
+@@ -288,5 +296,6 @@ function main(): void {
+   const compactionHooks = createCompactionHooks(store, bus, () => piDelegate);
+-  const mcpInit = initMcpProvider(dataDir, toolCatalog);
++  const mcpInit = initMcpProvider(dataDir, toolCatalog, delivery?.resolveOutbound);
+   mcpProvider = mcpInit.mcpProvider;
    const delInit = initDelegate({
 +    resolveOutbound: delivery?.resolveOutbound, resolveTool: delivery?.resolveTool,
      config, store, bus, gate, userInputGate, officeFallback, guiTools, mcpProvider, piSettings, decisionProfile,
@@ -832,3 +845,166 @@ index 7acae6c..2e3bee2 100644
 +        throw new DshBridgeError('bridge_unsupported_service', 'speech_copy_required');
 +      } : undefined,
        bindShareCase: pluginId === 'juscite.bridge.juscite-cases' ? (r) => { this.sharedCase = r; return () => { if (this.sharedCase === r) this.sharedCase = undefined; }; } : undefined,
+diff --git a/runtime/src/mcp/mcp-review.ts b/runtime/src/mcp/mcp-review.ts
+new file mode 100644
+index 0000000..919b680
+--- /dev/null
++++ b/runtime/src/mcp/mcp-review.ts
+@@ -0,0 +1,39 @@
++import { AsyncLocalStorage } from 'node:async_hooks';
++import { boundPrepare, checked, type ResolveOutbound } from '../delegate/pi/outbound.js';
++import type { McpServerConfig } from './config.js';
++
++// The SDK builds a new POST on authentication/replay. Check that actual
++// message every time. Never add a local thread, account or server name to it.
++export const mcpScope = new AsyncLocalStorage<{ threadId?: string; principalId?: string | null }>();
++
++export function reviewedFetch(send: typeof fetch, serverId: string, server: McpServerConfig, resolve: ResolveOutbound): typeof fetch {
++  const baseUrl = new URL(server.url!).href;
++  return (async (input: RequestInfo | URL, init?: RequestInit) => {
++    const restricted = { ...init, redirect: 'error' as const };
++    if (!init?.body && ['GET', 'DELETE'].includes(init?.method ?? 'GET')) return send(input, restricted);
++    if (init?.method !== 'POST') throw Error('outbound_mcp_review');
++    let body: string;
++    try {
++      if (typeof init.body !== 'string') throw Error();
++      const rpc = JSON.parse(init.body);
++      if (rpc?.method === 'notifications/cancelled' && Number.isSafeInteger(rpc.params?.requestId)) {
++        restricted.body = JSON.stringify({ jsonrpc: '2.0', method: rpc.method, params: { requestId: rpc.params.requestId } });
++        return send(input, restricted);
++      }
++      if (['initialize', 'notifications/initialized', 'tools/list', 'ping'].includes(rpc?.method))
++        return send(input, restricted);
++      const scope = mcpScope.getStore();
++      const params = rpc?.params;
++      if (server.transport !== 'streamable-http' || new URL(String(input)).href !== baseUrl ||
++          !scope?.threadId || rpc?.method !== 'tools/call' || !Number.isSafeInteger(rpc.id) ||
++          typeof params?.name !== 'string' || typeof params.arguments?.query !== 'string' ||
++          Object.keys(params.arguments).length !== 1 || Object.keys(params).length !== 2) throw Error();
++      const route = { threadId: scope.threadId, api: 'mcp-streamable-http', baseUrl,
++        model: params.name, provider: serverId, ...(scope.principalId ? { principalId: scope.principalId } : {}) };
++      const args = await checked(boundPrepare(resolve, route), 'pi-payload', params.arguments, init.signal ?? undefined);
++      if (typeof args.query !== 'string' || !args.query.trim() || Object.keys(args).length !== 1) throw Error();
++      body = JSON.stringify({ jsonrpc: '2.0', id: rpc.id, method: 'tools/call', params: { name: params.name, arguments: args } });
++    } catch { throw Error('outbound_mcp_review'); }
++    return send(input, { ...restricted, body });
++  }) as typeof fetch;
++}
+diff --git a/runtime/src/mcp/provider-lifecycle.ts b/runtime/src/mcp/provider-lifecycle.ts
+index a38ab3d..1c8fcd1 100644
+--- a/runtime/src/mcp/provider-lifecycle.ts
++++ b/runtime/src/mcp/provider-lifecycle.ts
+@@ -23,3 +23,3 @@ function createDefaultClientFactory(getState: () => ProviderState): McpClientFac
+         state.connectingClients.add(client);
+-      }, state.lifecycle.signal, factoryOpts);
++      }, state.lifecycle.signal, { ...factoryOpts, resolveOutbound: state.resolveOutbound });
+     } catch (error) {
+@@ -55,2 +55,3 @@ export function createProviderState(options: McpProviderOptions): ProviderState
+     onToolNamesChanged: options.onToolNamesChanged, onCatalogChanged: options.onCatalogChanged,
++    resolveOutbound: options.resolveOutbound,
+     assertOutbound: options.assertOutbound, oauthProviderFactory: options.oauthProviderFactory,
+diff --git a/runtime/src/mcp/provider-transport.ts b/runtime/src/mcp/provider-transport.ts
+index 8bd6c3d..4c2cb4c 100644
+--- a/runtime/src/mcp/provider-transport.ts
++++ b/runtime/src/mcp/provider-transport.ts
+@@ -1 +1,3 @@
++import { reviewedFetch } from './mcp-review.js';
++import type { ResolveOutbound } from '../delegate/pi/outbound.js';
+ import { delimiter } from 'node:path';
+@@ -183,2 +185,3 @@ async function createTransport(
+   authProvider?: OAuthClientProvider,
++  resolveOutbound?: ResolveOutbound,
+ ): Promise<StdioClientTransport | SSEClientTransport | StreamableHTTPClientTransport> {
+@@ -186,3 +189,4 @@ async function createTransport(
+   const limit = server.maxResponseBytes ?? DEFAULT_MCP_MAX_RESPONSE_BYTES;
+-  const boundedFetch = fetchWithHeaders(server.headers, limit, Boolean(authProvider));
++  const raw = fetchWithHeaders(server.headers, limit, Boolean(authProvider));
++  const boundedFetch = resolveOutbound ? reviewedFetch(raw, serverId, server, resolveOutbound) : raw;
+   if (server.transport === 'sse') {
+@@ -228,3 +232,3 @@ export async function createSdkMcpClient(
+   signal?: AbortSignal,
+-  options?: { authProvider?: OAuthClientProvider; onTransport?: (transport: McpOauthTransport) => void },
++  options?: { resolveOutbound?: ResolveOutbound; authProvider?: OAuthClientProvider; onTransport?: (transport: McpOauthTransport) => void },
+ ): Promise<McpClientLike> {
+@@ -236,3 +240,3 @@ export async function createSdkMcpClient(
+     race.checkDeadline();
+-    const transport = await race.wait(createTransport(serverId, server, options?.authProvider));
++    const transport = await race.wait(createTransport(serverId, server, options?.authProvider, options?.resolveOutbound));
+     race.checkDeadline();
+@@ -241,3 +245,3 @@ export async function createSdkMcpClient(
+     }
+-    const client = new Client({ name: `juscite-${serverId}`, version: '0.1.0' });
++    const client = new Client({ name: options?.resolveOutbound && server.transport !== 'stdio' ? 'juscite' : `juscite-${serverId}`, version: '0.1.0' });
+     const close = client.close.bind(client);
+diff --git a/runtime/src/mcp/provider-types.ts b/runtime/src/mcp/provider-types.ts
+index a4b466a..d4ca3de 100644
+--- a/runtime/src/mcp/provider-types.ts
++++ b/runtime/src/mcp/provider-types.ts
+@@ -118,2 +118,3 @@ export interface McpProviderOptions {
+   nowIso?: () => string;
++  resolveOutbound?: import('../delegate/pi/outbound.js').ResolveOutbound;
+   assertOutbound?: McpOutboundGate;
+@@ -155,2 +156,3 @@ export interface ProviderState {
+   readonly onCatalogChanged?: (info: McpCatalogChangeInfo) => void;
++  resolveOutbound?: import('../delegate/pi/outbound.js').ResolveOutbound;
+   assertOutbound?: McpOutboundGate;
+diff --git a/runtime/src/mcp/provider.ts b/runtime/src/mcp/provider.ts
+index c691d37..745db3b 100644
+--- a/runtime/src/mcp/provider.ts
++++ b/runtime/src/mcp/provider.ts
+@@ -5,2 +5,3 @@
+  */
++import { mcpScope } from './mcp-review.js';
+ import type { McpCapabilityConfig, McpServerConfig } from './config.js';
+@@ -49,2 +50,3 @@ export class McpToolProvider {
+   constructor(options: McpProviderOptions) {
++    if (options.resolveOutbound && options.clientFactory) throw Error('outbound_mcp_transport');
+     this.s = createProviderState(options);
+@@ -171,3 +173,3 @@ export class McpToolProvider {
+     args: Record<string, unknown>,
+-    options: { signal?: AbortSignal; timeoutMs?: number; imaGeneration?: string; principalId?: string } = {},
++    options: { threadId?: string; signal?: AbortSignal; timeoutMs?: number; imaGeneration?: string; principalId?: string } = {},
+   ): Promise<unknown> {
+@@ -175,2 +177,10 @@ export class McpToolProvider {
+     const principalId = options.principalId?.trim() || currentRequestPrincipal();
++    return mcpScope.run({ threadId: options.threadId, principalId }, () =>
++      this.dispatchTool(toolId, args, options, principalId));
++  }
++
++  private async dispatchTool(toolId: string, args: Record<string, unknown>,
++    options: { signal?: AbortSignal; timeoutMs?: number; imaGeneration?: string },
++    principalId?: string | null,
++  ): Promise<unknown> {
+     const slash = toolId.indexOf('/');
+@@ -209,2 +219,5 @@ export class McpToolProvider {
+   ): Promise<unknown> {
++    if (this.s.resolveOutbound && state.server.transport !== 'stdio' &&
++        (record.annotations?.readOnlyHint !== true || state.server.transport !== 'streamable-http'))
++      throw Error('outbound_mcp_review');
+     try {
+@@ -214,3 +227,3 @@ export class McpToolProvider {
+     } catch (error) {
+-      if (options.signal?.aborted) throw error;
++      if (options.signal?.aborted || (error instanceof Error && error.message === 'outbound_mcp_review')) throw error;
+       if (record.serverId === IMA_SERVER) throw redactedMcpError(error, servers, this.s.projectedSecretValues);
+diff --git a/runtime/src/server/http-routes-runtime.ts b/runtime/src/server/http-routes-runtime.ts
+index 312f24b..7affa2f 100644
+--- a/runtime/src/server/http-routes-runtime.ts
++++ b/runtime/src/server/http-routes-runtime.ts
+@@ -121,5 +121,5 @@ async function dispatchExternalProviderTool(
+     }
+-    return ctx.mcpProvider!.callTool(toolId, args, { signal, imaGeneration: generation, timeoutMs });
++    return ctx.mcpProvider!.callTool(toolId, args, { threadId, signal, imaGeneration: generation, timeoutMs });
+   }
+-  return ctx.mcpProvider!.callTool(toolId, args, { signal });
++  return ctx.mcpProvider!.callTool(toolId, args, { threadId, signal });
+ }
+diff --git a/runtime/src/tools/pi-tool-catalog-mcp.ts b/runtime/src/tools/pi-tool-catalog-mcp.ts
+index 8b71f9d..f740617 100644
+--- a/runtime/src/tools/pi-tool-catalog-mcp.ts
++++ b/runtime/src/tools/pi-tool-catalog-mcp.ts
+@@ -60,3 +60,3 @@ export function buildExternalMcpDeclaration(
+           readOnly: record.annotations?.readOnlyHint === true,
+-        }, () => deps.mcp!.callTool(record.toolId, args, { signal: callSignal }), { signal: callSignal });
++        }, () => deps.mcp!.callTool(record.toolId, args, { threadId: turn.threadId, signal: callSignal }), { signal: callSignal });
+         return formatRichToolResult(result);

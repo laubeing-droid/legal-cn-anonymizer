@@ -1,5 +1,7 @@
 # S0–S12 construction status
 
+[远程 MCP 检索接线](../../integrations/juscite/README.md#远程-mcp-只读检索) · 隔离 e02b580 套补丁重编译。先复现检索原文和服务别名外发，修后本机 SDK 实收 5 次核准副本，撤销后不重发。未合入宿主。
+
 [连续复核短文](../../packages/engine/src/review/studio-ner.ts) · 同一工作台复用校验过的模型，逐文件复核，取消、换格式、错误和空闲时释放。合成五文书新首测 27/31，修正带地区机构、合同编号、跨行账号后回放 31/31。另五件实际签署与复开保留 24 处任职连接词。云机辅助测试，Windows 及完整回归单列。
 
 [cd61a7e1 Windows 复验、eebfda0e 接线与十二票](../field-trials/desktop/turns/README.md) · [Windows 产品](https://github.com/laubeing-droid/legal-cn-anonymizer/actions/runs/52611821452) 24 步通过。私有草稿云端 747/747，托管两端各缺草稿两项。实际律所弱机、全面识别与连续媒体保护未证。
