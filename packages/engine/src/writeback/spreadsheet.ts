@@ -38,6 +38,7 @@ import { posix } from 'node:path';
 import { createRequire } from 'node:module';
 import { Readable } from 'node:stream';
 
+import { verifyCellTerms } from "../verify/cells.ts";
 import { defaultVaultRoot } from "../dist/vault.ts";
 import { defaultRulesStorePath, loadRulesStore } from "../rules/custom.ts";
 import { loadCanon, type Canon } from "../rules/canon.ts";
@@ -269,6 +270,8 @@ export interface ScrubXlsxResult {
 }
 
 export interface ScrubXlsxOptions {
+  /** Review-only instructions, cross-cell output check after workbook reload. */
+  mandatoryTerms?: readonly string[];
   /** Replay distinct human decisions for identical values in different cells. */
   occurrenceReview?: boolean;
   storeRules?: boolean;
@@ -770,6 +773,7 @@ async function verifyExcelModelOutput(
   plan: readonly CellPlan[],
   formulas: readonly FormulaPlan[],
   stats: EditStats,
+  mandatoryTerms?: readonly string[],
 ): Promise<{
   ok: true;
   entriesBefore: number;
@@ -820,6 +824,7 @@ async function verifyExcelModelOutput(
       entriesBefore: inNames.length, entriesAfter: outNames.length,
     };
   }
+  if (mandatoryTerms?.length) verifyCellTerms(wbOut, mandatoryTerms);
   if (wbOut.worksheets.length !== stats.sheetNames.length) {
     return { ok: false, reason: "sheet_count_diff", lost, entriesBefore: inNames.length, entriesAfter: outNames.length };
   }
@@ -1603,7 +1608,7 @@ export async function scrubXlsxBuffer(
     let fallbackReason: string | undefined;
     try {
       const edited = await editViaExcelModel(input, engine, options, ledger, canon);
-      const verify = await verifyExcelModelOutput(input, edited.output, edited.plan, edited.formulas, edited.stats);
+      const verify = await verifyExcelModelOutput(input, edited.output, edited.plan, edited.formulas, edited.stats, options.mandatoryTerms);
       if (verify.ok) {
         let residualHits = 0;
         // A reviewed keep in one cell does not invalidate masking the same
@@ -1647,7 +1652,7 @@ export async function scrubXlsxBuffer(
       }
       fallbackReason = `verify:${verify.reason}${verify.lost.length > 0 ? `:${verify.lost.join(",")}` : ""}`;
     } catch (error) {
-      if (options.occurrenceReview) throw error;
+      if (options.occurrenceReview || options.mandatoryTerms?.length) throw error;
       fallbackReason = error instanceof Error ? error.message : String(error);
     }
     if (options.occurrenceReview) throw new Error('review_xlsx_structure_verification_failed');

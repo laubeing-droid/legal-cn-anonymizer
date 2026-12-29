@@ -17,6 +17,7 @@
 // the independent rule rescan + ledger surface scan, and the coverage field
 // says so instead of claiming full-spectrum verification.
 
+import { verificationKey, residualPositions } from "./literals.ts";
 import { loadCanon } from "../rules/canon.ts";
 import { scanCanon } from "../rules/engine.ts";
 import { renderMask } from "../writeback/text.ts";
@@ -221,23 +222,12 @@ export function scanSurfaceResiduals(
   // uncovered occurrences are collected as positions (校验候选 — the
   // export-time re-propagation the ruling asks for); they ride the report
   // for the named-detail channel, the gate math above is unchanged.
-  let ledgerSurfaceResidual = 0;
-  const ledgerSurfaceResidualSpans: { start: number; end: number }[] = [];
-  const unreviewedOccurrence = (surface: string): boolean => {
-    let found = false;
-    for (let start = outputText.indexOf(surface); start >= 0; start = outputText.indexOf(surface, start + 1)) {
-      if (!reviewedRanges.some(range => start >= range.start && start + surface.length <= range.end) && !whitelist.has(surface)) {
-        ledgerSurfaceResidualSpans.push({ start, end: start + surface.length });
-        found = true;
-      }
-    }
-    return found;
-  };
-  // The ledger indexes every replace/mask writing of length >= 2; single
-  // characters recur in unrelated text and have never been writings here.
-  for (const surface of ledger.protectedWritingsIn(outputText)) {
-    if (unreviewedOccurrence(surface)) ledgerSurfaceResidual++;
-  }
+  const ledgerSurfaceResidualSpans = residualPositions(outputText,
+    flat => ledger.protectedKeysIn(flat),
+    (start, end) => reviewedRanges.some(range => start >= range.start && end <= range.end)
+      || whitelist.has(outputText.slice(start, end)),
+  );
+  const ledgerSurfaceResidual = ledgerSurfaceResidualSpans.length;
   return { ruleResidual, ledgerSurfaceResidual, whitelistResidual, ledgerSurfaceResidualSpans };
 }
 
@@ -249,6 +239,8 @@ export function verifyDelivery(input: {
   /** Whitelist literals (ticket 23): exact-surface rule hits stay out of the
    *  leak count and are reported in residuals.whitelistResidual instead. */
   whitelist?: ReadonlySet<string>;
+  /** The user's explicit instructions, even when the ledger has no entries yet. */
+  mandatoryTerms?: readonly string[];
   reviewedRanges?: readonly { start: number; end: number }[];
 }): VerifyReport {
   const { inputText, outputText, spans, ledger } = input;
@@ -256,7 +248,7 @@ export function verifyDelivery(input: {
   // privacy gate — independent pass over the delivered text (the scan is
   // stateless, so the compile-memoized canon is safe to reuse; independence
   // lies in the re-scan of the delivered text, not in recompilation).
-  const { ruleResidual, ledgerSurfaceResidual, whitelistResidual, ledgerSurfaceResidualSpans } = scanSurfaceResiduals(
+  let { ruleResidual, ledgerSurfaceResidual, whitelistResidual, ledgerSurfaceResidualSpans } = scanSurfaceResiduals(
     outputText,
     ledger,
     [],
@@ -264,6 +256,17 @@ export function verifyDelivery(input: {
     input.reviewedRanges,
   );
 
+  if (input.mandatoryTerms?.length) {
+    const remaining = residualPositions(outputText, () => input.mandatoryTerms!.map(verificationKey),
+      (start, end) => input.reviewedRanges?.some(r => start >= r.start && end <= r.end) ?? false);
+    const known = new Set(ledgerSurfaceResidualSpans.map(r => r.start + ":" + r.end));
+    for (const range of remaining) {
+      if (!known.has(range.start + ":" + range.end)) {
+        ledgerSurfaceResidualSpans.push(range);
+        ledgerSurfaceResidual++;
+      }
+    }
+  }
   // Ticket 29 (R13): birth-date dispositions the receipt declares (a masked
   // or coded birth_date span — the conflict-resolved bare ones included) are
   // excluded from the input legal-date multiset. Everything else — a legal

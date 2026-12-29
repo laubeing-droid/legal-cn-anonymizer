@@ -287,6 +287,10 @@ export class ReviewSession {
 
   private writing(index: number, span: {start: number; end: number}) {
     const frame = this.detected[index]?.frame;
+    // Spreadsheet positions are non-contiguous and may have locator labels
+    // between them. Keep each edit local, but group and name the whole value.
+    if (frame?.cells) return {start:span.start,end:span.end,
+      surface:frame.cells.map(c => this.text.slice(c.start,c.end)).join("\t")};
     const start = span.start - (frame?.offset ?? 0);
     const end = frame ? start + frame.length : span.end;
     return { start, end, surface: this.text.slice(start, end) };
@@ -619,6 +623,7 @@ export class ReviewSession {
    *  when the conflict really is a birth date (确认后全遮). */
   private reviewDefaultActionFor(span: DetectedSpan): Action {
     if (span.track === "keep") return "keep";
+    if (span.ruleId?.startsWith("blacklist") && this.mode === "partial") return "fullMask";
     if (span.reason === WRITING_PROPAGATION_CONFLICT_REASON) return "keep";
     if (this.mode === "alias") return "code";
     return actionFor(this.mode, span.track);
@@ -730,9 +735,10 @@ export class ReviewSession {
   buildPlan(): RenderPlan {
     // A folded field is one decision and one ledger occurrence. Keep every
     // physical frame in the confirmation gate; emit the complete range once.
-    const views = this.spansView().filter(view => view.status === "active" && !this.detected[view.index]?.frame?.part)
+    const views = this.spansView().filter(view => view.status === "active" && (!this.detected[view.index]?.frame?.part || this.detected[view.index]?.frame?.cells))
       .map(view => ({ ...view, ...this.writing(view.index, view) }));
     const spans: RenderPlanSpan[] = views.map((view) => ({
+      ...(this.detected[view.index]?.frame?.cells ? {cellFrame:this.detected[view.index]!.frame} : {}),
       start: view.start,
       end: view.end,
       type: view.type,

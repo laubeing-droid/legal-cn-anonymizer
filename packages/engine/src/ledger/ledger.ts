@@ -18,6 +18,7 @@
 // Safe boundary: the mapping lives in this instance or under a matter record
 // inside the vault directory and never leaves the anonymizer process.
 
+import { verificationKey } from "../verify/literals.ts";
 import { hasGap, pieceCode, pieces, renderCode } from "../writeback/gaps.ts";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -142,7 +143,8 @@ export class CodeLedger {
   private readonly kept = new Set<string>();
   private readonly protectedByLength = new Map<number, Map<string, number>>();
 
-  private indexProtected(surface: string): void {
+  private indexProtected(writing: string): void {
+    const surface = verificationKey(writing);
     const length = surface.length;
     if (length < 2) return;
     const index = this.protectedByLength.get(length) ?? new Map<string, number>();
@@ -150,10 +152,10 @@ export class CodeLedger {
     this.protectedByLength.set(length, index);
   }
 
-  /** Exact prefilter for per-cell re-verification. Every registered code and
+  /** Prefilter for per-cell re-verification of a folded output. Every registered code and
    * mask writing that occurs in the supplied text is returned, including
    * homonyms. The verifier decides what qualifies as a residual. */
-  *protectedWritingsIn(text: string): Iterable<string> {
+  *protectedKeysIn(text: string): Iterable<string> {
     for (const [length, bucket] of this.protectedByLength) {
       if (length > text.length) continue;
       if (text.length <= 256 && bucket.size > text.length) {

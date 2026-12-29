@@ -1,3 +1,4 @@
+import { crossCellTerms, includeCellTerms, unprotectedCellTerms } from '../rules/cells.ts';
 import { regionIndexAt } from '../ner/segment.ts';
 import JSZip from 'jszip';
 import sharp from 'sharp';
@@ -137,9 +138,9 @@ export async function prepareDocumentReview(input: Uint8Array, engine: Engine, l
  const fragments:{text:string;heading:string;start:number;end:number}[]=[];
  let text='';
  const options={removeComments:true,removeWatermark:true,tableHeaderRows:[]};
- const write=async(source:Parameters<typeof scrubDocxBuffer>[1])=>{
+ const write=async(source:Parameters<typeof scrubDocxBuffer>[1], delivering=false)=>{
   if(format==='xlsx') {
-   const result=await scrubXlsxBuffer(input,source,{ledger,storeRules:false,spreadsheetHeaderSearchRows:[],occurrenceReview:true});
+   const result=await scrubXlsxBuffer(input,source,{ledger,storeRules:false,spreadsheetHeaderSearchRows:[],occurrenceReview:true,mandatoryTerms:delivering?engine.mandatoryTerms:undefined});
    return {bytes:result.xlsx,writeback:result.writeback,valid:result.writeback.strategy==='excel_model'&&result.writeback.structurePreserved&&result.writeback.residualHits===0};
   }
   if(format==='doc') {
@@ -173,6 +174,7 @@ export async function prepareDocumentReview(input: Uint8Array, engine: Engine, l
  // text (the previous behavior) instead of dropping a candidate (fail
  // closed, never "nothing found").
  let detect:((runDetect:(text:string,options?:DetectTextOptions)=>Promise<DetectResult>)=>Promise<DetectResult>)|undefined;
+ const crossTerms=format==='xlsx'?crossCellTerms(fragments,engine.mandatoryTerms??[]):[];
  if(format==='xlsx') {
   const repByText=new Map<string,{repStart:number;repEnd:number;occurrences:{start:number;end:number}[]}>();
   let rep='';
@@ -195,7 +197,10 @@ export async function prepareDocumentReview(input: Uint8Array, engine: Engine, l
    const spans:DetectResult['spans']=[];
    for(const span of result.spans){
     const target=representatives[regionIndexAt(regions,span.start)];
-    if(!target || span.end>target.repEnd) return await runDetect(text);
+    if(!target || span.end>target.repEnd) {
+     const full=await runDetect(text);
+     return {...full,spans:includeCellTerms(full.spans.sort((a,b)=>a.start-b.start),crossTerms)};
+    }
     for(const occurrence of target.occurrences){
      const delta=occurrence.start-target.repStart;
      const sourceSpans=span.sourceSpans?.map(source=>({...source,start:source.start+delta,end:source.end+delta}));
@@ -203,7 +208,7 @@ export async function prepareDocumentReview(input: Uint8Array, engine: Engine, l
     }
    }
    spans.sort((a,b)=>a.start-b.start);
-   return {...result,spans};
+   return {...result,spans:includeCellTerms(spans,crossTerms)};
   };
  }
  return {text,...(images!==undefined?{images}:{}),...(detect!==undefined?{detect}:{}),...{headings:fragments.map(fragment=>({start:fragment.start-fragment.heading.length,end:fragment.start}))},async render(plan:RenderPlan){
@@ -223,16 +228,18 @@ export async function prepareDocumentReview(input: Uint8Array, engine: Engine, l
    }
    return buckets;
   };
+  const missing=unprotectedCellTerms(crossTerms,plan.spans);
+  if(missing.length) throw writebackFailure(['writeback_residual_hits'],{residualHits:missing.length},missing);
   const edits=partition(plan.spans,true),exemptions=partition(plan.exemptions??[],false);
   let index=0;
   const result=await write({scrubText:async(value)=>{
    const fragment=fragments[index++];
    if(!fragment||fragment.text!==value) throw new Error('review_document_parser_drift');
    const local:RenderPlan={...plan,spans:edits.get(index-1)??[],exemptions:exemptions.get(index-1)??[]};
-   const rendered=await engine.scrubText(value,{plan:local,ledger});
+   const rendered=await engine.scrubText(value,{plan:local,ledger,cellSource:text});
    if(rendered.receipt.verify.status!=='pass') throw new Error('review_document_part_verification_failed');
    return rendered;
-  }});
+  }},true);
   if(index!==fragments.length||!result.valid){
    // 票38: named, countable refusal — which validity channel failed and how
    // many, plus the frame bookkeeping. The error code, every validity

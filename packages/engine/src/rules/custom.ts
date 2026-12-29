@@ -20,6 +20,7 @@
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { findProtectedLiterals, literalKey } from "./literals.ts";
 import { assertFixedLookbehind } from "./canon.ts";
 import { dedupeLongest, type RuleSpan } from "./engine.ts";
 import type { Track } from "../modes.ts";
@@ -142,7 +143,7 @@ function validateLiteralList(values: unknown, list: string): string[] {
     throw new RulesStoreError("rules_bad_document", `${list} must be an array of strings`);
   }
   const out = values as string[];
-  if (out.some((v) => v.length === 0)) {
+  if (out.some((v) => literalKey(v).length === 0)) {
     throw new RulesStoreError("rules_bad_document", `${list} entries must be non-empty`);
   }
   return [...new Set(out)];
@@ -159,8 +160,8 @@ function validateHeaderRows(values: unknown): number[] {
 }
 
 function checkListConflict(blacklist: readonly string[], whitelist: readonly string[]): void {
-  const white = new Set(whitelist);
-  const clash = blacklist.find((entry) => white.has(entry));
+  const white = new Set(whitelist.map(literalKey));
+  const clash = blacklist.find((entry) => white.has(literalKey(entry)));
   if (clash !== undefined) {
     throw new RulesStoreError(
       "rules_list_conflict",
@@ -427,6 +428,8 @@ export interface CompiledCustomRules {
 }
 
 export function compileCustomRules(store: CustomRulesStore): CompiledCustomRules {
+  const blacklist = validateLiteralList(store.blacklist, "blacklist");
+  checkListConflict(blacklist, store.whitelist);
   return {
     revision: store.revision,
     rules: store.rules.map((rule) => ({
@@ -436,7 +439,7 @@ export function compileCustomRules(store: CustomRulesStore): CompiledCustomRules
       track: rule.track ?? "mask",
       enabled: rule.enabled ?? true,
     })),
-    blacklist: store.blacklist,
+    blacklist,
     whitelist: new Set(store.whitelist),
     ...(store.spreadsheetHeaderSearchRows !== undefined
       ? { spreadsheetHeaderSearchRows: store.spreadsheetHeaderSearchRows }
@@ -473,25 +476,10 @@ export function scanCustomRules(text: string, compiled: CompiledCustomRules): Ru
 /** Blacklist literal scan: every occurrence is a deterministic mask-track
  *  detection (disposition follows the global mode, like any other span). */
 export function scanBlacklist(text: string, compiled: CompiledCustomRules): RuleSpan[] {
-  const hits: RuleSpan[] = [];
-  for (const literal of compiled.blacklist) {
-    let from = 0;
-    for (;;) {
-      const at = text.indexOf(literal, from);
-      if (at < 0) break;
-      hits.push({
-        start: at,
-        end: at + literal.length,
-        type: "custom",
-        track: "mask",
-        provenance: "rule",
-        ruleId: "blacklist",
-        codeLabel: "黑名单",
-      });
-      from = at + literal.length;
-    }
-  }
-  return dedupeLongest(hits);
+  return findProtectedLiterals(text, compiled.blacklist).map(({start, end}) => ({
+    start, end, type: "custom", track: "mask", provenance: "rule",
+    ruleId: "blacklist", codeLabel: "黑名单",
+  }));
 }
 
 /** Whitelist exemption: drop detected spans whose surface exactly equals a

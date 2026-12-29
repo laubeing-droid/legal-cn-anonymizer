@@ -36,7 +36,7 @@
 // residual counts) embedded, page markers via declared page seams, and the
 // output hash binding.
 
-import { hasGap, pieces, renderCode } from "./writeback/gaps.ts";
+import { hasGap, pieceCode, pieces, renderCode } from "./writeback/gaps.ts";
 import { createHash } from "node:crypto";
 import { arbitratePrioritySpans, calibratedTier, ruleSignal, type EntropyCalibration, type PriorityResult, type PrioritySpan } from "./priority.ts";
 import { actionFor, type Action, type Mode, type Track } from "./modes.ts";
@@ -222,7 +222,7 @@ export interface NerEngineOptions {
 export interface DetectedSpan {
   /** Physical review pieces of one logical writing. Relative geometry also
    * survives workbook occurrence remapping without retaining raw surfaces. */
-  frame?: { offset: number; length: number; part: number };
+  frame?: { offset: number; length: number; part: number; cells?: readonly {start:number; end:number}[] };
   sourceSpans?: PriorityResult["sourceSpans"];
   reviewRequired?: boolean;
   start: number;
@@ -250,6 +250,8 @@ export interface DetectResult {
 /** One span in a review render plan: an explicit action per span (the global
  *  mode is already baked in by the session, per-span overrides applied). */
 export interface RenderPlanSpan {
+  /** Absolute coordinates only. No workbook content in the plan. */
+  cellFrame?: DetectedSpan["frame"];
   sourceSpans?: PriorityResult["sourceSpans"];
   reviewRequired?: boolean;
   start: number;
@@ -275,6 +277,8 @@ export interface RenderPlan {
 }
 
 export interface ScrubTextOptions {
+  /** Private text of the original workbook for reviewed cross-cell bindings. */
+  cellSource?: string;
   /** A single isolated spreadsheet field, never a document paragraph. */
   cell?: boolean;
   /** Render exactly this reviewed plan instead of detecting again (review
@@ -325,6 +329,7 @@ export interface DetectTextOptions {
 
 export interface Engine {
   readonly mode: Mode;
+  readonly mandatoryTerms?: readonly string[];
   /** Rules + NER + merge + role tags, without rendering. The review loop
    *  (ticket 6) drives this, edits the result through human decisions, and
    *  hands it back to scrubText as a render plan. */
@@ -645,7 +650,10 @@ export function createEngine(options: EngineOptions = {}): Engine {
   const reviewSink: ReviewSink = options.reviewSink ?? nullReviewSink;
   const sharedLedger = options.ledger ?? null;
   const fileLabel = options.file ?? "";
-  const customRules = options.customRules;
+  const customRules = options.customRules && {
+    ...options.customRules, blacklist: [...options.customRules.blacklist],
+    whitelist: new Set(options.customRules.whitelist),
+  };
   const pageSeams = options.pageSeams;
   const nerDisabled = options.ner === false;
   const nerOptions: NerEngineOptions =
@@ -790,6 +798,7 @@ export function createEngine(options: EngineOptions = {}): Engine {
 
   return {
     mode,
+    mandatoryTerms: Object.freeze(customRules?.blacklist ?? []),
     // Ticket 29: the review loop sees every same-writing occurrence (length
     // >= 2; keep conflicts become adjudication candidates). actionForDetection
     // itself is untouched — this is a new candidate class beside it.
@@ -821,7 +830,8 @@ export function createEngine(options: EngineOptions = {}): Engine {
           start: span.start,
           end: span.end,
           type: span.type,
-          action: span.provenance === "writingPropagation"
+          action: mode === "partial" && span.ruleId === "blacklist" ? "fullMask" :
+            span.provenance === "writingPropagation"
             ? actionForDetection(mode, { provenance: "defaultMasked", track: span.track })
             : actionForDetection(mode, span),
           provenance: span.provenance,
@@ -841,16 +851,25 @@ export function createEngine(options: EngineOptions = {}): Engine {
       const rendered = inputs.map((span) => {
         const action = span.action;
         const surface = text.slice(span.start, span.end);
-        const baseKey: SurfaceKey = { surface, splitTag: null };
+        const frame = span.cellFrame;
+        let writing = surface;
+        if (frame) {
+          const all = options?.cellSource ?? text, cells = frame.cells;
+          if (!cells || !all || !Number.isSafeInteger(frame.part) || !cells[frame.part]) throw new Error("review_cell_frame_missing");
+          const parts = cells.map(c => all.slice(c.start,c.end));
+          if (parts[frame.part] !== surface || parts.some(p => !p || hasGap(p))) throw new Error("review_cell_frame_drift");
+          writing = parts.join("\t");
+        }
+        const baseKey: SurfaceKey = { surface: writing, splitTag: null };
         if (action === "code") {
           // Role override: a name span governed by a role word is its own
           // unknown (split tag = role) and takes the role as code prefix.
           const role = span.role;
           const key: SurfaceKey =
-            role !== null ? { surface, splitTag: role } : baseKey;
+            role !== null ? { surface: writing, splitTag: role } : baseKey;
           const prefix = role ?? span.codeLabel;
-          const alloc = ledger.allocateFor(key, prefix, fileLabel);
-          const code = renderCode(surface, alloc.code);
+          const alloc = ledger.allocateFor(key, prefix, fileLabel, !frame?.part);
+          const code = frame ? pieceCode(alloc.code, frame.part) : renderCode(surface, alloc.code);
           const out: RenderedSpan = {
             start: span.start, end: span.end, type: span.type, action, replacement: code,
           };
@@ -870,7 +889,7 @@ export function createEngine(options: EngineOptions = {}): Engine {
         // Mask track: partial/full/erase — irreversible at type level, booked
         // in the table and declared so per span in the receipt.
         const replacement = renderMask(action, span.type, surface);
-        ledger.recordMask(baseKey, action, replacement, fileLabel);
+        if (!frame?.part) ledger.recordMask(baseKey, action, frame ? renderMask(action, span.type, writing) : replacement, fileLabel);
         const out: RenderedSpan = {
           start: span.start,
           end: span.end,
@@ -930,7 +949,7 @@ export function createEngine(options: EngineOptions = {}): Engine {
         spans: receiptSpans,
         ledger,
         reviewedRanges: reviewedRanges.map(range => ({ start: outputOffset(range.start), end: outputOffset(range.end) })),
-        ...(customRules !== undefined ? { whitelist: customRules.whitelist } : {}),
+        ...(customRules !== undefined ? { whitelist: customRules.whitelist, mandatoryTerms: customRules.blacklist } : {}),
       });
       if (semanticVerifierDir !== undefined) {
         try {
