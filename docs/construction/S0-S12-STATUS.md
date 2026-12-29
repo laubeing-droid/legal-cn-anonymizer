@@ -1,5 +1,7 @@
 # S0–S12 construction status
 
+[0ce4954e Windows 实物、同机对照、复开与十二票](../field-trials/desktop/identity/README.md) · [托管产品实跑](https://github.com/laubeing-droid/legal-cn-anonymizer/actions/runs/52598991330) · 合成材料内部试用。带独立底稿 741/741，托管回归各缺两项。
+
 [更正姓名范围后按角色分组及分别还原](../field-trials/desktop/identity/README.md) · 84432325 首次修正会合并同名原被告，已替换候选。
 
 [十份文书的首测、逐字复核与扫描耗时](../field-trials/desktop/identity/README.md) · [宿主读取一份已核附件](../field-trials/host/README.md) · 仅供内部验证。

@@ -1,0 +1,24 @@
+{
+  "chromium": "156.0.8078.79",
+  "aiortc": "1.14.0",
+  "localImportStatus": [
+    415,
+    201
+  ],
+  "localRows": 1,
+  "originalsUnchanged": true,
+  "nonLoopbackHTTP": 0,
+  "received": [
+    "C",
+    "R",
+    "I"
+  ],
+  "ackMs": [
+    1.6,
+    0.8,
+    0.7
+  ],
+  "applicationBytes": 3,
+  "echoBytes": 3,
+  "mediaTransceivers": 0
+}
