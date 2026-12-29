@@ -1,0 +1,171 @@
+{
+  "candidate": "3205eaf4731b44627467676dbf16a5913cdb744b",
+  "baseline": "d37ee0735bcc0725ba7a1a1ded900e23f199d98a",
+  "order": [
+    "candidate",
+    "baseline"
+  ],
+  "platform": "Linux x64, two logical CPUs (3,4), shared cloud host, no WebView2",
+  "node": "v26.15.1",
+  "ner": "22182b3d3b7230ddd0a52eb4762a091466ca0493caa6e4547b465d43fde0546f",
+  "affinity": "taskset -c 3,4 for both runs",
+  "distManifestSha256": {
+    "base": "3bd76ea7f2c51ea0794144f83a5d6fbde5f756f812eac64a7d59a65e6a3fd76d",
+    "current": "f003f4161f8ca8c5fe136a83ea456330ac0a2b0440f0fd7e73887c07ce39645c"
+  },
+  "studioReadyMs": [
+    250,
+    497
+  ],
+  "fieldsOrder": [
+    "baseline",
+    "candidate"
+  ],
+  "documents": {
+    "txt": {
+      "equalBytes": true,
+      "outputVerification": "128b72f395f0f150f3c54a902fd239bb250b1f8be019a35ffeb8b7e20e9818e0",
+      "confirmationGroupsOrPages": 11,
+      "inputSha256": "167eff73abb8a971ccc863523b95fc9c361a8bf1d58652add59d65aefc0827ad",
+      "firstReviewMs": [
+        20736,
+        15994
+      ],
+      "allReadyMs": [
+        20736,
+        15994
+      ],
+      "editMs": [
+        39,
+        46
+      ],
+      "reviewMs": [
+        127,
+        159
+      ],
+      "signAndExportMs": [
+        67,
+        84
+      ],
+      "signedMs": [
+        20970,
+        16287
+      ],
+      "readbackMs": [
+        2,
+        8
+      ],
+      "restoreMs": [
+        1118,
+        418
+      ],
+      "totalMs": [
+        25425,
+        20217
+      ],
+      "cpuMs": [
+        20909,
+        16474
+      ],
+      "peakMiB": [
+        419,
+        481
+      ]
+    },
+    "docx": {
+      "equalBytes": false,
+      "outputVerification": {
+        "[Content_Types].xml": "be93955457110f3ebc23e1adae61d6f74f304482e1a2de069aa44e7804fcd0c6",
+        "_rels/.rels": "22c01d12e912dc45bdf191c382dd5b80cdeca1a9e95af86a477798a9f7e541e9",
+        "word/document.xml": "e460550ca696f8a916b75512feafb4ec528d90adcf7a4f69e839122d87b1ef6b"
+      },
+      "confirmationGroupsOrPages": 10,
+      "inputSha256": "d436b797d940086347492331b74c0ca70fe8105f2ca65c0afe2766b033d8eb02",
+      "firstReviewMs": [
+        16916,
+        9045
+      ],
+      "allReadyMs": [
+        16916,
+        9045
+      ],
+      "reviewMs": [
+        200,
+        168
+      ],
+      "signAndExportMs": [
+        102,
+        105
+      ],
+      "signedMs": [
+        17221,
+        9321
+      ],
+      "readbackMs": [
+        102,
+        144
+      ],
+      "restoreMs": [
+        469,
+        444
+      ],
+      "totalMs": [
+        21873,
+        13475
+      ],
+      "cpuMs": [
+        17514,
+        9776
+      ],
+      "peakMiB": [
+        453,
+        441
+      ]
+    },
+    "pdf": {
+      "equalBytes": true,
+      "outputVerification": [
+        "3fb5b4fa583192e52f4a8ad61d4b52ab7669698f748a62f55d2dd38efbd301e2",
+        "86b62b06e176f8d52d7bb28b87c662f4f3bba8fafeb52e06e7dd59bc3d14e63a"
+      ],
+      "confirmationGroupsOrPages": 2,
+      "inputSha256": "3c69243aae2fa73679a50ab757f4f6784e1cff61015fab635ba91fb8fd67b7eb",
+      "firstReviewMs": [
+        8527,
+        8190
+      ],
+      "allReadyMs": [
+        11035,
+        11133
+      ],
+      "reviewMs": [
+        219,
+        148
+      ],
+      "signAndExportMs": [
+        5469,
+        4980
+      ],
+      "signedMs": [
+        16726,
+        16262
+      ],
+      "readbackMs": [
+        404,
+        1128
+      ],
+      "totalMs": [
+        17552,
+        17588
+      ],
+      "cpuMs": [
+        25697,
+        23354
+      ],
+      "peakMiB": [
+        1258,
+        1303
+      ]
+    }
+  }
+}

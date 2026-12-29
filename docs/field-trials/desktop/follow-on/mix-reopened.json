@@ -1,0 +1,47 @@
+[
+  {
+    "name": "handover.docx",
+    "fullMarkersFound": 0,
+    "keepMissingByTextSearch": 0,
+    "structure": {
+      "tables": 1,
+      "sections": 1,
+      "comments": 0
+    }
+  },
+  {
+    "name": "ledger.xlsx",
+    "fullMarkersFound": 0,
+    "keepMissingByTextSearch": 0,
+    "structure": {
+      "sheets": [
+        {
+          "title": "分期付款",
+          "visibility": "visible",
+          "charts": 1
+        },
+        {
+          "title": "联系人底册",
+          "visibility": "hidden",
+          "charts": 0
+        },
+        {
+          "title": "登记备份",
+          "visibility": "veryHidden",
+          "charts": 0
+        }
+      ]
+    }
+  },
+  {
+    "name": "receipt.pdf",
+    "fullMarkersFound": 0,
+    "keepMissingByTextSearch": 4,
+    "pages": 2,
+    "searchable": false,
+    "renderedPreservedFieldsVisuallyChecked": [
+      4,
+      2
+    ]
+  }
+]
