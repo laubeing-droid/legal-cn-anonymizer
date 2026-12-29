@@ -30,8 +30,8 @@ function phase(row, name) {
   row.stage = name;
   console.log(row.kind.toUpperCase() + "　" + name);
 }
-function launch(root, dir, command, args) {
-  const metric = join(dir, command + ".json");
+function launch(root, dir, command, args, repeat = false) {
+  const metric = join(dir, command + (repeat ? "-repeat.json" : ".json"));
   const env = {HOME:dir, USERPROFILE:dir, LOCALAPPDATA:dir, APPDATA:dir, TEMP:dir, TMP:dir, TMPDIR:dir,
     LCA_VAULT_ROOT:join(dir, "vault"), LCA_RELEASE_CHANNEL:join(root, "models"), LCA_NO_BROWSER:"1",
     LCA_TRIAL_METRICS:metric};
@@ -115,6 +115,7 @@ async function review(app, dir, input, output, row) {
   const pages = [];
   try {
     const base = await job.endpoint();
+    row.panelMs = now() - start;
     const call = async (path, body) => {
       const r = await fetch(base + "/api/" + path, {
         method:body ? "POST":"GET", body:body && JSON.stringify(body), redirect:"error",
@@ -260,7 +261,16 @@ async function checkPdf(root, req, data, before) {
 
 async function checkStudio(root) {
   const dir = mkdtempSync(join(tmpdir(),"lca-start-"));
-  const start = now(), job = launch(root,dir,"studio",[]);
+  try {
+    const first = await emptyStudio(root,dir,false);
+    if (process.argv.includes("--compare-start")) first.reopened = await emptyStudio(root,dir,true);
+    return first;
+  } finally {
+    rmSync(dir,{recursive:true,force:true,maxRetries:4});
+  }
+}
+async function emptyStudio(root,dir,repeat) {
+  const start = now(), job = launch(root,dir,"studio",[],repeat);
   try {
     const url = new URL(await job.endpoint());
     async function call(path) {
@@ -276,7 +286,6 @@ async function checkStudio(root) {
     return {readyMs, empty:true, process:await job.finish()};
   } finally {
     await job.stop();
-    rmSync(dir,{recursive:true,force:true,maxRetries:4});
   }
 }
 function desktop(root) {
@@ -354,6 +363,13 @@ async function main() {
       const line = label+" 工作台服务启动并读取空历史 "+build.studio.readyMs+" 毫秒。";
       summary.push(line);
       console.log(line);
+      if (build.studio.reopened) {
+        const { readyMs, process: metrics } = build.studio.reopened;
+        const details = "同一空库重开 " + readyMs + " 毫秒，首次及重开的权限进程等待 " +
+          build.studio.process.timing.powershellMs + " / " + metrics.timing.powershellMs + " 毫秒。";
+        summary.push(details);
+        if (process.env.GITHUB_ACTIONS) console.log("::notice title=Machine studio::"+line+details);
+      }
     } catch {
       if (process.env.GITHUB_ACTIONS) console.log("::error title=Machine::studio startup");
       build.studio = {empty:false};
@@ -390,6 +406,12 @@ async function main() {
       console.log(line);
       summary.push(line);
       if (process.env.GITHUB_ACTIONS) console.log("::"+(row.passed?"notice":"error")+" title=Machine "+kind+"::"+line+" line="+(row.failureLine??0));
+      if (row.passed && process.env.GITHUB_ACTIONS) {
+        console.log("::notice title=Machine phases "+kind+"::"+JSON.stringify({
+          ...row.process.timing, panelMs:row.panelMs, firstReviewMs:row.firstReviewMs,
+          restoreMs:row.restoreMs, restoreShellMs:row.restoreProcess?.timing.powershellMs,
+        }));
+      }
       if (!row.passed) process.exitCode = 1;
     }
     try {

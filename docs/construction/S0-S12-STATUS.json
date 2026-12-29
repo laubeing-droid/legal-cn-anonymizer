@@ -1,4 +1,5 @@
 {
+ "startup_measurement_688b3466":{"status":"COMPLETED_LOCAL","product":"688b3466","cold":true,"reopen":true,"linuxAssisted":[4,4],"windowsWaiting":true},
  "windows_688b3466":{"status":"INTERNAL_CANDIDATE","product":"688b3466","windowsRun":52625354634,"windowsSteps":25,"windowsSignedFiles":15,"windowsTextRestored":10,"localRegression":[755,755],"initialLocalRegression":[754,755],"hostedRegressionMissingDraft":{"linux":[753,755],"windows":[735,737]},"hostMerged":false,"productionRelease":false},
  "recipient_and_disclosure_688b":{"status":"COMPLETED_LOCAL","scope":"signed synthetic receivers, comparison, WebRTC data channel trial","product":"688b3466","verifiedDownloads":15,"restored":10,"fullRegressionFirst":[754,755],"publicRelease":false},
  "agency_crlf":{"status":"COMPLETED_LOCAL","product":"688b3466","firstWindows":52624441168,"checkoutByteIdentical":true,"repeatExact":5,"changesToProduct":false},

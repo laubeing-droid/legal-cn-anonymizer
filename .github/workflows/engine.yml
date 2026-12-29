@@ -177,7 +177,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           $session = Get-Content -Raw (Join-Path $env:LCA_BUILD_ROOT "prod-windows-portable-session.json") | ConvertFrom-Json
-          & (Join-Path $session.portable 'node.exe') ../../docs/field-trials/desktop/machine/check.mjs --root $session.portable --out $env:RUNNER_TEMP
+          & (Join-Path $session.portable 'node.exe') ../../docs/field-trials/desktop/machine/check.mjs --root $session.portable --out $env:RUNNER_TEMP --compare-start
       - name: Test Windows clipboard on a separate window station
         if: ${{ !cancelled() && runner.os == 'Windows' }}
         shell: powershell

@@ -25,3 +25,5 @@ process.cpuMs 为随包 Node 进程及其线程的用户与内核时间总和。
 ```powershell
 & (Join-Path $root 'node.exe') ../../docs/field-trials/desktop/machine/check.mjs --root $root --out $env:RUNNER_TEMP
 ```
+
+加 `--compare-start` 会在同一临时空库退出并重开工作台，分别记录首次设置和再次检查权限的等待。仅在复验工具启动的子进程里计时。Windows 的 powershellMs 是 Node 同步等待系统 PowerShell 的时长，含启动和权限处理，不能解释为 CPU 耗时。preloadMs、firstWorkerMs 和 firstReplyMs 为进程内相对时刻，分别是开始计量、创建首个工作线程和收到它的首条消息。PDF 的首线程可能负责读取页面，不能将其等待直接当成模型推理时间。panelMs 和 firstReviewMs 由外层工具从启动前起算，记录收到本机面板地址和读取首次状态的时刻。不采集子进程参数、消息、地址和环境内容。

@@ -1,5 +1,7 @@
 # S0–S12 construction status
 
+[单件等待定位](../field-trials/desktop/machine/README.md) · 用复验工具分别记录空库初次设置、重开、工作线程与首个可复核状态。云机对照两组均 4/4，TXT 与 PDF 字节一致，DOCX 解包各项相等。未更改产品或权限判断。
+
 [Windows 桌面 688b3466 验收与十二票](../field-trials/desktop/agency/README.md) · 托管 Windows 25 步和三批 15 件通过。云机带独立底稿 755/755。托管回归仍缺底稿，两端各 2 项失败。并发导出首轮失败未查明，实机低配及完整宿主待验。
 
 [新批次实际收件、同机对照和披露](../field-trials/desktop/agency/README.md) · 688b3466 的 5 份代收和 5 份折行均逐字复开及还原，租赁项目 28 → 24 次确认。隔离 WebRTC 中途换人及重连，两项旧状态均未误投。并发回归首试 754/755，失败单独记录。
