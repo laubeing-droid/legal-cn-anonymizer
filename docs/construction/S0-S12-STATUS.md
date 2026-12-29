@@ -1,6 +1,6 @@
 # S0–S12 construction status
 
-续作待整包验收。已对照 [Office 嵌图与跨格机构](../field-trials/desktop/office-next/README.md) 和 [Juscite 剪贴板附件](../field-trials/host/README.md)，合并重叠的模型复扫，加入项目签署记录换机。仅构建 Windows x64。
+[35c59d80 Windows 托管验收](https://github.com/laubeing-droid/legal-cn-anonymizer/actions/runs/52580410623)通过。云端带私有草稿回归 724/724，托管仍各缺两项。独立十篇[首轮](../field-trials/desktop/follow-on/blind/first.jsonl)漏了一个未带标签的分组手机号，多遮 5 字。续作修正分组号码与文书姓名、机构边界，待整包验收。已对照 [Office 嵌图与跨格机构](../field-trials/desktop/office-next/README.md) 和 [Juscite 剪贴板附件](../field-trials/host/README.md)，合并重叠的模型复扫，加入项目签署记录换机。仅构建 Windows x64。
 
 上轮仅交付 Windows x64 内部候选 d37ee073，已保留旧网页及 Linux 发行物。[安装、原生窗口、签署下载、重开、卸载、MCP、DSH](https://github.com/laubeing-droid/legal-cn-anonymizer/actions/runs/52573528358)在 Windows 托管机通过。带业主草稿的云端 Linux 完整回归 717/717，托管两端仍各缺该文件两项。交付的交叉编译包已独立解出比对，[交付引擎两核同机对照](../field-trials/desktop/evidence/paired-final.json)有快有慢，仍需实体低配机验收。早期失败、实际副本、各票的限制和宿主接驳范围见[本轮记录](../field-trials/desktop/README.md)。
 

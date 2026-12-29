@@ -335,6 +335,18 @@ export async function runNerPipeline(
   });
   const spans = dedupeLongest(pure);
 
+  // Keep the verb in “原告…诉…纠纷”. Require a second independent
+  // occurrence of exactly the shorter name, rather than trimming every 诉.
+  if (!regions && spans.some(s => s.type === "PER" && text[s.end - 1] === "诉")) {
+    const names = new Set(spans.filter(s => s.type === "PER").map(s => text.slice(s.start, s.end)));
+    for (const [i, s] of spans.entries()) {
+      if (s.type !== "PER" || text[s.end - 1] !== "诉" || s.end - s.start < 3) continue;
+      if (/(?:原告|上诉人|起诉人)$/.test(text.slice(Math.max(0, s.start - 4), s.start)) &&
+          /^[\p{Script=Han}]{2,16}纠纷(?:一案|案|[，。；])/u.test(text.slice(s.end, s.end + 20)) &&
+          names.has(text.slice(s.start, s.end - 1))) spans[i] = { ...s, end: s.end - 1 };
+    }
+  }
+
   const meta: NerPipelineMeta = {
     modelSource: ctx.modelSource,
     modelReleaseTag: ctx.modelReleaseTag,

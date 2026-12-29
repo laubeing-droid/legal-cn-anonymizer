@@ -9,8 +9,9 @@ const proper = String.raw`[A-Z][a-zA-Z'’-]{1,30}(?:[ \t]+[A-Z][a-zA-Z'’-]{1,
 const cues: readonly [string, string, RegExp][] = [
   // Mail display name and address are separate fields.
   ["name", "person.mailbox", new RegExp(String.raw`(?:^|[\s,;、，；：:“”"「（(])(${person})[”"」]?[ \t]*[<＜][^@\s<>＜＞]+@[^@\s<>＜＞]+[>＞]`, "dgu")],
-  // A labelled contact in 3-4-4 format, including narrow nonbreaking spaces.
-  ["phone", "phone.grouped", /(?:短信(?:接收|通知)?号码?|接收号码?|联系号码?|联系手机|联系方式|电话|手机)[\p{Zs}\t:：为是]*([1１][3-9３-９][\d０-９][\p{Zs}\u200b-]{1,3}[\d０-９]{4}[\p{Zs}\u200b-]{1,3}[\d０-９]{4})(?![\d０-９]|[\p{Zs}]*[元万亿])/dgu],
+  // A complete mobile number may be sent in chat without a field label.
+  // Only a single line of three groups counts. Tabs separate table cells.
+  ["phone", "phone.grouped", /(?<![\d０-９A-Za-z])([1１][3-9３-９][\d０-９][\p{Zs}\u200b-]{1,3}[\d０-９]{4}[\p{Zs}\u200b-]{1,3}[\d０-９]{4})(?![\d０-９A-Za-z])/dgu],
   // Continue four-digit groups only within a labelled field.
   ["bank_account", "bank.grouped", /[账帐][\p{Zs}]{0,3}号(?:码)?[\p{Zs}:：为是]*([\d０-９]{4}(?:(?:[\p{Zs}\u200b-]{1,3}|\r?\n[\p{Zs}]{0,4})[\d０-９]{4}){1,7}(?:[\p{Zs}\u200b-]{1,3}[\d０-９]{1,3})?)(?=$|[，。；、,;）)\r\n\t]|[\p{Zs}]+(?![\p{Zs}\d０-９元万亿年月日]))/dgu],
   // Explicit contract fields and hand-off verbs. Keep the role, case
@@ -50,6 +51,14 @@ export function contextualCandidates(text: string, canon: Canon): RuleSpan[] {
     for (const match of text.matchAll(re)) {
       const [start, end] = match.indices![1]!;
       const value = text.slice(start, end);
+      if (id === "phone.grouped") {
+        const left = text.slice(Math.max(0, start - 20), start);
+        const right = text.slice(end, end + 16);
+        if (/(?:金额|价款|人民币|总计|合计|案号|编号|[¥￥])[\p{Zs}：:为]*$/u.test(left) ||
+            /^[\p{Zs}]*(?:[元万亿圆]|[.．-][\d０-９])/u.test(right)) continue;
+        if (!/(?:号码?|联系方式|电话|手机)[\p{Zs}\t:：为是]*$/u.test(left) &&
+            (/[\d０-９-][\p{Zs}]*$/u.test(left) || /^[\p{Zs}]+[\d０-９]/u.test(right))) continue;
+      }
       if (id === "bank.grouped") {
         const digits = value.replace(/[^\d０-９]/gu, "").length;
         if (digits < 9 || digits > 32 || value.indexOf("\n") !== value.lastIndexOf("\n")) continue;

@@ -113,6 +113,10 @@ test("preserve legal clauses only when the institution spans agree", () => {
     }),
   }).filter(x => x.ruleId === "org.suffix.cn").map(x => s.slice(x.start, x.end));
   const a = "嘉岛港务有限公司", b = "云池食品有限公司";
+  assert.deepEqual(firms("对" + a + "提交的补充意见，予以采纳。", [a]), [a]);
+  assert.deepEqual(firms("曾在" + a + "任职。", [a]), [a]);
+  const firm = "星帆律师事务所";
+  assert.deepEqual(firms(firm + "受" + a + "（下称“嘉岛”）委托。", [firm,a]), [a]);
   assert.deepEqual(firms(a + "与" + b + "签约。", [a, b]), [a, b]);
   assert.deepEqual(firms("双方一致同意由" + a + "向" + b + "支付货款。", [a,b]), [a,b]);
   assert.deepEqual(firms("原告委托" + a + "代为接收货物。", [a]), [a]);
@@ -120,7 +124,7 @@ test("preserve legal clauses only when the institution spans agree", () => {
   for (const s of ["接受" + a + "的委托", "我在" + a + "工作", "2026年2月9日向" + a + "支付960元", "买入" + a + "的股票"]) {
     assert.deepEqual(firms(s, [a]), [a]);
   }
-  for (const p of ["通过", "致", "和", "向", "由", "受"]) {
+  for (const p of ["通过", "致", "和", "向", "由", "受", "对", "曾在"]) {
     assert.deepEqual(firms(p + a + "运营。", [a]), [p + a]);
     assert.deepEqual(firms(p + a + "：", [p + a]), [p + a]);
   }

@@ -158,9 +158,11 @@ export function scanCanon(
         // A separately recognized law firm is dispositioned by its own
         // rule. Keep the company matcher out of the prior firm's text.
         const company = starts.get(end);
-        if (company && company > start + 5 && starts.has(company - 2) &&
-            text.slice(start, company).endsWith("律师事务所接受") &&
-            text.startsWith("的委托", end)) start = company - 2;
+        if (company && company > start + 5) {
+          const mandate = /律师事务所(接受|受)$/.exec(text.slice(start, company));
+          if (mandate && starts.has(company - mandate[1]!.length) &&
+              /^(?:[（(](?:下称|简称|以下简称)[^()（）\r\n]{1,24}[)）])?的?委托/.test(text.slice(end,end+40))) start = company;
+        }
         // A greedy suffix match can swallow both parties. Require separate
         // NER evidence and two complete company forms before splitting.
         const second = starts.get(end);

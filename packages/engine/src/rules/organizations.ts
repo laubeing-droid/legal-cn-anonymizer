@@ -10,6 +10,8 @@ export function companyClauseStart(text: string, start: number, end: number, pro
   const prefix = text.slice(start, proposed);
   const before = text.slice(Math.max(0, start - 12), start);
   const after = text.slice(end, end + 10);
+  if (prefix === "对" && /^(?:要求|主张|提出|提交|申请|出具)/.test(after)) return proposed;
+  if (prefix === "曾在" && /^(?:工作|任职|负责|就职|担任|从事)/.test(after)) return proposed;
   // The model can propose only the tail of the recipient. Remove the
   // deadline clause but keep every character of the company in scope.
   if (prefix.startsWith("日前向") && /\d{1,2}月\d{1,2}$/.test(before) &&

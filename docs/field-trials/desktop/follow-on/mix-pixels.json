@@ -1,0 +1,48 @@
+{
+  "outputSha256": "d10dca4f294c546887aa987b5f5259118d2fb2825ec0fe8b5bce91554b017fdf",
+  "dpi": 216,
+  "regions": [
+    {
+      "page": 1,
+      "index": 1,
+      "darkSourcePixels": 1790,
+      "nonBlackAtSourceInk": 0
+    },
+    {
+      "page": 1,
+      "index": 2,
+      "darkSourcePixels": 6108,
+      "nonBlackAtSourceInk": 0
+    },
+    {
+      "page": 1,
+      "index": 3,
+      "darkSourcePixels": 5837,
+      "nonBlackAtSourceInk": 0
+    },
+    {
+      "page": 2,
+      "index": 1,
+      "darkSourcePixels": 2266,
+      "nonBlackAtSourceInk": 0
+    },
+    {
+      "page": 2,
+      "index": 2,
+      "darkSourcePixels": 7145,
+      "nonBlackAtSourceInk": 0
+    },
+    {
+      "page": 2,
+      "index": 3,
+      "darkSourcePixels": 2166,
+      "nonBlackAtSourceInk": 0
+    },
+    {
+      "page": 2,
+      "index": 4,
+      "darkSourcePixels": 7363,
+      "nonBlackAtSourceInk": 0
+    }
+  ]
+}

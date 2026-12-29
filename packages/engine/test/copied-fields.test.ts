@@ -39,3 +39,17 @@ test("grouped contacts and accounts stay in their own fields across narrow space
     assert.ok(!fields(text).some(h => h.type === "bank_account" || h.type === "phone"));
   }
 });
+
+test("a standalone number in a message stays distinct from amounts and adjoining fields", () => {
+  for (const number of ["137 0000 0000", "１３７　００００　００００", "137\u200b0000\u200b0000"]) {
+    const text = "还是" + number + "。另付 520 元。";
+    const matches = fields(text).filter(h => h.type === "phone");
+    assert.deepEqual(matches.map(m => text.slice(m.start, m.end)), [number]);
+  }
+  assert.ok(fields("改拨137 0000 0000，2026年生效").some(h => h.type === "phone"));
+  for (const text of ["总计 137 0000 0000", "案号：137 0000 0000", "预付137 0000 0000.50元",
+    "编号 137 0000 0000", "137\t0000\t0000", "137 0000\n0000", "137 0000 0000 万元",
+    "137 0000 0000 4567", "A137 0000 0000Z"]) {
+    assert.ok(!fields(text).some(h => h.type === "phone"));
+  }
+});

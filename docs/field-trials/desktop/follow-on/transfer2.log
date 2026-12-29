@@ -1,0 +1,6 @@
+{"stage": "signed", "steps": 3, "ms": 8351}
+{"stage": "signed", "steps": 3, "ms": 10937}
+{"stage": "signed", "steps": 3, "ms": 23795}
+{"stage": "signed", "steps": 3, "ms": 33361}
+{"sameProject": true, "differentRecipients": true, "differentProjects": true, "restored": true, "originalUnchanged": true, "external": 0, "zipEntries": 2, "sha256": "738e8fdfe8882d6b80e60ccfdaaf16a1b7d0c490c1a0e886c21dbf3c1664506e"}
+{"projectRecords": 3, "recipients": 2, "retired": 1, "foreignProjectIncluded": false, "wrongPasswordRejected": true, "truncatedRejected": true, "reopenedEqual": 3, "restoredEqual": 3, "activeDownloads": 0, "external": 0, "bytes": 23638, "backupMs": 193, "recoverMs": 679}
