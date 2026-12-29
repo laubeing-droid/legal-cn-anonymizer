@@ -1,3 +1,4 @@
+import { includeSplitOrganizations, splitOrganizationFields } from '../writeback/xlsx-split.ts';
 import { crossCellTerms, includeCellTerms, unprotectedCellTerms } from '../rules/cells.ts';
 import { regionIndexAt } from '../ner/segment.ts';
 import JSZip from 'jszip';
@@ -208,6 +209,8 @@ export async function prepareDocumentReview(input: Uint8Array, engine: Engine, l
  let detect:((runDetect:(text:string,options?:DetectTextOptions)=>Promise<DetectResult>)=>Promise<DetectResult>)|undefined;
  const crossTerms=format==='xlsx'?crossCellTerms(fragments,engine.mandatoryTerms??[]):[];
  if(format==='xlsx') {
+  const splitFields=splitOrganizationFields(fragments);
+  const includeFields=(spans:DetectResult['spans'])=>includeSplitOrganizations(includeCellTerms(spans,crossTerms),splitFields);
   const repByText=new Map<string,{repStart:number;repEnd:number;occurrences:{start:number;end:number}[]}>();
   let rep='';
   for(const fragment of fragments){
@@ -231,7 +234,7 @@ export async function prepareDocumentReview(input: Uint8Array, engine: Engine, l
     const target=representatives[regionIndexAt(regions,span.start)];
     if(!target || span.end>target.repEnd) {
      const full=await runDetect(text);
-     return {...full,spans:includeCellTerms(full.spans.sort((a,b)=>a.start-b.start),crossTerms)};
+     return {...full,spans:includeFields(full.spans.sort((a,b)=>a.start-b.start))};
     }
     for(const occurrence of target.occurrences){
      const delta=occurrence.start-target.repStart;
@@ -240,7 +243,7 @@ export async function prepareDocumentReview(input: Uint8Array, engine: Engine, l
     }
    }
    spans.sort((a,b)=>a.start-b.start);
-   return {...result,spans:includeCellTerms(spans,crossTerms)};
+   return {...result,spans:includeFields(spans)};
   };
  }
  return {text,...(images!==undefined?{images}:{}),...(detect!==undefined?{detect}:{}),...{headings:fragments.map(fragment=>({start:fragment.start-fragment.heading.length,end:fragment.start}))},async render(plan:RenderPlan){

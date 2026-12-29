@@ -165,7 +165,7 @@ export function scanCanon(
         // NER evidence and two complete company forms before splitting.
         const second = starts.get(end);
         if (second && second > start + 6 && end - second >= 6 &&
-            /有限(?:责任)?公司[与及和或]$/.test(text.slice(start, second)) &&
+            /有限(?:责任)?公司[与及和或向]$/.test(text.slice(start, second)) &&
             starts.has(second - 1) && starts.get(second - 1)! >= start) {
           end = second - 1;
           rule.re.lastIndex = second;

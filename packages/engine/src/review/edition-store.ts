@@ -13,7 +13,7 @@ import {
 } from "./approval.ts";
 import { reviewEventsPath } from "./archive.ts";
 import { edition, editionHash, plain, ruleBytes, sha, uuid, type Edition } from "./edition.ts";
-import { personalBackup, readPersonalBackup } from "./studio-backup.ts";
+import { backupRecords, maxSize, readBackupRecords, type PersonalParts } from "./studio-backup.ts";
 
 export type State =
   "checking" | "paused" | "queued" | "processing" | "review" | "done" | "failed" | "invalid";
@@ -206,7 +206,7 @@ export function editionStore(root: string) {
     }
     if (!readdirSync(checked(id)).length) rmdirSync(checked(id));
   }
-  function backup(job: Job, password: string) {
+  function backupParts(job: Job): PersonalParts {
     const { input, output, approval } = verified(job);
     const record: PersonalRecord = job.archivedId
       ? JSON.parse(readFileSync(checked(job.id, "archive.json"), "utf8"))
@@ -218,14 +218,46 @@ export function editionStore(root: string) {
     const hash = tableDigest(approval);
     const bytes = hash ? readFileSync(ledgerPath(job)) : Buffer.alloc(0);
     if ((hash && hash !== sha(bytes)) || (!hash && plain.has(job.ext))) throw new Error("backup_table");
-    return personalBackup([Buffer.from(JSON.stringify(record)), input, output, bytes], password);
+    return [Buffer.from(JSON.stringify(record)), input, output, bytes];
   }
-  async function recover(file: Buffer, password: string): Promise<Job> {
-    const [data, input, output, bytes] = await readPersonalBackup(file, password);
+  function backup(items: Job[], password: string) {
+    let size = 0;
+    const records = items.map(job => {
+      if (size + job.size > maxSize) throw new Error("backup_size");
+      const parts = backupParts(job);
+      for (const part of parts) size += part.length;
+      if (size > maxSize) throw new Error("backup_size");
+      return parts;
+    });
+    return backupRecords(records, password);
+  }
+
+  function checkRecord([data, input, output, bytes]: PersonalParts) {
     const record: PersonalRecord = JSON.parse(decode(data));
     const item = verifyPersonalRecord(record, input, output);
     const hash = tableDigest(record.approval);
     if (hash ? hash !== sha(bytes) : bytes.length || plain.has(item.ext)) throw new Error("backup_table");
+    return { item, record, data, input, output, bytes, hash };
+  }
+
+  async function recover(file: Buffer, password: string): Promise<Job[]> {
+    const records = (await readBackupRecords(file, password)).map(checkRecord);
+    const seed = records[0]!.item.project?.seed;
+    if (records.length > 1 && (!seed || records.some(r => r.item.project?.seed !== seed)
+        || new Set(records.map(r => r.item.id)).size !== records.length)) throw new Error("backup_project");
+    // Verify every signature before writing. On an ordinary write error
+    // remove only the new archive directories from this operation.
+    const created: Job[] = [];
+    try {
+      for (const r of records) created.push(importHistory(r));
+      return created;
+    } catch (error) {
+      for (const j of created) purge(j);
+      throw error;
+    }
+  }
+
+  function importHistory({ item, record, data, input, output, bytes, hash }: ReturnType<typeof checkRecord>): Job {
     // A different local directory, no ability to impersonate the old signer.
     // The original matter ID remains inside the archived signed record only.
     const job: Job = {

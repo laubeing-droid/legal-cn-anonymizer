@@ -23,7 +23,7 @@ import {
   validateName,
 } from "./edition.ts";
 import { editionStore, outputExt, decode, type Job } from "./edition-store.ts";
-import { backupLimit } from "./studio-backup.ts";
+import { backupLimit, maxRecords } from "./studio-backup.ts";
 
 const token = () => randomBytes(32).toString("hex");
 const projectRef = (job: Job) => job.project && sha(job.project.seed);
@@ -251,8 +251,8 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
         const cut = payload.indexOf(10);
         if (cut < 1 || cut > 512) return reply(400, {});
         const recovered = await store.recover(payload.subarray(cut + 1), decode(payload.subarray(0, cut)));
-        jobs.set(recovered.id, recovered);
-        return reply(201, { id: recovered.id });
+        for (const item of recovered) jobs.set(item.id, item);
+        return reply(201, { id: recovered[0]!.id, count: recovered.length, ids: recovered.map(j => j.id) });
       } catch {
         return reply(422, { reason: "backup" });
       } finally {
@@ -419,13 +419,32 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
       return reply(200, {});
     }
     if (job.state !== "done" || job.hidden) return reply(409, {});
-    if (action === "backup") {
+    if (action === "backup" || action === "project-backup") {
       if (transferring) return reply(409, {});
       transferring = true;
       try {
-        const password = decode(await read(req, 512));
-        if (job.hidden || !jobs.has(id)) return reply(409, {});
-        for await (const part of store.backup(job, password)) {
+        const payload = decode(await read(req, action === "backup" ? 512 : 16000));
+        const items: Job[] = [job];
+        let password = payload;
+        if (action === "project-backup") {
+          const request = JSON.parse(payload);
+          const ids = request.ids;
+          if (!Array.isArray(ids) || !ids.includes(job.id) || new Set(ids).size !== ids.length ||
+              typeof request.password !== "string" || !job.project) return reply(400, {});
+          if (ids.length > maxRecords) return reply(413, {reason:"large_backup"});
+          password = request.password;
+          // Never add newly signed files that the user did not see.
+          const selection = new Set(ids);
+          for (const j of jobs.values()) {
+            if (j.project?.seed !== job.project.seed || j.hidden || j.archivedId || j.state !== "done") continue;
+            if (!selection.delete(j.id)) return reply(409, {reason:"project_changed"});
+            if (j !== job) items.push(j);
+          }
+          if (selection.size) return reply(409, {reason:"project_changed"});
+        }
+        if (items.some(j => j.hidden || jobs.get(j.id) !== j || existsSync(checked(j.id,"hidden"))))
+          return reply(409, {});
+        for await (const part of store.backup(items, password)) {
           if (res.destroyed) return;
           if (!res.headersSent)
             res.writeHead(200, {
@@ -448,8 +467,9 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
           }
         }
         res.end();
-      } catch {
+      } catch (error) {
         if (res.headersSent) res.destroy();
+        else if (error instanceof Error && error.message === "backup_size") reply(413, {reason:"large_backup"});
         else reply(422, { reason: "backup" });
       } finally {
         transferring = false;

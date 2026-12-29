@@ -3,8 +3,10 @@
 在 `packages/engine` 下使用 Python 3.10 或更新版本。准备好尚未运行过的 Windows x64 程序目录。它应直接包含 `node.exe`、`app`、`models` 和 `PORTABLE.json`。构建会原地添加宿主、加载器、许可和组件信息。安装包输出路径须位于该目录外。
 
 ```sh
-python tools/desktop/build.py --portable "$PORTABLE" --out "$INSTALLER"
+python tools/desktop/build.py --portable "$PORTABLE" --out "$INSTALLER" --desktop-zip "$ZIP"
 ```
+
+`--desktop-zip` 可选。它将同一份含 LCA.exe 的桌面程序写入指定 ZIP。先前由 build-windows-portable.ts 单独生成的命令行压缩包不含桌面宿主。
 
 如需在压缩便携包前加入宿主，先执行 `--host-only`，随后执行 `--installer-only`。这两个步骤使用同一份程序目录。
 

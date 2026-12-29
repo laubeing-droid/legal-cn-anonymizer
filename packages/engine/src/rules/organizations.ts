@@ -10,6 +10,15 @@ export function companyClauseStart(text: string, start: number, end: number, pro
   const prefix = text.slice(start, proposed);
   const before = text.slice(Math.max(0, start - 12), start);
   const after = text.slice(end, end + 10);
+  // The model can propose only the tail of the recipient. Remove the
+  // deadline clause but keep every character of the company in scope.
+  if (prefix.startsWith("日前向") && /\d{1,2}月\d{1,2}$/.test(before) &&
+      /^(?:支付|移交|提交|交付|返还)/.test(after)) return start + 3;
+  if (/^(?:双方|各方)一致(?:同意|约定|决定)由$/.test(prefix)) return proposed;
+  if (prefix === "向" && /(?:有限公司|有限责任公司)$/.test(before) &&
+      /^(?:支付|移交|提交|交付|返还|赔偿|清偿)/.test(after)) return proposed;
+  if (prefix === "委托" && /(?:原告|被告|申请人|委托人|[甲乙丙丁]方)$/.test(before) &&
+      /^(?:代为|办理|负责|代理)/.test(after)) return proposed;
   if (/^(?:被执行人|申请执行人|执行申请人|托运人|承运人|收货人|发货人|出租人|承租人|买受人|出卖人)$/.test(prefix)) return proposed;
   if (/^请(?:冻结|扣留|查封)应?付给$/.test(prefix) && after.startsWith("的")) return proposed;
   if (/^(?:经|后经)$/.test(prefix) && /^(?:与|回复|审核|确认|转交|同意|批准|核实)/.test(after)) return proposed;

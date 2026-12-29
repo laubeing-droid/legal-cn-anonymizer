@@ -16,6 +16,7 @@ import {
 } from "../src/ner/pipeline.ts";
 import {
   boundaryNeighborhoodWindows,
+  packRescanWindows,
   sentenceBoundaryOffsets,
   splitOverlong,
   splitSentences,
@@ -251,6 +252,26 @@ test("ner segmenter: clustered boundaries share one window (containment dedupe)"
     boundaries,
   );
   assert.ok(windows.length < boundaries.length, `windows=${windows.length} boundaries=${boundaries.length}`);
+});
+
+test("dense rescans keep every neighborhood whole without crossing gaps or spreadsheet cells", () => {
+  const paragraph = "履行期限。\n交接清单。\n".repeat(26);
+  const text = paragraph + "单元格之间的定位信息" + paragraph;
+  const regions = [{start:0,end:paragraph.length},{start:text.length-paragraph.length,end:text.length}];
+  const windows = boundaryNeighborhoodWindows(text, 510, 120, sentenceBoundaryOffsets(text), regions);
+  const original = structuredClone(windows);
+  const packed = packRescanWindows(text, windows);
+  assert.ok(packed.length < windows.length);
+  assert.deepEqual(windows, original);
+  for (const w of windows) assert.ok(packed.some(p => p.start <= w.start && p.end >= w.end));
+  for (const p of packed) {
+    assert.ok(regions.some(r => r.start <= p.start && p.end <= r.end));
+    assert.equal(p.text, text.slice(p.start, p.end));
+    assert.ok(p.text.length <= BUDGET_TOKENS);
+  }
+  const hangul = "각".repeat(220);
+  const cuts = boundaryNeighborhoodWindows(hangul, 510, 120, [60,120]);
+  assert.deepEqual(packRescanWindows(hangul, cuts), cuts);
 });
 
 test("ner purity gate: rejects mis-spans, keeps legitimate surfaces", () => {

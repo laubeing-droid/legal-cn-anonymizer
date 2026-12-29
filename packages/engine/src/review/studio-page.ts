@@ -41,6 +41,8 @@ details{margin-top:12px}details summary{padding:4px;border:none}details label{di
 #packList{max-height:38vh;overflow:auto;margin:12px 0}
 #packList label{padding:8px;background:var(--fill);border-radius:6px;overflow-wrap:anywhere}
 #packList input{margin-right:10px}
+#backupItems{max-height:22vh;overflow:auto;overflow-wrap:anywhere;margin:12px 0;padding-left:24px}
+#backupItems li{padding:3px 0}
 fieldset{padding:0;border:none;min-width:0}
 legend,.caption{font-weight:600;padding:0}
 .choice{gap:4px;padding:4px;background:var(--fill);border-radius:9px;margin:8px 0 18px}
@@ -162,6 +164,7 @@ ${familyStyle}
 <dialog id="management" aria-labelledby="managementTitle"><h2 id="managementTitle">管理这份材料</h2><p id="selection"></p><div id="options" class="actions"></div><div class="actions"><button data-close>返回</button></div></dialog>
 <dialog id="transfer" aria-labelledby="transferTitle"><h2 id="transferTitle"></h2>
 <p id="transferHint"></p>
+<ol id="backupItems" aria-label="将备份的签署记录" hidden tabindex="0"></ol>
 <label id="backupLabel">个人备份文件<input type="file" id="backup" accept=".lcab"></label>
 <label>备份密码<input id="password" type="password" autocomplete="off" placeholder="至少 10 个字符" maxlength="128"></label>
 <label id="passwordLabel">再输入一次<input id="repeat" type="password" autocomplete="off" maxlength="128"></label>
@@ -182,6 +185,8 @@ async function api(path,body="",headers={}){
   const detail=await res.json().catch(()=>({}));
   if(detail.reason==="wrong_copy")throw Error("这段文字与另一条记录完全相同，请在正确的记录中使用原副本还原。");
   if(detail.reason==="backup")throw Error("密码不正确或备份资料不完整。请检查密码和所选文件。");
+  if(detail.reason==="large_backup")throw Error("项目超过 250 份或备份内容超过 384 MiB。请从各份材料的“更多”逐份备份。");
+  if(detail.reason==="project_changed")throw Error("项目记录已变化，请关闭后重新选择要备份的项目。");
   if(detail.reason==="large_bundle")throw Error("副本合计超过 128 MB，请分两次打包，或逐个下载。");
   throw Error(({403:"此页面已过期，请从本机重新打开工作台。",415:"格式不支持，请转换为上列文件类型。",413:"请选择非空文件，每份最多 128 MB。",409:"文件正在处理、已停用或签名不匹配。请检查当前状态。",412:"代号表缺失或与签署时不一致。请核对备份，未还原文字。",422:"无法读取。请检查文件、文字编码或指定的词条。纯文本需使用 UTF-8。"})[res.status]||"操作未完成，请重新打开工作台。");
  }
@@ -225,6 +230,7 @@ async function manage(j){
  if(j.state==="done"){
   if(!j.retired)option("更换原件",()=>newEdition(j,true));
   option("个人加密备份",()=>transfer(j));
+  if(j.projectRef&&!j.archivedId)option("备份项目签署记录",()=>transfer(j,true));
   if(!j.retired)option("停用此副本",async()=>{
    if(!confirm("停用后只保留历史查看和个人取回，不再作为当前副本领取。已发出的文件无法收回。确定停用？"))return;
    await api("retire/"+j.id);await refresh();toast("已停用，可在“已停用与历史”中查找。");
@@ -308,6 +314,7 @@ function render(){
   if(scope==="hidden"?!j.hidden:j.hidden)continue;
   if(scope==="history"&&!j.retired)continue;
   if(["AI","同事","对方"].includes(scope)&&(j.legacy||j.retired||j.recipient!==scope))continue;
+  if(scope==="restored"&&!restoredIds.has(j.id))continue;
   if(![j.name,j.id,j.sourceId,j.projectName||""].some(v=>v.toLowerCase().includes(filter)))continue;
   if(j.state==="review"&&!j.hidden&&!j.retired)next=j;
   const row=node("article","row",""),desc=node("div","desc",""),actions=node("div","actions","");
@@ -454,10 +461,22 @@ $("newEdition").onclick=async()=>{
  }catch(e){$("editionError").textContent=e.message}finally{b.disabled=false}
 };
 $("edition").onclose=()=>{$("required").value="";$("replacement").value=""};
-function transfer(j){
+let projectBackupIds;
+const restoredIds=new Set();
+function transfer(j,project=false){
  target=j;
+ projectBackupIds=null;
+ const list=$("backupItems");list.replaceChildren();list.hidden=!project;
  $("transferTitle").textContent=j?"个人加密备份":"从个人备份恢复";
  $("transferHint").textContent=j?j.name+" · "+caption(j)+"。包含原件、签署副本、必要代号表和验证资料，不含签署私钥。只给自己保存。请把密码分开保管，遗失后无法找回。":"仅打开您本人的 .lcab 备份。资料只在本机作为历史记录打开，不覆盖现有文件，不会重新启用旧资料。";
+ if(project){
+  const records=jobs.filter(x=>x.projectRef===j.projectRef&&!x.archivedId&&!x.hidden);
+  const signed=records.filter(x=>x.state==="done");
+  projectBackupIds=signed.map(x=>x.id);
+  $("transferTitle").textContent="备份项目签署记录";
+  $("transferHint").textContent=j.projectName+" · "+signed.length+" 份，包含各接收方、已停用版本、原件及代号表。仅供本人保管，切勿外发。"+(records.length>signed.length?"另有 "+(records.length-signed.length)+" 份未签署或未通过核验，未包含。":"")+"不含已移除、换机历史或签署私钥。密码遗失后无法找回。";
+  for(const x of signed)list.append(node("li","",x.name+" · "+destination(x)+" · 第 "+x.revision+" 版 · "+x.id.slice(0,8)+(x.retired?" · 已停用":"")));
+ }
  $("backupLabel").hidden=!!j;$("passwordLabel").hidden=!j;
  $("transferGo").textContent=j?"加密并下载":"恢复到本机";
  $("transferStatus").textContent="";$("transfer").showModal();
@@ -471,15 +490,21 @@ $("transferGo").onclick=async()=>{
   if(!target&&!$("backup").files.length)throw Error("请选择自己的 .lcab 备份。");
   b.disabled=true;$("transferStatus").textContent=target?"正在本机加密…":"正在解密并核验签署资料…";
   if(target){
-   const j=target,blob=await (await api("backup/"+j.id,pwd)).blob();
+   const j=target,ids=projectBackupIds;
+   const blob=await (ids?await api("project-backup/"+j.id,JSON.stringify({ids,password:pwd})):await api("backup/"+j.id,pwd)).blob();
    if(!$("transfer").open)return;
-   fileSave(blob,"本人私密备份-"+j.id.slice(0,8)+".lcab");
+   fileSave(blob,(ids?"本人私密项目备份-"+ids.length+"份-":"本人私密备份-")+j.id.slice(0,8)+".lcab");
   }else{
    const recovered=await (await api("recover",new Blob([pwd+"\n",$("backup").files[0]]))).json();
-   $("scope").value="history";$("filter").value=recovered.id.slice(0,8);await refresh();render();
-   toast("已恢复至历史记录。请取回原件并核对，不会自动启用旧副本。");
+   restoredIds.clear();
+   for(const id of recovered.ids)restoredIds.add(id);
+   const scope=$("scope");
+   if(!scope.querySelector('option[value="restored"]'))scope.add(new Option("刚刚恢复","restored"));
+   scope.value="restored";$("filter").value="";await refresh();render();
+   toast("已恢复至历史记录，共 "+recovered.count+" 份。请取回原件并核对，不会自动启用旧副本。");
   }
   $("transfer").close();
+  if(!target)$("scope").focus();
  }catch(e){$("transferStatus").textContent=e.message}finally{b.disabled=false}
 };
 $("recover").onclick=()=>transfer(null);

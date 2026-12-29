@@ -140,6 +140,28 @@ export function splitOverlong(
 // Named constant on purpose: the ruling makes it an adjustable knob.
 export const RESCAN_NEIGHBORHOOD_CHARS = 120;
 
+// Pack only overlapping neighborhoods. Every original window remains whole,
+// and disjoint spreadsheet fields or unscanned gaps cannot be bridged.
+export function packRescanWindows(text: string, windows: Segment[]): Segment[] {
+  const packed: Segment[] = [];
+  const width = RESCAN_NEIGHBORHOOD_CHARS;
+  for (const window of windows) {
+    const last = packed.at(-1);
+    if (last && last.end - window.start >= width / 2 && window.end - last.start <= 2 * width) {
+      const merged = text.slice(last.start, window.end);
+      // WordPiece uses NFD. Keep the original contexts if normalization
+      // might exceed the model budget (for instance, Hangul syllables).
+      if (merged.normalize("NFD").length <= BUDGET_TOKENS) {
+        last.end = window.end;
+        last.text = merged;
+        continue;
+      }
+    }
+    packed.push({ ...window });
+  }
+  return packed;
+}
+
 // Sentence delimiter offsets (the delimiter attaches to the sentence it ends).
 // Overlong-sentence cuts and declared page seams are added by the caller.
 export function sentenceBoundaryOffsets(text: string): number[] {

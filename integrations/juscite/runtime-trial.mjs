@@ -20,6 +20,7 @@ const run = (file) => import(pathToFileURL(host + '/runtime/dist/' + file + '.js
 const fail = () => {
   throw Error('scope_not_current');
 };
+const screenshots = process.env.LCA_SCREENSHOT_TRIAL === '1';
 const questions = ['按日期梳理', '继续'];
 if (process.env.LCA_TRIAL_MODE === 'child') {
   const { startReviewedRuntime } = await run('cli/serve-entry');
@@ -50,6 +51,12 @@ if (process.env.LCA_TRIAL_MODE === 'child') {
       task: 'chat',
       constants: [sys, model, 'juscite-pi', 'openai-completions', ...questions, copy],
       reviewed: [{ original: prompt, copy }],
+      images: screenshots
+        ? [0, 1].map((i) => ({
+            original: readFileSync(file + i + '.original.png'),
+            copy: readFileSync(file + i + '.copy.png'),
+          }))
+        : [],
     });
     const ksRoute = { provider: 'ks', baseUrl: baseUrl + '/chat/completions', model, api: 'openai' };
     const ks = {
@@ -109,6 +116,10 @@ if (process.env.LCA_TRIAL_MODE === 'child') {
     },
   });
 } else {
+  await runDesktop();
+}
+
+async function runDesktop() {
   assert.ok(!existsSync(host + '/.git'), 'use disposable git archive, never a checkout');
   const dir = mkdtempSync(process.cwd() + '/run-');
   const arrived = [],
@@ -192,6 +203,8 @@ if (process.env.LCA_TRIAL_MODE === 'child') {
       symlinkSync(host + '/shell-source/' + file, stage + '/' + file, 'dir');
     const boot = {
       LCA_TRIAL_MODE: 'child',
+      LCA_SCREENSHOT_TRIAL: screenshots ? '1' : '0',
+      JUSCITE_IMAGE_INPUT: screenshots ? '1' : '0',
       LCA_HOST: host,
       JUSCITE_API_KEY: 'inert-test',
       JUSCITE_BASE_URL: baseUrl,
@@ -202,7 +215,11 @@ if (process.env.LCA_TRIAL_MODE === 'child') {
     };
     writeFileSync(
       stage + '/juscite/boot/serve-entry.js',
-      'Object.assign(process.env,' + JSON.stringify(boot) + '); import(' + JSON.stringify(import.meta.url) + ')',
+      'Object.assign(process.env,' +
+        JSON.stringify(boot) +
+        '); import(' +
+        JSON.stringify(import.meta.url) +
+        ')',
     );
     const env = {
       HOME: dir,
@@ -221,22 +238,31 @@ if (process.env.LCA_TRIAL_MODE === 'child') {
       HTTP_PROXY: 'http://127.0.0.1:1',
       NODE_USE_ENV_PROXY: '1',
     };
-    app = await _electron.launch({
-      executablePath: host + '/electron/electron',
-      args: [
-        '--no-sandbox',
-        '--disable-gpu',
-        '--disable-dev-shm-usage',
-        '--disable-background-networking',
-        '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1',
-        stage,
-      ],
-      cwd: stage,
-      env,
-      timeout: 55000,
-    });
-    const page = await app.firstWindow();
-    await page.waitForFunction(() => window.__JUSCITE_SLOTS_DEBUG__?.status === 'done', null, { timeout: 55000 });
+    const launch = () =>
+      _electron.launch({
+        executablePath: host + '/electron/electron',
+        args: [
+          '--no-sandbox',
+          '--disable-gpu',
+          '--disable-dev-shm-usage',
+          '--disable-background-networking',
+          '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1',
+          stage,
+        ],
+        cwd: stage,
+        env,
+        timeout: 55000,
+      });
+    let page;
+    const restart = async () => {
+      if (app) await app.close();
+      app = await launch();
+      page = await app.firstWindow();
+      await page.waitForFunction(() => window.__JUSCITE_SLOTS_DEBUG__?.status === 'done', null, {
+        timeout: 55000,
+      });
+    };
+    await restart();
     const call = async (path, body) =>
       page.evaluate(
         async ({ path, body }) => {
@@ -259,9 +285,9 @@ if (process.env.LCA_TRIAL_MODE === 'child') {
         .map((x) => JSON.parse(x));
     const t = await call('threads', { model, title: name, workspace: dir });
     writeFileSync(dir + '/active', t.id);
-    const turn = async (p, thread = t.id) => {
+    const turn = async (p, thread = t.id, attachmentIds) => {
       const path = 'threads/' + thread + '/turns';
-      const out = await call(path, { prompt: p, toolPolicy: 'none', memoryPolicy: 'none' });
+      const out = await call(path, { prompt: p, attachmentIds, toolPolicy: 'none', memoryPolicy: 'none' });
       for (let i = 0; i < 100; i++) {
         const row = await call(path + '/' + out.turnId);
         if (['failed', 'completed', 'interrupted', 'done'].includes(row.status)) return row;
@@ -270,6 +296,28 @@ if (process.env.LCA_TRIAL_MODE === 'child') {
       throw Error('turn_timeout');
     };
     assert.ok(t.title === name && t.workspace === dir);
+    if (screenshots) {
+      const { testAttachments } = await import('./attachment-trial.mjs');
+      await testAttachments({
+        restart,
+        page,
+        call,
+        turn,
+        events,
+        dir,
+        prompt,
+        copy,
+        questions,
+        name,
+        model,
+        t,
+        arrived,
+        result,
+      });
+      result.elapsedMs = Date.now() - start;
+      console.log(JSON.stringify(result, null, 2));
+      return;
+    }
     const ids = [t.id];
     for (const p of [prompt, ...questions]) {
       const before = Date.now(),
@@ -277,7 +325,8 @@ if (process.env.LCA_TRIAL_MODE === 'child') {
       const row = await turn(p);
       assert.equal(row.status, 'completed');
       assert.ok(
-        row.prompt === p && row.items.some((x) => x.kind === 'assistant_text' && JSON.stringify(x).includes(copy)),
+        row.prompt === p &&
+          row.items.some((x) => x.kind === 'assistant_text' && JSON.stringify(x).includes(copy)),
       );
       ids.push(row.id);
       assert.equal(arrived.length, index + 1);

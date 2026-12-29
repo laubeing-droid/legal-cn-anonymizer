@@ -49,7 +49,7 @@ index dd762e0..5b4e037 100644
 -main();
 +if (import.meta.main) startReviewedRuntime();
 diff --git a/runtime/src/delegate/pi-delegate.ts b/runtime/src/delegate/pi-delegate.ts
-index 08702dc..b548c64 100644
+index 08702dc..5faf2a1 100644
 --- a/runtime/src/delegate/pi-delegate.ts
 +++ b/runtime/src/delegate/pi-delegate.ts
 @@ -73,3 +73,3 @@ export class PiDelegate implements TurnDelegate {
@@ -57,11 +57,43 @@ index 08702dc..b548c64 100644
 -      process.stderr.write(`[juscite runtime] pi: idle agent evicted for thread ${tid} (reopen restores from committed projection)\n`);
 +      process.stderr.write(`[juscite runtime] pi: idle agent evicted\n`);
      }
+@@ -88,3 +88,3 @@ export class PiDelegate implements TurnDelegate {
+   projectThreadMessages(threadId: string, excludeTurnId?: string): AgentMessage[] {
+-    return projectThreadMessagesImpl(this.store, this.opts.settings, this.bundle?.providerId ?? 'juscite-pi', this.opts.systemGuidance, threadId, excludeTurnId);
++    return projectThreadMessagesImpl(this.store, this.opts.settings, this.bundle?.providerId ?? 'juscite-pi', this.opts.systemGuidance, threadId, excludeTurnId, !!this.opts.resolveOutbound);
+   }
 @@ -157,3 +157,3 @@ export class PiDelegate implements TurnDelegate {
    async execute(input: DelegateTurnInput): Promise<void> {
 -    if (input.classification !== undefined) return executeClassificationImpl(input, this.opts.decisionProfile, this.outboundGate, this.opts.decisionFetch);
 +    if (input.classification !== undefined) return executeClassificationImpl(input, this.opts.decisionProfile, this.outboundGate, this.opts.decisionFetch, this.opts.resolveOutbound);
      if (input.responseSchema !== undefined || input.allowSchemaFallback !== undefined) input = { ...input, ...structuredRequest(input) };
+@@ -184,3 +184,8 @@ export class PiDelegate implements TurnDelegate {
+     const basePrompt = isLegalResearchWorkflowPrompt(input.prompt) ? `${input.prompt}\n\n${legalResearchStageInstruction({ planPublished: false, reportComplete: false })}` : input.prompt;
+-    const modelPrompt = isolatedPrompt ?? withDocumentSnapshot(withQuotedInjection(withAttachmentInjection(withMemoryInjection(withSkillInjection(withPlanModeInjection(basePrompt, input), injected.skillResolution), injected.memoryResolution), input.attachments), input.quoted), input.documentContext);
++    // In vision-only turns send verified pixels, never the host's local file/OCR manifest.
++    const att = input.attachments;
++    const visionOnly = this.opts.resolveOutbound && att?.imageInput && att.ids.length > 0
++      && !att.documentMaps.length && !att.textFallbacks.length && att.ids.length === att.imageAttachments.length
++      && att.ids.every((id, i) => id === att.imageAttachments[i]?.id);
++    const modelPrompt = isolatedPrompt ?? withDocumentSnapshot(withQuotedInjection(withAttachmentInjection(withMemoryInjection(withSkillInjection(withPlanModeInjection(basePrompt, input), injected.skillResolution), injected.memoryResolution), visionOnly ? undefined : att), input.quoted), input.documentContext);
+     const skillNarrow = injected.skillResolution?.allowedToolNames?.length ? new Set(injected.skillResolution.allowedToolNames) : undefined;
+@@ -202,3 +207,15 @@ export class PiDelegate implements TurnDelegate {
+     }
+-    const images = (input.attachments?.imageAttachments ?? []).map((img) => ({ type: 'image' as const, mimeType: img.mimeType, data: img.dataBase64 }));
++    // The resolver also returns earlier turns' attachments. Preserve explicit
++    // re-attachments and rehydrate only missing pixels after compaction.
++    const history = new Set<string>();
++    const pending = input.attachments?.imageAttachments ?? [];
++    const user = this.opts.resolveOutbound && pending.length
++      ? this.store?.listItemsOfTurn(input.turnId).find((i) => i.kind === 'user_message') : undefined;
++    const current = user ? user.attachmentIds ?? [] : undefined;
++    if (current) {
++      for (const m of agent.state.messages) {
++        if (m.role === 'user' && Array.isArray(m.content)) for (const p of m.content) if (p.type === 'image') history.add(p.data);
++      }
++    }
++    const images = pending.filter((img) => current?.includes(img.id) || !history.has(img.dataBase64)).map((img) => ({ type: 'image' as const, mimeType: img.mimeType, data: img.dataBase64 }));
+     const abortSettle = new Promise<void>((r) => { if (input.signal.aborted) r(); else input.signal.addEventListener('abort', () => r(), { once: true }); });
 diff --git a/runtime/src/delegate/pi/live-turn.ts b/runtime/src/delegate/pi/live-turn.ts
 index 15552a6..ef1d270 100644
 --- a/runtime/src/delegate/pi/live-turn.ts
@@ -249,18 +281,30 @@ index 0000000..b41ec9d
 +  return { ...copy, options: optionsForSdk, seal };
 +}
 diff --git a/runtime/src/delegate/pi/projection-text.ts b/runtime/src/delegate/pi/projection-text.ts
-index 52a8e3a..c988801 100644
+index 52a8e3a..173ba16 100644
 --- a/runtime/src/delegate/pi/projection-text.ts
 +++ b/runtime/src/delegate/pi/projection-text.ts
 @@ -1 +1,2 @@
 +import { boundPrepare, checked, type ResolveOutbound } from './outbound.js';
  /**
-@@ -191,3 +192,3 @@ function decisionWireQuestion(raw: unknown, index: number): Record<string, unkno
+@@ -52,3 +53,3 @@ export function projectThreadMessagesImpl(
+   store: Store | undefined, settings: PiModelSettings | undefined, providerId: string,
+-  systemGuidance: string[] | undefined, threadId: string, excludeTurnId?: string,
++  systemGuidance: string[] | undefined, threadId: string, excludeTurnId?: string, externalCopy = false,
+ ): AgentMessage[] {
+@@ -72,3 +73,5 @@ export function projectThreadMessagesImpl(
+     if (item.kind === 'user_message') {
+-      const note = item.attachmentIds?.length ? `\n[附件引用: ${item.attachmentIds.join(', ')}]` : '';
++      // Replaying a persisted thread must not append local IDs to a reviewed
++      // message. The turn resolver still supplies the files for verification.
++      const note = !externalCopy && item.attachmentIds?.length ? `\n[附件引用: ${item.attachmentIds.join(', ')}]` : '';
+       out.push({ role: 'user', content: `${item.text ?? ''}${note}`, timestamp: tsOf(item.createdAt) } as AgentMessage);
+@@ -191,3 +194,3 @@ function decisionWireQuestion(raw: unknown, index: number): Record<string, unkno
  export async function executeClassificationImpl(
 -  input: DelegateTurnInput, profile: DecisionProfile | undefined, outboundGate: PiOutboundGate | undefined, decisionFetch?: typeof fetch,
 +  input: DelegateTurnInput, profile: DecisionProfile | undefined, outboundGate: PiOutboundGate | undefined, decisionFetch?: typeof fetch, resolve?: ResolveOutbound,
  ): Promise<void> {
-@@ -200,12 +201,17 @@ export async function executeClassificationImpl(
+@@ -200,12 +203,17 @@ export async function executeClassificationImpl(
    const model = { id: profile.model, name: profile.model, api: 'openai-decisions', provider: 'juscite-decision', baseUrl: profile.baseUrl, input: ['text'], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 200_000, type: 'classifier' as const } as unknown as ClassifierModel<ClassifierApi>;
 -  const fetchImpl: typeof fetch = decisionFetch ?? ((urlIn, init) => {
 -    try {
@@ -286,7 +330,7 @@ index 52a8e3a..c988801 100644
 -    raw = await postClassifierRequest('Juscite Decision', url, model, { model: profile.model, input: c.input, questions: c.questions.map(decisionWireQuestion) }, { apiKey: profile.apiKey, signal: input.signal, fetch: fetchImpl }, [404, 405, 501]);
 +    raw = await postClassifierRequest('Juscite Decision', url, model, approved, { apiKey: profile.apiKey, signal: input.signal, fetch: fetchImpl }, [404, 405, 501]);
    } catch (err) {
-@@ -214,3 +220,3 @@ export async function executeClassificationImpl(
+@@ -214,3 +222,3 @@ export async function executeClassificationImpl(
      const code = [400, 404, 405, 422, 501].includes(status) || /Unsupported classifier API|unsupported|not supported/i.test(msg) ? 'decision_unsupported' : 'decision_failed';
 -    throw Object.assign(new Error(`${code}: ${msg.slice(0, 240)}`), { code, status });
 +    throw Object.assign(new Error(code), { code, status });

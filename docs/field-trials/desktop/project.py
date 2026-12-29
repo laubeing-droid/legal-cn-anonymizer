@@ -2,7 +2,7 @@
 from playwright.sync_api import sync_playwright
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import hashlib, json, os, subprocess, sys, time, zipfile
+import hashlib, json, os, secrets, subprocess, sys, time, zipfile
 
 out=Path(sys.argv[1])
 out.mkdir(parents=True,exist_ok=True)
@@ -14,10 +14,10 @@ with TemporaryDirectory() as d, sync_playwright() as driver:
     page.on('pageerror',lambda exc:errors.append(str(exc)[:65]))
     page.on('request',lambda r:external.append(r.resource_type) if r.url.startswith('http') and not r.url.startswith('http://127.0.0.1:') else None)
     page.on('dialog',lambda dialog:dialog.accept())
-    def boot():
+    def boot(vault="vault"):
         global process
         process=subprocess.Popen([os.getenv('LCA_NODE','node'),os.getenv('LCA_TEST_CLI','packages/engine/src/cli/lca.ts'),'studio'],
-            stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,env=dict(os.environ,LCA_NO_BROWSER='1',LCA_VAULT_ROOT=str(Path(d)/'vault')))
+            stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,env=dict(os.environ,LCA_NO_BROWSER='1',LCA_VAULT_ROOT=str(Path(d)/vault)))
         page.goto(process.stdout.readline().decode().strip().split()[-1])
         page.locator('#jobs > *').first.wait_for()
     def stop():
@@ -26,7 +26,7 @@ with TemporaryDirectory() as d, sync_playwright() as driver:
             process.wait(timeout=20)
     frame=page.frame_locator('iframe')
     def shot(name):
-        page.screenshot(path=out/(name+'.png'),full_page=True)
+        page.screenshot(path=out/(name+'.png'),full_page=name!='backup-project')
     def row(name):
         return page.locator('.row').filter(has_text=name)
     def download(name):
@@ -115,6 +115,67 @@ with TemporaryDirectory() as d, sync_playwright() as driver:
         (out/'accessibility.txt').write_text(page.locator('main').aria_snapshot(),encoding='utf8')
         print(json.dumps(dict(sameProject=True,differentRecipients=True,differentProjects=True,restored=True,
               originalUnchanged=True,external=0,zipEntries=2,sha256=hashlib.sha256((out/'copies.zip').read_bytes()).hexdigest())))
+        # New transfer, two recipient types, one retired item, another project excluded.
+        row(c).get_by_text('更多',exact=True).click()
+        page.get_by_role('button',name='停用此副本').click()
+        row(c).get_by_text('已停用',exact=True).wait_for()
+        row(a).get_by_text('更多',exact=True).click()
+        page.get_by_role('button',name='备份项目签署记录').click()
+        assert page.locator('#backupItems li').count()==3
+        items=page.locator('#backupItems').inner_text()
+        assert e not in items and all(x in items for x in (a,b,c))
+        assert '已停用' in items and '同事' in items
+        shot('backup-project')
+        password=secrets.token_hex(20)
+        page.fill('#password',password)
+        page.fill('#repeat',password)
+        assert page.locator('#password').get_attribute('type')=='password'
+        t=time.monotonic()
+        with page.expect_download() as dl: page.locator('#transferGo').click()
+        backup=dl.value.path().read_bytes()
+        assert dl.value.suggested_filename.endswith('.lcab')
+        assert all(x.encode() not in backup for x in [password,a,b,c,lead,'甲项目'])
+        timeBackup=round(1000*(time.monotonic()-t))
+        stop()
+        boot('empty')
+        assert not page.locator('.row').count()
+        def recover(payload, secret):
+            page.locator('#backup').set_input_files(dict(name='test.lcab',mimeType='application/octet-stream',buffer=payload))
+            page.fill('#password',secret)
+            with page.expect_response(lambda r:r.url.endswith('/recover')) as response:
+                page.locator('#transferGo').click()
+            return response.value
+        page.locator('#recover').click()
+        for data,pwd in [(backup,password+'-'),(backup[:-10],password)]:
+            assert recover(data,pwd).status==422
+            page.locator('#transferGo:enabled').wait_for()
+            assert not page.locator('.row').count()
+        t=time.monotonic()
+        response=recover(backup,password)
+        assert response.status==201 and response.json()['count']==3
+        page.locator('#transfer').wait_for(state='hidden')
+        row(a).get_by_text('换机历史',exact=True).wait_for()
+        timeRecover=round(1000*(time.monotonic()-t))
+        assert page.locator('.row').count()==3
+        assert not page.locator('#pack').is_visible()
+        shot('recovered-project')
+        stop()
+        boot('empty')
+        for name,data in [(a,one),(b,two),(c,three)]:
+            r=row(name)
+            r.get_by_text('取回历史副本',exact=True).wait_for()
+            assert not r.get_by_text('下载副本',exact=True).count()
+            with page.expect_download() as dl: r.get_by_text('取回历史副本',exact=True).click()
+            assert dl.value.path().read_bytes()==data
+            r.get_by_text('还原代号',exact=True).click()
+            page.locator('#submit').click()
+            page.locator('#text[readonly]').wait_for()
+            assert page.locator('#text').input_value().encode()==samples[name]
+            page.locator('#dismiss').click()
+        assert not row(e).count() and not external and not errors
+        print(json.dumps(dict(projectRecords=3,recipients=2,retired=1,foreignProjectIncluded=False,
+              wrongPasswordRejected=True,truncatedRejected=True,reopenedEqual=3,restoredEqual=3,
+              activeDownloads=0,external=0,bytes=len(backup),backupMs=timeBackup,recoverMs=timeRecover)),flush=True)
         stop()
     except Exception:
         shot("failure")

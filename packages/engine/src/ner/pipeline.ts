@@ -26,6 +26,7 @@ import {
   type Region,
   type Segment,
   boundaryNeighborhoodWindows,
+  packRescanWindows,
   regionIndexAt,
   sentenceBoundaryOffsets,
   splitOverlong,
@@ -301,8 +302,9 @@ export async function runNerPipeline(
       cuts,
       regions,
     );
-    windowCount = windows.length;
-    pass2 = await runPass(windows, ctx, batchSize, memo, prior);
+    const packed = packRescanWindows(text, windows);
+    windowCount = packed.length;
+    pass2 = await runPass(packed, ctx, batchSize, memo, prior);
   }
 
   // Union both passes, keep the longest non-overlapping set.

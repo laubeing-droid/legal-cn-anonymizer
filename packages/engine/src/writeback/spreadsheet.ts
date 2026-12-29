@@ -769,6 +769,10 @@ async function editViaExcelModel(
     const { addReviewedCharts } = await import("./xlsx-charts.ts");
     output = await addReviewedCharts(sourceZip, output, stats.sheetNames, hidden);
   }
+  if (options.occurrenceReview && Object.keys(sourceZip.files).some(name => /^xl\/media\/image\d+\.(png|jpe?g)$/i.test(name))) {
+    const { restorePictureTransforms } = await import("./xlsx-pictures.ts");
+    output = await restorePictureTransforms(sourceZip, output);
+  }
   return { output, plan, formulas, stats };
 }
 

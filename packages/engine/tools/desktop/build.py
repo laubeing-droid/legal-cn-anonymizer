@@ -178,6 +178,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--portable", required=True, type=Path)
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--desktop-zip", type=Path, help="Create an additional portable ZIP with LCA.exe")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--host-only", action="store_true")
     group.add_argument("--installer-only", action="store_true")
@@ -187,6 +188,11 @@ def main():
     if not all((root / f).is_file() for f in required):
         parser.error("Expected a fresh Windows portable build")
     output = None
+    archive = args.desktop_zip.resolve() if args.desktop_zip else None
+    if archive:
+        if archive.exists() or archive.is_relative_to(root) or archive.suffix.lower() != ".zip":
+            parser.error("Choose a new ZIP path outside the source directory")
+        archive.parent.mkdir(parents=True, exist_ok=True)
     if not args.host_only:
         if args.out is None:
             parser.error("--out is required for installer builds")
@@ -203,6 +209,17 @@ def main():
             compile_host(work, root)
         if output:
             installer(work, root, output)
+        if archive:
+            files, _ = inventory(root)
+            if any(name not in files for name in HOST):
+                raise SystemExit("Desktop host missing")
+            with tempfile.TemporaryDirectory(dir=archive.parent) as staging:
+                payload = Path(staging) / "desktop.zip"
+                with zipfile.ZipFile(payload, "x", zipfile.ZIP_DEFLATED, compresslevel=5) as bundle:
+                    for name in sorted(files):
+                        relative = name.replace("\\", "/")
+                        bundle.write(root / relative, relative)
+                payload.rename(archive)
 
 
 if __name__ == "__main__":

@@ -101,7 +101,7 @@ startReviewedRuntime(delivery)
 |继续追问，压缩历史或生成文书|工具返回带真实路径，历史未改。重排仍显示当前保护副本供核准|重新处理返回、摘要、结构化说明、搜索参数。请求体变动或来源失效时只暂停该次外发|
 |图片替换、回退到纯文字 Base64 或重试中撤销|可保留本机材料，另选已核版本|未知图片与未审的编码后备内容不发送。服务商已收首包返回 429 后撤销授权，第二次传输不发生|
 
-截图证据始于真实宿主的附件暂存和组合，未启动 Electron 剪贴板或模拟真人按键。图片为 380×104 和 380×2048 的合成样本，提前指定了应遮位置。实测的是成品选择和传输，未测自动头像检测、二维码召回或 OCR 准确率。业务界面不增加人工输入步骤，图片预核工作仍需另计。历史附件会被 effectiveAttachmentIds 合并，宿主应先移除已撤销引用，不能只删输入框缩略图。
+上表早期截图证据始于真实宿主的附件暂存和组合，未启动 Electron 剪贴板或模拟真人按键。图片为 380×104 和 380×2048 的合成样本，提前指定了应遮位置。实测的是成品选择和传输，未测自动头像检测、二维码召回或 OCR 准确率。业务界面不增加人工输入步骤，图片预核工作仍需另计。历史附件会被 effectiveAttachmentIds 合并，宿主应先移除已撤销引用，不能只删输入框缩略图。
 
 ## 会话与诊断
 
@@ -127,3 +127,6 @@ node --test --test-force-exit --test-concurrency=1 --test-name-pattern='secret h
 - video/adapters.js 的 transcriptionFetch 走音轨、分块及签名上传。静态图保护无法保护原声。云转写和持续媒体尚未接入，此处不能声称保护。请参阅[连续披露与媒体实验](../../docs/field-trials/disclosure/README.md)。
 - [Legal Harness 公共合同](https://github.com/laubeing-droid/legal-harness-repo/blob/98d4c4d855cfded8a22e4729a3820a537ec23e19/README.md)把原件限定在本机。签名 SanitizedBundle 经注册链才能进入可出域的 CAS，当前请求副本不能代替该签名。技能正文可经 Pi 处理，技能自带外联工具仍须单查。
 - [Juris Calculus 集成合同](https://github.com/laubeing-droid/juris-calculus/blob/df3fa396df9fb5acd1cb1d037fa745df496544aa/docs/contracts/HARNESS_INTEGRATION.md)要求按案件和争点提交核验事实及规则。request_ref、run_ref、case_scope 和[审计包](https://github.com/laubeing-droid/juris-calculus/blob/df3fa396df9fb5acd1cb1d037fa745df496544aa/docs/contracts/AUDIT_BUNDLE.md)的运行摘要用于本机证据重放，不交外部模型。未改消费者代码，未向其发送案卷、映射或真实请求。
+
+
+[桌面截图与重启复验](../../docs/field-trials/host/README.md#剪贴板截图同时附图与重启追问)进一步走通真实剪贴板 IPC、附件上传和线程入口。模型支持图片且所有附件均对应图片时，Pi 不再把本机文件信息重复拼入用户问题。两张核准图、文字追问、再次主动附图、应用重启共四次请求由本机接收方实收。新图未经核对时没有发送。正式授权、用户按键、自动识别和混合附件仍需另验。

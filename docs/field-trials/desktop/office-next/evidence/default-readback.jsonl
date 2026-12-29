@@ -1,0 +1,2 @@
+{"file": "arbitration.docx", "result": "recipient_checked", "passed": true, "sha256": "3795e7983f53ea199bf4f5ff6fd51bfad6c07493e2dfa6f01419a30a64a980bb", "textTargets": 11, "retainedIndices": [], "retainedFragmentIndices": [], "keepFields": 5, "changedKeepIndices": [], "sourceNameInk": 1677, "residualNameInk": 0, "changedFactPixels": 0, "pictureSize": [1120, 300], "splitPairIndices": [], "anchorUnchanged": true, "anchor": [{"cx": "5120640", "cy": "1371600"}]}
+{"file": "retainer.xlsx", "result": "no_download", "passed": false}

@@ -10,7 +10,7 @@ import {
   restoreFields,
   rewriteFields,
 } from "../src/review/edition.ts";
-import { personalBackup, readPersonalBackup } from "../src/review/studio-backup.ts";
+import { backupRecords, personalBackup, readBackupRecords, readPersonalBackup, type PersonalParts } from "../src/review/studio-backup.ts";
 import type { RenderPlan } from "../src/engine.ts";
 
 test("the signed destination, rule list, exact snapshot and revision have independent identities", () => {
@@ -88,6 +88,24 @@ test("personal transfer refuses a wrong password, corrupted data and reordered o
   const altered = Buffer.from(file);
   altered[500] ^= 1;
   await assert.rejects(readPersonalBackup(altered, password));
+});
+
+test("project transfer preserves separate tables, empty parts and chunk boundaries", async () => {
+  const password = randomBytes(24).toString("hex");
+  const records: PersonalParts[] = [
+    [Buffer.from("header"), Buffer.alloc(123), Buffer.alloc(0), Buffer.alloc(0)],
+    [Buffer.from("another"), randomBytes(4 * 1024 * 1024), Buffer.alloc(37), randomBytes(512)],
+  ];
+  const frames = await Array.fromAsync(backupRecords(records,password));
+  const file = Buffer.concat(frames);
+  assert.equal(frames.length,2);
+  const copy = await readBackupRecords(file,password);
+  assert.equal(copy.length,2);
+  for (const [i,item] of copy.entries())
+    assert.ok(item.every((part,j) => part.equals(records[i]![j]!)));
+  await assert.rejects(readPersonalBackup(file,password));
+  await assert.rejects(readBackupRecords(frames[0]!,password));
+  await assert.rejects(readBackupRecords(Buffer.concat([...frames,...frames]),password));
 });
 
 test("restart repairs interrupted retirement and explicit cleanup also works after a damaged snapshot", async () => {
