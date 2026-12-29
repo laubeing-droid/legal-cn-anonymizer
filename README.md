@@ -1,8 +1,12 @@
 # Legal-CN-Anonymizer · 法律文书脱敏
 
-[离线工作台使用说明](docs/LOCAL-WORKBENCH.md) · [DSH 插件](dsh-bundle/README.md) · [云端交接基线](docs/CLOUD-HANDOFF.md) · [候选包验收与截图](docs/cloud-acceptance/README.md)
+[使用方法与还原](docs/LOCAL-WORKBENCH.md) · [DSH 插件](dsh-bundle/README.md) · [工作台实测、样本和限制](docs/field-trials/README.md) · [设计规范](DESIGN.md) · [Juscite 接入](integrations/juscite/README.md)
 
-本分支的产品入口位于 `packages/engine`。完整解压便携包后，Windows 双击 `lca.cmd`，Linux 运行 `./lca`。先试用合成文书，核对并签署后再下载。候选版仍需人工检查，不能保证全部识别。
+**处理文字、截图或 PDF**　完整解压离线网页包，用新版 Chrome 或 Edge 打开 index.html，粘贴或拖入材料。本机识别，不上传原件。关闭页面后没有历史。
+
+**处理 Word、Excel，或需要还原、历史和换机**　完整解压便携包。Windows 双击 lca.cmd，Linux 运行 ./lca。只把核对过的下载副本交给对方，自己保管原件、资料库和加密备份。
+
+本分支为内部候选。签署前请检查误遮、漏遮、金额、日期、附件和图像边缘。原始交接见[交接记录](docs/CLOUD-HANDOFF.md)。
 
 Use the [offline workbench](docs/LOCAL-WORKBENCH.md) for this branch. The earlier Python project notes below describe a separate implementation. Do not follow its installation steps for the TypeScript application.
 

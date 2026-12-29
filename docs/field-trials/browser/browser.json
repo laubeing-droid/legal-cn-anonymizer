@@ -1,0 +1,14 @@
+{
+  "browser": "156.0.8078.79",
+  "offline": false,
+  "openMs": 850,
+  "coldTextMs": 10584,
+  "synthetic.txtMs": 320,
+  "warmTextMs": 307,
+  "chatImageMs": 18594,
+  "chat.pngMs": 9540,
+  "contractMs": 10221,
+  "contract.pdfMs": 13554,
+  "longTextMs": 16496,
+  "outsideRequests": 0
+}

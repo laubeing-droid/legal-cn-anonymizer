@@ -1,0 +1,174 @@
+{
+  "sha256": "ce3586e933568bbbecd0e8b3fa42fbb4e9045f3ce6f622f872be7f8224e96e22",
+  "browser": "156.0.8078.79",
+  "cases": [
+    {
+      "id": "payment_demand",
+      "ms": 11297,
+      "auto": {
+        "expected": 4,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 115,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      },
+      "manualTerms": 0,
+      "download": {
+        "expected": 4,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 115,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      }
+    },
+    {
+      "id": "family_visitation",
+      "ms": 2753,
+      "auto": {
+        "expected": 5,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 132,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      },
+      "manualTerms": 0,
+      "download": {
+        "expected": 5,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 132,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      }
+    },
+    {
+      "id": "employment_dispute",
+      "ms": 2449,
+      "auto": {
+        "expected": 4,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 124,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      },
+      "manualTerms": 0,
+      "download": {
+        "expected": 4,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 124,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      }
+    },
+    {
+      "id": "home_sale",
+      "ms": 2471,
+      "auto": {
+        "expected": 4,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 99,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      },
+      "manualTerms": 0,
+      "download": {
+        "expected": 4,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 99,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      }
+    },
+    {
+      "id": "supply_chain",
+      "ms": 3766,
+      "auto": {
+        "expected": 5,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 118,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      },
+      "manualTerms": 0,
+      "download": {
+        "expected": 5,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 118,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      }
+    },
+    {
+      "id": "judgment_enforcement",
+      "ms": 2588,
+      "auto": {
+        "expected": 5,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 124,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      },
+      "manualTerms": 0,
+      "download": {
+        "expected": 5,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 124,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      }
+    },
+    {
+      "id": "traffic_mediation",
+      "ms": 3660,
+      "auto": {
+        "expected": 4,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 95,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      },
+      "manualTerms": 0,
+      "download": {
+        "expected": 4,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 95,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      }
+    },
+    {
+      "id": "commercial_lease",
+      "ms": 3125,
+      "auto": {
+        "expected": 4,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 101,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      },
+      "manualTerms": 0,
+      "download": {
+        "expected": 4,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 101,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      }
+    }
+  ]
+}

@@ -1,4 +1,25 @@
 {
+ "four_packages_20261229": {
+  "revision": "f762de90f72c471d57844ce124de2c9ce68ca278",
+  "status": "INTERNAL_REVIEW_CANDIDATE",
+  "evidence": "../field-trials/results.json",
+  "product": 52554777666,
+  "regression": 52554777568,
+  "linux": {
+    "passed": 709,
+    "failed": 2,
+    "skipped": 0
+  },
+  "windows": {
+    "passed": 691,
+    "failed": 2,
+    "skipped": 0,
+    "separate_cli_passed": 18
+  },
+  "missing": "20261126_字段宇宙-v1.md",
+  "productionRelease": false,
+  "mergedToHost": false
+},
  "cloud_20261229": {
   "status": "CANDIDATE_WITH_OPEN_FAILURES",
   "acceptance": "../cloud-acceptance/results.json",

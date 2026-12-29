@@ -1,0 +1,62 @@
+- banner:
+  - strong: 文书脱敏
+  - text: 浏览器离线版
+  - status: 当前为给同事的独立副本，请核对收件对象和遮盖范围。
+  - button "使用说明"
+  - button "命令 Ctrl K"
+- complementary:
+  - button "＋ 添加材料"
+  - heading "本次处理" [level=2]
+  - text: 1 份
+  - navigation "材料列表":
+    - button "1 粘贴文字 1.txt 同事 · 待核对"
+  - strong: 仅在本机处理
+  - paragraph: 不上传原件，不调用云端模型。本页不收费。关闭后清空记录，请先保存副本。
+- main:
+  - heading "粘贴文字 1.txt" [level=1]
+  - button "移除"
+  - text: 副本给谁
+  - combobox "副本给谁":
+    - option "AI"
+    - option "同事" [selected]
+    - option "对方"
+  - button "撤销" [disabled]
+  - button "重做" [disabled]
+  - button "放大"
+  - button "只看副本"
+  - button "核对并签署"
+  - heading "原件" [level=2]
+  - text: 合同履行记录 原告
+  - mark: 张三
+  - text: ，联系电话
+  - mark: "13812345678"
+  - text: 。 约定于2026年4月10日支付8000元。 货品标记：
+  - mark: 白 芍乙
+  - text: 。 另页标记：
+  - mark: 白 芍乙
+  - text: 。
+  - heading "脱敏副本" [level=2]
+  - text: 合同履行记录 原告
+  - mark: ＊＊
+  - text: ，联系电话
+  - mark: ＊＊＊＊＊＊＊＊＊＊＊
+  - text: 。 约定于2026年4月10日支付8000元。 货品标记：
+  - mark: ＊ ＊＊
+  - text: 。 另页标记：
+  - mark: ＊ ＊＊
+  - text: 。
+  - strong: 给同事 · 第 1 版 · 待核对 · 4 处遮盖
+  - paragraph: 检查高亮内容、金额和日期。可选择原文或输入文字，一次补遮多处。星号不可还原。
+  - searchbox "查找并补遮"
+  - button "补遮全部同写法"
+  - text: 请留意
+  - button "1 姓名 · 张三"
+  - text: 已遮盖
+  - button "保留此处 · 第 1 处": 保留此处
+  - button "2 手机号 · 13812345678"
+  - text: 已遮盖
+  - button "保留此处 · 第 2 处": 保留此处
+  - button "3 指定遮盖 · 白 芍乙"
+  - text: 已遮盖 必遮项
+  - button "4 指定遮盖 · 白 芍乙"
+  - text: 已遮盖 必遮项
