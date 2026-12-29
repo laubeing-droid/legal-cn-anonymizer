@@ -1,0 +1,265 @@
+{
+  "synthetic": true,
+  "simulatedAlerts": true,
+  "freq": 16000,
+  "chunkMs": 40,
+  "durationMs": 3360,
+  "clips": [
+    {
+      "onset": 811,
+      "end": 1695.375,
+      "alertAfter": 320
+    },
+    {
+      "onset": 957,
+      "end": 2830.375,
+      "alertAfter": 680
+    }
+  ],
+  "results": [
+    {
+      "name": "raw",
+      "delay": 0,
+      "stats": [
+        {
+          "channel": "mic",
+          "firstAtSourceMs": 811,
+          "exposedBlocks": 23,
+          "exposedActiveMs": 766.3125,
+          "lostBenignActiveMs": 0
+        },
+        {
+          "channel": "system",
+          "firstAtSourceMs": 957,
+          "exposedBlocks": 48,
+          "exposedActiveMs": 1630.3125,
+          "lostBenignActiveMs": 0
+        }
+      ],
+      "processMs": {
+        "n": 84,
+        "p50": 0.001,
+        "p95": 0.001
+      },
+      "flacBytes": 110606,
+      "encodeMs": 150.254,
+      "decodeMs": 218.492
+    },
+    {
+      "name": "late",
+      "delay": 0,
+      "stats": [
+        {
+          "channel": "mic",
+          "firstAtSourceMs": 811,
+          "exposedBlocks": 8,
+          "exposedActiveMs": 264.375,
+          "lostBenignActiveMs": 22.6875
+        },
+        {
+          "channel": "system",
+          "firstAtSourceMs": 957,
+          "exposedBlocks": 17,
+          "exposedActiveMs": 568.1875,
+          "lostBenignActiveMs": 8.875
+        }
+      ],
+      "processMs": {
+        "n": 84,
+        "p50": 0.024,
+        "p95": 0.087
+      },
+      "flacBytes": 73946,
+      "encodeMs": 999.582,
+      "decodeMs": 323.678
+    },
+    {
+      "name": "short",
+      "delay": 400,
+      "stats": [
+        {
+          "channel": "mic",
+          "firstAtSourceMs": null,
+          "exposedBlocks": 0,
+          "exposedActiveMs": 0,
+          "lostBenignActiveMs": 33.4375
+        },
+        {
+          "channel": "system",
+          "firstAtSourceMs": 957,
+          "exposedBlocks": 7,
+          "exposedActiveMs": 220.75,
+          "lostBenignActiveMs": 8.875
+        }
+      ],
+      "processMs": {
+        "n": 84,
+        "p50": 0.004,
+        "p95": 0.035
+      },
+      "flacBytes": 60192,
+      "encodeMs": 122.17,
+      "decodeMs": 98.649
+    },
+    {
+      "name": "long",
+      "delay": 800,
+      "stats": [
+        {
+          "channel": "mic",
+          "firstAtSourceMs": null,
+          "exposedBlocks": 0,
+          "exposedActiveMs": 0,
+          "lostBenignActiveMs": 33.4375
+        },
+        {
+          "channel": "system",
+          "firstAtSourceMs": null,
+          "exposedBlocks": 0,
+          "exposedActiveMs": 0,
+          "lostBenignActiveMs": 43.125
+        }
+      ],
+      "processMs": {
+        "n": 84,
+        "p50": 0.007,
+        "p95": 0.038
+      },
+      "flacBytes": 54279,
+      "encodeMs": 105.419,
+      "decodeMs": 95.06
+    },
+    {
+      "name": "correctedAfterUtterance",
+      "delay": 800,
+      "stats": [
+        {
+          "channel": "mic",
+          "firstAtSourceMs": 811,
+          "exposedBlocks": 8,
+          "exposedActiveMs": 264.375,
+          "lostBenignActiveMs": 22.6875
+        },
+        {
+          "channel": "system",
+          "firstAtSourceMs": 957,
+          "exposedBlocks": 34,
+          "exposedActiveMs": 1188.5625,
+          "lostBenignActiveMs": 8.875
+        }
+      ],
+      "processMs": {
+        "n": 84,
+        "p50": 0,
+        "p95": 0.027
+      },
+      "flacBytes": 87988,
+      "encodeMs": 99.921,
+      "decodeMs": 110.472
+    },
+    {
+      "name": "clockSkew",
+      "delay": 800,
+      "stats": [
+        {
+          "channel": "mic",
+          "firstAtSourceMs": null,
+          "exposedBlocks": 0,
+          "exposedActiveMs": 0,
+          "lostBenignActiveMs": 33.4375
+        },
+        {
+          "channel": "system",
+          "firstAtSourceMs": 957,
+          "exposedBlocks": 3,
+          "exposedActiveMs": 77.6875,
+          "lostBenignActiveMs": 115.375
+        }
+      ],
+      "processMs": {
+        "n": 84,
+        "p50": 0.028,
+        "p95": 0.057
+      },
+      "flacBytes": 54210,
+      "encodeMs": 132.676,
+      "decodeMs": 92.174
+    },
+    {
+      "name": "systemUnobserved",
+      "delay": 800,
+      "stats": [
+        {
+          "channel": "mic",
+          "firstAtSourceMs": null,
+          "exposedBlocks": 0,
+          "exposedActiveMs": 0,
+          "lostBenignActiveMs": 33.4375
+        },
+        {
+          "channel": "system",
+          "firstAtSourceMs": 957,
+          "exposedBlocks": 48,
+          "exposedActiveMs": 1630.3125,
+          "lostBenignActiveMs": 0
+        }
+      ],
+      "processMs": {
+        "n": 84,
+        "p50": 0,
+        "p95": 0.012
+      },
+      "flacBytes": 92665,
+      "encodeMs": 141.4,
+      "decodeMs": 96.438
+    },
+    {
+      "name": "off",
+      "delay": 0,
+      "stats": [
+        {
+          "channel": "mic",
+          "firstAtSourceMs": null,
+          "exposedBlocks": 0,
+          "exposedActiveMs": 0,
+          "lostBenignActiveMs": 1286
+        },
+        {
+          "channel": "system",
+          "firstAtSourceMs": null,
+          "exposedBlocks": 0,
+          "exposedActiveMs": 0,
+          "lostBenignActiveMs": 744.25
+        }
+      ],
+      "processMs": {
+        "n": 84,
+        "p50": 0.008,
+        "p95": 0.017
+      },
+      "flacBytes": 8946,
+      "encodeMs": 101.367,
+      "decodeMs": 99.877
+    }
+  ],
+  "transcripts": [
+    {
+      "mode": "chunks",
+      "caption": 2,
+      "summary": 2
+    },
+    {
+      "mode": "unfilteredSummary",
+      "caption": 0,
+      "summary": 2
+    },
+    {
+      "mode": "final",
+      "caption": 0,
+      "summary": 0
+    }
+  ],
+  "wallMs": 3938.393,
+  "parentCpuMs": 524.757,
+  "peakParentKiB": 90428
+}
