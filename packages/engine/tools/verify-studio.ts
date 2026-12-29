@@ -202,6 +202,14 @@ try {
   await page.fill("#text", text);
   await page.click("#submit");
   await f.locator("#srcDoc").waitFor();
+  // Returning to the same document immediately used to leave a blank
+  // review frame even though the job was still marked ready.
+  await page.evaluate(() => {
+    document.getElementById("back")!.click();
+    document.querySelector<HTMLButtonElement>('#jobs button[data-op="开始核对"]')!.click();
+  });
+  await f.locator("#srcDoc").waitFor();
+  assert.equal(await f.locator("#srcDoc").textContent(), text);
   await snap("review");
   await page.setViewportSize({ width: 390, height: 844 });
   await snap("mobile-review");

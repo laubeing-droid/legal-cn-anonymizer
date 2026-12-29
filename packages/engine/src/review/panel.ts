@@ -627,7 +627,7 @@ function reviewCardHtml() {
     : span.status === "dropped"
       ? \`<div class="rc-actions"><span class="small muted">标注已移除；恢复请用撤销</span><span></span></div>\`
       : \`<div class="rc-actions">
-          <div class="group"><button type="button" class="btn btn-ghost" data-act="exempt">不是敏感信息</button><button type="button" class="btn btn-ghost btn-danger" data-act="drop">移除此处</button></div>
+          <div class="group"><button type="button" class="btn btn-ghost" data-act="exempt" title="本事项中相同写法都将原样保留，包括不同角色；可撤销">保留全部同写法</button><button type="button" class="btn btn-ghost btn-danger" data-act="drop">移除此处</button></div>
           <div class="group">\${left > 1 ? \`<button type="button" class="btn btn-ghost" data-act="confirmOne">只确认这一处</button>\` : ""}\${left ? \`<button type="button" class="btn btn-primary" data-act="confirm">\${left > 1 ? \`确认 \${left} 处并下一项\` : "确认并下一项"}</button>\` : \`<span class="small muted">已确认</span>\`}</div>
         </div>\`;
   return \`<section class="review-card" tabindex="-1" aria-label="复核当前项">

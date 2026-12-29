@@ -170,7 +170,8 @@ ${familyStyle}
 </dialog>
 <div id="notice" role="status" hidden></div>
 <script>
-const $=id=>document.getElementById(id), key=location.hash.slice(1), frame=document.querySelector("iframe");
+const $=id=>document.getElementById(id), key=location.hash.slice(1);
+let frame=document.querySelector("iframe");
 let jobs=[],current="",follow="",timer,last="",restoreId="",closed=false,refreshing,queued=false;
 const destination=j=>j.legacy?"旧版 · 未指定":"给 "+j.recipient;
 const caption=j=>(j.projectName?j.projectName+" · ":"")+destination(j)+" · 原件第 "+j.revision+" 版 · "+j.id.slice(0,8);
@@ -198,7 +199,14 @@ function show(job){
 }
 function back(){
  const old=current;
- current=follow="";frame.src="about:blank";$("workspace").hidden=true;document.body.style.overflow="";
+ current=follow="";
+ // A pending about:blank navigation can win a quick reopen of the same
+ // fragment URL. Discard the old frame and its credential in one step.
+ const empty=frame.cloneNode(false);
+ empty.removeAttribute("src");
+ frame.replaceWith(empty);
+ frame=empty;
+ $("workspace").hidden=true;document.body.style.overflow="";
  document.querySelector("main").inert=false;document.querySelector("header").inert=false;
  ($(old)?.querySelector("button")||$("filter")).focus();
 }
