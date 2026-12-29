@@ -6,9 +6,11 @@ import { resolve } from "node:path";
 import { createCanvas, GlobalFonts } from "@napi-rs/canvas";
 import { PDFDocument } from "@cantoo/pdf-lib";
 import { createEngine } from "../src/index.ts";
-import { prepareVisualReview } from "../src/review/visual.ts";
+import { detectBarcodes } from "../src/barcode/detect.ts";
+import { prepareVisualReview, createVisualPerception } from "../src/review/visual.ts";
 
 const count = Number(process.argv[2] ?? 47);
+if (process.argv.includes("--profile") && count !== 1) throw Error("profile_requires_one_page");
 if (!Number.isSafeInteger(count) || count < 1 || count > 100) throw Error("invalid_page_count");
 GlobalFonts.registerFromPath(resolve(import.meta.dirname,
   "../../../models/pdf-font-noto-sans-sc/NotoSansSC-Regular.otf"), "NotoSansSC");
@@ -43,19 +45,55 @@ const session = await prepareVisualReview(input, { format: "pdf" });
 const engine = createEngine({ mode: "alias" });
 report("open");
 try {
-  const run = session.detect(engine);
-  await Promise.race([run, session.panelReady()]);
-  report("panelReady");
-  const start = performance.now();
-  for (let i = 0; i < 3; i++) await session.preview(0, session.snapshot().pages[0]!.revision);
-  report("preview", { avgMs: Math.round((performance.now() - start) / 3) });
-  await run;
-  const pages = session.snapshot().pages;
-  if (pages.length !== count || pages.some(p => !p.assessment)) throw Error("incomplete_detection");
-  report("done", {
-    boxes: pages.map(p => p.boxes.length),
-    geometryHash: createHash("sha256").update(JSON.stringify(pages.map(p => p.boxes))).digest("hex"),
-  });
+  if (process.argv.includes("--profile")) {
+    // Run stages in isolation to distinguish native inference time from
+    // waiting on other pages. Exclude these samples from end-to-end timings.
+    const image = await session.original(0);
+    const detectors = await createVisualPerception(engine);
+    try {
+      let baseline = "";
+      for (const phase of ["cold", "repeat", "uncached"]) {
+        const t = performance.now();
+        const ocr = await detectors.ocr.ocrImage(image, { reuseLines: phase !== "uncached" });
+        const ocrMs = performance.now() - t;
+        const hash = createHash("sha256").update(JSON.stringify(ocr.lines)).digest("hex");
+        if (!ocr.lines.length || (baseline && baseline !== hash)) throw Error("ocr_replay_changed");
+        if (phase === "uncached" && ocr.timings.recMs <= 0) throw Error("fresh_recognition_expected");
+        baseline = hash;
+        const startNer = performance.now();
+        const result = await engine.detectText(ocr.text);
+        if (!result.ner.available) throw Error("ner_unavailable");
+        const milliseconds: Record<string,number> = { ocr: ocrMs, ...ocr.timings, ner: performance.now() - startNer };
+        for (const channel of ["face","seal","signature"] as const) {
+          const start = performance.now();
+          await detectors[channel].detect(image);
+          milliseconds[channel] = performance.now() - start;
+        }
+        const start = performance.now();
+        await detectBarcodes(image);
+        milliseconds.barcode = performance.now() - start;
+        report(phase, { milliseconds, lineCount: ocr.lines.length, fingerprint: hash });
+      }
+    } finally {
+      await Promise.all([detectors.ocr.dispose(), detectors.face.dispose(), detectors.seal.dispose(), detectors.signature.dispose()]);
+    }
+  } else {
+    const run = session.detect(engine);
+    await Promise.race([run, session.panelReady()]);
+    report("panelReady");
+    const start = performance.now();
+    for (let i = 0; i < 3; i++) await session.preview(0, session.snapshot().pages[0]!.revision);
+    report("preview", { avgMs: Math.round((performance.now() - start) / 3) });
+    await run;
+    const pages = session.snapshot().pages;
+    if (pages.length !== count || pages.some(p => !p.assessment)) throw Error("incomplete_detection");
+    report("done", {
+      boxes: pages.map(p => p.boxes.length),
+      transcriptHash: createHash("sha256").update(JSON.stringify(session.transcriptPages())).digest("hex"),
+      assessmentHash: createHash("sha256").update(JSON.stringify(pages.map(p => p.assessment))).digest("hex"),
+      geometryHash: createHash("sha256").update(JSON.stringify(pages.map(p => p.boxes))).digest("hex"),
+    });
+  }
 } finally {
   await session.dispose();
   await engine.dispose();

@@ -10,6 +10,8 @@ import {actionForDetection,type Engine} from '../engine.ts';
 import {OcrSession,ocrSpanBoxes,type OcrImageResult} from '../ocr/pipeline.ts';
 import {FaceSession} from '../face/yunet.ts';
 import {SealSession} from '../seal/detect.ts';
+import {availableParallelism} from 'node:os';
+import {openSignatureWorker,type SignatureReader} from './signature-client.ts';
 import {SignatureSession} from '../signature/detect.ts';
 import {detectBarcodes} from '../barcode/detect.ts';
 import {scrubImageBuffer,type ImageMaskBox} from '../writeback/image.ts';
@@ -32,7 +34,7 @@ export interface VisualReviewDraft {schemaVersion:'visual-review-draft-v1';input
 interface Page {textLayer?:OcrImageResult;image:Uint8Array;digest:string;width:number;height:number;pdfWidth:number;pdfHeight:number;revision:number;confirmed:number|null;previewed:number|null;originalViewed:boolean;boxes:VisualBox[];inkRatio:number;assessment:VisualPageAssessment|null;dispositions:VisualPageDisposition[];/** 票41: settled once the page image is rasterized; rejects when it never will be. */ready:Promise<void>;}
 export interface Observation {kind:Exclude<Kind,'manual'>;box:ImageMaskBox;category?:string;surface?:string;}
 export interface Analysis {ocr:OcrImageResult;observations:Observation[];modelEvidence:Record<string,unknown>;}
-export interface Perception {engine:Engine;ocr:OcrSession;face:FaceSession;seal:SealSession;signature:SignatureSession;assetOrigin?:'vault';}
+export interface Perception {engine:Engine;ocr:OcrSession;face:FaceSession;seal:SealSession;signature:SignatureReader;assetOrigin?:'vault';}
 export interface VisualPixelReport {status:'pass';width:number;height:number;maskedPixels:number;outsidePixels:number;outsideChanged:0;uncoveredMaskPixels:0;metadataStripped:true;}
 export type VisualPageState='blank'|'clean'|'unsolved'|'abnormal'|'overmask';
 export interface VisualPageDisposition {kind:'blacken'|'boxes';revision:number;}
@@ -208,20 +210,28 @@ async function runBounded(count:number,limit:number,work:(index:number)=>Promise
 
 /** The shared perception stack of the visual track (票32: also run verbatim
  * against each embedded docx media image). */
-export async function createVisualPerception(engine:Engine,options:{modelsDir?:string;vaultRoot?:string}={}):Promise<Perception>{
- let ocr:OcrSession|undefined,face:FaceSession|undefined,seal:SealSession|undefined,signature:SignatureSession|undefined;
+export async function createVisualPerception(engine:Engine,options:{modelsDir?:string;vaultRoot?:string}={},parallel=false):Promise<Perception>{
+ let ocr:OcrSession|undefined,face:FaceSession|undefined,seal:SealSession|undefined,signature:SignatureReader|undefined;
  try{let assetOrigin:'vault'|undefined;let modelsDir=options.modelsDir;
   if(modelsDir===undefined){const vault=options.vaultRoot??defaultVaultRoot();try{const tag=latestInstalledTag(vault,'visual-perception');if(tag!==null){await verifyInstalledRelease(vault,'visual-perception',tag);modelsDir=releaseDir(vault,'visual-perception',tag);assetOrigin='vault';}else if(existsSync(join(vault,'models','visual-perception')))throw new Error('incomplete');}catch(error){throw new Error('visual_perception_install_invalid',{cause:error});}}
-  const modelOptions=modelsDir===undefined?{}:{modelsDir};ocr=await OcrSession.create(modelOptions);face=await FaceSession.create(modelOptions);seal=await SealSession.create(modelOptions);signature=await SignatureSession.create(modelOptions);
+  const modelOptions=modelsDir===undefined?{}:{modelsDir};
+  ocr=await OcrSession.create(modelOptions);
+  face=await FaceSession.create(modelOptions);
+  seal=await SealSession.create(modelOptions);
+  signature=await (parallel?openSignatureWorker(modelOptions):SignatureSession.create(modelOptions));
   return{engine,ocr,face,seal,signature,...(assetOrigin?{assetOrigin}:{})};}
  catch(error){const cleanup=await Promise.allSettled([ocr?.dispose(),face?.dispose(),seal?.dispose(),signature?.dispose()]);if(cleanup.some(result=>result.status==='rejected'))throw new Error('visual_perception_initialization_cleanup_failed',{cause:error});throw error;}
 }
 
 export async function observe(image:Uint8Array,perception:Perception,verifiedMasks:readonly ImageMaskBox[]=[],initial?:{first:boolean;textLayer?:OcrImageResult}):Promise<Analysis>{
  const {ocr,face,seal,signature,engine}=perception;
+ // Queue the signature scan once per observation, including fresh final
+ // scans. The direct path keeps its original order on a single core.
+ const background=signature instanceof SignatureSession?undefined:signature.detect(image);
+ background?.catch(()=>{}); // join on success and drain on any earlier failure
  const nonText=async()=>({
   faces:await face.detect(image),seals:await seal.detect(image),
-  signatures:await signature.detect(image),barcodes:await detectBarcodes(image),
+  signatures:await (background??signature.detect(image)),barcodes:await detectBarcodes(image),
  });
  // Overlap two independent single-threaded pipelines on the first page
  // only. Later pages already overlap, so don't double their peak load.
@@ -252,7 +262,10 @@ export async function observe(image:Uint8Array,perception:Perception,verifiedMas
  for(const item of barcodes.symbols)observations.push({kind:'barcode',box:rectangle(item.bbox,result.width,result.height),surface:item.text});
  const boxesByCategory:Record<string,number>={};for(const item of observations)if(item.kind==='ocr')boxesByCategory[item.category!]=(boxesByCategory[item.category!]??0)+1;
  return{ocr:result,observations,modelEvidence:{ocr:{origin:initial?.textLayer?'pdf-text-layer':perception.assetOrigin??ocr.modelOrigin,lines:result.lines.length,detectorTiles:result.detectorTiles??1,meanScore:result.lines.length?result.lines.reduce((sum,line)=>sum+line.score,0)/result.lines.length:0,minimumLineScoreGate:.8,lowConfidenceLines:lowConfidenceLines.length,lowConfidenceHandling:'Mandatory local region review; defaults to mask; only the same unchanged observed region can be explicitly kept.',boxesByCategory,suppressedNoInkOcrLines,suppressedMaskDetections,maskArtifactProof:'Every uncovered pixel in the OCR region has one identical RGB background color; covered pixels are exactly black. If no pixel is covered, the entire region must be pure white. Initial recognition never uses this exclusion.'},primaryNer:detection.ner,primaryNerInference:detection.nerMeta??null,face:{origin:perception.assetOrigin??face.modelOrigin,variant:face.modelVariant,count:faces.faces.length},seal:{origin:perception.assetOrigin??seal.modelOrigin,count:seals.regions.length},signature:{origin:perception.assetOrigin??signature.modelOrigin,count:signatures.signatures.length},barcode:{reader:'zxing-wasm',count:barcodes.symbols.length},recognitionQualityQualified:false}};
- }finally{if(other)await other.catch(()=>{});}
+ }finally{
+  if(other)await other.catch(()=>{});
+  if(background)await background.catch(()=>{});
+ }
 }
 
 export class VisualReviewSession {
@@ -345,7 +358,7 @@ export class VisualReviewSession {
   // still surfaced by detect() itself and by every panelReady awaiter.
   this.#panelGate.catch(()=>{});
   const work=(async()=>{
-   try{const perception=await createVisualPerception(engine,options);
+   try{const perception=await createVisualPerception(engine,options,this.#pages.length>1 && availableParallelism()>1);
     try{
      const analyses=new Array<Analysis|undefined>(this.#pages.length);let published=0;
      const publishReady=()=>{while(published<this.#pages.length&&analyses[published]!==undefined){
