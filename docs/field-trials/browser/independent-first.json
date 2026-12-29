@@ -1,0 +1,268 @@
+{
+  "sha256": "15c9b868ab694b311f01920895ed0fc5c3a3b7583a41215135a5b4a6ef0d0432",
+  "browser": "156.0.8078.79",
+  "cases": [
+    {
+      "id": "consignment",
+      "ms": 13062,
+      "auto": {
+        "expected": 6,
+        "missed": 2,
+        "missedCategories": [
+          2,
+          6
+        ],
+        "outsideChars": 107,
+        "overmasked": 2,
+        "preservedTermsChanged": 0
+      },
+      "manualTerms": 2,
+      "download": {
+        "expected": 6,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 107,
+        "overmasked": 2,
+        "preservedTermsChanged": 0
+      }
+    },
+    {
+      "id": "equipment",
+      "ms": 7449,
+      "auto": {
+        "expected": 7,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 122,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      },
+      "manualTerms": 0,
+      "download": {
+        "expected": 7,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 122,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      }
+    },
+    {
+      "id": "conciliation",
+      "ms": 6473,
+      "auto": {
+        "expected": 7,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 139,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      },
+      "manualTerms": 0,
+      "download": {
+        "expected": 7,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 139,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      }
+    },
+    {
+      "id": "rebuttal",
+      "ms": 10565,
+      "auto": {
+        "expected": 6,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 138,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      },
+      "manualTerms": 0,
+      "download": {
+        "expected": 6,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 138,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      }
+    },
+    {
+      "id": "service_change",
+      "ms": 6845,
+      "auto": {
+        "expected": 5,
+        "missed": 1,
+        "missedCategories": [
+          2
+        ],
+        "outsideChars": 118,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      },
+      "manualTerms": 1,
+      "download": {
+        "expected": 5,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 118,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      }
+    },
+    {
+      "id": "shift_chat",
+      "ms": 14962,
+      "auto": {
+        "expected": 6,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 151,
+        "overmasked": 2,
+        "preservedTermsChanged": 0
+      },
+      "manualTerms": 0,
+      "download": {
+        "expected": 6,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 151,
+        "overmasked": 2,
+        "preservedTermsChanged": 0
+      }
+    },
+    {
+      "id": "securities",
+      "ms": 10012,
+      "auto": {
+        "expected": 7,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 108,
+        "overmasked": 4,
+        "preservedTermsChanged": 0
+      },
+      "manualTerms": 0,
+      "download": {
+        "expected": 7,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 108,
+        "overmasked": 4,
+        "preservedTermsChanged": 0
+      }
+    },
+    {
+      "id": "mandate",
+      "ms": 7772,
+      "auto": {
+        "expected": 6,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 111,
+        "overmasked": 5,
+        "preservedTermsChanged": 0
+      },
+      "manualTerms": 0,
+      "download": {
+        "expected": 6,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 111,
+        "overmasked": 5,
+        "preservedTermsChanged": 0
+      }
+    },
+    {
+      "id": "subrogation",
+      "ms": 9363,
+      "auto": {
+        "expected": 7,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 101,
+        "overmasked": 5,
+        "preservedTermsChanged": 0
+      },
+      "manualTerms": 0,
+      "download": {
+        "expected": 7,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 101,
+        "overmasked": 5,
+        "preservedTermsChanged": 0
+      }
+    },
+    {
+      "id": "copyright",
+      "ms": 6839,
+      "auto": {
+        "expected": 7,
+        "missed": 2,
+        "missedCategories": [
+          4,
+          6
+        ],
+        "outsideChars": 127,
+        "overmasked": 1,
+        "preservedTermsChanged": 0
+      },
+      "manualTerms": 2,
+      "download": {
+        "expected": 7,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 127,
+        "overmasked": 1,
+        "preservedTermsChanged": 0
+      }
+    },
+    {
+      "id": "succession",
+      "ms": 8393,
+      "auto": {
+        "expected": 6,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 113,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      },
+      "manualTerms": 0,
+      "download": {
+        "expected": 6,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 113,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      }
+    },
+    {
+      "id": "distribution",
+      "ms": 12395,
+      "auto": {
+        "expected": 6,
+        "missed": 1,
+        "missedCategories": [
+          3
+        ],
+        "outsideChars": 124,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      },
+      "manualTerms": 1,
+      "download": {
+        "expected": 6,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 124,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      }
+    }
+  ]
+}

@@ -68,6 +68,8 @@ async function detect(text) {
     end: s.end,
     label: s.codeLabel,
     type: s.type,
+    professional: s.type === "org_law_firm" ||
+      (s.type === "court_actor" && /律师\s*[:：]?\s*$/.test(text.slice(Math.max(0, s.start - 24), s.start))),
     keep: s.track === "keep" && s.signal !== "review-candidate",
     uncertain: s.reviewRequired || s.signal === "review-candidate",
   }));

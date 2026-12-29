@@ -106,6 +106,14 @@ export function begin(frames, terms) {
     return rows;
   });
   const draft = { terms: [], changes, checked: [], undo: [], redo: [], version: 1 };
+  const professionalNames = new Set();
+  for (const frame of frames)
+    for (const span of frame.spans)
+      if (span.keep && span.professional) {
+        const name = frame.text.slice(span.start, span.end).trim();
+        if (name && name !== "律师事务所") professionalNames.add(name);
+      }
+  draft.professionalNames = [...professionalNames];
   // The task list can apply to several documents. Absence here does not
   // mean we have verified that a name is absent from the underlying pixels.
   if (terms.length) {
@@ -123,10 +131,11 @@ export function addTerms(frames, draft, terms) {
   const masks = frames[0].blob ? pageTerms(frames, extra) : null;
   let count = 0;
   for (const [i, frame] of frames.entries()) {
-    const rows = draft.changes[i];
     const found = masks
       ? (masks.get(i) || []).map((r) => ({ boxes: [box(frame, r)] }))
       : findProtectedLiterals(frame.text, extra).map(({ start, end }) => ({ start, end, boxes: [] }));
+    if (!found.length) continue;
+    const rows = (draft.changes[i] = structuredClone(draft.changes[i]));
     for (const item of found) {
       if (masks) {
         const rect = item.boxes[0];
@@ -152,7 +161,7 @@ export function addTerms(frames, draft, terms) {
 // Both plain-text preview and byte production use the same offsets.
 export function ranges(text, rows) {
   const sorted = rows
-    .map((r, id) => ({ ...r, id }))
+    .map((r, id) => ({ ...r, id, start: r.maskStart ?? r.start, end: r.maskEnd ?? r.end }))
     .filter((r) => r.hide && r.end !== undefined)
     .sort((a, b) => a.start - b.start);
   const parts = [];
@@ -193,6 +202,9 @@ function verifyText(input, output, terms) {
   if (verifyUtilityConservation(input, output).utility !== "pass")
     throw Error("复查发现金额或日期发生变化，请检查相邻遮盖范围。");
 }
+// A page's decision array belongs to a single document and recipient.
+// Reuse a checked OCR read only when the encoded page is identical.
+const reads = new WeakMap();
 async function makeCopy(frames, draft, progress) {
   if (!frames[0].blob) {
     const source = frames[0].text;
@@ -226,9 +238,13 @@ async function makeCopy(frames, draft, progress) {
       decoded.close();
       c.width = 0;
     }
-    const back = await recognize({ image: await createImageBitmap(blob), onlyOCR: true }, (s) =>
-      progress("复查第 " + (i + 1) + " 页 · " + s),
-    );
+    const key = (await digest(blob)).join(".");
+    const previous = reads.get(rows);
+    const back = previous?.key === key
+      ? previous.back
+      : await recognize({ image: await createImageBitmap(blob), onlyOCR: true }, (s) =>
+          progress("复查第 " + (i + 1) + " 页 · " + s),
+        );
     if (back.codes.length) throw Error("第 " + (i + 1) + " 页仍有可读取的二维码或条码。");
     const selected = rows
       .filter((r) => r.hide && r.end !== undefined)
@@ -238,6 +254,7 @@ async function makeCopy(frames, draft, progress) {
           literalKey(s).length >= 2 && !rows.some((r) => !r.hide && frame.text.slice(r.start, r.end) === s),
       );
     verifyText(frame.text, back.text, selected);
+    reads.set(rows, { key, back });
     readback.push(back);
     output.push({ blob, size: frame.size });
   }

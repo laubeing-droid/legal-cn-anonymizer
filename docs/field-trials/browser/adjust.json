@@ -1,0 +1,20 @@
+{
+  "before": {
+    "expected": 3,
+    "missed": 0,
+    "missedCategories": [],
+    "outsideChars": 94,
+    "overmasked": 1,
+    "preservedTermsChanged": 0
+  },
+  "signedDownload": {
+    "expected": 3,
+    "missed": 0,
+    "missedCategories": [],
+    "outsideChars": 94,
+    "overmasked": 0,
+    "preservedTermsChanged": 0
+  },
+  "repeatChanged": 2,
+  "recipientReset": true
+}

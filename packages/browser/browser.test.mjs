@@ -302,6 +302,12 @@ try {
   assert((await visibleOffset()) > 0);
   await click("view");
   assert((await p.locator("#original").evaluate((el) => el.scrollTop)) > 0);
+  assert.match(await p.textContent("#result"), /13812345678/);
+  await p.selectOption("#audience", "同事");
+  assert.doesNotMatch(await p.textContent("#result"), /13812345678/);
+  assert(await p.isHidden("#download"));
+  await p.selectOption("#audience", "AI");
+  assert.match(await p.textContent("#result"), /13812345678/);
   assert.deepEqual(errors, []);
   assert.deepEqual(external, []);
   metrics.outsideRequests = external.length;

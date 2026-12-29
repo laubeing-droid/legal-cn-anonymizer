@@ -29,16 +29,21 @@ def score(case, observed):
     selected, occurrences, missed = set(), [], []
     for target in case["targets"]:
         locs = hits(text, target["surface"])
+        if "start" in target:
+            span = (target["start"], target["end"])
+            assert span in locs
+            locs = [span]
         assert locs
         for a, b in locs:
             needed = {i for i in range(a, b) if not text[i].isspace()}
             assert not selected.intersection(needed)
             selected.update(needed)
-            occurrences.append(target["category"])
+            category = target.get("category", len(occurrences) + 1)
+            occurrences.append(category)
             if any(observed[i] != "＊" for i in needed):
-                missed.append(target["category"])
+                missed.append(category)
     altered = 0
-    for phrase in case["preserve"]:
+    for phrase in case.get("preserve", case.get("keep", [])):
         positions = hits(text, phrase)
         assert positions
         for a, b in positions:
@@ -61,6 +66,9 @@ def trial(p, case):
         return dict(**result, failed="input")
     assert case["text"] == p.locator("#original").text_content()
     result["auto"] = score(case, p.locator("#result").text_content())
+    if p.locator("#hideProfessionals").is_visible():
+        p.locator("#hideProfessionals").click()
+        result["afterProfessionalButton"] = score(case, p.locator("#result").text_content())
     # An oracle supplies the exact missed targets. This measures correction
     # and download fidelity. It does not estimate human attention or recall.
     fixes = 0
@@ -87,7 +95,7 @@ def trial(p, case):
 def main():
     data = Path(sys.argv[1]).read_bytes()
     cases = json.loads(data)
-    dist = Path("packages/browser/dist").resolve()
+    dist = Path(sys.argv[2] if len(sys.argv) > 2 else "packages/browser/dist").resolve()
     assert (dist / "index.html").is_file()
     server = ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=dist))
     threading.Thread(target=server.serve_forever, daemon=True).start()

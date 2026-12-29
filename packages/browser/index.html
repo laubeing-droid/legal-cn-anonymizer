@@ -129,6 +129,10 @@
               ><button id="download" class="primary" data-command="下载副本" hidden>下载副本</button>
             </div>
             <p id="unlocated" role="status" hidden></p>
+            <div class="line" id="professionals" hidden>
+              <span>律师和律所默认保留。请核对姓名和全称。</span>
+              <button id="hideProfessionals">一并遮盖已识别的律师和律所</button>
+            </div>
             <p class="note" id="tip"></p>
             <div class="line wide">
               <input
@@ -145,6 +149,17 @@
         </section>
       </main>
     </div>
+    <dialog id="bounds" aria-labelledby="boundsTitle">
+      <h2 id="boundsTitle">调整遮盖范围</h2>
+      <p>选中仍要遮住的文字。范围外的原文将对接收方可见，必遮项仍然遮盖。</p>
+      <label for="segment">原文（拖选或用 Shift 和方向键）</label>
+      <textarea id="segment" spellcheck="false" autocomplete="off" autofocus></textarea>
+      <p role="status" id="example"></p>
+      <label id="repeatLabel"><input type="checkbox" id="repeat" /> <span id="matchCount"></span></label>
+      <div class="line">
+        <button id="dismissBounds">取消</button><button class="primary" id="applyBounds">确认调整</button>
+      </div>
+    </dialog>
     <dialog id="decision" aria-labelledby="dlgTitle">
       <h2 id="dlgTitle"></h2>
       <p id="detail"></p>

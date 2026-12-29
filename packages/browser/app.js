@@ -222,27 +222,43 @@ $("how").onclick = () =>
     "请完整解压，双击 index.html。初次识别需载入本地模型，后续自动复用。文书与核对记录只存在当前页面。\n\n文字输出星号副本。图片与 PDF 仅保留处理后的像素，无法还原。头像、印章、签名请手工补框。核实金额、日期、角色、折行及图片边缘。\n\n原格式 Word、Excel、代号还原与换机备份请使用本机便携版。\n\nCtrl / ⌘ + K 查找命令，Ctrl / ⌘ + Z 撤销，加 Shift 重做。",
     "知道了",
   );
-function savePoint() {
-  const d = draft();
-  d.undo.push(structuredClone({ changes: d.changes, terms: d.terms }));
+// Copy only changed pages. Shared page arrays are immutable across revisions.
+function snapshot(d) {
+  return { changes: d.changes, terms: d.terms };
+}
+function commitEdit(d, next) {
+  d.undo.push(snapshot(d));
   if (d.undo.length > 24) d.undo.shift();
   d.redo = [];
-  invalidate(d);
+  applyEdit(d, next);
 }
-function invalidate(d) {
+function applyEdit(d, next) {
+  const changed = next.changes.findIndex((rows, i) => d.changes[i] !== rows);
+  if (changed >= 0 && d.changes[activePage] === next.changes[activePage]) {
+    activePage = changed;
+    $("q").value = "";
+    $("original").scrollTop = $("result").scrollTop = 0;
+  }
+  d.checked = d.checked.map((ok, i) => ok && d.changes[i] === next.changes[i]);
+  Object.assign(d, next);
   d.problem = "";
-  d.checked = [];
   d.signed = null;
   d.version++;
+}
+function changePage(edit) {
+  const d = draft();
+  const changes = d.changes.slice();
+  changes[activePage] = structuredClone(changes[activePage]);
+  edit(changes[activePage]);
+  commitEdit(d, { changes, terms: d.terms });
 }
 function step(key, to) {
   const d = draft();
   if (!d[key].length) return;
-  d[to].push({ changes: d.changes, terms: d.terms });
-  Object.assign(d, d[key].pop());
-  invalidate(d);
+  d[to].push(snapshot(d));
+  applyEdit(d, d[key].pop());
   render();
-  message(key === "undo" ? "已撤销，请重新核对。" : "已重做，请重新核对。");
+  message(key === "undo" ? "已撤销，请核对改动处。" : "已重做，请核对改动处。");
 }
 $("undo").onclick = () => step("undo", "redo");
 $("redo").onclick = () => step("redo", "undo");
@@ -251,23 +267,35 @@ $("audience").onchange = (e) => {
   const prev = draft(),
     job = selected;
   job.recipient = e.target.value;
-  if (!draft())
+  const fresh = !draft();
+  if (fresh) {
+    // Copy supplemental masks, never the other recipient's permission to see originals.
+    const next = structuredClone(snapshot(prev));
+    for (const rows of next.changes)
+      for (const row of rows) {
+        row.hide = true;
+        delete row.maskStart;
+        delete row.maskEnd;
+      }
     job.editions[job.recipient] = {
-      ...structuredClone({ changes: prev.changes, terms: prev.terms }),
+      ...next,
+      professionalNames: prev.professionalNames,
       unlocated: prev.unlocated,
       version: 1,
       checked: [],
       undo: [],
       redo: [],
     };
+  }
   render();
-  message("当前为给" + job.recipient + "的独立副本，请核对收件对象和遮盖范围。");
+  message(fresh
+    ? "给" + job.recipient + "的新副本已沿用补遮。此前保留的内容已重新遮盖，请核对。"
+    : "已切回给" + job.recipient + "的副本，请核对收件对象和遮盖范围。");
 };
 const frame = () => selected.frames[activePage];
 const entries = () => draft().changes[activePage];
 function manual({ x, y, width, height }) {
-  savePoint();
-  entries().push({ boxes: [{ x, y, width, height }], hide: true, label: "手动遮盖" });
+  changePage((rows) => rows.push({ boxes: [{ x, y, width, height }], hide: true, label: "手动遮盖" }));
   render();
   message("已补框，请核对脱敏副本。");
 }
@@ -366,6 +394,69 @@ function locate(row) {
     }
   }
 }
+// Limit a proposed text mask to a literal selection. The source span stays
+// intact so the reviewer can widen it again or start a new recipient copy.
+function adjust(id, value) {
+  const dialog = $("bounds"), field = $("segment"), repeat = $("repeat");
+  const current = entries(), row = current[id];
+  const matches = current.filter((r) => r.hide && !r.required && !r.covered &&
+    r.type === row.type && frame().text.slice(r.start, r.end) === value);
+  $("repeatLabel").hidden = matches.length < 2;
+  $("matchCount").textContent = "同时调整本份中相同的 " + matches.length + " 处（请核对是否同一对象）";
+  repeat.checked = false;
+  field.value = value;
+  // A readonly textarea in Chromium ignores keyboard range selection.
+  // Keep native selection but never accept an edit to the source.
+  const normalized = field.value;
+  field.onbeforeinput = (e) => e.preventDefault();
+  field.oninput = () => {
+    field.value = normalized;
+    field.select();
+    preview();
+  };
+  // Textarea selection offsets count a CRLF pair as one character.
+  const offsets = [0];
+  for (let i = 0; i < value.length; i++) {
+    if (value[i] === "\r" && value[i + 1] === "\n") i++;
+    offsets.push(i + 1);
+  }
+  function preview() {
+    const a = offsets[field.selectionStart], b = offsets[field.selectionEnd];
+    const chosen = value.slice(a, b);
+    const valid = field.value === normalized && !!chosen.trim() && chosen.isWellFormed();
+    $("applyBounds").disabled = !valid;
+    $("example").textContent = valid
+      ? "本处预览　" + value.slice(0, a) + chosen.replace(/[^\s]/gu, "＊") + value.slice(b)
+      : "请先选中需要遮盖的文字。";
+    return valid && { a, b };
+  }
+  field.onselectionchange = field.onselect = preview;
+  $("dismissBounds").onclick = () => dialog.close();
+  $("applyBounds").onclick = () => {
+    const span = preview();
+    if (!span) return;
+    const targets = repeat.checked ? new Set(matches) : new Set([row]);
+    dialog.close();
+    changePage((rows) => {
+      current.forEach((r, i) => {
+        if (!targets.has(r)) return;
+        rows[i].maskStart = r.start + span.a;
+        rows[i].maskEnd = r.start + span.b;
+      });
+    });
+    render();
+    message("已调整 " + targets.size + " 处，请检查副本中露出的原文。");
+  };
+  dialog.onclose = () => {
+    field.onbeforeinput = field.oninput = field.onselectionchange = field.onselect = null;
+    $("applyBounds").onclick = null;
+    field.value = $("example").textContent = "";
+  };
+  dialog.showModal();
+  field.setSelectionRange(offsets.indexOf((row.maskStart ?? row.start) - row.start),
+    offsets.indexOf((row.maskEnd ?? row.end) - row.start));
+  preview();
+}
 function items() {
   const host = $("items"),
     top = host.scrollTop,
@@ -381,16 +472,25 @@ function items() {
     div.className = "entry";
     const position = action(id + 1 + "　" + label + (value ? " · " + value : ""), () => {
       for (const el of host.children) el.classList.toggle("selected", el === div);
-      locate(row);
+      locate(row.hide && row.maskStart !== undefined
+        ? { ...row, start: row.maskStart, end: row.maskEnd } : row);
     });
+    position.className = "position";
     if (row.uncertain && !row.required) div.append(line("请留意"));
-    div.append(position, line(row.hide ? "已遮盖" : "保留原文"));
+    const partial = row.maskStart > row.start || row.maskEnd < row.end;
+    div.append(position, line(row.hide ? (partial ? "部分遮盖" : "已遮盖") : "保留原文"));
     if (row.required) div.append(line("必遮项"));
     else {
+      if (row.hide && !frame().blob && value.length > 1) {
+        const edit = action("调整范围", () => adjust(id, value));
+        edit.setAttribute("aria-label", "调整范围 · 第 " + (id + 1) + " 处");
+        div.append(edit);
+      }
       const toggle = action(row.hide ? "保留此处" : "重新遮盖", () => {
         const change = () => {
-          savePoint();
-          row.hide = !row.hide;
+          changePage((rows) => {
+            rows[id].hide = !row.hide;
+          });
           render();
           message("已更新副本，请再次核对。");
         };
@@ -409,24 +509,24 @@ function items() {
   host.scrollTop = top;
 }
 $("q").oninput = items;
-$("mark").onclick = () => {
-  const term = $("q").value.trim();
-  if (!term) return $("q").focus();
+function supplement(terms) {
   const d = draft(),
-    before = structuredClone({ changes: d.changes, terms: d.terms });
-  const count = addTerms(selected.frames, draft(), [term]);
+    next = { changes: d.changes.slice(), terms: d.terms.slice() };
+  const count = addTerms(selected.frames, next, terms);
   if (!count) {
-    Object.assign(d, before);
     message("未找到新位置。若图片识别有误，请用补框。");
     return;
   }
-  d.undo.push(before);
-  if (d.undo.length > 24) d.undo.shift();
-  d.redo = [];
-  invalidate(d);
+  commitEdit(d, next);
   $("q").value = "";
   render();
   message("已补遮 " + count + " 处，含折行或空格变体。");
+}
+$("hideProfessionals").onclick = () => supplement(draft().professionalNames);
+$("mark").onclick = () => {
+  const term = $("q").value.trim();
+  if (!term) return $("q").focus();
+  supplement([term]);
 };
 $("view").onclick = () => {
   const result = $("result");
@@ -498,6 +598,7 @@ async function render() {
   if (visual && !f.text.trim())
     $("tip").textContent = "本页未识别到文字，请逐处检查画面。" + $("tip").textContent;
   $("unlocated").hidden = !d.unlocated?.length;
+  $("professionals").hidden = d.professionalNames.every((name) => d.terms.includes(name));
   $("unlocated").textContent = d.unlocated?.length
     ? "本份材料未定位到以下指定内容，请检查是否有其他写法或识别遗漏。" + d.unlocated.join("、")
     : "";

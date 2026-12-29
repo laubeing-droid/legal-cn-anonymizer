@@ -1,5 +1,7 @@
 # S0–S12 construction status
 
+[续验](../field-trials/followup/historical.json) · 业主补给历史草稿只放在云机检出目录外。摘要、长度与行尾核对一致，原断言两项均过。修改识别规则前，Linux 本机完整回归 711/711，无跳过。此前托管失败记录保留。新增验收包括[真实录制回调](../field-trials/disclosure/stream/README.md)与[朗读和知识库接收](../../integrations/juscite/host-continuation.json)。
+
 2026-12-29 [四包交付](../field-trials/README.md) · [原始计数](../field-trials/results.json)。从 3a221117 续至 f762de90。网页、两平台便携包、DSH 与 Juscite 隔离接线已验指定路径。托管两平台产品任务通过。全量回归两端各 709/711（Windows 含分开执行的 18 项），均缺独立字段基准两项，原断言保留。真实案件、低配真机、完整宿主接入、连续音视频及百万分之一未获验证。仅供本地人工复核试用。
 
 2026-12-29 [云端验收与实测](../cloud-acceptance/README.md) · [结构化记录](../cloud-acceptance/results.json)。便携包 709c6f9c，测试环境修订 4f04a90。候选可人工复核，生产未放行。两平台产品验收通过，回归 FAILED。Windows 672 通过、7 失败，Linux 670 通过、8 失败、1 跳过，各 679 项。合成印章环境问题已闭合。独立字段基准缺失，保护性拦截与旧断言冲突，扫描整件仍超过 180 秒。以下各轮记录按当时情况保留。

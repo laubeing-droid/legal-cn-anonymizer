@@ -289,7 +289,7 @@ mark {
 .entry button {
   padding: 5px 10px;
 }
-.entry button:first-child {
+.entry .position {
   text-align: left;
   flex: 1;
   min-width: 100px;
@@ -345,6 +345,12 @@ dialog p {
 dialog::backdrop {
   background: #0005;
 }
+#bounds #segment {
+  font-size: 18px;
+  height: 5.5em;
+}
+#bounds .line { margin-top: 20px; }
+#repeat { width: 1.15em; height: 1.15em; vertical-align: middle; }
 @media (max-width: 880px) {
   .layout {
     display: block;
