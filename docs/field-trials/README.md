@@ -1,6 +1,6 @@
 # 法律文书脱敏工作台 · 试用与实测
 
-**[Windows 桌面 3205eaf4 与本轮实测](desktop/follow-on/README.md) · [上轮](desktop/README.md)**　当前只交付 Windows x64 桌面、stdio MCP 和 DSH。以下网页与其他系统记录仅供回查。
+**[Windows 桌面 cd61a7e1 与接线 eebfda0e](desktop/turns/README.md) · [前期工作台实测](desktop/README.md) · [3205eaf4](desktop/follow-on/README.md)**　当前只交付 Windows x64 桌面、stdio MCP 和 DSH。以下网页与其他系统记录仅供回查。
 
 **[前次试用包 ff0badd3](followup/README.md)**　从干净检出构建。带业主私有底稿的云端 Linux 回归 713/713，托管 Windows 和 Linux 仍各缺该外部文件两项。产品构建两端均过。请区分以下前次实测与最新复核。
 

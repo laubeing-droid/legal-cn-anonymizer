@@ -1,0 +1,152 @@
+{
+  "cpuProfile": [
+    {
+      "length": 2540,
+      "attempt": 0,
+      "entities": 120,
+      "ner": true,
+      "elapsed": 9871,
+      "cpu": 16811,
+      "meta": {
+        "purityRejected": 0,
+        "continuationMerged": 0,
+        "totalMs": 6639.555
+      }
+    },
+    {
+      "length": 2540,
+      "attempt": 1,
+      "entities": 120,
+      "ner": true,
+      "elapsed": 4245,
+      "cpu": 8042,
+      "meta": {
+        "purityRejected": 0,
+        "continuationMerged": 0,
+        "totalMs": 4206.081
+      }
+    }
+  ],
+  "threadTrials": [
+    {
+      "shareCpu": true,
+      "regions": "85a4ac088d061c07d1966efbe5252d26500c95dfe6c6b6e3b67235a955c49fa5",
+      "length": 2540,
+      "attempt": 0,
+      "entities": 120,
+      "ner": true,
+      "elapsed": 7548,
+      "cpu": 7691,
+      "meta": {
+        "purityRejected": 0,
+        "continuationMerged": 0,
+        "totalMs": 5481.188
+      }
+    },
+    {
+      "shareCpu": true,
+      "regions": "85a4ac088d061c07d1966efbe5252d26500c95dfe6c6b6e3b67235a955c49fa5",
+      "length": 2540,
+      "attempt": 1,
+      "entities": 120,
+      "ner": true,
+      "elapsed": 5733,
+      "cpu": 5726,
+      "meta": {
+        "purityRejected": 0,
+        "continuationMerged": 0,
+        "totalMs": 5712.678
+      }
+    },
+    {
+      "shareCpu": false,
+      "regions": "85a4ac088d061c07d1966efbe5252d26500c95dfe6c6b6e3b67235a955c49fa5",
+      "length": 2540,
+      "attempt": 0,
+      "entities": 120,
+      "ner": true,
+      "elapsed": 6739,
+      "cpu": 11394,
+      "meta": {
+        "purityRejected": 0,
+        "continuationMerged": 0,
+        "totalMs": 4738.415
+      }
+    },
+    {
+      "shareCpu": false,
+      "regions": "85a4ac088d061c07d1966efbe5252d26500c95dfe6c6b6e3b67235a955c49fa5",
+      "length": 2540,
+      "attempt": 1,
+      "entities": 120,
+      "ner": true,
+      "elapsed": 3535,
+      "cpu": 6973,
+      "meta": {
+        "purityRejected": 0,
+        "continuationMerged": 0,
+        "totalMs": 3527.062
+      }
+    },
+    {
+      "shareCpu": false,
+      "regions": "85a4ac088d061c07d1966efbe5252d26500c95dfe6c6b6e3b67235a955c49fa5",
+      "length": 2540,
+      "attempt": 0,
+      "entities": 120,
+      "ner": true,
+      "elapsed": 7680,
+      "cpu": 12243,
+      "meta": {
+        "purityRejected": 0,
+        "continuationMerged": 0,
+        "totalMs": 4481.655
+      }
+    },
+    {
+      "shareCpu": false,
+      "regions": "85a4ac088d061c07d1966efbe5252d26500c95dfe6c6b6e3b67235a955c49fa5",
+      "length": 2540,
+      "attempt": 1,
+      "entities": 120,
+      "ner": true,
+      "elapsed": 3379,
+      "cpu": 6656,
+      "meta": {
+        "purityRejected": 0,
+        "continuationMerged": 0,
+        "totalMs": 3364.507
+      }
+    },
+    {
+      "shareCpu": true,
+      "regions": "85a4ac088d061c07d1966efbe5252d26500c95dfe6c6b6e3b67235a955c49fa5",
+      "length": 2540,
+      "attempt": 0,
+      "entities": 120,
+      "ner": true,
+      "elapsed": 8051,
+      "cpu": 8123,
+      "meta": {
+        "purityRejected": 0,
+        "continuationMerged": 0,
+        "totalMs": 6998.705
+      }
+    },
+    {
+      "shareCpu": true,
+      "regions": "85a4ac088d061c07d1966efbe5252d26500c95dfe6c6b6e3b67235a955c49fa5",
+      "length": 2540,
+      "attempt": 1,
+      "entities": 120,
+      "ner": true,
+      "elapsed": 4994,
+      "cpu": 5001,
+      "meta": {
+        "purityRejected": 0,
+        "continuationMerged": 0,
+        "totalMs": 4987.739
+      }
+    }
+  ]
+}

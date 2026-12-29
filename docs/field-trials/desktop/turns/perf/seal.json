@@ -1,0 +1,190 @@
+{
+  "scope": "decodePolygons only, synthetic probability maps, alternating order",
+  "revision": "71315848bc4b260562e3d17ea59d5751b284d218",
+  "node": "v26.15.1",
+  "cpus": 2,
+  "counts": {
+    "exhaustive": 74954,
+    "targeted": 14,
+    "seeded": 144,
+    "maps": 2,
+    "loops": 75160,
+    "points": 636709
+  },
+  "drivers": [
+    {
+      "name": "baseline",
+      "source": "3a381563b2463882ad6b97e63898c769df41ed07d76097ac952210fab3c7bdb1",
+      "loopHash": "50445e18a7f52bd3084995e9de32daffca054b8938a5116cfb2bf2ff8393856a"
+    },
+    {
+      "name": "candidate",
+      "source": "b151123eb7ee5e492ce957300778036f3b8f1e8857f309b08329fe5ebbb6c2bc",
+      "loopHash": "50445e18a7f52bd3084995e9de32daffca054b8938a5116cfb2bf2ff8393856a"
+    }
+  ],
+  "fixtures": [
+    {
+      "name": "empty",
+      "w": 640,
+      "h": 768,
+      "loops": 0,
+      "regions": 0,
+      "probabilityHash": "92fd45c62bf2641e0dd33eb05d215c9c15b5c5856aaa4a758bcde6d65ea16e4f",
+      "outputHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "name": "stamps",
+      "w": 640,
+      "h": 768,
+      "loops": 10,
+      "regions": 5,
+      "probabilityHash": "939aeddd1c67f47f2dd1c11d66fb88a08b1e3b509129b443b21ede29ff3a17b9",
+      "outputHash": "bbe18976c915b92ab5c002aef09e51a373b469f90da0abc288fdb0baff02dc13"
+    }
+  ],
+  "pairs": [
+    {
+      "name": "empty",
+      "data": [
+        {
+          "name": "baseline",
+          "wallMs": [
+            101.14,
+            84.444,
+            83.683,
+            85.784,
+            79.841,
+            79.927,
+            84.144,
+            77.421,
+            79.083,
+            188.691,
+            86.953,
+            67.147
+          ],
+          "cpuMs": [
+            102.603,
+            84.718,
+            84.39,
+            86.033,
+            80.023,
+            80.137,
+            84.478,
+            77.628,
+            79.313,
+            231.734,
+            87.187,
+            89.909
+          ],
+          "medianMs": 83.913,
+          "meanCpuMs": 97.346
+        },
+        {
+          "name": "candidate",
+          "wallMs": [
+            1.202,
+            0.702,
+            1.713,
+            0.856,
+            2.101,
+            0.722,
+            0.734,
+            0.707,
+            0.887,
+            0.701,
+            6.547,
+            3.015
+          ],
+          "cpuMs": [
+            1.213,
+            0.708,
+            1.736,
+            1.136,
+            2.116,
+            0.725,
+            0.739,
+            0.709,
+            0.894,
+            0.705,
+            10.132,
+            3.342
+          ],
+          "medianMs": 0.871,
+          "meanCpuMs": 2.013
+        }
+      ]
+    },
+    {
+      "name": "stamps",
+      "data": [
+        {
+          "name": "baseline",
+          "wallMs": [
+            76.753,
+            91.595,
+            73.494,
+            75.725,
+            75.303,
+            81.82,
+            96.097,
+            113.317,
+            117.142,
+            123.075,
+            183.363,
+            120.946
+          ],
+          "cpuMs": [
+            77.29,
+            92.483,
+            74.001,
+            76.554,
+            75.746,
+            84.95,
+            96.685,
+            123.611,
+            117.444,
+            178.564,
+            186.489,
+            121.44
+          ],
+          "medianMs": 93.846,
+          "meanCpuMs": 108.771
+        },
+        {
+          "name": "candidate",
+          "wallMs": [
+            49.1,
+            23.164,
+            20.466,
+            23.926,
+            28.173,
+            27.641,
+            31.589,
+            31.509,
+            63.304,
+            33.246,
+            42.945,
+            41.994
+          ],
+          "cpuMs": [
+            84.33,
+            30.142,
+            21.162,
+            23.969,
+            32.567,
+            27.662,
+            31.616,
+            31.533,
+            92.066,
+            36.215,
+            42.973,
+            42.018
+          ],
+          "medianMs": 31.549,
+          "meanCpuMs": 41.354
+        }
+      ]
+    }
+  ]
+}

@@ -1,5 +1,7 @@
 # 法律文书脱敏 · Windows x64 交接
 
+**[cd61a7e1 安装复验、扫描翻页与 Juscite 长附件追问](turns/README.md)**
+
 **[ceff4393 扫描复核、实测和十二票进度](scan/README.md)**
 
 **[0ce4954e 桌面候选、逐字调整、实测与 12 票](identity/README.md)** · [52da20da 桌面实测、下载副本及 12 票状态](windows/README.md) · [3205eaf4 上一版程序、原票、复开副本及性能](follow-on/README.md) · 下文保留 d37ee073 及之前各轮实测。

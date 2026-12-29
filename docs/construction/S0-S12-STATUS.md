@@ -1,5 +1,7 @@
 # S0–S12 construction status
 
+[cd61a7e1 Windows 复验、eebfda0e 接线与十二票](../field-trials/desktop/turns/README.md) · [Windows 产品](https://github.com/laubeing-droid/legal-cn-anonymizer/actions/runs/52611821452) 24 步通过。私有草稿云端 747/747，托管两端各缺草稿两项。实际律所弱机、全面识别与连续媒体保护未证。
+
 [附件十轮追问和拒绝后继续](../field-trials/desktop/turns/host-long.json) · 隔离宿主 e02b580 已跑通本机收件。对未核新问题拒绝发出，保留本机记录。补丁未合入宿主。
 
 [签署重试与重复提交](../../packages/engine/test/visual-apply-concurrency.test.ts) · 云机复现并修复重复签署错误解锁。换页先生成下一张预览。核对 [75,114 组印章轮廓](../field-trials/desktop/turns/seal-check.mjs) 与[多轮长文实收](../field-trials/desktop/turns/follow.mjs)。

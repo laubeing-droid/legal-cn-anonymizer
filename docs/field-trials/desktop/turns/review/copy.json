@@ -1,0 +1,371 @@
+{
+  "source": "c0e2903aa5d54605d4a4062a7a26acc8d09040a599d0244341c930bc4e601893",
+  "output": "5b286e16f9056921a8402c63de5cf9d2726b5cd1e7c909d6558b512828b35ae1",
+  "pages": [
+    {
+      "page": 1,
+      "rendered": {
+        "hidden": [
+          {
+            "index": 0,
+            "id": "org",
+            "kind": "organization",
+            "ink": 4013,
+            "unmasked": 0,
+            "nonBlackInsideFrame": 391
+          },
+          {
+            "index": 1,
+            "id": "person1",
+            "kind": "name",
+            "ink": 1397,
+            "unmasked": 0,
+            "nonBlackInsideFrame": 0
+          },
+          {
+            "index": 2,
+            "id": "phone1",
+            "kind": "phone",
+            "ink": 2185,
+            "unmasked": 0,
+            "nonBlackInsideFrame": 0
+          },
+          {
+            "index": 3,
+            "id": "joint",
+            "kind": "organization",
+            "ink": 2260,
+            "unmasked": 0,
+            "nonBlackInsideFrame": 44
+          }
+        ],
+        "kept": [
+          {
+            "index": 0,
+            "id": "delivery",
+            "changed": 0
+          },
+          {
+            "index": 1,
+            "id": "price",
+            "changed": 0
+          }
+        ],
+        "outsideChanged": 0,
+        "outsideCoveredInk": 0
+      },
+      "stored": {
+        "hidden": [
+          {
+            "index": 0,
+            "id": "org",
+            "kind": "organization",
+            "ink": 4013,
+            "unmasked": 0,
+            "nonBlackInsideFrame": 391
+          },
+          {
+            "index": 1,
+            "id": "person1",
+            "kind": "name",
+            "ink": 1397,
+            "unmasked": 0,
+            "nonBlackInsideFrame": 0
+          },
+          {
+            "index": 2,
+            "id": "phone1",
+            "kind": "phone",
+            "ink": 2185,
+            "unmasked": 0,
+            "nonBlackInsideFrame": 0
+          },
+          {
+            "index": 3,
+            "id": "joint",
+            "kind": "organization",
+            "ink": 2260,
+            "unmasked": 0,
+            "nonBlackInsideFrame": 44
+          }
+        ],
+        "kept": [
+          {
+            "index": 0,
+            "id": "delivery",
+            "changed": 0
+          },
+          {
+            "index": 1,
+            "id": "price",
+            "changed": 0
+          }
+        ],
+        "outsideChanged": 0,
+        "outsideCoveredInk": 0
+      }
+    },
+    {
+      "page": 2,
+      "rendered": {
+        "hidden": [
+          {
+            "index": 0,
+            "id": "joint",
+            "kind": "organization",
+            "ink": 1753,
+            "unmasked": 0,
+            "nonBlackInsideFrame": 0
+          },
+          {
+            "index": 1,
+            "id": "person1",
+            "kind": "name",
+            "ink": 1074,
+            "unmasked": 0,
+            "nonBlackInsideFrame": 0
+          },
+          {
+            "index": 2,
+            "id": "phone1",
+            "kind": "phone",
+            "ink": 1818,
+            "unmasked": 0,
+            "nonBlackInsideFrame": 0
+          },
+          {
+            "index": 3,
+            "id": "person2",
+            "kind": "name",
+            "ink": 1062,
+            "unmasked": 0,
+            "nonBlackInsideFrame": 0
+          },
+          {
+            "index": 4,
+            "id": "phone2",
+            "kind": "phone",
+            "ink": 1719,
+            "unmasked": 0,
+            "nonBlackInsideFrame": 0
+          },
+          {
+            "index": 5,
+            "id": "stroke",
+            "kind": "ink",
+            "ink": 3668,
+            "unmasked": 0,
+            "nonBlackInsideFrame": 0
+          },
+          {
+            "index": 6,
+            "id": "stamp",
+            "kind": "seal",
+            "ink": 5578,
+            "unmasked": 0,
+            "nonBlackInsideFrame": 0
+          }
+        ],
+        "kept": [
+          {
+            "index": 0,
+            "id": "receipt1",
+            "changed": 0
+          },
+          {
+            "index": 1,
+            "id": "sum1",
+            "changed": 0
+          },
+          {
+            "index": 2,
+            "id": "receipt2",
+            "changed": 0
+          },
+          {
+            "index": 3,
+            "id": "sum2",
+            "changed": 0
+          }
+        ],
+        "outsideChanged": 0,
+        "outsideCoveredInk": 0
+      },
+      "stored": {
+        "hidden": [
+          {
+            "index": 0,
+            "id": "joint",
+            "kind": "organization",
+            "ink": 1753,
+            "unmasked": 0,
+            "nonBlackInsideFrame": 0
+          },
+          {
+            "index": 1,
+            "id": "person1",
+            "kind": "name",
+            "ink": 1074,
+            "unmasked": 0,
+            "nonBlackInsideFrame": 0
+          },
+          {
+            "index": 2,
+            "id": "phone1",
+            "kind": "phone",
+            "ink": 1818,
+            "unmasked": 0,
+            "nonBlackInsideFrame": 0
+          },
+          {
+            "index": 3,
+            "id": "person2",
+            "kind": "name",
+            "ink": 1062,
+            "unmasked": 0,
+            "nonBlackInsideFrame": 0
+          },
+          {
+            "index": 4,
+            "id": "phone2",
+            "kind": "phone",
+            "ink": 1719,
+            "unmasked": 0,
+            "nonBlackInsideFrame": 0
+          },
+          {
+            "index": 5,
+            "id": "stroke",
+            "kind": "ink",
+            "ink": 3668,
+            "unmasked": 0,
+            "nonBlackInsideFrame": 0
+          },
+          {
+            "index": 6,
+            "id": "stamp",
+            "kind": "seal",
+            "ink": 5578,
+            "unmasked": 0,
+            "nonBlackInsideFrame": 0
+          }
+        ],
+        "kept": [
+          {
+            "index": 0,
+            "id": "receipt1",
+            "changed": 0
+          },
+          {
+            "index": 1,
+            "id": "sum1",
+            "changed": 0
+          },
+          {
+            "index": 2,
+            "id": "receipt2",
+            "changed": 0
+          },
+          {
+            "index": 3,
+            "id": "sum2",
+            "changed": 0
+          }
+        ],
+        "outsideChanged": 0,
+        "outsideCoveredInk": 0
+      }
+    },
+    {
+      "page": 3,
+      "rendered": {
+        "hidden": [
+          {
+            "index": 0,
+            "id": "person2",
+            "kind": "name",
+            "ink": 1557,
+            "unmasked": 0,
+            "nonBlackInsideFrame": 0
+          },
+          {
+            "index": 1,
+            "id": "account",
+            "kind": "account",
+            "ink": 3675,
+            "unmasked": 0,
+            "nonBlackInsideFrame": 0
+          },
+          {
+            "index": 2,
+            "id": "phone2",
+            "kind": "phone",
+            "ink": 2466,
+            "unmasked": 0,
+            "nonBlackInsideFrame": 0
+          }
+        ],
+        "kept": [
+          {
+            "index": 0,
+            "id": "bankdate",
+            "changed": 0
+          },
+          {
+            "index": 1,
+            "id": "paid",
+            "changed": 0
+          }
+        ],
+        "outsideChanged": 0,
+        "outsideCoveredInk": 0
+      },
+      "stored": {
+        "hidden": [
+          {
+            "index": 0,
+            "id": "person2",
+            "kind": "name",
+            "ink": 1557,
+            "unmasked": 0,
+            "nonBlackInsideFrame": 0
+          },
+          {
+            "index": 1,
+            "id": "account",
+            "kind": "account",
+            "ink": 3675,
+            "unmasked": 0,
+            "nonBlackInsideFrame": 0
+          },
+          {
+            "index": 2,
+            "id": "phone2",
+            "kind": "phone",
+            "ink": 2466,
+            "unmasked": 0,
+            "nonBlackInsideFrame": 0
+          }
+        ],
+        "kept": [
+          {
+            "index": 0,
+            "id": "bankdate",
+            "changed": 0
+          },
+          {
+            "index": 1,
+            "id": "paid",
+            "changed": 0
+          }
+        ],
+        "outsideChanged": 0,
+        "outsideCoveredInk": 0
+      }
+    }
+  ],
+  "missing": 0,
+  "changed": 0,
+  "warnings": [],
+  "passed": true
+}
