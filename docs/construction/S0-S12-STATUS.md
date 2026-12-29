@@ -1,5 +1,7 @@
 # S0–S12 construction status
 
+[Windows 桌面 688b3466 验收与十二票](../field-trials/desktop/agency/README.md) · 托管 Windows 25 步和三批 15 件通过。云机带独立底稿 755/755。托管回归仍缺底稿，两端各 2 项失败。并发导出首轮失败未查明，实机低配及完整宿主待验。
+
 [新批次实际收件、同机对照和披露](../field-trials/desktop/agency/README.md) · 688b3466 的 5 份代收和 5 份折行均逐字复开及还原，租赁项目 28 → 24 次确认。隔离 WebRTC 中途换人及重连，两项旧状态均未误投。并发回归首试 754/755，失败单独记录。
 
 [Windows 检出冻结语料](../field-trials/desktop/agency/README.md) · 复现自动换行导致字节不一致，按文件保留独立原始摘要。打包引擎五份重放下载和还原均通过。托管三批首试失败保留，继续复测。
