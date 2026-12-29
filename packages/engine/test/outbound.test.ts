@@ -93,3 +93,26 @@ test("Local path references are exact, private to live editions and unusable acr
   current = true;
   assert.throws(() => s.resolveTool(resolve), /stale/);
 });
+
+test("Only requested, opaque PNG copies with changed pixels can cross the image boundary", async () => {
+  const { default: sharp } = await import("sharp");
+  const sample = (background: string) =>
+    sharp({ create: { width: 30, height: 10, channels: 3, background } })
+      .png()
+      .toBuffer();
+  const original = await sample("white");
+  const changed = await sharp(original)
+    .composite([{ input: await sample("black"), left: 0, top: 0 }])
+    .png()
+    .toBuffer();
+  const send = (copy: Buffer) => {
+    const s = createOutboundSession({ ...setup, images: [{ original, copy }] });
+    const image = { type: "image", mimeType: "image/png", data: original.toString("base64") };
+    return s.prepareOutbound({ channel: "vision", request: image });
+  };
+  const valid = (await send(changed)) as any;
+  assert.equal(valid.data, changed.toString("base64"));
+  await assert.rejects(send(Buffer.concat([changed, Buffer.from("synthetic")])), /image_pixels/);
+  await assert.rejects(send(await sharp(original).png({ compressionLevel: 0 }).toBuffer()), /image_pixels/);
+  await assert.rejects(send(await sharp(changed).withMetadata().png().toBuffer()), /image_pixels/);
+});

@@ -1,7 +1,7 @@
 // Local host boundary. Accepts plain JSON from final request assembly.
 // This module does not send anything, grant file access or sign user decisions.
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { findProtectedLiterals, literalKey } from "./rules/literals.ts";
 import { remainingLiterals } from "./verify/literals.ts";
 import { verifyUtilityConservation } from "./verify/facts.ts";
@@ -84,6 +84,45 @@ function cleanFacts(original: string, copy: string, terms: string[]) {
   if (verifyUtilityConservation(original, copy).utility !== "pass") stop("fact_changed");
 }
 
+// Reopen only an image that is actually requested, once per immutable pair.
+// Keep the exact signed bytes. Reject trailing bytes, text/EXIF, non-opaque
+// pixels and copies whose only change was removal of a file property.
+async function checkPixels(src: string, dst: string) {
+  try {
+    const { default: sharp } = await import("sharp");
+    const png = Buffer.from(dst, "base64");
+    let end = false;
+    for (let at = 8; at < png.length;) {
+      const type = png.toString("latin1", at + 4, at + 8);
+      at += 12 + png.readUInt32BE(at);
+      if (!["IHDR", "sBIT", "sRGB", "pHYs", "IDAT", "IEND"].includes(type)) stop("image_properties");
+      if (type === "IEND") {
+        end = at === png.length;
+        break;
+      }
+    }
+    if (!end) stop("image_trailing");
+    const reopen = (buf: Buffer) =>
+      sharp(buf, { limitInputPixels: 32_000_000, failOn: "warning" })
+        .autoOrient()
+        .toColourspace("srgb")
+        .ensureAlpha()
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+    const output = await reopen(png);
+    for (let i = 3; i < output.data.length; i += 4) if (output.data[i] !== 255) stop("image_alpha");
+    const input = await reopen(Buffer.from(src, "base64"));
+    if (
+      input.info.width !== output.info.width ||
+      input.info.height !== output.info.height ||
+      input.data.equals(output.data)
+    )
+      stop("image_pixels");
+  } catch {
+    return stop("image_pixels");
+  }
+}
+
 export function createOutboundSession(scope: OutboundScope) {
   const { matter, version, recipient, task, rules, threadId, isCurrent } = scope;
   if (
@@ -99,7 +138,7 @@ export function createOutboundSession(scope: OutboundScope) {
   const paths = new Map<string, string>();
   const approved = new Map<string, string>(),
     safe = new Set<string>(),
-    pictures = new Map<string, string>();
+    pictures = new Map<string, { bytes: string; check: () => Promise<void> }>();
   const constants = new Set(scope.constants);
   const terms = [...new Set([...scope.required, threadId, ...(scope.tools ?? []).map((t) => t.value)])].filter(
     (s) => literalKey(s),
@@ -158,8 +197,10 @@ export function createOutboundSession(scope: OutboundScope) {
     const src = Buffer.from(original).toString("base64"),
       dst = Buffer.from(copy).toString("base64");
     if (!src || src === dst || !dst.startsWith("iVBORw0KGgo") || pictures.has(src)) stop("image_mismatch");
-    pictures.set(src, dst);
-    pictures.set(dst, dst);
+    let checked: Promise<void> | undefined;
+    const item = { bytes: dst, check: () => (checked ??= checkPixels(src, dst)) };
+    pictures.set(src, item);
+    pictures.set(dst, item);
   }
   function resolveTool(input: { threadId: string; tool: string; args: Record<string, unknown> }) {
     current();
@@ -178,6 +219,7 @@ export function createOutboundSession(scope: OutboundScope) {
     if (!channels.has(channel) || !request || typeof request !== "object" || Array.isArray(request))
       stop("channel");
     const parts: string[] = [];
+    const verifyImages = new Set<() => Promise<void>>();
     function walk(value: unknown, key: string, depth: number): unknown {
       if (depth > 48) stop("shape");
       if (value === null || typeof value === "boolean") return value;
@@ -202,10 +244,11 @@ export function createOutboundSession(scope: OutboundScope) {
       if (typeof value !== "string") return stop("unreviewed_value");
       if (aliases.has(key)) {
         if (!value) stop("invalid_id");
-        if (ids.has(value)) return ids.get(value);
+        const domain = key === "sessionId" || key === "prompt_cache_key" ? "thread:" : "call:";
+        if (ids.has(domain + value)) return ids.get(domain + value);
         const alias = "ref_" + token();
-        ids.set(value, alias);
-        ids.set(alias, alias);
+        ids.set(domain + value, alias);
+        ids.set(domain + alias, alias);
         return alias;
       }
       if (key === "arguments") {
@@ -222,7 +265,8 @@ export function createOutboundSession(scope: OutboundScope) {
           key === "data" ? value : value.match(/^data:image\/(?:png|jpeg);base64,([a-zA-Z0-9+/=]+)$/)?.[1];
         const image = raw && pictures.get(raw);
         if (!image) return stop("image_review");
-        return key === "data" ? image : "data:image/png;base64," + image;
+        verifyImages.add(image.check);
+        return key === "data" ? image.bytes : "data:image/png;base64," + image.bytes;
       }
       const mapped = key === "path" ? paths.get(value) : undefined;
       if (key === "path" && !mapped && !safe.has(value)) stop("tool_reference");
@@ -257,6 +301,10 @@ export function createOutboundSession(scope: OutboundScope) {
     const copy = walk(request, "", 0);
     // Recheck joins, including terms split between an argument and a tool result.
     if (remainingLiterals(parts.join(""), terms)) stop("joined_residual");
+    for (const check of verifyImages) {
+      signal?.throwIfAborted();
+      await check();
+    }
     signal?.throwIfAborted();
     current();
     return copy;

@@ -1,0 +1,76 @@
+[
+  {
+    "signedFollowUps": 10,
+    "interruptions": 0,
+    "newAmbiguitiesPaused": 1,
+    "bindMs": 8.29,
+    "localMs": [
+      2.46,
+      1.74,
+      1.71,
+      3.67,
+      1.58,
+      4.3,
+      0.81,
+      0.87,
+      0.85,
+      4.07
+    ],
+    "receivedMs": [
+      41.6,
+      11.14,
+      9.05,
+      15.05,
+      8.67,
+      10.86,
+      10.45,
+      6.91,
+      12.5,
+      13.66
+    ],
+    "wallMs": 144.49
+  },
+  {
+    "platform": "linux",
+    "synthetic": true,
+    "driver": "chromium",
+    "stats": {
+      "AI0": {
+        "decisions": 5,
+        "elapsedMs": 16814
+      },
+      "同事1": {
+        "decisions": 5,
+        "elapsedMs": 11251
+      },
+      "对方2": {
+        "decisions": 4,
+        "elapsedMs": 9682
+      },
+      "confirmationsReused": 2,
+      "AI4": {
+        "decisions": 5,
+        "elapsedMs": 9393
+      },
+      "AI5": {
+        "decisions": 5,
+        "elapsedMs": 10239
+      }
+    },
+    "restoreSelf": true,
+    "wrongCopyRejected": true,
+    "editedSelectedOnly": true,
+    "explicitFoldedTerm": true,
+    "versions": 3,
+    "distinctLedgers": 3,
+    "signatureBound": true,
+    "badPasswordRejected": true,
+    "restoredAsHistory": true,
+    "privateKeyMigrated": false,
+    "suspendedAfterRevision": 3,
+    "restart": true,
+    "removedUndo": true,
+    "purgedArchive": true,
+    "externalRequests": 0
+  }
+]

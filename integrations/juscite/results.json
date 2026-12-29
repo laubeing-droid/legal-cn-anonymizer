@@ -121,19 +121,11 @@
   "calls": [
     {
       "channel": "pi",
-      "ms": 0.8
+      "ms": 100.5
     },
     {
       "channel": "pi-payload",
-      "ms": 0.5
-    },
-    {
-      "channel": "pi-payload",
-      "ms": 0.3
-    },
-    {
-      "channel": "pi",
-      "ms": 0.2
+      "ms": 1
     },
     {
       "channel": "pi-payload",
@@ -141,7 +133,7 @@
     },
     {
       "channel": "pi",
-      "ms": 1.7
+      "ms": 0.2
     },
     {
       "channel": "pi-payload",
@@ -149,15 +141,23 @@
     },
     {
       "channel": "pi",
+      "ms": 1.4
+    },
+    {
+      "channel": "pi-payload",
+      "ms": 0.2
+    },
+    {
+      "channel": "pi",
       "ms": 0.2
     },
     {
       "channel": "pi-payload",
-      "ms": 0.3
+      "ms": 0.1
     },
     {
       "channel": "pi",
-      "ms": 1.7
+      "ms": 1.2
     },
     {
       "channel": "pi-payload",
@@ -165,11 +165,11 @@
     },
     {
       "channel": "decision",
-      "ms": 1.3
+      "ms": 1.2
     },
     {
       "channel": "rerank",
-      "ms": 1.9
+      "ms": 1.2
     },
     {
       "channel": "rerank",
@@ -181,23 +181,23 @@
     },
     {
       "channel": "vision",
-      "ms": 1.9
+      "ms": 38.2
     },
     {
       "channel": "vision",
-      "ms": 0.1
+      "ms": 40.1
     },
     {
       "channel": "pi",
-      "ms": 0
-    },
-    {
-      "channel": "pi-payload",
       "ms": 0.1
     },
     {
       "channel": "pi-payload",
       "ms": 0.1
+    },
+    {
+      "channel": "pi-payload",
+      "ms": 2.7
     },
     {
       "channel": "pi",
@@ -212,5 +212,5 @@
       "ms": 0.1
     }
   ],
-  "peakMiB": 246
+  "peakMiB": 257
 }

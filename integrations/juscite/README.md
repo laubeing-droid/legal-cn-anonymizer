@@ -22,7 +22,30 @@ bash integrations/juscite/verify-isolated.sh /path/to/juscite --omit-xlsx > /tmp
 
 本轮 [结果](results.json) 记录 13 次实际 HTTP 请求。10 次返回 200，两次收到 429，一次接收端读完整包后断线。首次限流与断线均以相同副本重试成功，最后一次限流后撤销，未再收到第二包。检查完整请求体、路径、请求头、可解码的图片和已知合成标记，没有发现本轮指定的原值或原图。11 个反例按预期停止。工具 ID 配对正确，接收端请求体和本地记录的哈希一致。
 
-23 次成功的 prepareOutbound 回调合计 12.2 毫秒，单次最长 1.9 毫秒，整场进程峰值 246 MiB。只测本机查找和复验，未计首轮识别、准备对照资料和人工核图。未产生模型服务费。样本只覆盖已列出的任务和协议，不能推断真实外发未脱率。
+23 次成功的 prepareOutbound 回调合计 189.5 毫秒，单次最长 100.5 毫秒，整场进程峰值 257 MiB。本轮首次使用每一对已核图片时要再解码，检查副本是否不透明、大小相同、像素确有变化且没有其他文本块或尾随数据。此检查只说明字节和画面有变化，不证明该遮的位置全部遮住。只测本机查找和复验，未计首轮识别、准备对照资料和人工核图。未产生模型服务费。样本只覆盖已列出的任务和协议，不能推断真实外发未脱率。
+
+## 接入已签工作台副本
+
+在受信任的本机宿主中从 `legal-cn-anonymizer` 导入 `createStudioOutboundSession`。传入本机库、明确选择的工作台版本 ID 和宿主作用范围。仅限在用、已签给 AI 的 TXT、Markdown、PNG 或 JPEG 版本。校验原件与输出的签署、收件方和规则，使用期间检查停用或移除标记、文件状态及宿主传入的 `isCurrent()`。回调应核对当前用户、材料、案件、任务、实际接收方、规则与授权代次。外部接口、代理地址、模型、身份、会话或权限改变后撤销原会话。每次重试在实际发送前重新核验。不能把回调写成固定真值接到产品中。
+
+```ts
+const session = createStudioOutboundSession(vaultRoot, selectedEditionId, {
+  matter, rules, recipient, task, threadId, required, isCurrent,
+  tools: [{tool: "read", field: "path", value: selectedLocalPath}],
+  constants: trustedProtocolConstants
+})
+const copy = await session.prepareOutbound({channel: "pi", request, signal})
+// Pi 完成最终组装后还要检查 pi-payload。按补丁注册发送前回调。
+const local = session.resolveTool({threadId, tool: "read", args: returnedArgs})
+// local 只交给现有权限检查和本地工具。工具输出再次经过外发处理。
+session.revoke()
+```
+
+宿主已持有其他已核片段时，使用底层 `createOutboundSession`。它信任本地调用方对 `reviewed`、`images` 和常量来源作出的决定，不能接受模型或用户请求提交的策略。未见过的自由文字只暂停这一份请求，回到本机核对新增片段后重新绑定。未识别出口、工具参数及未核附件不传原文兜底。工作台不需要配置外部模型。
+
+### 连续追问的实测
+
+在 `packages/engine` 编译后，用 `LCA_BROWSER_DEPS=../browser LCA_CHROMIUM=/usr/bin/chromium node tools/verify-editions.ts`。浏览器签署含折行的合成文书，随后以原件构造 #233 的十句提问，回环 HTTP 接收端核对每一份收到的正文都和实际下载稿相同。十次追加确认均为零。另有一句新歧义被留在本机核对，更换原件后旧会话失效。[逐次数据](studio-trial.json)含签署后绑定、每次处理与本机网络时间。此项使用封闭指令和同一份已核文书，不涵盖任意问题、远程响应时间或人工判断耗时。未把这十轮当作独立盲测。
 
 ## 接线位置和职责
 
