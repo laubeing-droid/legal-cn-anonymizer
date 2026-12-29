@@ -3,6 +3,7 @@
 import { fork, type ChildProcess } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { defaultVaultRoot } from "../dist/vault.ts";
 import { ensurePrivateVault } from "../ledger/security.ts";
@@ -39,6 +40,14 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
     store = editionStore(root),
     jobs = store.load();
   const { checked, source, result, original, verified } = store;
+  // An upgraded copy can still contain old private records even when this
+  // session selected a different root. Never expose the local path itself.
+  const portable = dirname(process.execPath);
+  const rel = relative(portable, root);
+  const privateFolderInProgram =
+    existsSync(join(portable, "PORTABLE.json")) &&
+    (existsSync(join(portable, "data", "vault")) ||
+      (!isAbsolute(rel) && rel !== ".." && !rel.startsWith(".." + sep)));
   let transferring = false;
   const pending = new Map<string, string>();
   // Never carry a user's one-time authorization across a restart or retry.
@@ -208,7 +217,8 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
       closing
     )
       return reply(403, {});
-    if (req.url === "/list")
+    if (req.url === "/list") {
+      if (privateFolderInProgram) res.setHeader("x-lca-private-folder", "1");
       return reply(
         200,
         [...jobs.values()]
@@ -220,6 +230,7 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
             codes: plain.has(job.ext),
           })),
       );
+    }
     if (req.url === "/exit") {
       reply(200, {});
       stop();

@@ -25,6 +25,7 @@ main{max-width:1120px;margin:0 auto;padding:40px 32px}
 h1{font-size:24px;font-weight:650;margin-bottom:4px;line-height:1.4}
 h2{font-size:18px;font-weight:600}
 .intro{color:var(--weak);margin-bottom:20px}
+#portableWarning{border-left:3px solid var(--warn);background:var(--paper);padding:10px 14px;margin-bottom:20px}
 .start{display:grid;grid-template-columns:1.75fr 1fr;gap:18px}
 #drop,#preferences,#jobs{background:var(--paper);border:1px solid var(--edge);border-radius:14px}
 #drop{text-align:center;padding:26px 24px;display:flex;flex-direction:column;align-items:center;justify-content:center;border:1px dashed color-mix(in srgb,var(--ink) 32%,var(--paper))}
@@ -97,6 +98,7 @@ ${familyStyle}
 </header>
 <main>
 <h1>处理新材料</h1><p class="intro">导入后自动查找敏感信息。逐份核对，签署后下载副本。</p>
+<p id="portableWarning" role="status" hidden><strong>程序目录里有私有资料库。</strong>直接复制给别人可能带出原件、代号表和签署密钥。分享软件请用最初下载的安装包。</p>
 <div class="start">
 <section id="drop" aria-label="导入材料">
 <svg width="54" height="48" viewBox="0 0 58 52" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M7 38V9q0-4 4-4h12l5 6h19q4 0 4 4v23" fill="var(--fill)"/><path d="M4 21q0-3 3-3h44q3 0 3 3l-4 23H8Z" fill="var(--paper)"/><path d="M29 37V24m-6 6 6-6 6 6"/></svg>
@@ -263,7 +265,9 @@ async function refresh(){
  if(refreshing){queued=true;return refreshing}
  refreshing=(async()=>{
   try{
-   const data=await (await api("list")).text();
+   const response=await api("list");
+   $("portableWarning").hidden=!response.headers.has("x-lca-private-folder");
+   const data=await response.text();
    if(data!==last){jobs=JSON.parse(data);last=data;render()}
    const j=jobs.find(j=>j.id===(current||follow));
    if(current&&j?.state!=="review"){back();toast(j?.state==="done"?"签署已核验，确认接收方后下载副本。":"复核已停止，请查看列表。")}
