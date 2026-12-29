@@ -1,6 +1,6 @@
 # 法律文书脱敏工作台 · 试用与实测
 
-**[Windows 桌面 688b3466 与十二票实测](desktop/agency/README.md)** · [安装、使用及还原](../LOCAL-WORKBENCH.md) · [接线包说明](../../integrations/juscite/README.md)
+**[Windows 桌面 e32fd970 与十二票实测](desktop/agency/README.md)** · [安装、使用及还原](../LOCAL-WORKBENCH.md) · [接线包说明](../../integrations/juscite/README.md)
 
 只交付 Windows 10/11 x64 桌面版。安装后从桌面打开，便携版需先完整解压，再双击 LCA.exe。先用虚构材料练习，真实文书逐件核对。以下均为本机处理，选择接收方不会自动发送。
 

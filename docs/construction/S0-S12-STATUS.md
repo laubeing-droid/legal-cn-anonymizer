@@ -1,5 +1,7 @@
 # S0–S12 construction status
 
+[Windows 桌面 e32fd970 交付](../field-trials/desktop/agency/README.md) · 托管 Windows 26 步通过，三批共 15 件签署下载，图码按键定位、撤销与复开。独立草稿仅在云机，755/755。托管回归各缺两项。独立复验工具在临时目录下仍有明显的权限进程等待。未在办公弱机或日常宿主全链验证。
+
 [Office 图中定位](../field-trials/desktop/office-next/codes/locate.png) · 原图按码或编号定位，Word 和 Excel 均已操作、撤销、再预览、签署、重开，ZBar 逐处读取从 10 处降至 0 处。[项目导出](../field-trials/desktop/locking/first.json)仅在该 CLI 允许短暂等待，短写中 0/3 → 3/3，长写仍拒绝，重试可用。
 
 [单件等待定位](../field-trials/desktop/machine/README.md) · 用复验工具分别记录空库初次设置、重开、工作线程与首个可复核状态。云机对照两组均 4/4，TXT 与 PDF 字节一致，DOCX 解包各项相等。未更改产品或权限判断。

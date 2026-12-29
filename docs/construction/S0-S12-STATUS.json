@@ -1,4 +1,5 @@
 {
+ "e32fd970_windows":{"status":"INTERNAL_CANDIDATE","product":"e32fd970","windowsRun":52630541532,"windowsSteps":26,"batchDownloads":15,"cloudRegressionPassed":755,"hostedRegression":52630541521,"hostedFailuresPerOS":2,"hostMerged":false,"weakPcMeasured":false,"release":false},
  "embedded_symbols_and_snapshot":{"status":"COMPLETED_LOCAL","embeddedReopened":2,"originalReadable":10,"afterReadable":0,"shortContention":[0,3],"longBusyCode":4,"windowsPending":true,"hostMerged":false},
  "startup_measurement_688b3466":{"status":"COMPLETED_LOCAL","product":"688b3466","cold":true,"reopen":true,"linuxAssisted":[4,4],"windowsWaiting":true},
  "windows_688b3466":{"status":"INTERNAL_CANDIDATE","product":"688b3466","windowsRun":52625354634,"windowsSteps":25,"windowsSignedFiles":15,"windowsTextRestored":10,"localRegression":[755,755],"initialLocalRegression":[754,755],"hostedRegressionMissingDraft":{"linux":[753,755],"windows":[735,737]},"hostMerged":false,"productionRelease":false},

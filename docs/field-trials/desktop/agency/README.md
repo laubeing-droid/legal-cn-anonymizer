@@ -1,4 +1,61 @@
-# Windows 688b3466 交付与核对
+# Windows e32fd970 交付与核对
+
+[上手与还原](../../../LOCAL-WORKBENCH.md) · [图中定位](../office-next/codes/downloads/panel.png) · [同项目签署](delivered/project.json) · [弱机复验](../machine/README.md) · [十二票总账](#十二票与实际适用范围)
+
+## 签署后收到什么
+
+- 在「图片 → 对照查看」中，用「原图定位」只看二维码或条码，也可选择单个编号。切换只改变原图上的定位标记。看右边的实际遮盖效果。改框或撤销后要重新预览。[键盘与可访问性树](../office-next/codes/locate-ax.txt)记录一图 14 框，筛出 5 处码。两次自动操作脚本对预览请求、版本号的假设错误均有保留，改为核对实际版本变化和重新预览。
+- [Word](../office-next/codes/downloads/labels.docx)和[Excel](../office-next/codes/downloads/labels.xlsx)各含三处二维码及两处条形码，含旋转及倾斜。工作台使用 ZXing，接收端用 ZBar 对照原图和解压后的嵌图。[旧版](../office-next/codes/before-readback.jsonl)和[本次](../office-next/codes/downloads/readback.jsonl)均从 10 处能读降至 0 处，指定业务值保留。这是定位和复核体验改进，不能据此推导识别率上升。[本次重启前后下载](../office-next/codes/downloads/windows-payload.jsonl)内容相同。下列命令在仓库根目录运行，需 Python、Pillow、pyzbar 与 ZBar、python-docx、openpyxl。复做操作还需 Playwright 与 Chrome。
+- 云机用本次打包代码配 Linux 运行库和 Chromium 复跑了[租赁](delivered/project.json)、[折行](delivered/wrapped.json)、[收付款](delivered/agency.json)三批共 15 件。原件校验一致，页面外部请求为零。另对[混合批次](delivered/ui.json)签署三页扫描，隔离损坏的 Word 后继续处理下一份通知。[接收方](delivered/readback.json)按原始标注检查 PDF 像素及嵌图，14 处遮盖、8 项保留通过。第一次从错误目录调用复开脚本找不到标注，切到扫描目录后检查的是同一份下载。云机同期跑回归，未用这些时间计算提速。
+
+```bash
+office=docs/field-trials/desktop/office-next
+python3 "$office/codes/receive.py" "$office/codes/downloads"
+# KIT 为完整解压后的 Windows 便携版绝对路径，以下可在 Git Bash 中执行
+out=$(mktemp -d)
+export PYTHONUTF8=1 LCA_CHROMIUM="C:/Program Files/Google/Chrome/Application/chrome.exe"
+LCA_TEST_CLI="$KIT/app/dist/cli/lca.js" LCA_RELEASE_CHANNEL="$KIT/models" \
+  python3 "$office/exercise.py" "$out/copies" --codes --node "$KIT/node.exe"
+python3 "$office/codes/receive.py" "$out/copies"
+```
+
+## 项目、接入与可靠性
+
+[项目导出试验](../locking/shipped.json)在两个实际打包版本上重叠执行写入和导出。只有 CLI 的 lapx export 等待短锁，限 150 毫秒。短写时一次导出从 0/3 到 3/3。长写 330 毫秒时两个版本均安全退出，未留下对外文件，稍后重试均可用。成功的五份快照重新读取后版本、映射均一致。此试验证实存在短锁问题，不能据此认定上一轮并发断言失败的唯一原因。
+
+本次接线包在 Juscite e02b5808 隔离副本的 [Electron 窗口](host/shell-e32fd970.json)中启动 10 个 DSH 插件，9 个客户端生效。未签署材料未发出，文本与 Word 核对并下载，文本逐字还原。[只读 MCP 接收端](host/mcp-e32fd970.json)实收 13 次预期副本，另有 14 次拒绝，含撤权、工具移除和参数变化后的重试。本地保留原件与真实值，试验没有向外部模型发送原件。未合入宿主，不能覆盖用户任意编写的脚本或未接入的网络出口。连续媒体的失败仍见下表。
+
+[交叉打包](receipt-e32fd970.json)的安装程序 334,967,087 字节，便携 ZIP 342,449,300 字节。各自解开后对照 13,999 个程序文件、18 项模型和字体。NER 为 152,835,832 字节，摘要与原指定一致。[卸载清单](uninstall-e32fd970.json)按文件匹配。交付 EXE 未做厂商签名，托管 Windows 独立构建后执行。未在真实办公弱机上安装这一个 EXE。
+
+[云机全量回归](regression-e32fd970.json)在独立历史草稿就位时 755/755，无跳过，589.917 秒，前后源码、测试与规则摘要一致。原草稿按指定字节和摘要核实，仍为旧对照草稿，未入库或交付。[托管全量回归](ci/52630541521.json)没有该文件，[Windows](ci/162867484110.json) 735/737、[Linux](ci/162867484475.json) 753/755，各失败于 rules-canon 的 167、181。没有删减断言。Windows CLI 专项沿用独立运行环境。
+
+## 等待在哪里
+
+[上一版的专用计时](ci/162860271033.json)在临时用户目录和受限环境中，空库工作台首次读取需 26.446 秒，重开 20.339 秒。同步等权限进程分别占 26.262、20.187 秒，包含 PowerShell 启动和权限处理。不能用这些值推算普通桌面用户首启，更不能以此为由删除权限检查。
+
+云机将识别[分段计时](../machine/diagnostic-688b3466.jsonl)，十二节 TXT 模型加载 2.904 秒，第二遍推理约 4.512 秒。[同输入正反次序](../machine/cpu-688b3466.jsonl)的六次输出摘要一致。默认加载加识别 7.652 / 6.325 秒，申请关闭自旋 7.571 / 8.138 秒，单线程 13.282 / 10.331 秒。未证明关闭自旋生效或有稳定收益，未将测试设置带入产品。[原套件](../machine/before-688b3466.json)与[隔离计时](../machine/isolated-688b3466.json)为 Linux 辅测。
+
+## 托管 Windows 实测
+
+[Windows 52630541532](https://github.com/laubeing-droid/legal-cn-anonymizer/actions/runs/52630541532) 的 [26 步](ci/52630541532.json)通过，含离线识别、PDF、stdio MCP、DSH、无系统 Node 启动、安装、WebView2 原生窗口核对合成文本、签署、下载、升级、重开、卸载保留及剪贴板。[两张 WebView2 截图](https://github.com/laubeing-droid/legal-cn-anonymizer/actions/runs/52630541532/artifacts/18191472728)由 GitHub 暂存，云机下载返回 403，未另行目检。本文附图来自云机 Chromium 和隔离 Electron。
+
+[Windows 计时与下载回执](ci/162867484636.json)中的三批均为打包工作台和 Chrome，脚本模拟核对，不含真人阅读。均复开 5 件，无失败，原件未改，页面外部请求为零。Word 和 Excel 的图码另做键盘定位、撤销、签署和重开。两份的嵌图 RGB 摘要与上面交付并独立扫码的相同。三页扫描签署领取 26.752 秒，PDF 摘要与交付文件相同。
+
+|工作台批次|首件就绪|五件签署领取|确认次数|采样 CPU|峰值|文本还原|
+|---|---:|---:|---:|---:|---:|---:|
+|租赁|1.465 秒|15.482 秒|24|18.547 秒|520 MiB|未测|
+|折行|2.270 秒|14.445 秒|38|20.422 秒|527 MiB|5 / 5|
+|收付款|2.240 秒|15.153 秒|39|14.312 秒|514 MiB|5 / 5|
+
+|独立复验工具|首次核对|其中等待权限进程|启动至签署写出|CPU|峰值|
+|---|---:|---:|---:|---:|---:|
+|十二节 TXT|27.787 秒|22.456 秒|28.069 秒|9.874 秒|361 MiB|
+|二十四节 DOCX|26.792 秒|22.529 秒|27.074 秒|7.686 秒|326 MiB|
+|混合 PDF|25.257 秒|22.584 秒|29.049 秒|12.389 秒|1043 MiB|
+
+同一托管机的一般扫描试验工作台 0.910 秒就绪。独立工具每件另开进程。临时空库首次 34.664 秒、重开 23.884 秒。另建临时空库并带回系统目录变量后仍需 25.622 秒，其中 25.454 秒在等权限进程。仅增加系统目录变量未解决延迟。两种环境、不同托管机及一次测量均不能用于声称版本加速或代表真实弱机。
+
+## 上一版 688b3466 交付与核对
 
 [上手与还原](../../../LOCAL-WORKBENCH.md) · [复核界面](project/facts.png) · [换机与版本](recipients.png) · [弱机复验方法](../machine/README.md) · [接线说明](../../../../integrations/juscite/README.md)
 
@@ -57,7 +114,7 @@ python3 -B "$trial/audit.py" "$out/received"
 - [托管回归](ci/52624441049.json)失败。[Linux](ci/162846865892.json)及[Windows](ci/162846866249.json)缺独立内部草稿，rules-canon 的 167 和 181 不能通过。按业主要求不把草稿放入仓库或分发物。Windows 的 cli-full 按既有方式在产品作业中单独执行。
 - [本机全量首轮](first/regression-688b3466.jsonl)保留与打包及其他试验重叠时的 754/755，LAPX 并发导出断言失败。此轮仅记录了用例行，无法归因为锁竞争或快照差异。[单独重放](first/lapx-alone.json)有 95 次写入、126 次等待、3 次导出，未见快照错配。没有修改该用例或放宽断言。
 
-## 本轮托管 Windows
+## 上一版托管 Windows
 
 [Windows 产品运行 52625354634](https://github.com/laubeing-droid/legal-cn-anonymizer/actions/runs/52625354634)使用 5383125e 检出。与 688b3466 相比，调整了验收工作流和冻结材料的 Git 文件属性并补录文档，产品源码一致。[25 步](ci/52625354634.json)均通过，含打包后断网推理、stdio MCP、Cordis 与 DSH、本机工作台、安装、WebView2 原生窗口、升级、卸载保留和独立窗口站剪贴板。原生窗口实际核对了合成文本的日期金额，签署、下载、重开后再次下载并比对。托管机的[两张原生内容截图](https://github.com/laubeing-droid/legal-cn-anonymizer/actions/runs/52625354634/artifacts/18190036380)由 Actions 暂存，云机下载被拒（403），未另行目检。本文其他截图来自云机 Chromium 或隔离 Electron。
 

@@ -1,0 +1,210 @@
+{
+  "revision": "e32fd97057d65f478a75371b112c05f561e8e624",
+  "rows": [
+    {
+      "number": 1,
+      "ext": ".txt",
+      "inputSha256": "21702fcce321d6bb338285794589bb92b415cd9f87876101870933b02792e41f",
+      "readyMs": 3386,
+      "nextWaitMs": 3958,
+      "openedMs": 4014,
+      "factPages": [
+        2
+      ],
+      "confirmations": 4,
+      "confirmMs": 8306,
+      "signedMs": 8950,
+      "availableMs": 9918,
+      "normalizedName": true,
+      "claimedMs": 10083,
+      "sampledCpuMs": 3750,
+      "peakTreeMiB": 525,
+      "peakProcesses": 3,
+      "sampledProcesses": 3,
+      "samples": 52
+    },
+    {
+      "number": 2,
+      "ext": ".md",
+      "inputSha256": "b1edd8f69f471954fa400cdbd67fbb17da37c52c65560362ca2e77ba566f74f6",
+      "readyMs": 4891,
+      "nextWaitMs": 996,
+      "openedMs": 11079,
+      "factPages": [
+        2
+      ],
+      "confirmations": 3,
+      "confirmMs": 13137,
+      "signedMs": 13524,
+      "availableMs": 14893,
+      "normalizedName": true,
+      "claimedMs": 15038,
+      "sampledCpuMs": 5160,
+      "peakTreeMiB": 528,
+      "peakProcesses": 3,
+      "sampledProcesses": 5,
+      "samples": 79
+    },
+    {
+      "number": 3,
+      "ext": ".txt",
+      "inputSha256": "5b022946417972983dd96d990871fb386e1b6d6ff7b256d4da1171cfe35385bb",
+      "readyMs": 12521,
+      "nextWaitMs": 1266,
+      "openedMs": 16304,
+      "factPages": [
+        2
+      ],
+      "confirmations": 4,
+      "confirmMs": 17335,
+      "signedMs": 18637,
+      "availableMs": 19052,
+      "normalizedName": true,
+      "claimedMs": 19289,
+      "sampledCpuMs": 6490,
+      "peakTreeMiB": 528,
+      "peakProcesses": 3,
+      "sampledProcesses": 5,
+      "samples": 92
+    },
+    {
+      "number": 4,
+      "ext": ".md",
+      "inputSha256": "dfa35063345b0916fb9191c4aa9e17752686ce52a80609bcda175d29ee1939f9",
+      "readyMs": 16805,
+      "nextWaitMs": 1325,
+      "openedMs": 20614,
+      "factPages": [
+        2
+      ],
+      "confirmations": 3,
+      "confirmMs": 23631,
+      "signedMs": 25092,
+      "availableMs": 26038,
+      "normalizedName": true,
+      "claimedMs": 26203,
+      "sampledCpuMs": 11680,
+      "peakTreeMiB": 632,
+      "peakProcesses": 3,
+      "sampledProcesses": 6,
+      "samples": 110
+    },
+    {
+      "number": 5,
+      "ext": ".docx",
+      "inputSha256": "d436b797d940086347492331b74c0ca70fe8105f2ca65c0afe2766b033d8eb02",
+      "readyMs": 36083,
+      "nextWaitMs": 11135,
+      "openedMs": 37338,
+      "factPages": [],
+      "confirmations": 10,
+      "confirmMs": 43413,
+      "signedMs": 44009,
+      "availableMs": 45801,
+      "normalizedName": true,
+      "claimedMs": 45911,
+      "sampledCpuMs": 20110,
+      "peakTreeMiB": 632,
+      "peakProcesses": 3,
+      "sampledProcesses": 6,
+      "samples": 204
+    }
+  ],
+  "passed": true,
+  "browser": "156.0.8078.79",
+  "studioReadyMs": 2489,
+  "elapsedMs": 45911,
+  "failedRows": 0,
+  "originalsUnchanged": true,
+  "lifetimeCpuMs": 20376,
+  "studioExit": 0,
+  "studioLifetimeMs": 54951,
+  "sampledCpuMs": 20110,
+  "peakTreeMiB": 632,
+  "peakProcesses": 3,
+  "sampledProcesses": 6,
+  "samples": 255,
+  "externalHTTP": 0,
+  "pageErrors": 0,
+  "receiver": {
+    "copies": [
+      {
+        "number": 1,
+        "outputSha256": "62561a22eff948afb9694738ba3ecd00a59469fa2aaa3b762ccc47fe5c5dfeb7",
+        "bytes": 168,
+        "expected": 3,
+        "residuals": 0,
+        "facts": 2,
+        "changed": 0,
+        "roleAliases": [
+          1,
+          1
+        ],
+        "changedEmployerVerbs": 0,
+        "structure": true
+      },
+      {
+        "number": 2,
+        "outputSha256": "88c439ab9a28285cc597a4e87a7a0bb09190c5781cebb1013c4a97a207f7a840",
+        "bytes": 118,
+        "expected": 2,
+        "residuals": 0,
+        "facts": 2,
+        "changed": 0,
+        "roleAliases": [
+          1,
+          1
+        ],
+        "changedEmployerVerbs": 0,
+        "structure": true
+      },
+      {
+        "number": 3,
+        "outputSha256": "c4c934fd45f2a1920b50643775a95a816ebe9d8848e2efc5e4019366c4dae160",
+        "bytes": 142,
+        "expected": 3,
+        "residuals": 0,
+        "facts": 2,
+        "changed": 0,
+        "roleAliases": [
+          1,
+          1
+        ],
+        "changedEmployerVerbs": 0,
+        "structure": true
+      },
+      {
+        "number": 4,
+        "outputSha256": "763761ad24ea11f682d2ff7ada581a1594ab8248f58fa56d51e2efbb6f2526e5",
+        "bytes": 158,
+        "expected": 2,
+        "residuals": 0,
+        "facts": 2,
+        "changed": 0,
+        "roleAliases": [
+          1,
+          1
+        ],
+        "changedEmployerVerbs": 0,
+        "structure": true
+      },
+      {
+        "number": 5,
+        "outputSha256": "d7ce81c8ace7d40ddfa429afbac30737dc4f3b2619af2ad42acc880ab2b6d01b",
+        "bytes": 1759,
+        "expected": 192,
+        "residuals": 0,
+        "facts": 48,
+        "changed": 0,
+        "roleAliases": [
+          24,
+          24
+        ],
+        "changedEmployerVerbs": 0,
+        "structure": true
+      }
+    ],
+    "sameAliases": true
+  },
+  "workflowPassed": true
+}
