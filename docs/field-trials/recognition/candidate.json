@@ -1,0 +1,95 @@
+{
+  "node": "v26.15.1",
+  "sha": "22182b3d3b7230ddd0a52eb4762a091466ca0493caa6e4547b465d43fde0546f",
+  "rows": [
+    {
+      "stage": "cold-question",
+      "chars": 15,
+      "ms": 6565.4,
+      "cpuMs": 3488.907,
+      "inferenceBatches": 1,
+      "reusedBatches": 0,
+      "peakMiB": 367,
+      "spans": 0,
+      "verify": "pass",
+      "decision": "review_required",
+      "consistency": "ed232ac20f5ea094e07dcca2085df4599e10abe6047af7d6d9cf7df25030a47f"
+    },
+    {
+      "stage": "first",
+      "chars": 1260,
+      "ms": 19328,
+      "cpuMs": 8692.539,
+      "inferenceBatches": 6,
+      "reusedBatches": 0,
+      "peakMiB": 450,
+      "spans": 144,
+      "verify": "pass",
+      "decision": "review_required",
+      "consistency": "cad2266261d8221bd0a82444ca70df5e02d1cae10cdb7259a05583b48b9b8a3b"
+    },
+    {
+      "stage": "unchanged",
+      "chars": 1260,
+      "ms": 42.5,
+      "cpuMs": 22.684,
+      "inferenceBatches": 0,
+      "reusedBatches": 6,
+      "peakMiB": 450,
+      "spans": 144,
+      "verify": "pass",
+      "decision": "review_required",
+      "consistency": "cad2266261d8221bd0a82444ca70df5e02d1cae10cdb7259a05583b48b9b8a3b"
+    },
+    {
+      "stage": "edited",
+      "chars": 1260,
+      "ms": 7244.7,
+      "cpuMs": 3065.314,
+      "inferenceBatches": 2,
+      "reusedBatches": 4,
+      "peakMiB": 451,
+      "spans": 144,
+      "verify": "pass",
+      "decision": "review_required",
+      "consistency": "92f797ee7ddcc45aba10523c262959f6682f7eadef1362bb740a20edca002daa"
+    },
+    {
+      "stage": "reopened",
+      "chars": 1260,
+      "ms": 116.7,
+      "cpuMs": 52.097,
+      "inferenceBatches": 0,
+      "reusedBatches": 6,
+      "peakMiB": 451,
+      "spans": 144,
+      "verify": "pass",
+      "decision": "review_required",
+      "consistency": "92f797ee7ddcc45aba10523c262959f6682f7eadef1362bb740a20edca002daa"
+    },
+    {
+      "stage": "previous",
+      "chars": 1260,
+      "ms": 99.4,
+      "cpuMs": 31.131,
+      "inferenceBatches": 0,
+      "reusedBatches": 6,
+      "peakMiB": 451,
+      "spans": 144,
+      "verify": "pass",
+      "decision": "review_required",
+      "consistency": "cad2266261d8221bd0a82444ca70df5e02d1cae10cdb7259a05583b48b9b8a3b"
+    }
+  ],
+  "quality": {
+    "required": 8,
+    "complete": 8,
+    "partial": 0,
+    "miss": 0,
+    "unintendedEdits": 0,
+    "blocked": 0,
+    "unresolved": 8,
+    "ready": 0,
+    "restored": 8
+  }
+}
