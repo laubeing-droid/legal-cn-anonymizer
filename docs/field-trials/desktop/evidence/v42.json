@@ -1,0 +1,135 @@
+{
+  "status": "MEASURED",
+  "ruler": "typescript-engine-eval-v1",
+  "release_profile_id": "cn-release-v42-ts",
+  "profile_version": "1",
+  "detectors": [
+    "cn-canon-rules",
+    "ner-cn-v3"
+  ],
+  "detector_stack": [
+    {
+      "mechanism": "deterministic-canon-rules",
+      "modelId": "cn-canon-v1",
+      "modelVersion": "1"
+    },
+    {
+      "mechanism": "onnxruntime-node-token-classification",
+      "modelId": "ner-cn-v3",
+      "modelVersion": "26.11.28"
+    }
+  ],
+  "modelAssetsAvailable": true,
+  "claimScope": "specified_benchmark_only",
+  "benchmark": {
+    "id": "v42-synthetic",
+    "revision": "9916ed807f73aa068d501d7e049a9f486676281a4c5b45f19d3b8d7122748a55",
+    "sampleCount": 27,
+    "scoredScope": [
+      "person",
+      "org",
+      "location",
+      "project",
+      "contact",
+      "id"
+    ],
+    "overallRecall": {
+      "hitCount": 95,
+      "groundTruthCount": 98,
+      "value": 0.9694
+    },
+    "personRecall": {
+      "hitCount": 32,
+      "groundTruthCount": 34,
+      "value": 0.9412
+    },
+    "falsePositiveRate": {
+      "maskedNonSensitiveCharCount": 1,
+      "nonSensitiveCharCount": 870,
+      "value": 0.0011
+    },
+    "maskedSensitiveChars": 690,
+    "perCategory": {
+      "contact": {
+        "recall": {
+          "hitCount": 15,
+          "groundTruthCount": 15,
+          "value": 1
+        }
+      },
+      "id": {
+        "recall": {
+          "hitCount": 3,
+          "groundTruthCount": 3,
+          "value": 1
+        }
+      },
+      "location": {
+        "recall": {
+          "hitCount": 18,
+          "groundTruthCount": 18,
+          "value": 1
+        }
+      },
+      "org": {
+        "recall": {
+          "hitCount": 20,
+          "groundTruthCount": 21,
+          "value": 0.9524
+        }
+      },
+      "person": {
+        "recall": {
+          "hitCount": 32,
+          "groundTruthCount": 34,
+          "value": 0.9412
+        }
+      },
+      "project": {
+        "recall": {
+          "hitCount": 7,
+          "groundTruthCount": 7,
+          "value": 1
+        }
+      }
+    },
+    "latencyMsPerDoc": {
+      "p50": 30.4,
+      "p95": 93,
+      "warmupDocs": 5,
+      "measuredDocs": 22
+    },
+    "peakRssMb": 372.2,
+    "evaluatedAt": "2026-12-29T17:22:46Z"
+  },
+  "gates": {
+    "overallRecall>=90%": true,
+    "personRecall>=90%": true,
+    "falsePositiveRate<=5%": true
+  },
+  "misses": [
+    {
+      "doc": 1,
+      "category": "org"
+    },
+    {
+      "doc": 102,
+      "category": "person"
+    },
+    {
+      "doc": 102,
+      "category": "person"
+    }
+  ],
+  "machine": {
+    "system": "Linux 6.18.64",
+    "machine": "x64",
+    "node": "v26.15.1",
+    "cpuCount": 5
+  },
+  "ner": {
+    "available": true,
+    "modelSource": "master",
+    "modelReleaseTag": "26.11.28"
+  }
+}

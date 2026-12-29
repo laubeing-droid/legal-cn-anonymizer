@@ -1,6 +1,8 @@
 # 法律文书脱敏工作台 · 试用与实测
 
-**[最新试用包 ff0badd3](followup/README.md)**　从干净检出构建。带业主私有底稿的云端 Linux 回归 713/713，托管 Windows 和 Linux 仍各缺该外部文件两项。产品构建两端均过。请区分以下前次实测与最新复核。
+**[Windows 桌面候选与本轮实测](desktop/README.md)**　当前只交付 Windows x64 桌面、stdio MCP 和 DSH。以下网页与其他系统记录仅供回查。
+
+**[前次试用包 ff0badd3](followup/README.md)**　从干净检出构建。带业主私有底稿的云端 Linux 回归 713/713，托管 Windows 和 Linux 仍各缺该外部文件两项。产品构建两端均过。请区分以下前次实测与最新复核。
 
 [打开方式与还原](../LOCAL-WORKBENCH.md)　[离线网页](browser/README.md)　[成品下载样例](formats/README.md)　[便携版和插件](packaging/README.md)　[宿主接线](../../integrations/juscite/README.md)
 

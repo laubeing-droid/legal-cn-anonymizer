@@ -1,0 +1,4 @@
+{"name": "handover.docx", "sha256": "963562c334a38c535aabf7cbba061d837b6693fdc87b4f64212942f5bcf61b30", "readyMs": 6865, "groups": 9, "downloadMs": 15868}
+{"name": "ledger.xlsx", "sha256": "0932b5ab53d8de977b30ba0e40dbcb2aa04312c32ddbe23d52a66950acf67b3f", "readyMs": 909, "groups": 14, "downloadMs": 9597}
+{"name": "receipt.pdf", "sha256": "3254276eccde3882890c2f0953765d83a7fa6b25cbf1df514c31a111d02521a4", "readyMs": 3834, "downloadMs": 16002}
+{"drop": true, "originalsMatch": true, "zipMatchesSingles": true, "files": 3, "sha256": "3e725a126dd504c5338dca6a5b84b220d7a01dbe0fb96f618534851bbc3aa548"}
