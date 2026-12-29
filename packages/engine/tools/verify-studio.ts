@@ -305,6 +305,18 @@ try {
   const id = readdirSync(dir).find(
     (id) => JSON.parse(readFileSync(join(dir, id, "item.json"), "utf8")).ext === ".txt",
   )!;
+  const table = join(root, "vault", "matters", id, "code-table.json");
+  const altered = JSON.parse(readFileSync(table, "utf8"));
+  altered.entries[0].surface = "另一人";
+  writeFileSync(table, JSON.stringify(altered));
+  await row.getByText("还原代号").click();
+  await page.fill("#text", output);
+  const denied = page.waitForResponse((r: any) => r.url().endsWith("/restore/" + id));
+  await page.click("#submit");
+  assert.equal((await denied).status(), 412);
+  assert.ok((await page.inputValue("#text")) === output);
+  await page.click("#dismiss");
+  console.log("altered ledger rejected");
   writeFileSync(join(dir, id, "result.txt"), output + "!");
   const blocked = page.waitForResponse((r: any) => r.url().endsWith("/download/" + id));
   await row.getByText("下载副本").click();
@@ -321,7 +333,10 @@ try {
   console.log("restart, history and signed download OK");
 } catch (e) {
   await snap("studio-error");
-  console.error((e as Error).name, (e as Error).message.split("\n")[0]?.slice(0, 100));
+  const site = String((e as Error).stack).match(/verify-studio\.ts:\d+:\d+/)?.[0] ?? "startup";
+  const kind = (e as Error).name.replace(/[^a-zA-Z_]/g, "");
+  console.error("Browser check failed",kind,site);
+  if (process.env.GITHUB_ACTIONS) console.log("::error title=Studio::"+kind+" "+site);
   process.exitCode = 1;
 } finally {
   child.kill();

@@ -1,6 +1,7 @@
 // Build-only network access: npm ci uses the committed integrity lock, and
 // the Node release archive is checked against the official SHASUMS256.txt.
 // The candidate itself is offline. No developer vault or dist is copied.
+import AdmZip from 'adm-zip';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
@@ -23,8 +24,9 @@ const root = mkdtempSync(join(parent, 'candidate-'));
 const source = join(root, 'frozen-source'), frozen = join(source, 'packages/engine');
 const portable = join(root, 'portable'), app = join(portable, 'app');
 const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
-// Git for Windows can place GNU tar ahead of the ZIP-capable system bsdtar.
-const tar = process.platform === 'win32' ? join(process.env.SystemRoot!, 'System32', 'tar.exe') : 'tar';
+// Windows bsdtar crashed on the hosted runner. The repository's locked
+// ZIP reader/writer also avoids shell expansion of non-ASCII checkout paths.
+const tar = 'tar';
 
 function command(exe: string, args: string[], cwd = root): string {
   const result = spawnSync(exe, args, {
@@ -49,8 +51,9 @@ if (local) {
     recursive: true, filter: path => !relative(repo, path).split(sep).includes('node_modules'),
   });
 } else {
-  command('git', ['archive', '--format=tar', '--output', join(root, 'source.tar'), revision, '--', ...inputs], repo);
-  command(tar, ['-xf', 'source.tar', '-C', source]);
+  const snapshot = join(root, 'source.zip');
+  command('git', ['archive', '--format=zip', '--output', snapshot, revision, '--', ...inputs], repo);
+  new AdmZip(snapshot).extractAllTo(source, false);
 }
 
 // Neither a three-line LFS pointer nor a different model with an edited manifest can pass.
@@ -78,8 +81,10 @@ if (!cached) command('curl', ['-fsSL', '--proto', '=https', '--proto-redir', '=h
 if ((await sha256File(runtime)).sha256 !== runtimePin) throw new Error('portable_node_archive_integrity_failed');
 const exe = windows ? 'node.exe' : 'bin/node';
 const runtimeFiles = [prefix + '/' + exe, prefix + '/LICENSE'];
-if (windows && process.platform !== 'win32') command('unzip', ['-q', runtime, ...runtimeFiles]);
-else command(tar, ['-xf', runtime, ...runtimeFiles]);
+if (windows) {
+  const dist = new AdmZip(runtime);
+  for (const file of runtimeFiles) dist.extractEntryTo(file, root, true, false);
+} else command(tar, ['-xf', runtime, ...runtimeFiles]);
 mkdirSync(app, { recursive: true });
 const node = join(portable, windows ? 'node.exe' : 'node');
 cpSync(join(root, prefix, exe), node);
@@ -103,8 +108,9 @@ for (const name of ['LICENSE', 'NOTICE']) cpSync(join(source, name), join(portab
 // separately extracted portable folder (models and native runtime included).
 const plugin = join(root, `legal-cn-anonymizer-dsh-${revision.slice(0, 8)}${local ? '-dev' : ''}.zip`);
 const zip = (dest: string, dir: string, cwd: string) => {
-  if (process.platform === 'win32') command(tar, ['-acf', dest, dir], cwd);
-  else command('zip', ['-q', '-1', '-r', dest, dir], cwd);
+  const zipFile = new AdmZip();
+  zipFile.addLocalFolder(join(cwd, dir), dir);
+  zipFile.writeZip(dest);
 };
 zip(plugin, 'dsh-bundle', portable);
 

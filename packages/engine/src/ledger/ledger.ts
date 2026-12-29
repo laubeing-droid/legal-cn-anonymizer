@@ -19,6 +19,7 @@
 // inside the vault directory and never leaves the anonymizer process.
 
 import { hasGap, pieceCode, pieces, renderCode } from "../writeback/gaps.ts";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { creatorTag } from "../identity.ts";
@@ -435,7 +436,7 @@ export class CodeLedger {
 
   // ── persistence (matter record under the vault root) ─────────────────────
 
-  save(path: string): void {
+  save(path: string): string {
     const payload = {
       schemaVersion: CODE_TABLE_SCHEMA,
       /** Which copy wrote this table (ticket 25 版本漂移机制 #2). */
@@ -471,12 +472,18 @@ export class CodeLedger {
     };
     assertVaultPath(dirname(path),path);
     mkdirSync(dirname(path), { recursive: true });
-    atomicWriteFileSync(path, `${JSON.stringify(payload, null, 2)}\n`);
+    const bytes = Buffer.from(JSON.stringify(payload, null, 2)+"\n");
+    atomicWriteFileSync(path,bytes);
+    return createHash("sha256").update(bytes).digest("hex");
   }
 
-  static load(path: string): CodeLedger {
+  static load(path: string, expectedSha256?: string): CodeLedger {
     assertVaultPath(dirname(path),path);
-    const raw = JSON.parse(readFileSync(path, "utf8")) as {
+    const bytes=readFileSync(path);
+    if (expectedSha256 !== undefined && createHash("sha256").update(bytes).digest("hex") !== expectedSha256) {
+      throw new Error("ledger_integrity_failed");
+    }
+    const raw = JSON.parse(bytes.toString("utf8")) as {
       schemaVersion?: string;
       matterId?: string;
       entries?: unknown;

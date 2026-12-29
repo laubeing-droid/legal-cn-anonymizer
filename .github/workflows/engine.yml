@@ -47,6 +47,16 @@ jobs:
       - name: Run Windows launcher without system Node
         if: runner.os == 'Windows'
         run: node --import ./tools/ci-diagnostics.mjs tools/verify-portable-launcher.ts
+      - name: Sign, download and restore using Windows portable in Chrome
+        if: runner.os == 'Windows'
+        run: |
+          $session = Get-Content -Raw -LiteralPath (Join-Path $env:LCA_BUILD_ROOT "prod-windows-portable-session.json") | ConvertFrom-Json
+          $env:LCA_BROWSER_DEPS = Join-Path $env:RUNNER_TEMP "studio-browser"
+          npm install --prefix "$env:LCA_BROWSER_DEPS" --ignore-scripts --no-fund --no-audit playwright-core@1.66.1
+          $env:LCA_CHROMIUM = Join-Path $env:ProgramFiles "Google/Chrome/Application/chrome.exe"
+          $env:LCA_TEST_CLI = Join-Path $session.portable "app/dist/cli/lca.js"
+          $env:LCA_RELEASE_CHANNEL = Join-Path $session.portable "models"
+          & (Join-Path $session.portable "node.exe") --import ./tools/ci-diagnostics.mjs tools/verify-studio.ts
       - name: Mount DSH plugin and exercise signed review in Chrome
         if: runner.os == 'Linux'
         run: |

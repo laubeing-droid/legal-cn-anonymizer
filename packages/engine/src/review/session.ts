@@ -816,7 +816,7 @@ export class ReviewSession {
 
   /** Persist the code table (called at apply and at session close so panel
    *  renames survive even without an apply). */
-  saveLedger(path: string): void {
-    this.ledger.save(path);
+  saveLedger(path: string): string {
+    return this.ledger.save(path);
   }
 }

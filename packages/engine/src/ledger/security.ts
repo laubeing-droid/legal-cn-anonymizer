@@ -1,5 +1,5 @@
 import {chmodSync,existsSync,lstatSync,mkdirSync,readFileSync,readdirSync,realpathSync} from 'node:fs';
-import {dirname,join,resolve,relative,isAbsolute,parse,sep} from 'node:path';
+import {basename,dirname,join,resolve,relative,isAbsolute,parse,sep} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {atomicWriteFileSync} from '../storage.ts';
 
@@ -15,7 +15,23 @@ export function assertVaultPath(vaultRoot:string,target:string):void {
  for(const part of relative(current,absolute).split(sep).filter(Boolean)){
   current=join(current,part);let stat;
   try{stat=lstatSync(current);}catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')return;throw error;}
-  if(stat.isSymbolicLink()||stat.isDirectory()&&normalized(realpathSync.native(current))!==normalized(current))throw new Error('vault_reparsepoint_not_supported');
+  if(stat.isSymbolicLink())throw new Error('vault_reparsepoint_not_supported');
+  if(!stat.isDirectory())continue;
+  const actual=realpathSync.native(current);
+  if(normalized(actual)===normalized(current))continue;
+  // The Windows temporary directory can use a DOS 8.3 alias for the
+  // account folder. Accept only a same-parent alias of the same physical
+  // directory, never a link, a separate short-named entry or a redirected root.
+  if(process.platform!=='win32'||!/~[0-9]+(?:\.[^.]*)?$/.test(part)||
+     normalized(dirname(actual))!==normalized(dirname(current)))throw new Error('vault_reparsepoint_not_supported');
+  const entries=readdirSync(dirname(current),{withFileTypes:true});
+  const long=entries.find(entry=>entry.name.toLowerCase()===basename(actual).toLowerCase());
+  if(!long?.isDirectory()||long.isSymbolicLink()||entries.some(entry=>entry.name.toLowerCase()===part.toLowerCase()))
+    throw new Error('vault_reparsepoint_not_supported');
+  const shortInfo=lstatSync(current,{bigint:true}),longInfo=lstatSync(actual,{bigint:true});
+  if(shortInfo.ino===0n||shortInfo.dev!==longInfo.dev||shortInfo.ino!==longInfo.ino)
+    throw new Error('vault_reparsepoint_not_supported');
+  current=actual;
  }
 }
 const script=String.raw`

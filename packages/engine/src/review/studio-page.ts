@@ -68,7 +68,7 @@ let jobs=[],current="",follow="",timer,last="",restoreId="",busy=false,closed=fa
 function toast(message){$("notice").textContent=message;$("notice").hidden=false;clearTimeout(timer);timer=setTimeout(()=>$("notice").hidden=true,3600)}
 async function api(path,body="",headers={}) {
  const res=await fetch("/"+path,{method:"POST",headers:{"x-lca-token":key,...headers},body});
- if(!res.ok)throw Error(({403:"此页面已过期，请从本机重新打开工作台。",415:"格式不支持，请转换为上列文件类型。",413:"请选择非空文件，每份最多 128 MB。",409:"文件正忙或签名不匹配，未执行操作。",422:"无法读取。请检查文件是否损坏，纯文本需使用 UTF-8。"})[res.status]||"操作未完成，请重新打开工作台。");
+ if(!res.ok)throw Error(({403:"此页面已过期，请从本机重新打开工作台。",415:"格式不支持，请转换为上列文件类型。",413:"请选择非空文件，每份最多 128 MB。",409:"文件正忙或签名不匹配，未执行操作。",412:"代号表缺失或与签署时不一致。请核对备份，未还原文字。",422:"无法读取。请检查文件是否损坏，纯文本需使用 UTF-8。"})[res.status]||"操作未完成，请重新打开工作台。");
  return res;
 }
 const states={checking:"核验中",queued:"等待中",processing:"正在识别",review:"待核对",done:"已签署",invalid:"校验失败",failed:"未完成",paused:"已暂停"};

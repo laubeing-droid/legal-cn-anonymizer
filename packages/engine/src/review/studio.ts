@@ -74,16 +74,16 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
   function verified(job: Job) {
     const input = original(job),
       output = readFileSync(result(job));
-    if (plain.has(job.ext))
-      verifyTextReviewApproval(
-        root,
-        decode(input),
-        new TextDecoder("utf8", { fatal: true, ignoreBOM: true }).decode(output),
-        undefined,
-        job.id,
-      );
-    else verifyReviewApproval(root, input, output, undefined, job.id);
-    return { input, output };
+    const approval = plain.has(job.ext)
+      ? verifyTextReviewApproval(
+          root,
+          decode(input),
+          new TextDecoder("utf8", { fatal: true, ignoreBOM: true }).decode(output),
+          undefined,
+          job.id,
+        )
+      : verifyReviewApproval(root, input, output, undefined, job.id);
+    return { input, output, approval };
   }
   function finish(job: Job) {
     try {
@@ -310,8 +310,15 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
     if (action === "restore" && plain.has(job.ext)) {
       const path = matterLedgerPath(root, id);
       assertVaultPath(root, path);
-      if (!existsSync(path)) return reply(409, {});
-      const ledger = CodeLedger.loadOrCreate(path, id);
+      const hash = JSON.parse(files.approval.body.plan ?? "{}").ledgerSha256;
+      if (typeof hash !== "string" || !/^[0-9a-f]{64}$/.test(hash)) return reply(412, {});
+      let ledger: CodeLedger;
+      try {
+        ledger = CodeLedger.load(path, hash);
+      } catch {
+        return reply(412, {});
+      }
+      if (ledger.matterId !== id) return reply(412, {});
       const restored = ledger.restore(decode(await read(req, 1_000_000)));
       return reply(200, { text: restored.text, count: restored.restored });
     }
