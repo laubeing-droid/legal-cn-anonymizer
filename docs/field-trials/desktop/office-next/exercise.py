@@ -27,7 +27,7 @@ digest = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
 @contextmanager
 def session(browser, scratch):
     env = dict(os.environ, LCA_NO_BROWSER='1', LCA_VAULT_ROOT=str(Path(scratch) / 'vault'))
-    child = subprocess.Popen(['node', 'packages/engine/src/cli/lca.ts', 'studio'], env=env,
+    child = subprocess.Popen(['node', os.environ.get('LCA_TEST_CLI', 'packages/engine/src/cli/lca.ts'), 'studio'], env=env,
                              cwd=repo, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     page = browser.new_page(viewport={'width': 1430, 'height': 930})
     page.set_default_timeout(20000)

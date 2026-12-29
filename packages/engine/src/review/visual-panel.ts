@@ -1,4 +1,4 @@
-import { imageLabels, familyStyle, familyScript, coordinateScript } from "./family.ts";
+import { imageLabelScript, familyStyle, familyScript, coordinateScript } from "./family.ts";
 // Served locally by the visual session. No external assets, OCR strings,
 // persistent browser storage or automatic page confirmations.
 export const VISUAL_PANEL_HTML=String.raw`<!doctype html>
@@ -118,7 +118,7 @@ header h1{font-size:18px}
 const $=id=>document.getElementById(id),base=location.pathname.replace(/\/$/,''),canvas=$('original'),ctx=canvas.getContext('2d');
 const studioToken=new URLSearchParams(location.hash.slice(1)).get('studio'), mobile=matchMedia('(max-width:780px)');
 const STATE_LABEL={blank:'可能空白',unsolved:'未识别',abnormal:'范围异常',overmask:'遮盖过多'},BLOCKING=['unsolved','abnormal','overmask'];
-const KIND_LABEL=${JSON.stringify(imageLabels)};
+${imageLabelScript}
 const MESSAGES={
  visual_unresolved_page_requires_disposition:'本页需先手动补框或整页涂黑，再复核结果。',
  visual_delivery_gate_failed:'交付检查未通过，请重新核对本页。',

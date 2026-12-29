@@ -22,3 +22,21 @@ python3 docs/field-trials/desktop/resume.py "$(mktemp -d)"
 - XLSX 的备用 ZIP 写回路径曾把 25 字节压缩包备注和 24 字节成员备注留给接收方。修复后由不同 ZIP 库重开得到 0 和 0，金额单元格为 38000。复跑 `cd packages/engine && node --test test/office-recipient.test.ts`。这不证明任意宏或外部对象已经清理。
 
 上一个构建 a9ec5892 的[安装包比对](receipt-a9ec5892.json)、[卸载清单](uninstall-a9ec5892.json)、[完整回归](regression-a9ec5892.json)和[Windows 产品步骤](https://github.com/laubeing-droid/legal-cn-anonymizer/actions/runs/52587884967)仅对应原构建。
+
+## 交付前复跑
+
+- [d7ec0779 的共用 JS 工作台](office-d7ec0779.jsonl)用已编译的桌面包代码、规则和随包模型，在 Linux 以本平台的 Node 和原生依赖启动。初次辅助环境只指定模型来源，未把图像识别所需的 models 放在工作台可搜索的位置，两件都[停在准备阶段](office-no-model-folder.jsonl)。恢复桌面程序原有目录关系后跑通。没有用 Linux 环境执行 Windows 文件。
+- [Word 仲裁材料](office/arbitration.docx)与[Excel 工作簿](office/retainer.xlsx)各自签署下载后重启再取，两次相同。[独立读取](readback-d7ec0779.jsonl)未找回 22 处目标文字，14 处保留字段未变，两张图的姓名笔画残留均为 0，事实像素变化均为 0，锚点不变。使用的是[已冻结的回归材料](../office-next/README.md)，前次已见，不能计作新盲测。
+- [接线包实收](connector.json)从解压的 d7ec0779 接线文件运行，使用该版桌面模型目录与隔离的 Linux Electron 宿主。编辑框自动化按 Ctrl+V、回车、追问、重开后追问。贴图时发送 0 次，之后有 3 次真实的回环请求。三次耗时 9.418、0.918、11.929 秒，同机还有构建和测试负载。第 3 次重开后重做 OCR。绑定的合成图 6,523 个目标字形像素全遮，9,876 个应保留字形像素未变。接收端保存的 PNG 与[前次](../../host/editor-received.png)逐字节相同。换图未发。授权仅涵盖已知合成图、指定线程、问题和无模型工具的读图任务。
+- [安装包与便携包检查](receipt-d7ec0779.json)、[卸载清单](uninstall-d7ec0779.json)。旧包保留。此版完整回归暴露了视觉复核的面板兼容问题。集中中文标签后，序列化改变了既有声明格式，ticket30-visual.test.ts 的 409、金额日期及未写出断言先通过，后续原面板断言失败。修复方法是两套面板直接共用原标签声明，保留原测试。
+
+可在仓库根目录按下列方式复验复杂材料。可选的 LCA_TEST_CLI 指向指定引擎的 lca.js。其余依赖与[原独立验收](../office-next/README.md)相同。
+
+```sh
+out=$(mktemp -d)
+p=docs/field-trials/desktop/office-next
+python3 "$p/exercise.py" "$out/copies"
+python3 "$p/readback.py" "$out/copies"
+```
+
+[原失败](regression-d7ec0779.jsonl) · [原面板断言](panel-original.txt) · [相同原测试复验](panel-recheck.txt) · [Windows 同提交产品步骤](previous-ci/52589526898.json)。该旧构建 Windows 产品工作流通过，但上述失败在两个托管回归及带独立基准的本地回归中均复现。

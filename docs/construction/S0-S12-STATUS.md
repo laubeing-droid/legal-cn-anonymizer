@@ -1,5 +1,7 @@
 # S0–S12 construction status
 
+[Office 接收方复验、接线包复跑及标签兼容修正](../field-trials/desktop/resume/README.md#交付前复跑)
+
 [Office 嵌图对照与 ZIP 备注复验](../field-trials/desktop/resume/README.md#office) · [a9ec5892 本地完整回归](../field-trials/desktop/resume/regression-a9ec5892.json)
 
 [工作台补遮恢复](../field-trials/desktop/resume/README.md) · [扫描件逐页恢复](../field-trials/desktop/resume-visual/README.md) · [隔离宿主编辑器实收](../field-trials/host/editor.json)

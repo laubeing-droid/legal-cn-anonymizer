@@ -1,5 +1,5 @@
 import { patchRanges } from "./patch-ranges.ts";
-import { imageLabels, familyStyle, familyScript, coordinateScript } from "./family.ts";
+import { imageLabelScript, familyStyle, familyScript, coordinateScript } from "./family.ts";
 // Review panel page (ticket 36): the standalone local review UI, landed from
 // the audited 脱敏复核台 prototype (Juscite v3 tokens, entity-granular
 // review). Single self-contained HTML page (no external assets, offline) —
@@ -732,7 +732,7 @@ function workHtml() {
 
 // ── 图片区（票32：每张图都要看原图、看实际遮盖预览，才能确认） ──
 const blobs = new Map();
-const imageLabels = ${JSON.stringify(imageLabels)};
+${imageLabelScript}
 function onDisplayed(canvas, img) {
   const block=canvas.closest("[data-imgblock]");
   if (!block || !canvas.isConnected) return;
@@ -821,7 +821,7 @@ function imagesHtml() {
   dropStaleBlobUrls();
   const blocks = images.map((img) => {
     const boxRows = img.boxes.map((box) => \`<div class="imgmeta">
-      <span>#\${box.id} \${esc(imageLabels[box.category] || imageLabels[box.kind] || "待核区域")} · \${box.decision === "mask" ? "遮盖" : "明确保留"}</span>
+      <span>#\${box.id} \${esc(KIND_LABEL[box.category] || KIND_LABEL[box.kind] || "待核区域")} · \${box.decision === "mask" ? "遮盖" : "明确保留"}</span>
       <button type="button" class="btn btn-ghost" data-img="\${img.index}" data-rev="\${img.revision}" data-boxop="\${box.decision === "mask" ? "remove" : "restore"}" data-boxid="\${box.id}">\${box.decision === "mask" ? "移除框，保留区域" : "恢复遮盖"}</button>
     </div>\`).join("");
     return \`<div class="imgblock" data-imgblock="\${img.index}">

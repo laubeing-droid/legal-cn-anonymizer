@@ -1,0 +1,1 @@
+  AssertionError [ERR_ASSERTION]: panel carries KIND_LABEL={ocr:'文本识别',seal:'印章',signature:'签名'
