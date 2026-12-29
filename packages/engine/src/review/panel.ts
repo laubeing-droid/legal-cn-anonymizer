@@ -342,6 +342,20 @@ dialog{padding:20px;border:1px solid var(--edge);border-radius:12px;color:var(--
   .rc-actions,.rc-actions .group{gap:5px}
 }
 ${familyStyle}
+#phoneReview{margin:auto;width:min(760px,94vw);max-height:92vh;overflow:auto;line-height:1.6}
+#phoneReview::backdrop{background:var(--scrim)}
+#phoneReview h2{font-size:18px}
+#phoneReview p{margin-block:10px}
+#phoneReview .phone-head,#phoneReview .phone-foot{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+#phoneReview .phone-foot{justify-content:flex-end;margin-top:12px}
+.phone-fields{display:grid;grid-template-columns:2fr 1fr 1fr 1.4fr;gap:10px;margin-block:12px}
+.phone-fields label{min-width:0;display:grid;gap:4px}
+.phone-fields select,.phone-fields input{width:100%;min-width:0;border:1px solid var(--border-hover);background:var(--background);color:inherit;border-radius:6px;padding:8px;font:inherit}
+.phone-list{max-height:32vh;overflow:auto;border:1px solid var(--border);border-radius:6px;margin-top:8px}
+.phone-list table{width:100%;text-align:left;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.phone-list th{position:sticky;top:0;background:var(--background)}
+.phone-list td,.phone-list th{padding:6px 12px;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
+@media(max-width:650px){.phone-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.phone-fields label:first-child,.phone-fields label:last-child{grid-column:1/-1}}
 </style>
 </head>
 <body>
@@ -367,6 +381,7 @@ ${familyStyle}
   <div id="statusSlot"></div>
 </div>
 <div id="layer"></div>
+<dialog id="phoneReview" aria-labelledby="phoneTitle"></dialog>
 
 <script>
 "use strict";
@@ -845,7 +860,7 @@ function showBlock(detail) {
   } else if (detail.error === "review_confirmation_required") {
     title.textContent = "复核未完成：还有 " + (detail.candidates ? detail.candidates.length : 0) + " 处未确认";
   } else {
-    const hints={review_semantic_findings_require_resolution:"复扫仍发现敏感内容，请检查结果并在原件选中文字补标。",visual_all_pages_must_be_confirmed:"请先在图片页核对并确认每张图片。",review_document_part_verification_failed:"文档局部检查失败，请核对表格、页眉及页脚。"};
+    const hints={review_phone_range_invalid:"选定的范围或预览已失效，请重新选择工作表和行号再预览。",review_revision_stale:"材料已改变，请刷新并重新核对。",review_semantic_findings_require_resolution:"复扫仍发现敏感内容，请检查结果并在原件选中文字补标。",visual_all_pages_must_be_confirmed:"请先在图片页核对并确认每张图片。",review_document_part_verification_failed:"文档局部检查失败，请核对表格、页眉及页脚。"};
     title.textContent = hints[detail.error] || "导出未完成，请核对标注后重试。错误代码 " + (detail.error || "未知原因");
     if (detail.reasons && detail.reasons.length) title.textContent += "（" + detail.reasons.join("；") + "）";
   }
@@ -901,8 +916,18 @@ async function op(body) {
   if (body.op==="undo"&&!data.canUndo || body.op==="redo"&&!data.canRedo || ui.saving) return false;
   ui.saving=true;
   try {
-    const next = await post("/api/decision", body);
-    data = next; invalidate();
+    const next = await post("/api/decision", {...body, compact:true});
+    ui.columnMsg="";
+    if(next.confirmationEvents){
+      if(next.annotations.length){
+        for(const span of data.spans)span.confirmed=span.status!=="active";
+        for(const span of next.annotations)data.spans[span.index]=span;
+      }
+      for(const index of next.confirmedIndices)data.spans[index].confirmed=true;
+      for(const event of next.confirmationEvents)data.events.push(event);
+      data.eventCount=next.eventCount;data.canUndo=next.canUndo;data.canRedo=next.canRedo;
+    }else data=next;
+    invalidate();
     return true;
   } catch (e) {
     ui.blockDetail={error:e.message};
@@ -910,6 +935,93 @@ async function op(body) {
     return false;
   } finally {ui.saving=false;}
 }
+// Scope choices use native parser locations only. One-use authorization is
+// returned by the server for exactly this preview and archive revision.
+function openPhones() {
+  const box=document.getElementById("phoneReview");
+  const field=id=>box.querySelector("#"+id);
+  const choices=data.phoneColumns;
+  box.innerHTML='<div class="phone-head"><h2 id="phoneTitle">按列核对手机号</h2><button type="button" class="btn" id="phoneClose">关闭</button></div>'+
+    '<p>只处理独占一格的 11 位手机号。范围外的行、混合内容和疑点仍需逐项核对。</p>'+
+    '<div class="phone-fields"><label>工作表和列<select id="phoneColumn"><option value="">请选择</option>'+
+    choices.map((c,i)=>'<option value="'+i+'">工作表 '+c.sheet+' · '+esc(c.title)+' · '+esc(c.column)+' 列</option>').join("")+
+    '</select></label><label>从第几行<input id="phoneFrom" type="number" step="1" required></label>'+
+    '<label>到第几行<input id="phoneTo" type="number" step="1" required></label>'+
+    '<label>手机号的处置<select id="phoneAction">'+(data.mode==="alias"?'<option value="code">使用各自代号</option>':'')+
+    '<option value="fullMask">遮盖全部数字</option></select></label></div>'+
+    '<button class="btn btn-outline" id="phonePreview" disabled>预览影响范围</button>'+
+    '<p id="phoneSummary" role="status"></p><div id="phoneRows"></div>'+
+    '<div class="phone-foot"><button type="button" class="btn btn-primary" id="phoneApply" disabled>确认选定范围</button></div>';
+  const select=field("phoneColumn"),from=field("phoneFrom"),to=field("phoneTo"),action=field("phoneAction"),
+    preview=field("phonePreview"),apply=field("phoneApply"),summary=field("phoneSummary"),rows=field("phoneRows");
+  const choice=()=>choices[select.value];
+  let currentPreview=null,page=0,issues=false,requestNo=0;
+  function clear() {
+    requestNo++;currentPreview=null;apply.disabled=true;apply.textContent="确认选定范围";
+    preview.disabled=!choice();summary.textContent="";rows.replaceChildren();
+  }
+  select.onchange=()=>{
+    const c=choice();
+    for(const control of [from,to]){
+      control.min=c?.first??1;control.max=c?.last??1048576;
+      control.value=c?(control===from?c.first:c.last):"";
+    }
+    clear();
+  };
+  from.oninput=to.oninput=action.onchange=clear;
+  function list(){
+    const r=currentPreview,source=issues?r.issues:r.selected,limit=40;
+    const views=source.slice(page*limit,(page+1)*limit);
+    rows.innerHTML='<div class="phone-head"><button type="button" id="phoneToggle" class="btn btn-outline" '+(!r.selected.length||!r.issues.length?"disabled":"")+'>'+
+      (issues?'查看待处理号码':'查看跳过的行')+'</button><span>'+ (issues?'跳过':'待处理')+' · 第 '+(page+1)+' / '+Math.max(1,Math.ceil(source.length/limit))+' 页</span>'+
+      '<button type="button" id="phonePrev" class="btn" '+(!page?'disabled':'')+'>上一页</button>'+
+      '<button type="button" id="phoneNext" class="btn" '+((page+1)*limit>=source.length?'disabled':'')+'>下一页</button></div>'+
+      '<div class="phone-list" tabindex="0" aria-label="单元格预览"><table><thead><tr><th>单元格</th>'+
+      (issues?'<th>跳过原因</th>':'<th>原件</th><th>处理后</th>')+'</tr></thead><tbody>'+
+      views.map(item=>'<tr><td>'+choice().column+item.row+(item.last>item.row?' – '+choice().column+item.last:'')+'</td>'+
+        (issues?'<td>'+esc(item.reason)+'</td>':'<td>'+esc(data.spans[item.index].surface)+'</td><td>'+esc(item.replacement)+'</td>')+'</tr>').join("")+
+      '</tbody></table></div>';
+    field("phoneToggle").onclick=()=>{issues=!issues;page=0;list();field("phoneToggle").focus();};
+    field("phonePrev").onclick=()=>{page--;list();field("phonePrev").focus();};
+    field("phoneNext").onclick=()=>{page++;list();field("phoneNext").focus();};
+  }
+  preview.onclick=async()=>{
+    clear();
+    const c=choice(),start=from.valueAsNumber,end=to.valueAsNumber;
+    if(!from.reportValidity()||!to.reportValidity())return;
+    if(start>end){summary.textContent="起始行应在结束行之前或与其相同。";return;}
+    const id=requestNo;
+    preview.disabled=true;summary.textContent="正在核对这列中的号码…";
+    try{
+      const r=await post("/api/decision",{op:"preview_phone_column",sheet:c.sheet,column:c.column,from:start,to:end,type:"phone",action:action.value});
+      if(id!==requestNo||!box.open)return;
+      currentPreview=r;page=0;issues=!r.selected.length;
+      const n=r.selected.length;
+      summary.textContent=c.title+" · "+c.column+start+" 至 "+c.column+end+"，将处理 "+r.groups+" 个手机号、共 "+n+" 格，跳过 "+(end-start+1-n)+" 格。"+
+        (action.value==="fullMask"?"副本中的星号不能用代号表还原。":"")+
+        (r.reset?"改变处置后，先前确认的 "+r.reset+" 处也需重新核对。":"")+
+        "签署前可以撤销，撤销后需重新核对这份材料。";
+      list();
+      apply.disabled=!n;apply.textContent=n?"确认按此处置 "+n+" 格":"没有符合条件的号码";
+    }catch{if(id===requestNo)summary.textContent="预览失败，请检查行号和处置后重试。";}
+    finally{if(id===requestNo)preview.disabled=false;}
+  };
+  field("phoneClose").onclick=()=>box.close();
+  apply.onclick=async()=>{
+    const r=currentPreview;
+    if(!r||ui.saving)return;
+    for(const control of box.querySelectorAll("button,select,input"))control.disabled=true;
+    summary.textContent="正在保存逐项决定…";
+    const ok=await op({op:"confirm_phone_column",previewId:r.previewId});
+    box.close();
+    if(ok){
+      ui.columnMsg="已处理 "+r.selected.length+" 格手机号。"+(data.spans.some(isPending)?"其他项目仍需核对。":"请核对结果后签署。");
+      step(1);
+    }
+  };
+  box.showModal();select.focus();
+}
+
 function firstPending(e) { const i = e.spans.findIndex(isPending); return i < 0 ? 0 : i; }
 function step(dir) {
   const list = entsOf();
@@ -1041,7 +1153,7 @@ function headHtml() {
     : \`<button type="button" class="btn btn-primary btn-lg" data-act="sign" \${c.pending || imagesLeft || data.applied ? "disabled" : ""}>\${icon("check")}签署并导出</button>\`;
   return \`<div class="head-main">\${icon("file")}<div><div class="title-row"><h1>材料脱敏 · 复核台</h1>\${tag}</div><p class="meta">事项 \${esc(studioToken ? data.matterId.slice(0,8) : data.matterId)} · \${esc(modeLabel(data.mode))} · \${statLine()}</p></div></div>
     <div class="head-actions"><button type="button" data-palette>命令 <kbd>Ctrl K</kbd></button>\${status}
-      <button type="button" class="icon-btn" aria-label="撤销" title="撤销最近的标注修改" data-act="undo" \${data.applied || !data.canUndo ? "disabled" : ""}>\${icon("undo")}</button>
+      <button type="button" class="icon-btn" aria-label="撤销" title="撤销最近的标注或按列核对，需重新确认" data-act="undo" \${data.applied || !data.canUndo ? "disabled" : ""}>\${icon("undo")}</button>
       <button type="button" class="icon-btn" aria-label="重做" title="重做标注修改" data-act="redo" \${data.applied || !data.canRedo ? "disabled" : ""}>\${icon("redo")}</button>
       <div class="primary-wrap">\${primary}<span class="hint" id="signHint">\${hint}</span></div>
     </div>\`;
@@ -1055,7 +1167,7 @@ function toolbarHtml() {
   return \`<div class="toolbar"><div class="toolbar-right" style="margin-left:0">
       <span class="lbl" style="margin-left:0">显示</span>
       <div class="seg" role="radiogroup" aria-label="显示哪些窗格">\${[["both", "原件和结果"], ["result", "只看结果"]].map(([v, label]) => \`<button type="button" role="radio" aria-checked="\${ui.view === v}" data-view="\${v}">\${label}</button>\`).join("")}</div>
-    </div>\${pageControls()}\${right}<nav class="jump" aria-label="快速定位">
+    </div>\${pageControls()}\${data.phoneColumns?.length&&!data.applied?'<button type="button" class="btn btn-outline" data-act="phoneColumn">按列核对手机号</button>':''}\${ui.columnMsg?'<span role="status">'+esc(ui.columnMsg)+'</span>':''}\${right}<nav class="jump" aria-label="快速定位">
     <button class="btn" data-jump="srcBody">原件</button><button class="btn" data-jump="outBody">结果</button>
     <button class="btn" data-jump="images-panel-wrap">核对</button><button class="btn" data-jump="appHead">签署</button></nav></div>\`;
 }
@@ -1446,6 +1558,7 @@ document.addEventListener("click", (ev) => {
     case "occNext": shiftOcc(1); return;
     case "undo": op({ op: "undo" }).then(() => render()); return;
     case "redo": op({ op: "redo" }).then(() => render()); return;
+    case "phoneColumn": openPhones(); return;
     case "typeApply": {
       const t = document.getElementById("td-type");
       const a = document.getElementById("td-action");
@@ -1491,7 +1604,7 @@ document.addEventListener("selectionchange", () => {
   if (!data || ui.phase !== "review" || data.applied) return;
   clearTimeout(selectionTimer);
   selectionTimer = setTimeout(() => {
-    if (ui.patch) return;
+    if (ui.patch || document.getElementById("phoneReview").open) return;
     const s = readSelection();
     if (!s) return;
     // 与已有标注（含豁免）重叠的选区不开补标条——服务端会具名拒绝

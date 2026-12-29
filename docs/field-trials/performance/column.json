@@ -1,0 +1,37 @@
+{
+  "small": {
+    "rows": 12,
+    "readyMs": 6906,
+    "before": 14,
+    "previewMs": 1634,
+    "acceptMs": 567,
+    "phoneEvents": 12,
+    "pendingGroups": 2,
+    "signedCopyReadback": true,
+    "sourceUnchanged": true,
+    "peakMiB": 549
+  },
+  "large": {
+    "rows": 3000,
+    "readyMs": 44056,
+    "before": 6001,
+    "previewMs": 751,
+    "acceptMs": 550,
+    "phoneEvents": 3000,
+    "pendingGroups": 3001,
+    "followingDecisions": [
+      {
+        "frames": 3000,
+        "bytes": 250830,
+        "ms": 410
+      },
+      {
+        "frames": 1,
+        "bytes": 278,
+        "ms": 504
+      }
+    ],
+    "sourceUnchanged": true,
+    "peakMiB": 656
+  }
+}

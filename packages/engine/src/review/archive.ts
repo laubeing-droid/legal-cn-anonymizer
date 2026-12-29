@@ -126,6 +126,19 @@ export class ReviewArchive {
     return this.events.length;
   }
 
+  /** An append-only decision batch is durable as one atomic write. A
+   * failed write must not count as a human approval in the live session. */
+  appendBatch(record:()=>void):void {
+    const before=this.events.length;
+    try {
+      record();
+      this.save();
+    }catch(error){
+      this.events.length=before;
+      throw error;
+    }
+  }
+
   /** Write-through persistence; a no-op for the ephemeral archive. */
   save(): void {
     if (this.path === null) return;

@@ -20,6 +20,7 @@ import { roleTagFor, WRITING_PROPAGATION_CONFLICT_REASON, type DetectResult, typ
 import { renderMask } from "../writeback/text.ts";
 import { pieceCode, renderCode } from "../writeback/gaps.ts";
 import { CodeLedger, surfaceKeyId, type SurfaceKey } from "../ledger/ledger.ts";
+import type { PhoneColumn } from "./phone-column.ts";
 import { ReviewArchive } from "./archive.ts";
 import { REVIEW_STATE_SCHEMA } from "./types.ts";
 
@@ -261,6 +262,9 @@ export class ReviewSession {
    * surfaces) for the structured interception detail; the gate itself keeps
    * its exact contract. */
   pendingConfirmationFrames(): { index: number; start: number; end: number }[] {
+    return this.pending(this.spansView());
+  }
+  private pending(views:readonly ReviewSpanView[]) {
     const events = this.archive.eventsView();
     // 票36 fix over the ticket-29 watermark: the confirm_group MARKER (and
     // every later batch marker) must not shadow earlier batches' per-span
@@ -272,7 +276,7 @@ export class ReviewSession {
     const changed = events.findLast(event => event.kind !== "confirm" && event.kind !== "confirm_group")?.seq ?? 0;
     const confirmed = new Set(events.filter(event => event.seq > changed && event.actor === "human" && event.kind === "confirm")
       .map(event => JSON.stringify([event.target?.index, event.target?.start, event.target?.end])));
-    return this.spansView()
+    return views
       .filter(view => view.status === "active")
       .filter(view => !confirmed.has(JSON.stringify([view.index, view.start, view.end])))
       .map(view => ({ index: view.index, start: view.start, end: view.end }));
@@ -435,6 +439,20 @@ export class ReviewSession {
   }
 
   archiveRevision(): number { return this.archive.eventsCount(); }
+  /** Compact reply for confirmation actions only. Same per-occurrence
+   * archive on disk. Send the visible changes and log metadata to the tab. */
+  confirmationDelta(revision:number) {
+    const events=this.archive.eventsView().slice(revision);
+    const changed=events.filter(e=>e.kind==="annotate");
+    const views=changed.length?this.spansView():[];
+    return {
+      confirmationEvents:events.map(({kind,ts,actor,seq})=>({kind,ts,actor,seq})),
+      confirmedIndices:events.filter(e=>e.kind==="confirm").map(e=>e.target!.index),
+      annotations:changed.map(e=>views[Number(e.target!.index)]),
+      eventCount:this.archiveRevision(),
+      canUndo:this.undoStack.length>0,canRedo:this.redoStack.length>0,
+    };
+  }
 
   snapshot(): ReviewSnapshot {
     // 票36: decorate each span with its confirmation state so the
@@ -442,8 +460,9 @@ export class ReviewSession {
     // re-deriving the ticket-29 watermark in page script. A frozen (applied)
     // session has no pending frames — the apply event is the watermark and
     // nothing can be edited anymore.
-    const pending = this.applied ? new Set<number>() : new Set(this.pendingConfirmationFrames().map((frame) => frame.index));
-    const spans = this.spansView().map((view) => ({ ...view, confirmed: !pending.has(view.index) }));
+    const views = this.spansView();
+    const pending = this.applied ? new Set<number>() : new Set(this.pending(views).map((frame) => frame.index));
+    const spans = views.map((view) => ({ ...view, confirmed: !pending.has(view.index) }));
     return {
       schemaVersion: REVIEW_STATE_SCHEMA,
       matterId: this.matterId,
@@ -490,17 +509,18 @@ export class ReviewSession {
     this.guardEditable();
     // As in annotate/drop, one logical selection may have multiple physical
     // pieces. Record each piece so an audit never loses the actual offsets.
-    for (const member of this.members(index)) {
-      const span = this.spanAt(member);
-      this.archive.append("confirm", {
-        index: member,
-        start: span.start,
-        end: span.end,
-        type: span.type,
-        surface: this.text.slice(span.start, span.end),
-      });
-    }
-    this.archive.save();
+    this.archive.appendBatch(()=>{
+      for (const member of this.members(index)) {
+        const span = this.spanAt(member);
+        this.archive.append("confirm", {
+          index: member,
+          start: span.start,
+          end: span.end,
+          type: span.type,
+          surface: this.text.slice(span.start, span.end),
+        });
+      }
+    });
   }
 
   /** Ticket 29 (按实体确认): one decision for the whole entity group. It
@@ -520,7 +540,11 @@ export class ReviewSession {
     // The group marker precedes the per-span confirms so the
     // assertReviewComplete watermark (last non-confirm event) stays behind
     // the confirm events it must see.
-    this.archive.append("confirm_group", { surface, group: { role } }, { count: members.length });
+    this.archive.appendBatch(()=>this.recordGroup(surface,role,members));
+  }
+
+  private recordGroup(surface:string,role:string|null,members:ReviewSpanView[],scope?:object) {
+    this.archive.append("confirm_group", { surface, group: { role } }, { count: members.length, ...(scope?{scope}:{}) });
     for (const view of members) {
       this.archive.append("confirm", {
         index: view.index,
@@ -531,7 +555,75 @@ export class ReviewSession {
         group: { role },
       });
     }
-    this.archive.save();
+  }
+
+  /** A human can accept one proposed action for a bounded column of ordinary
+   * mobile numbers. The closure captures only this preview at this revision.
+   * There is no list-of-indices confirmation API and no implicit approval. */
+  previewPhones(column:PhoneColumn,from:number,to:number,action:'code'|'fullMask'){
+    this.guardEditable();
+    if(!Number.isInteger(from)||!Number.isInteger(to)||from<column.first||to>column.last||from>to||
+       !['code','fullMask'].includes(action))throw Error('review_phone_range_invalid');
+    const revision=this.archiveRevision(),views=this.spansView();
+    const pending=new Set(this.pending(views).map(v=>v.index));
+    const byStart=new Map<number,ReviewSpanView>(),occurrences=new Map<string,number>();
+    for(const v of views){
+      byStart.set(v.start,v);
+      occurrences.set(v.surface,(occurrences.get(v.surface)??0)+1);
+    }
+    const groups=new Map<string,ReviewSpanView[]>(),issues:{row:number;last:number;reason:string}[]=[];
+    const rows:{row:number;index:number;replacement:string}[]=[];
+    let next=from;
+    for(const c of column.cells){
+      if(c.row<from||c.row>to)continue;
+      if(c.row<next)throw Error('review_phone_range_invalid');
+      if(c.row>next)issues.push({row:next,last:c.row-1,reason:'空白、公式或没有可复核文字'});
+      next=c.row+1;
+      const v=byStart.get(c.start);
+      const ordinary=v&&v.end===c.end&&v.type==='phone'&&v.ruleId==='phone.mobile'&&
+        v.provenance==='ruleOverride'&&v.reviewRequired===false&&!v.reason&&v.role===null&&
+        !this.detected[v.index]?.frame&&v.sourceSpans?.length===1&&
+        v.sourceSpans[0]!.start===v.start&&v.sourceSpans[0]!.end===v.end&&/^1[3-9]\d{9}$/.test(v.surface);
+      if(!ordinary||!pending.has(v.index)||this.state.actions.has(v.index)||
+        !['code','fullMask','partialMask'].includes(v.action)||action==='code'&&(!v.code||v.action!=='code')){
+        const reason=!ordinary?'非独立手机号、混合内容或识别有疑问':
+          !pending.has(v.index)?'已有决定或豁免':'已单独调整或处置不一致';
+        issues.push({row:c.row,last:c.row,reason});
+        continue;
+      }
+      const members=groups.get(v.surface)??[];
+      members.push(v);
+      groups.set(v.surface,members);
+      rows.push({row:c.row,index:v.index,replacement:action==='code'?v.code!:renderMask('fullMask','phone',v.surface)});
+    }
+    if(next<=to)issues.push({row:next,last:to,reason:'空白、公式或没有可复核文字'});
+    // A phone appearing in another range or under a different decision
+    // cannot be confirmed by selecting only one part of its entity group.
+    for(const [value,members] of groups)if(members.length!==occurrences.get(value))groups.delete(value);
+    const selected=rows.filter(item=>{
+      if(groups.has(views[item.index]!.surface))return true;
+      issues.push({row:item.row,last:item.row,reason:'范围外重复或同号有其他决定'});
+      return false;
+    });
+    issues.sort((a,b)=>a.row-b.row);
+    const changed=selected.filter(r=>views[r.index]!.action!==action);
+    const summary={selected,issues,groups:groups.size,changed:changed.length,
+      reset:changed.length?views.filter(v=>v.status==='active'&&!pending.has(v.index)).length:0};
+    const commit=()=>{
+      this.guardEditable();
+      if(this.archiveRevision()!==revision||!groups.size)throw Error('review_revision_stale');
+      this.archive.appendBatch(()=>{
+        for(const {index} of changed){
+          const v=views[index]!;
+          this.archive.append('annotate',{index,surface:v.surface,from:v.action,to:action});
+        }
+        const scope={sheet:column.sheet,column:column.column,from,to,type:'phone',action};
+        for(const [surface,members] of groups)this.recordGroup(surface,null,members,scope);
+      });
+      this.pushUndo();
+      for(const {index} of changed)this.state.actions.set(index,action);
+    };
+    return {summary,commit};
   }
 
   /** Whitelist exemption: the surface is archived and every span of the same

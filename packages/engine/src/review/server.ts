@@ -10,6 +10,8 @@
 // server never answers one — so a third-party page open in the same browser
 // cannot drive decisions. No CORS headers are sent anywhere.
 
+import { randomUUID } from "node:crypto";
+import { phoneColumns } from "./phone-column.ts";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { publishNewFileSync } from "../storage.ts";
 import { defaultVaultRoot } from "../dist/vault.ts";
@@ -34,7 +36,7 @@ function publicReviewError(error:unknown):string {
  // 票36: review_patch_overlap joins the named set — the overlapping-patch
  // refusal is a named, human-actionable interception (票30 contract), it was
  // the one patch error falling back to review_request_failed.
- return new Set(['review_unknown_op','review_bad_action','review_unknown_type','review_bad_span_index','review_bad_patch_range','review_patch_overlap','review_unknown_group','review_confirmation_required','review_applied','review_already_exempt','review_not_exempt','review_already_dropped','review_undo_empty','review_redo_empty','review_apply_busy','review_already_applied','review_session_closed','review_body_too_large','review_semantic_findings_require_resolution','delivery_blocked','review_cross_part_span','review_document_parser_drift','review_document_part_verification_failed','review_document_writeback_failed','visual_page_invalid','visual_revision_stale','visual_preview_stale','visual_actual_preview_required','visual_box_invalid','visual_box_missing','visual_operation_invalid','visual_all_pages_must_be_confirmed','visual_perception_models_required','visual_perception_residual_requires_review','visual_ocr_legal_facts_changed','visual_pixel_dimensions_changed','visual_perception_already_ready','docx_image_review_empty','docx_image_encode_unsupported','docx_image_part_undecodable']).has(code)?code:'review_request_failed';
+ return new Set(['review_phone_range_invalid','review_revision_stale','review_unknown_op','review_bad_action','review_unknown_type','review_bad_span_index','review_bad_patch_range','review_patch_overlap','review_unknown_group','review_confirmation_required','review_applied','review_already_exempt','review_not_exempt','review_already_dropped','review_undo_empty','review_redo_empty','review_apply_busy','review_already_applied','review_session_closed','review_body_too_large','review_semantic_findings_require_resolution','delivery_blocked','review_cross_part_span','review_document_parser_drift','review_document_part_verification_failed','review_document_writeback_failed','visual_page_invalid','visual_revision_stale','visual_preview_stale','visual_actual_preview_required','visual_box_invalid','visual_box_missing','visual_operation_invalid','visual_all_pages_must_be_confirmed','visual_perception_models_required','visual_perception_residual_requires_review','visual_ocr_legal_facts_changed','visual_pixel_dimensions_changed','visual_perception_already_ready','docx_image_review_empty','docx_image_encode_unsupported','docx_image_part_undecodable']).has(code)?code:'review_request_failed';
 }
 
 // 票30 (拦截必须带可操作明细，文本半): the structured interception detail.
@@ -122,6 +124,12 @@ export interface ReviewServerHandle {
 
 interface DecodedBody {
   op?: string;
+  sheet?:number;
+  column?:string;
+  from?:number;
+  to?:number;
+  previewId?:string;
+  compact?:boolean;
   index?: unknown;
   indices?: number[];
   revisionId?: number;
@@ -168,6 +176,10 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
   const host = options.host ?? "127.0.0.1";
   if (!["127.0.0.1", "localhost", "::1"].includes(host)) throw new Error("review_loopback_required");
   const { session, engine } = options;
+  const columns=options.inputBytes&&options.renderDocument&&options.nonContent?
+    phoneColumns(session.text,options.nonContent):[];
+  const columnChoices=columns.map(({cells,...value})=>value);
+  let pendingPhones:{id:string;commit:()=>void}|undefined;
 
   const server: Server = createServer((req, res) => {
     void handle(req, res).catch((error: unknown) => {
@@ -243,6 +255,7 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
       ...snapshot,
       outPath: options.outPath,
       headings: options.nonContent,
+      ...(columns.length?{phoneColumns:columnChoices}:{}),
       ...(options.images === undefined ? {} : { images: options.images.snapshot().images }),
     };
   };
@@ -310,6 +323,7 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
     verifyReviewApproval(vaultRoot, approvalInput, approvalOutput, signedPlan, session.matterId);
     publishNewFileSync(options.outPath, approvalOutput);
     session.markApplied(result.receipt.counts, options.outPath);
+    const {eventCount,events}=session.snapshot();
     return {
       schemaVersion: REVIEW_APPLY_SCHEMA,
       counts: result.receipt.counts,
@@ -320,7 +334,7 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
       text: result.text,
       ...(document ? { writeback: document.writeback } : {}),
       ...(document?.imagePlan !== undefined ? { imagePlan: document.imagePlan } : {}),
-      reviewState: { applied: session.applied, eventCount: session.snapshot().eventCount, events: session.snapshot().events },
+      reviewState: { applied: session.applied, eventCount, events },
     };
     } finally { applying = false; }
   };
@@ -408,7 +422,32 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
           sendJson(res, 200, stateView());
         } else {
           if (applying) throw new Error("review_apply_busy");
-          dispatchDecision(body);
+          if(body.op==='preview_phone_column'){
+            pendingPhones=undefined;
+            const column=columns.find(c=>c.sheet===body.sheet&&c.column===body.column);
+            if(!column||body.type!=='phone'||body.revisionId===undefined||
+              (body.action!=='code'&&body.action!=='fullMask'))throw Error('review_phone_range_invalid');
+            const {summary,commit}=session.previewPhones(column,body.from!,body.to!,body.action);
+            const id=randomUUID();
+            if(summary.selected.length)pendingPhones={id,commit};
+            sendJson(res,200,{...summary,previewId:id});
+            return;
+          }
+          if(body.op==='confirm_phone_column'){
+            if(body.revisionId===undefined||!pendingPhones||body.previewId!==pendingPhones.id)
+              throw Error('review_phone_range_invalid');
+            const accept=pendingPhones.commit;
+            pendingPhones=undefined;
+            accept();
+          }else{
+            pendingPhones=undefined;
+            dispatchDecision(body);
+          }
+          if(body.compact===true&&body.revisionId!==undefined&&
+             ['confirm_group','confirm','confirm_phone_column'].includes(body.op??'')){
+            sendJson(res,200,session.confirmationDelta(body.revisionId));
+            return;
+          }
           sendJson(res, 200, stateView());
         }
       } catch (error) {
