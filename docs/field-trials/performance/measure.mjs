@@ -69,6 +69,23 @@ async function stage(name,run){
   return value;
 }
 const start=sample();
+// Native text-only Office opening cost, before model use. The CLI imports
+// these modules directly. The public index also exports OCR, Excel and PDF.
+if(kind==='docx-open'){
+  const {createEngine}=await load('src/engine.ts');
+  const {CodeLedger}=await load('src/ledger/ledger.ts');
+  const ledger=new CodeLedger('performance'),engine=createEngine({ledger,mode:'alias'});
+  try{
+    const {prepareDocumentReview}=await stage('document',()=>load('src/review/document.ts'));
+    const input=readFileSync(join(dir,'docx'));
+    const doc=await stage('parse',()=>prepareDocumentReview(input,engine,ledger,'docx'));
+    result.total=delta(start);
+    result.textDigest=hash(doc.text);
+    result.modules=['@napi-rs/canvas','sharp','exceljs'].filter(name=>require.cache[require.resolve(name)]);
+    console.log(JSON.stringify(result,null,2));
+  }finally{await engine.dispose();}
+  process.exit(0);
+}
 const {createEngine,CodeLedger,ReviewSession,ReviewArchive}=await stage('import',()=>load('src/index.ts'));
 const {prepareDocumentReview}=await load('src/review/document.ts');
 const bytes=await stage('read',()=>readFileSync(join(dir,kind)));
