@@ -155,11 +155,27 @@ export class OcrSession {
 }
 
 /**
+ * Relative advance widths for the proportional mapping. CJK, fullwidth forms
+ * and the general punctuation of Chinese typesetting are one em; ASCII
+ * digits and letters are a little over half an em in the usual document
+ * faces; ASCII punctuation and spaces are narrower still. A count of
+ * characters places a span after a run of digits several characters too far
+ * right — it would cover the wrong glyphs and leave the entity showing.
+ */
+function charAdvance(code: number): number {
+  if (code >= 0x2e80 || (code >= 0x2010 && code <= 0x206f)) return 1;
+  if (code >= 0x80) return 0.5;
+  if (code === 0x20) return 0.3;
+  if ((code >= 0x30 && code <= 0x39) || (code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a)) return 0.56;
+  return 0.35;
+}
+
+/**
  * Map a span of the concatenated OCR text back to pixel boxes (span 对齐).
  * Each line intersecting the span contributes one box: the line's full height,
- * x-range proportional to the char fraction inside the line. CJK text is
- * near-monospaced so the mapping is tight; mixed-width text is an
- * approximation, declared honestly here.
+ * x-range proportional to the advance widths of the characters inside the
+ * line (UTF-16 offsets). It stays an approximation for mixed-width text,
+ * declared honestly here; the masked-page rescan is the backstop.
  */
 export function ocrSpanBoxes(
   result: Pick<OcrImageResult, "lines" | "lineStarts">,
@@ -168,16 +184,21 @@ export function ocrSpanBoxes(
 ): PixelBox[] {
   const boxes: PixelBox[] = [];
   for (let i = 0; i < result.lines.length; i += 1) {
+    const text = result.lines[i]!.text;
     const lineStart = result.lineStarts[i]!;
-    const lineEnd = lineStart + result.lines[i]!.text.length;
+    const lineEnd = lineStart + text.length;
     if (end <= lineStart || start >= lineEnd) continue;
     const from = Math.max(0, start - lineStart);
-    const to = Math.min(result.lines[i]!.text.length, end - lineStart);
-    const len = result.lines[i]!.text.length;
+    const to = Math.min(text.length, end - lineStart);
+    const advances: number[] = [0];
+    for (const ch of text) {
+      const next = advances[advances.length - 1]! + charAdvance(ch.codePointAt(0)!);
+      for (let unit = 0; unit < ch.length; unit += 1) advances.push(next);
+    }
     const box = result.lines[i]!.box;
     const width = box.x1 - box.x0;
-    const x0 = Math.round(box.x0 + (from / len) * width);
-    const x1 = Math.round(box.x0 + (to / len) * width);
+    const x0 = Math.round(box.x0 + (advances[from]! / advances[text.length]!) * width);
+    const x1 = Math.round(box.x0 + (advances[to]! / advances[text.length]!) * width);
     boxes.push({ x0: Math.min(x0, x1), y0: box.y0, x1: Math.max(x0, x1), y1: box.y1 });
   }
   return boxes;

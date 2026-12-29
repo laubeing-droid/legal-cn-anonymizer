@@ -178,10 +178,24 @@ export function scanSurfaceResiduals(
   // rendering would exempt everything by substring match).
   maskedRenderings.push(...extraMaskRenderings.filter((masked) => masked.length > 0 && masked.includes("*")));
   const canon = loadCanon();
-  for (const hit of scanCanon(outputText, canon)) {
+  // 票45: a rule value ends at a line break ("\n"). A legacy .doc carries its
+  // line and page breaks as "\r", "\x0b", "\x0c", so the same rescan read one
+  // value across lines — past the alias that replaced it, into the next field.
+  // Read them as the line breaks they are: one character for one character,
+  // so every offset below is unchanged.
+  const scanText = outputText.replace(/[\r\x0b\x0c]/g, "\n");
+  // 票45: a stable code is program-made (<label or role><letter>), so a rule
+  // hit inside one matches the code's own label, not document content. A
+  // renamed display is author-chosen text and keeps the whole-alias rule only.
+  const stableCodes = new Set(ledger.entriesView().map((entry) => entry.code));
+  const stableAliasRanges: { start: number; end: number }[] = [];
+  for (const match of scanText.matchAll(/<[^<>\r\n]+>/g)) {
+    if (stableCodes.has(match[0])) stableAliasRanges.push({ start: match.index!, end: match.index! + match[0].length });
+  }
+  for (const hit of scanCanon(scanText, canon)) {
     const category = canon.categories.get(hit.type);
     if (category?.track === "keep") continue; // a fact that stays, by disposition
-    const hitSurface = outputText.slice(hit.start, hit.end);
+    const hitSurface = scanText.slice(hit.start, hit.end);
     if (reviewedRanges.some(range => hit.start >= range.start && hit.end <= range.end)) {
       whitelistResidual += 1;
       continue;
@@ -191,6 +205,8 @@ export function scanSurfaceResiduals(
     // booked, bounded alias with no sensitive hit of its own, never a substring.
     if (/^<[^<>\r\n]+>$/.test(hitSurface) && ledger.bwd(hitSurface) !== null &&
         scanCanon(hitSurface, canon, { retainOverlaps: true }).every(nested => canon.categories.get(nested.type)?.track === "keep")) continue;
+    // 票45: the hit lies inside a stable code — it matched the code's label.
+    if (stableAliasRanges.some(range => hit.start >= range.start && hit.end <= range.end)) continue;
     // The partial mask style keeps head/tail fragments BY DESIGN (台账-named
     // 138****5678 style): a hit that is a substring of a mask rendering this
     // very run produced is a mask fragment, not a leak. A full surface can
@@ -221,12 +237,14 @@ export function scanSurfaceResiduals(
     return found;
   };
   for (const entry of ledger.entriesView()) {
-    if (entry.surface.length > 0 && unreviewedOccurrence(entry.surface)) {
+    // A single character is not a writing: it names no one and recurs inside
+    // unrelated words (the same floor the writing propagation applies).
+    if (entry.surface.length >= 2 && unreviewedOccurrence(entry.surface)) {
       ledgerSurfaceResidual += 1;
     }
   }
   for (const record of ledger.recordsView()) {
-    if (record.track === "mask" && record.surface.length > 0 && unreviewedOccurrence(record.surface)) {
+    if (record.track === "mask" && record.surface.length >= 2 && unreviewedOccurrence(record.surface)) {
       ledgerSurfaceResidual += 1;
     }
   }

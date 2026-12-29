@@ -184,16 +184,18 @@ export function countSurfaceResiduals(
     }
     return found;
   };
+  // 票45: a single character is not a writing (it recurs inside unrelated
+  // words) — the same floor the delivery rescan and the writing propagation apply.
   let hits = 0;
   if (surfaces !== undefined) {
     for (const surface of surfaces) {
-      if (surface.length > 0 && carries(surface)) hits += 1;
+      if (surface.length >= 2 && carries(surface)) hits += 1;
     }
   } else {
     for (const edit of sorted) {
       if (edit.keep) continue;
       const surface = inputText.slice(edit.start, edit.end);
-      if (surface.length > 0 && carries(surface)) hits += 1;
+      if (surface.length >= 2 && carries(surface)) hits += 1;
     }
   }
   return { hits, ranges: mappable ? leftoverRanges : [] };

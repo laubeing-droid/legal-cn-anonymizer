@@ -727,6 +727,21 @@ export function createEngine(options: EngineOptions = {}): Engine {
       codeLabel: span.codeLabel,
       role: span.type === "name" ? scanRoleTag(roleWords, text, span.start) : null,
     }));
+    // A replaced or masked range never contains a line/tab gap: no DOCX text
+    // node covers one (the in-place writer would fall back to a rebuild the
+    // review path refuses) and a text output would lose the break. A frame
+    // that straddles a gap (continuation stitch, orphan I-run, cross-line
+    // rule) is split at the gap; each piece keeps the frame's evidence and role.
+    // \x0b / \x0c are the line and page breaks of the legacy .doc text model.
+    spans = spans.flatMap((span) => {
+      const surface = text.slice(span.start, span.end);
+      if (span.track === "keep" || !/[\t\n\r\x0b\x0c]/.test(surface)) return [span];
+      return [...surface.matchAll(/[^\t\n\r\x0b\x0c]+/g)].map((piece) => ({
+        ...span,
+        start: span.start + piece.index!,
+        end: span.start + piece.index! + piece[0].length,
+      }));
+    });
     // Ticket 29: bare-written occurrences of a roled writing inherit the
     // nearest preceding explicit role (看不出的就近归) before propagation,
     // so one person lands in one entity group with one code.

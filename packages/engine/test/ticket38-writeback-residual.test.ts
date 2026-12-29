@@ -327,10 +327,11 @@ test("38- docx · self-passed receipt refused with mapped panel candidates", asy
   }
 });
 
-// 票38 deferred note: the legacy .doc writer keeps its own whole-text residual
-// counter (out of this ticket's scope), so a kept homograph still refuses
-// there — this test pins the structured detail that refusal now carries, and
-// that a channel without mapped positions invents none.
+// 票38 detail, revised by 票44: the legacy .doc writer now counts leftovers per
+// occurrence and maps them to the reviewed story, so this pins a TRUE leftover
+// (a second occurrence nobody dispositioned) — the structured detail and the
+// mapped offsets, never a surface. The kept-homograph export is pinned by
+// ticket44-doc-residual.test.ts.
 test("38- detail · a writeback refusal carries reason enum + counts, never a surface", async () => {
   const vault = mkdtempSync(join(tmpdir(), "lca-t38-"));
   try {
@@ -340,8 +341,8 @@ test("38- detail · a writeback refusal carries reason enum + counts, never a su
     const doc = doc97Builder.buildDoc97Sample({
       paragraphs: [`原告${PARTY}诉请判令被告偿还欠款。`, P2],
     });
-    // Stub span source: mask the first occurrence, keep the second (the same
-    // homograph shape; the legacy writer's counter refuses the package).
+    // Stub span source: mask the first occurrence, leave the second
+    // undispositioned (a true leftover; the writer's counter refuses).
     const first = 2;
     const source = {
       async scrubText(text: string, options?: { ledger?: CodeLedger }) {
@@ -354,7 +355,6 @@ test("38- detail · a writeback refusal carries reason enum + counts, never a su
             verify: { status: "pass" },
             spans: [
               { start: first, end: first + PARTY.length, type: "name", action: "fullMask" as const },
-              { start: text.indexOf(P2) + 4, end: text.indexOf(P2) + 4 + PARTY.length, type: "name", action: "keep" as const },
             ],
           },
           ledger,
@@ -371,7 +371,8 @@ test("38- detail · a writeback refusal carries reason enum + counts, never a su
     assert.ok(detail!.reasons.includes("writeback_residual_hits"), "reason names the failed channel");
     assert.equal(detail!.residuals.residualHits, 1);
     assert.equal(detail!.residuals.fragmentsWritten, detail!.residuals.fragmentsExpected, "frame bookkeeping rides along");
-    assert.deepEqual(detail!.candidates, [], "无映射位置的通道不发明候选");
+    const leftover = document.text.indexOf(P2) + P2.indexOf(PARTY);
+    assert.deepEqual(detail!.candidates, [{ start: leftover, end: leftover + PARTY.length }], "a mapped channel gives the leftover's offsets");
     assert.ok(!JSON.stringify(detail).includes(PARTY), "明细不含任何原文");
     await engine.dispose();
   } finally {

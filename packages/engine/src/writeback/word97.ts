@@ -30,7 +30,7 @@
 import { Buffer } from "node:buffer";
 
 import { parseCfb, rootStream, writeCfb, type CfbNode } from "./cfb.ts";
-import { renderMask, spliceChanges, type TextChange } from "./text.ts";
+import { countSurfaceResiduals, outputEditsFromSpans, renderMask, spliceChanges, type OutputEdit, type TextChange } from "./text.ts";
 import { CodeLedger } from "../ledger/ledger.ts";
 import type { WritebackSpan } from "./docx.ts";
 
@@ -363,13 +363,17 @@ export async function scrubDoc97Buffer(
     const all=extractDocText(wordDoc,clx,ccpText+doc.cpBeyondMain);
     if(doc.cpBeyondMain!==1||all.text.charCodeAt(ccpText)!==13)throw new Error("doc97_unmapped_story_cp");
   }
-  const ledger=options.ledger??new CodeLedger(),changes:TextChange[]=[],surfaces:string[]=[],newStoryLengths:number[]=[],sanitizedStories:string[]=[];
+  const ledger=options.ledger??new CodeLedger(),changes:TextChange[]=[],edits:OutputEdit[]=[],fragmentOfStory:number[]=[],newStoryLengths:number[]=[],sanitizedStories:string[]=[];
   for(let index=0;index<storyIndexes.length;index++){
     const start=storyStarts[index]!,length=storyLengths[index]!;
-    if(length===0){newStoryLengths.push(0);sanitizedStories.push("");continue;}
+    if(length===0){newStoryLengths.push(0);sanitizedStories.push("");fragmentOfStory.push(-1);continue;}
+    fragmentOfStory.push(fragmentOfStory.filter((ordinal)=>ordinal>=0).length);
     const original=doc.text.slice(start,start+length),result=await engine.scrubText(original,{ledger});
     newStoryLengths.push(result.text.length);sanitizedStories.push(result.text);
-    for(const span of result.receipt.spans){if(span.action==="keep")continue;const surface=original.slice(span.start,span.end);let replacement:string;if(span.action==="code"){if(span.code===undefined)throw new Error("doc97_span_missing_code");replacement=span.code;}else replacement=renderMask(span.action,span.type,surface);changes.push({start:start+span.start,end:start+span.end,replacement});surfaces.push(surface);}
+    for(const span of result.receipt.spans){if(span.action==="keep")continue;const surface=original.slice(span.start,span.end);let replacement:string;if(span.action==="code"){if(span.code===undefined)throw new Error("doc97_span_missing_code");replacement=span.code;}else replacement=renderMask(span.action,span.type,surface);changes.push({start:start+span.start,end:start+span.end,replacement});}
+    // 票44: every dispositioned range of the story joins the edit map (kept
+    // homographs included), so the leftover count is per occurrence.
+    for(const edit of outputEditsFromSpans(original,result.receipt.spans))edits.push({...edit,start:start+edit.start,end:start+edit.end});
   }
   const scrub={text:sanitizedStories.join("")};
   const storiesProcessed={main:storyLengths[0]!,footnote:storyLengths[1]!,header:storyLengths[2]!,annotation:storyLengths[4]!,endnote:storyLengths[5]!,textbox:storyLengths[6]!,headerTextbox:storyLengths[7]!};
@@ -487,10 +491,15 @@ export async function scrubDoc97Buffer(
   for(let p=0;p<table.length;p++){if(p>=fib.fcClx&&p<fib.fcClx+fib.lcbClx)continue;if(!relocated.table.has(p)&&!metadata.touched.has(p)&&table[p]!==outTable[p])throw new Error("doc97_verify_table_altered");}
 
   const outText = outExtract.text;
-  let residualHits = 0;
-  for (const surface of surfaces) {
-    if (surface.length > 0 && outText.includes(surface)) residualHits += 1;
-  }
+  // 票44: the same occurrence-aware counter as the DOCX writer — a kept
+  // homograph or a rendering this run wrote is not a leftover; an
+  // undispositioned occurrence (beyond-main-domain text keeps its characters)
+  // still counts. Leftover offsets are mapped back to the reviewed story.
+  const residuals = countSurfaceResiduals(doc.text, edits, outText);
+  const residualRanges = residuals.ranges.flatMap((range) => {
+    const story = storyIndexes.findIndex((_, i) => fragmentOfStory[i]! >= 0 && range.start >= storyStarts[i]! && range.start < storyStarts[i]! + storyLengths[i]!);
+    return story < 0 ? [] : [{ fragment: fragmentOfStory[story]!, start: range.start - storyStarts[story]!, end: range.end - storyStarts[story]! }];
+  });
 
   let outRoot: CfbNode = metadata.root;
   outRoot = replaceStreamNode(outRoot, wordDoc, outWordDoc);
@@ -522,7 +531,8 @@ export async function scrubDoc97Buffer(
       fibPatched: ["fcMac", "ccpText", "ccpFtn", "ccpHdd", "ccpAtn", "ccpEdn", "ccpTxbx", "ccpHdrTxbx", "cbMac"],
       structurePreserved: true,
       formattingRelocated: {characterPages:relocated.characterPages,paragraphPages:relocated.paragraphPages,sectionRanges:relocated.sectionRanges,suffixShift:relocated.shift},
-      residualHits,
+      residualHits: residuals.hits,
+      ...(residualRanges.length > 0 ? { residualRanges } : {}),
       metadataRemoved: metadata.receipt,
       coverage:
         "document stories via the CLX piece table; text region rebuilt, FIB fcMac/ccpText/cbMac patched, CLX patched in place at original size; character/paragraph FKP FCs and BTE page numbers relocated; section CPs/SEPX offsets relocated; other table structures retained byte-exact",

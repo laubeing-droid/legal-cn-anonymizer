@@ -767,6 +767,7 @@ async function review(args: CliArgs): Promise<void> {
     try {
       server = await startReviewServer({
         ...(document !== undefined ? { inputBytes, renderDocument: document.render } : {}),
+        ...(document?.headings !== undefined && document.headings.length > 0 ? { nonContent: document.headings } : {}),
         ...(docxImages !== undefined ? { images: docxImages } : {}),
         vaultRoot,
         session,

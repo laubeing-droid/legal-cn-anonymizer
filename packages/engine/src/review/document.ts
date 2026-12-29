@@ -117,7 +117,7 @@ async function replaceDocxImageParts(docx:Uint8Array,parts:readonly {part:string
 /** Collect the same parser inputs that the native writer consumes. No output is
  * published here; apply replays the reviewed ranges through the native writer.
  * 票32: docx media images ride along as an embedded-image review (images). */
-export async function prepareDocumentReview(input: Uint8Array, engine: Engine, ledger: CodeLedger, format:'docx'|'doc'|'xlsx'|'xls'='docx'): Promise<{text:string;images?:DocxImageReview;detect?:(runDetect:(text:string,options?:DetectTextOptions)=>Promise<DetectResult>)=>Promise<DetectResult>;render(plan:RenderPlan):Promise<{bytes:Uint8Array;writeback:unknown;imagePlan?:DocxImagePlan}>}> {
+export async function prepareDocumentReview(input: Uint8Array, engine: Engine, ledger: CodeLedger, format:'docx'|'doc'|'xlsx'|'xls'='docx'): Promise<{text:string;images?:DocxImageReview;detect?:(runDetect:(text:string,options?:DetectTextOptions)=>Promise<DetectResult>)=>Promise<DetectResult>;/** 票46: locator-heading ranges of the panel text — program text, never document content. */headings?:{start:number;end:number}[];render(plan:RenderPlan):Promise<{bytes:Uint8Array;writeback:unknown;imagePlan?:DocxImagePlan}>}> {
  if(format==='xls') return prepareXlsReview(input,engine,ledger);
  let images:DocxImageReview|undefined;
  if(format==='docx') {
@@ -205,7 +205,7 @@ export async function prepareDocumentReview(input: Uint8Array, engine: Engine, l
    return {...result,spans};
   };
  }
- return {text,...(images!==undefined?{images}:{}),...(detect!==undefined?{detect}:{}),async render(plan:RenderPlan){
+ return {text,...(images!==undefined?{images}:{}),...(detect!==undefined?{detect}:{}),...{headings:fragments.map(fragment=>({start:fragment.start-fragment.heading.length,end:fragment.start}))},async render(plan:RenderPlan){
   for(const span of plan.spans) if(!fragments.some(fragment=>span.start>=fragment.start&&span.end<=fragment.end)) throw new Error('review_cross_part_span');
   let index=0;
   const result=await write({scrubText:async(value)=>{

@@ -96,6 +96,9 @@ export interface ReviewServerOptions {
   renderDocument?: (plan:RenderPlan)=>Promise<{bytes:Uint8Array;writeback:unknown;imagePlan?:unknown}>;
   /** 票32: embedded-image review for image-bearing docx (absent = text-only). */
   images?: DocxImageReview;
+  /** 票46: locator-heading ranges of the panel text (program text). The
+   *  apply-time delivery check must not read them as document content. */
+  nonContent?: readonly { start: number; end: number }[];
   vaultRoot?: string;
   session: ReviewSession;
   engine: Engine;
@@ -249,7 +252,10 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
     options.images?.assertAllConfirmed();
     applying = true;
     try {
-    const plan = session.buildPlan();
+    const built = session.buildPlan();
+    // 票46: a ledger writing or rule hit inside a locator heading is program
+    // text, not content — the headings join the reviewed ranges for the check.
+    const plan = options.nonContent === undefined ? built : { ...built, exemptions: [...(built.exemptions ?? []), ...options.nonContent] };
     const result = await engine.scrubText(session.text, { plan });
     const delivery = assessDelivery(result.receipt);
     if (delivery.status === "blocked") {

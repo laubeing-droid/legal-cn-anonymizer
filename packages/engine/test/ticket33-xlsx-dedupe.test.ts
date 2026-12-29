@@ -217,11 +217,12 @@ test("33-4 · a span without stable dedup geometry falls back to the full-text d
     assert.equal(seenInputs[1], document.text.length);
     assert.ok(detection.spans.length > 0, "the full-text result carries spans");
     const panelText = document.text;
-    const bridge = detection.spans.find((s) => {
-      const surface = panelText.slice(s.start, s.end);
-      return surface.includes("名称】") && surface.includes("名册");
-    });
-    assert.ok(bridge !== undefined, "the cross-boundary candidate is preserved, not dropped");
+    // 票43: a replaced range never contains a line break, so the cross-boundary
+    // candidate survives as its two pieces around the heading's newline.
+    const surfaces = detection.spans.map((s) => panelText.slice(s.start, s.end));
+    const head = detection.spans.find((s, i) => surfaces[i] === "名称】" && panelText[s.end] === "\n");
+    const tail = head === undefined ? undefined : detection.spans.find((s) => s.start === head.end + 1 && panelText.slice(s.start, s.end) === "名册");
+    assert.ok(head !== undefined && tail !== undefined, "the cross-boundary candidate is preserved as its two pieces, not dropped");
   } finally {
     await engine.dispose();
   }
