@@ -937,18 +937,23 @@ async function op(body) {
 }
 // Scope choices use native parser locations only. One-use authorization is
 // returned by the server for exactly this preview and archive revision.
-function openPhones() {
+function openColumn(fact) {
   const box=document.getElementById("phoneReview");
   const field=id=>box.querySelector("#"+id);
-  const choices=data.phoneColumns;
-  box.innerHTML='<div class="phone-head"><h2 id="phoneTitle">按列核对手机号</h2><button type="button" class="btn" id="phoneClose">关闭</button></div>'+
-    '<p>只处理独占一格的 11 位手机号。范围外的行、混合内容和疑点仍需逐项核对。</p>'+
+  const choices=data.reviewColumns.filter(c=>(c.type!=="phone")===fact);
+  const title=fact?"按列保留金额或法律日期":"按列核对手机号";
+  const hint=fact?"只保留与列标题一致、无疑点且独占一格的金额或法律日期。请核对用途，确保所选日期不是生日。":"只处理独占一格的 11 位手机号。范围外的行、混合内容和疑点仍需逐项核对。";
+  const label=c=>c.type==="money"?"金额":c.type==="date"?"法律日期":"手机号";
+  const header=c=>c.header&&c.header!==label(c)?c.header+"（"+label(c)+"）":label(c);
+  box.innerHTML='<div class="phone-head"><h2 id="phoneTitle">'+title+'</h2><button type="button" class="btn" id="phoneClose">关闭</button></div>'+
+    '<p>'+hint+'</p>'+
     '<div class="phone-fields"><label>工作表和列<select id="phoneColumn"><option value="">请选择</option>'+
-    choices.map((c,i)=>'<option value="'+i+'">工作表 '+c.sheet+' · '+esc(c.title)+' · '+esc(c.column)+' 列</option>').join("")+
+    choices.map((c,i)=>'<option value="'+i+'">工作表 '+c.sheet+' · '+esc(c.title)+' · '+esc(c.column)+' 列 · '+esc(header(c))+'</option>').join("")+
     '</select></label><label>从第几行<input id="phoneFrom" type="number" step="1" required></label>'+
     '<label>到第几行<input id="phoneTo" type="number" step="1" required></label>'+
+    (fact?'<label>处置<select id="phoneAction" disabled><option value="keep">原样保留</option></select></label>':
     '<label>手机号的处置<select id="phoneAction">'+(data.mode==="alias"?'<option value="code">使用各自代号</option>':'')+
-    '<option value="fullMask">遮盖全部数字</option></select></label></div>'+
+    '<option value="fullMask">遮盖全部数字</option></select></label>')+'</div>'+
     '<button class="btn btn-outline" id="phonePreview" disabled>预览影响范围</button>'+
     '<p id="phoneSummary" role="status"></p><div id="phoneRows"></div>'+
     '<div class="phone-foot"><button type="button" class="btn btn-primary" id="phoneApply" disabled>确认选定范围</button></div>';
@@ -973,7 +978,7 @@ function openPhones() {
     const r=currentPreview,source=issues?r.issues:r.selected,limit=40;
     const views=source.slice(page*limit,(page+1)*limit);
     rows.innerHTML='<div class="phone-head"><button type="button" id="phoneToggle" class="btn btn-outline" '+(!r.selected.length||!r.issues.length?"disabled":"")+'>'+
-      (issues?'查看待处理号码':'查看跳过的行')+'</button><span>'+ (issues?'跳过':'待处理')+' · 第 '+(page+1)+' / '+Math.max(1,Math.ceil(source.length/limit))+' 页</span>'+
+      (issues?'查看待处理行':'查看跳过的行')+'</button><span>'+ (issues?'跳过':'待处理')+' · 第 '+(page+1)+' / '+Math.max(1,Math.ceil(source.length/limit))+' 页</span>'+
       '<button type="button" id="phonePrev" class="btn" '+(!page?'disabled':'')+'>上一页</button>'+
       '<button type="button" id="phoneNext" class="btn" '+((page+1)*limit>=source.length?'disabled':'')+'>下一页</button></div>'+
       '<div class="phone-list" tabindex="0" aria-label="单元格预览"><table><thead><tr><th>单元格</th>'+
@@ -993,16 +998,16 @@ function openPhones() {
     const id=requestNo;
     preview.disabled=true;summary.textContent="正在核对这列中的号码…";
     try{
-      const r=await post("/api/decision",{op:"preview_phone_column",sheet:c.sheet,column:c.column,from:start,to:end,type:"phone",action:action.value});
+      const r=await post("/api/decision",{op:fact?"preview_fact_column":"preview_phone_column",sheet:c.sheet,column:c.column,from:start,to:end,type:c.type,action:action.value});
       if(id!==requestNo||!box.open)return;
       currentPreview=r;page=0;issues=!r.selected.length;
       const n=r.selected.length;
-      summary.textContent=c.title+" · "+c.column+start+" 至 "+c.column+end+"，将处理 "+r.groups+" 个手机号、共 "+n+" 格，跳过 "+(end-start+1-n)+" 格。"+
+      summary.textContent=c.title+" · "+header(c)+" · "+c.column+start+" 至 "+c.column+end+"，将"+(fact?"原样保留":"处理")+" "+r.groups+" 组"+label(c)+"、共 "+n+" 格，跳过 "+(end-start+1-n)+" 格。"+
         (action.value==="fullMask"?"副本中的星号不能用代号表还原。":"")+
         (r.reset?"改变处置后，先前确认的 "+r.reset+" 处也需重新核对。":"")+
         "签署前可以撤销，撤销后需重新核对这份材料。";
       list();
-      apply.disabled=!n;apply.textContent=n?"确认按此处置 "+n+" 格":"没有符合条件的号码";
+      apply.disabled=!n;apply.textContent=n?(fact?"确认原样保留 ":"确认按此处置 ")+n+" 格":"没有符合条件的单元格";
     }catch{if(id===requestNo)summary.textContent="预览失败，请检查行号和处置后重试。";}
     finally{if(id===requestNo)preview.disabled=false;}
   };
@@ -1012,10 +1017,10 @@ function openPhones() {
     if(!r||ui.saving)return;
     for(const control of box.querySelectorAll("button,select,input"))control.disabled=true;
     summary.textContent="正在保存逐项决定…";
-    const ok=await op({op:"confirm_phone_column",previewId:r.previewId});
+    const ok=await op({op:fact?"confirm_fact_column":"confirm_phone_column",previewId:r.previewId});
     box.close();
     if(ok){
-      ui.columnMsg="已处理 "+r.selected.length+" 格手机号。"+(data.spans.some(isPending)?"其他项目仍需核对。":"请核对结果后签署。");
+      ui.columnMsg=(fact?"已原样保留 ":"已处理 ")+r.selected.length+" 格"+label(choice())+"。"+(data.spans.some(isPending)?"其他项目仍需核对。":"请核对结果后签署。");
       step(1);
     }
   };
@@ -1167,7 +1172,7 @@ function toolbarHtml() {
   return \`<div class="toolbar"><div class="toolbar-right" style="margin-left:0">
       <span class="lbl" style="margin-left:0">显示</span>
       <div class="seg" role="radiogroup" aria-label="显示哪些窗格">\${[["both", "原件和结果"], ["result", "只看结果"]].map(([v, label]) => \`<button type="button" role="radio" aria-checked="\${ui.view === v}" data-view="\${v}">\${label}</button>\`).join("")}</div>
-    </div>\${pageControls()}\${data.phoneColumns?.length&&!data.applied?'<button type="button" class="btn btn-outline" data-act="phoneColumn">按列核对手机号</button>':''}\${ui.columnMsg?'<span role="status">'+esc(ui.columnMsg)+'</span>':''}\${right}<nav class="jump" aria-label="快速定位">
+    </div>\${pageControls()}\${data.reviewColumns?.some(c=>c.type==="phone")&&!data.applied?'<button type="button" class="btn btn-outline" data-act="phoneColumn">按列核对手机号</button>':''}\${data.reviewColumns?.some(c=>c.type!=="phone")&&!data.applied?'<button type="button" class="btn btn-outline" data-act="factColumn">按列保留金额或日期</button>':''}\${ui.columnMsg?'<span role="status">'+esc(ui.columnMsg)+'</span>':''}\${right}<nav class="jump" aria-label="快速定位">
     <button class="btn" data-jump="srcBody">原件</button><button class="btn" data-jump="outBody">结果</button>
     <button class="btn" data-jump="images-panel-wrap">核对</button><button class="btn" data-jump="appHead">签署</button></nav></div>\`;
 }
@@ -1558,7 +1563,8 @@ document.addEventListener("click", (ev) => {
     case "occNext": shiftOcc(1); return;
     case "undo": op({ op: "undo" }).then(() => render()); return;
     case "redo": op({ op: "redo" }).then(() => render()); return;
-    case "phoneColumn": openPhones(); return;
+    case "phoneColumn": openColumn(false); return;
+    case "factColumn": openColumn(true); return;
     case "typeApply": {
       const t = document.getElementById("td-type");
       const a = document.getElementById("td-action");

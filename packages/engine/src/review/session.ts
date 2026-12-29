@@ -20,7 +20,7 @@ import { roleTagFor, WRITING_PROPAGATION_CONFLICT_REASON, type DetectResult, typ
 import { renderMask } from "../writeback/text.ts";
 import { pieceCode, renderCode } from "../writeback/gaps.ts";
 import { CodeLedger, surfaceKeyId, type SurfaceKey } from "../ledger/ledger.ts";
-import type { PhoneColumn } from "./phone-column.ts";
+import { fitsColumn, type ReviewColumn } from "./phone-column.ts";
 import { ReviewArchive } from "./archive.ts";
 import { REVIEW_STATE_SCHEMA } from "./types.ts";
 
@@ -557,18 +557,27 @@ export class ReviewSession {
     }
   }
 
-  /** A human can accept one proposed action for a bounded column of ordinary
-   * mobile numbers. The closure captures only this preview at this revision.
+  /** A human can accept one proposed action for a bounded column of mobile
+   * numbers or explicitly retain a column of unchanged business facts.
+   * The closure captures only this preview at this revision.
    * There is no list-of-indices confirmation API and no implicit approval. */
-  previewPhones(column:PhoneColumn,from:number,to:number,action:'code'|'fullMask'){
+  previewColumn(column:ReviewColumn,from:number,to:number,action:'code'|'fullMask'|'keep'){
     this.guardEditable();
+    const {type}=column;
+    const phone=type==='phone';
+    const ruleId=phone?'phone.mobile':type==='date'?'date.cn':'money.arabic';
     if(!Number.isInteger(from)||!Number.isInteger(to)||from<column.first||to>column.last||from>to||
-       !['code','fullMask'].includes(action))throw Error('review_phone_range_invalid');
+       (phone?!['code','fullMask'].includes(action):action!=='keep'))throw Error('review_phone_range_invalid');
     const revision=this.archiveRevision(),views=this.spansView();
     const pending=new Set(this.pending(views).map(v=>v.index));
     const byStart=new Map<number,ReviewSpanView>(),occurrences=new Map<string,number>();
-    for(const v of views){
-      byStart.set(v.start,v);
+    // A second candidate touching this cell invalidates the column shortcut,
+    // including a non-identical, overlapping lower-priority candidate.
+    const ordered=views.slice().sort((a,b)=>a.start-b.start);
+    let right=-1;
+    for(const [i,v] of ordered.entries()){
+      if(v.start>=right&&v.end<=(ordered[i+1]?.start??Infinity))byStart.set(v.start,v);
+      right=Math.max(right,v.end);
       occurrences.set(v.surface,(occurrences.get(v.surface)??0)+1);
     }
     const groups=new Map<string,ReviewSpanView[]>(),issues:{row:number;last:number;reason:string}[]=[];
@@ -580,13 +589,15 @@ export class ReviewSession {
       if(c.row>next)issues.push({row:next,last:c.row-1,reason:'空白、公式或没有可复核文字'});
       next=c.row+1;
       const v=byStart.get(c.start);
-      const ordinary=v&&v.end===c.end&&v.type==='phone'&&v.ruleId==='phone.mobile'&&
+      const ordinary=v&&!c.risk&&v.end===c.end&&v.type===type&&v.ruleId===ruleId&&
         v.provenance==='ruleOverride'&&v.reviewRequired===false&&!v.reason&&v.role===null&&
         !this.detected[v.index]?.frame&&v.sourceSpans?.length===1&&
-        v.sourceSpans[0]!.start===v.start&&v.sourceSpans[0]!.end===v.end&&/^1[3-9]\d{9}$/.test(v.surface);
+        v.sourceSpans[0]!.start===v.start&&v.sourceSpans[0]!.end===v.end&&
+        v.sourceSpans[0]!.type===type&&v.sourceSpans[0]!.ruleId===ruleId&&fitsColumn(type,v.surface);
       if(!ordinary||!pending.has(v.index)||this.state.actions.has(v.index)||
-        !['code','fullMask','partialMask'].includes(v.action)||action==='code'&&(!v.code||v.action!=='code')){
-        const reason=!ordinary?'非独立手机号、混合内容或识别有疑问':
+        (phone?!['code','fullMask','partialMask'].includes(v.action)||action==='code'&&(!v.code||v.action!=='code')
+          :v.action!=='keep'||this.detected[v.index]?.track!=='keep'||v.preview!==v.surface)){
+        const reason=!ordinary?'非单一同类值、存在冲突或识别有疑问':
           !pending.has(v.index)?'已有决定或豁免':'已单独调整或处置不一致';
         issues.push({row:c.row,last:c.row,reason});
         continue;
@@ -594,15 +605,15 @@ export class ReviewSession {
       const members=groups.get(v.surface)??[];
       members.push(v);
       groups.set(v.surface,members);
-      rows.push({row:c.row,index:v.index,replacement:action==='code'?v.code!:renderMask('fullMask','phone',v.surface)});
+      rows.push({row:c.row,index:v.index,replacement:action==='keep'?v.surface:action==='code'?v.code!:renderMask('fullMask','phone',v.surface)});
     }
     if(next<=to)issues.push({row:next,last:to,reason:'空白、公式或没有可复核文字'});
-    // A phone appearing in another range or under a different decision
+    // A value appearing in another range or under a different decision
     // cannot be confirmed by selecting only one part of its entity group.
     for(const [value,members] of groups)if(members.length!==occurrences.get(value))groups.delete(value);
     const selected=rows.filter(item=>{
       if(groups.has(views[item.index]!.surface))return true;
-      issues.push({row:item.row,last:item.row,reason:'范围外重复或同号有其他决定'});
+      issues.push({row:item.row,last:item.row,reason:'范围外重复或相同值有其他决定'});
       return false;
     });
     issues.sort((a,b)=>a.row-b.row);
@@ -617,7 +628,7 @@ export class ReviewSession {
           const v=views[index]!;
           this.archive.append('annotate',{index,surface:v.surface,from:v.action,to:action});
         }
-        const scope={sheet:column.sheet,column:column.column,from,to,type:'phone',action};
+        const scope={sheet:column.sheet,column:column.column,from,to,type,action};
         for(const [surface,members] of groups)this.recordGroup(surface,null,members,scope);
       });
       this.pushUndo();

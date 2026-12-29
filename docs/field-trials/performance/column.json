@@ -33,5 +33,89 @@
     ],
     "sourceUnchanged": true,
     "peakMiB": 656
+  },
+  "keepSmall": {
+    "rows": 12,
+    "readyMs": 4242,
+    "before": 14,
+    "previewMs": 1350,
+    "acceptMs": 296,
+    "phoneEvents": 12,
+    "pendingGroups": 2,
+    "dates": {
+      "previewMs": 243,
+      "acceptMs": 117,
+      "cells": 12
+    },
+    "amounts": {
+      "previewMs": 512,
+      "acceptMs": 360,
+      "cells": 12
+    },
+    "exportMs": 748,
+    "signedCopyReadback": true,
+    "exportAndReadbackMs": 841,
+    "endToEndMs": 9686,
+    "sourceUnchanged": true,
+    "peakMiB": 557
+  },
+  "keepLarge": {
+    "rows": 3000,
+    "readyMs": 34459,
+    "before": 6001,
+    "previewMs": 444,
+    "acceptMs": 1922,
+    "phoneEvents": 3000,
+    "pendingGroups": 3001,
+    "followingDecisions": [
+      {
+        "frames": 3000,
+        "bytes": 250830,
+        "ms": 297
+      },
+      {
+        "frames": 1,
+        "bytes": 278,
+        "ms": 204
+      }
+    ],
+    "amounts": {
+      "previewMs": 545,
+      "acceptMs": 544,
+      "cells": 2999
+    },
+    "exportMs": 13628,
+    "signedCopyReadback": true,
+    "exportAndReadbackMs": 14753,
+    "endToEndMs": 55951,
+    "sourceUnchanged": true,
+    "peakMiB": 775
+  },
+  "studio": {
+    "rows": 3000,
+    "readyMs": 27591,
+    "decisions": [
+      {
+        "kind": "手机号",
+        "previewMs": 498,
+        "acceptMs": 565
+      },
+      {
+        "kind": "法律日期",
+        "previewMs": 1515,
+        "acceptMs": 461
+      },
+      {
+        "kind": "金额",
+        "previewMs": 438,
+        "acceptMs": 966
+      }
+    ],
+    "exportMs": 9429,
+    "downloadMs": 321,
+    "endToEndMs": 42495,
+    "outputBytes": 97279,
+    "signedCopyReadback": true,
+    "sourceUnchanged": true
   }
 }

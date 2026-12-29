@@ -11,7 +11,7 @@
 // cannot drive decisions. No CORS headers are sent anywhere.
 
 import { randomUUID } from "node:crypto";
-import { phoneColumns } from "./phone-column.ts";
+import { reviewColumns } from "./phone-column.ts";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { publishNewFileSync } from "../storage.ts";
 import { defaultVaultRoot } from "../dist/vault.ts";
@@ -177,9 +177,9 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
   if (!["127.0.0.1", "localhost", "::1"].includes(host)) throw new Error("review_loopback_required");
   const { session, engine } = options;
   const columns=options.inputBytes&&options.renderDocument&&options.nonContent?
-    phoneColumns(session.text,options.nonContent):[];
+    reviewColumns(session.text,options.nonContent):[];
   const columnChoices=columns.map(({cells,...value})=>value);
-  let pendingPhones:{id:string;commit:()=>void}|undefined;
+  let pendingColumn:{id:string;fact:boolean;commit:()=>void}|undefined;
 
   const server: Server = createServer((req, res) => {
     void handle(req, res).catch((error: unknown) => {
@@ -255,7 +255,7 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
       ...snapshot,
       outPath: options.outPath,
       headings: options.nonContent,
-      ...(columns.length?{phoneColumns:columnChoices}:{}),
+      ...(columns.length?{reviewColumns:columnChoices}:{}),
       ...(options.images === undefined ? {} : { images: options.images.snapshot().images }),
     };
   };
@@ -422,29 +422,32 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
           sendJson(res, 200, stateView());
         } else {
           if (applying) throw new Error("review_apply_busy");
-          if(body.op==='preview_phone_column'){
-            pendingPhones=undefined;
+          if(body.op==='preview_phone_column'||body.op==='preview_fact_column'){
+            const fact=body.op==='preview_fact_column';
+            pendingColumn=undefined;
             const column=columns.find(c=>c.sheet===body.sheet&&c.column===body.column);
-            if(!column||body.type!=='phone'||body.revisionId===undefined||
-              (body.action!=='code'&&body.action!=='fullMask'))throw Error('review_phone_range_invalid');
-            const {summary,commit}=session.previewPhones(column,body.from!,body.to!,body.action);
+            if(!column||body.type!==column.type||body.revisionId===undefined||
+              fact!==(column.type!=='phone')||
+              (body.action!=='keep'&&body.action!=='code'&&body.action!=='fullMask'))throw Error('review_phone_range_invalid');
+            const {summary,commit}=session.previewColumn(column,body.from!,body.to!,body.action);
             const id=randomUUID();
-            if(summary.selected.length)pendingPhones={id,commit};
+            if(summary.selected.length)pendingColumn={id,fact,commit};
             sendJson(res,200,{...summary,previewId:id});
             return;
           }
-          if(body.op==='confirm_phone_column'){
-            if(body.revisionId===undefined||!pendingPhones||body.previewId!==pendingPhones.id)
+          if(body.op==='confirm_phone_column'||body.op==='confirm_fact_column'){
+            if(body.revisionId===undefined||!pendingColumn||body.previewId!==pendingColumn.id||
+               pendingColumn.fact!==(body.op==='confirm_fact_column'))
               throw Error('review_phone_range_invalid');
-            const accept=pendingPhones.commit;
-            pendingPhones=undefined;
+            const accept=pendingColumn.commit;
+            pendingColumn=undefined;
             accept();
           }else{
-            pendingPhones=undefined;
+            pendingColumn=undefined;
             dispatchDecision(body);
           }
           if(body.compact===true&&body.revisionId!==undefined&&
-             ['confirm_group','confirm','confirm_phone_column'].includes(body.op??'')){
+             ['confirm_group','confirm','confirm_phone_column','confirm_fact_column'].includes(body.op??'')){
             sendJson(res,200,session.confirmationDelta(body.revisionId));
             return;
           }
