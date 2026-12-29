@@ -183,7 +183,7 @@ writeFileSync(join(models, 'manifest.json'), JSON.stringify(perception, null, 2)
 if (windows) {
   writeFileSync(join(portable, 'lca.cmd'), [
     '@echo off', 'setlocal DisableDelayedExpansion',
-    'if not defined LCA_VAULT_ROOT set "LCA_VAULT_ROOT=%~dp0data\\vault"',
+    'if not defined LCA_VAULT_ROOT if exist "%~dp0data\\vault\\" set "LCA_VAULT_ROOT=%~dp0data\\vault"',
     'if not defined LCA_RELEASE_CHANNEL set "LCA_RELEASE_CHANNEL=%~dp0models"',
     'if "%~1"=="" goto studio',
     '"%~dp0node.exe" "%~dp0app\\dist\\cli\\lca.js" %*',
@@ -197,7 +197,7 @@ if (windows) {
 set -eu
 umask 077
 base=$(CDPATH= cd -P -- "\${0%/*}" && pwd)
-export LCA_VAULT_ROOT="\${LCA_VAULT_ROOT:-$base/data/vault}"
+if [ -d "$base/data/vault" ] && [ -z "\${LCA_VAULT_ROOT:-}" ]; then export LCA_VAULT_ROOT="$base/data/vault"; fi
 export LCA_RELEASE_CHANNEL="\${LCA_RELEASE_CHANNEL:-$base/models}"
 if [ "$#" -eq 0 ]; then set -- studio; fi
 exec "$base/node" "$base/app/dist/cli/lca.js" "$@"
@@ -210,8 +210,8 @@ writeFileSync(join(portable, '使用说明.txt'), '\uFEFF' + [
   '在本机浏览器选择文件，核对识别建议，补遮漏检，检查金额和日期，签署后导出。',
   '自动识别可能漏检。未复核、验证失败或缺模型时不得交付。',
   '关闭前请将已导出文件保存到合适位置。不要转发本地链接、整个运行目录或 data 文件夹。',
-  '升级前关闭所有窗口和后台服务，备份 data 目录（含码表、复核记录和签名密钥）。',
-  '将新版解压到空目录，复制旧版 data 后验证还原。请勿把两份资料库直接合并。',
+  '新安装默认将资料放在用户主目录的 .legal-cn-anonymizer/vault 中。升级前先关闭程序并单独备份资料库。',
+  '旧版如有 data/vault，继续优先使用该资料库。请勿复制含 data 的程序目录给他人，也不要直接合并资料库。',
   '如设置过 LCA_VAULT_ROOT，私有库在该目录。卸载时先另存所需输出和私有库，再移除程序目录。',
   '删除私有库将无法还原。使用 DSH 插件另见 dsh-bundle/README.md。',
   windows ? '自检命令：.\\lca.cmd doctor' : '自检命令：./lca doctor', '',

@@ -28,7 +28,7 @@ export const familyScript = String.raw`
  document.body.append(modal);
  const q=modal.querySelector('input'), list=modal.querySelector('.cmd-options');
  const labels={choose:'选择文件',paste:'粘贴文字',filter:'查找或筛选',q:'查找原文或实体',prev:'上一页',next:'下一页',pending:'下一待核页',jump:'跳转页码',smaller:'缩小',larger:'放大',confirm:'确认本页',undo:'撤销',redo:'重做',apply:'签署并保存',back:'返回列表',retry:'重新载入',switch:'切换原图和结果',coordinates:'按坐标补框'};
- const actions={next:'下一项',prev:'上一项',undo:'撤销',redo:'重做',sign:'签署并导出',findText:'查找下一处',confirmOne:'只确认这一处',confirmGroup:'确认这组'};
+ const actions={next:'下一项',prev:'上一项',undo:'撤销',redo:'重做',sign:'签署并导出',findText:'查找下一处',confirmOne:'只确认这一处',confirm:'确认这组'};
  let rows=[],index=0;
  function select(i){
   if(!rows.length)return;
@@ -73,4 +73,22 @@ export const familyScript = String.raw`
   }
  },true);
 })();
+`;
+
+// Non-pointer alternative shared by standalone images and Word media.
+export const coordinateScript = String.raw`
+function enterRectangle(width,height,add){
+ const d=document.createElement('dialog');
+ d.setAttribute('aria-label','按坐标补框');
+ d.innerHTML='<form><strong>补一处遮盖</strong><p>以左上角为起点，单位为原图像素。尺寸 '+width+' × '+height+'</p>'+
+ ['距左','距上','宽度','高度'].map((s,i)=>'<label style="display:block;margin:8px 0">'+s+' <input style="width:9em" type="number" required min="'+(i<2?0:1)+'" max="'+(i%2?height:width)+'"></label>').join('')+
+ '<p role="alert"></p><button type="button">取消</button> <button type="submit">补框并预览</button></form>';
+ document.body.append(d);d.onclose=()=>d.remove();d.querySelector('button').onclick=()=>d.close();
+ d.querySelector('form').onsubmit=e=>{e.preventDefault();
+  const [x,y,w,h]=Array.from(d.querySelectorAll('input'),el=>el.valueAsNumber);
+  if(x+w>width||y+h>height){d.querySelector('[role=alert]').textContent='遮盖框超出图片，请减小宽度或高度。';return}
+  d.close();add({x,y,width:w,height:h,shape:'rect'});
+ };
+ d.showModal();
+}
 `;

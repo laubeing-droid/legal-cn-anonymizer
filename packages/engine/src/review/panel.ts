@@ -1,3 +1,4 @@
+import { familyStyle, familyScript, coordinateScript } from "./family.ts";
 // Review panel page (ticket 36): the standalone local review UI, landed from
 // the audited 脱敏复核台 prototype (Juscite v3 tokens, entity-granular
 // review). Single self-contained HTML page (no external assets, offline) —
@@ -317,7 +318,7 @@ select.input{padding-right:var(--sp-inline)}
   .statusbar .keys{display:none}
   .split{display:none}
 }
-:root[data-theme="light"]{--primary:#116759;--background:#f5f7f8;--text:#182e38;--border:#dce4e5;--text-muted:#506570}
+dialog{padding:20px;border:1px solid var(--edge);border-radius:12px;color:var(--ink);background:var(--paper)}dialog input,dialog button{padding:6px 10px;border:1px solid var(--edge);border-radius:6px;color:inherit;background:var(--soft)}
 .doc{overflow-wrap:anywhere;line-height:2;font-size:16px}
 .pane,.side,.head-main,.rc-value{min-width:0;overflow-wrap:anywhere}
 .pane-head,.rc-actions,.rc-actions .group{flex-wrap:wrap}
@@ -340,6 +341,7 @@ select.input{padding-right:var(--sp-inline)}
   .work,.toolbar,.statusbar{max-width:100%}
   .rc-actions,.rc-actions .group{gap:5px}
 }
+${familyStyle}
 </style>
 </head>
 <body>
@@ -649,7 +651,7 @@ function matchesHtml() {
   let html="";
   if(q){
     const pos=data.text.indexOf(ui.query.trim());
-    if(pos>=0)html+='<button type="button" class="btn btn-outline" data-act="findText">在原件中查找下一处</button>';
+    if(pos>=0)html+='<button type="button" class="btn btn-outline" data-act="findText">在原件中查找下一处</button> <button type="button" class="btn btn-outline" data-act="markSearch" data-command="补标搜索文字">补标未识别处</button>';
   }
   if(!all.length)return html+'<p class="empty">'+(q?"没有匹配的脱敏项":"尚未识别到脱敏项，请检查原件。")+'</p>';
   if(max>1)html+='<div class="rc-actions"><button class="btn" data-act="listPrev" '+(ui.page?"":"disabled")+'>上一组</button>'+(ui.page+1)+' / '+max+'<button class="btn" data-act="listNext" '+(ui.page+1<max?"":"disabled")+'>下一组</button></div>';
@@ -789,6 +791,9 @@ function imagesHtml() {
       <div class="imgmeta">
         <button type="button" class="btn btn-ghost" data-imgview="original" data-img="\${img.index}">看原图</button>
         <button type="button" class="btn btn-ghost" data-imgview="preview" data-img="\${img.index}">看预览</button>
+        <button type="button" class="btn btn-outline" data-act="rectangle" data-img="\${img.index}">按坐标补框</button>
+        <button class="btn" data-img="\${img.index}" data-rev="\${img.revision}" data-boxop="undo" \${img.canUndo?"":"disabled"}>撤销补改</button>
+        <button class="btn" data-img="\${img.index}" data-rev="\${img.revision}" data-boxop="redo" \${img.canRedo?"":"disabled"}>重做补改</button>
         <button type="button" class="btn btn-secondary" data-imgconfirm="\${img.index}" data-rev="\${img.revision}"\${img.confirmed ? " disabled" : ""}>确认本图</button>
       </div>
       \${boxRows}
@@ -1020,12 +1025,12 @@ async function copyText(kind, btn) {
 // ── 页面骨架 ──
 function headHtml() {
   const status = \`<span class="status"><span class="dot" aria-hidden="true"></span>本地处理 · 未联网</span>\`;
-  if (ui.phase === "loading") return \`<div class="head-main">\${icon("file")}<div><h1>材料脱敏 · 复核台</h1><p class="meta">正在载入复核状态…</p></div></div><div class="head-actions">\${status}</div>\`;
+  if (ui.phase === "loading") return \`<div class="head-main">\${icon("file")}<div><h1>材料脱敏 · 复核台</h1><p class="meta">正在载入复核状态…</p></div></div><div class="head-actions"><button type="button" data-palette>命令 <kbd>Ctrl K</kbd></button>\${status}</div>\`;
   if (ui.phase === "error") return \`<div class="head-main">\${icon("file")}<div><h1>材料脱敏 · 复核台</h1><p class="meta err">\${esc(ui.errText || "复核服务不可用。")}</p></div></div>\`;
-  if (ui.phase === "stopped") return \`<div class="head-main">\${icon("file")}<div><h1>材料脱敏 · 复核台</h1><p class="meta">事项 \${esc(studioToken ? data.matterId.slice(0,8) : data.matterId)} · \${esc(modeLabel(data.mode))} · 已停止</p></div></div><div class="head-actions">\${status}</div>\`;
+  if (ui.phase === "stopped") return \`<div class="head-main">\${icon("file")}<div><h1>材料脱敏 · 复核台</h1><p class="meta">事项 \${esc(studioToken ? data.matterId.slice(0,8) : data.matterId)} · \${esc(modeLabel(data.mode))} · 已停止</p></div></div><div class="head-actions"><button type="button" data-palette>命令 <kbd>Ctrl K</kbd></button>\${status}</div>\`;
   if (ui.phase === "done") {
     const out = ui.applyInfo ? ui.applyInfo.output : (data.outPath || "");
-    return \`<div class="head-main">\${icon("file")}<div><div class="title-row"><h1>\${esc(out.split(/[\\\\/]/).pop())}</h1><span class="tag">脱敏副本</span><span class="tag">已签署</span></div><p class="meta">事项 \${esc(studioToken ? data.matterId.slice(0,8) : data.matterId)} · \${esc(modeLabel(data.mode))} · \${statLine()}</p></div></div><div class="head-actions">\${status}</div>\`;
+    return \`<div class="head-main">\${icon("file")}<div><div class="title-row"><h1>\${esc(out.split(/[\\\\/]/).pop())}</h1><span class="tag">脱敏副本</span><span class="tag">已签署</span></div><p class="meta">事项 \${esc(studioToken ? data.matterId.slice(0,8) : data.matterId)} · \${esc(modeLabel(data.mode))} · \${statLine()}</p></div></div><div class="head-actions"><button type="button" data-palette>命令 <kbd>Ctrl K</kbd></button>\${status}</div>\`;
   }
   const c = counts();
   const tag = ui.phase === "exporting" ? \`<span class="tag tag-wait">正在导出</span>\` : \`<span class="tag">原件</span><span class="tag tag-wait">等待人工复核</span>\`;
@@ -1035,7 +1040,7 @@ function headHtml() {
     ? \`<span class="btn btn-primary btn-lg" aria-live="polite"><span class="spin" aria-hidden="true"></span>正在导出</span>\`
     : \`<button type="button" class="btn btn-primary btn-lg" data-act="sign" \${c.pending || imagesLeft || data.applied ? "disabled" : ""}>\${icon("check")}签署并导出</button>\`;
   return \`<div class="head-main">\${icon("file")}<div><div class="title-row"><h1>材料脱敏 · 复核台</h1>\${tag}</div><p class="meta">事项 \${esc(studioToken ? data.matterId.slice(0,8) : data.matterId)} · \${esc(modeLabel(data.mode))} · \${statLine()}</p></div></div>
-    <div class="head-actions">\${status}
+    <div class="head-actions"><button type="button" data-palette>命令 <kbd>Ctrl K</kbd></button>\${status}
       <button type="button" class="icon-btn" aria-label="撤销" title="撤销最近的标注修改" data-act="undo" \${data.applied || !data.canUndo ? "disabled" : ""}>\${icon("undo")}</button>
       <button type="button" class="icon-btn" aria-label="重做" title="重做标注修改" data-act="redo" \${data.applied || !data.canRedo ? "disabled" : ""}>\${icon("redo")}</button>
       <div class="primary-wrap">\${primary}<span class="hint" id="signHint">\${hint}</span></div>
@@ -1113,7 +1118,7 @@ function errorHtml() {
   return \`<div class="center"><section class="card card-flow" role="alert">
     <h2 style="font-size:var(--fs-lg);font-weight:600">复核状态不可用</h2>
     <p class="err" style="margin-top:8px">\${esc(ui.errText)}</p>
-    <p class="muted" style="margin-top:8px">fail-closed：拿不到复核状态时不显示任何内容。请确认复核命令仍在运行。</p>
+    <p class="muted" style="margin-top:8px">无法获取复核状态，已暂停显示内容。请确认复核命令仍在运行。</p>
   </section></div>\`;
 }
 
@@ -1356,7 +1361,7 @@ document.addEventListener("click", (ev) => {
     return;
   }
   if (ui.patch && !t.closest(".patch")) { closePatch(); }
-  if (t.classList && t.classList.contains("scrim")) { ui.dialog = null; render(); return; }
+  if (t.classList && t.classList.contains("scrim")) { ui.dialog = null; render();document.querySelector('[data-act="sign"]')?.focus(); return; }
   const el = t.closest("[data-view],[data-bulk],button[data-tab],[data-goto],[data-chev],[data-occ],[data-action],[data-act],[data-copy],[data-rename],[data-dialog-close],[data-ptype],[data-pact],[data-locate],[data-imgview],[data-imgconfirm],[data-boxop],[data-block-close]");
   if (!el) return;
   const d = el.dataset;
@@ -1383,7 +1388,7 @@ document.addEventListener("click", (ev) => {
     if (s) focusHit(s.index); else focusRange(Number(d.locate),Number(d.locate)+1);
     return;
   }
-  if (d.dialogClose) { ui.dialog = null; render(); return; }
+  if (d.dialogClose !== undefined) { ui.dialog = null; render();document.querySelector('[data-act="sign"]')?.focus(); return; }
   if (d.ptype) { ui.patch.type = d.ptype; document.getElementById("layer").innerHTML = patchHtml(); placePatch(); return; }
   if (d.pact) { ui.patch.action = d.pact; document.getElementById("layer").innerHTML = patchHtml(); placePatch(); return; }
   if (d.imgview) {
@@ -1394,12 +1399,29 @@ document.addEventListener("click", (ev) => {
     return;
   }
   if (d.imgconfirm !== undefined) { imgOp({ op: "confirm", image: Number(d.imgconfirm), revision: Number(d.rev) }).then(render); return; }
+  if (d.act==="rectangle") {
+    const img=data.images.find(i=>i.index===Number(d.img));
+    enterRectangle(img.width,img.height,box=>imgOp({op:"add",image:img.index,revision:img.revision,box}).then(render));return;
+  }
   if (d.boxop) { imgOp({ op: d.boxop, image: Number(d.img), revision: Number(d.rev), id: Number(d.boxid) }).then(render); return; }
   switch (d.act) {
     case "listPrev": case "listNext":
       ui.page+=d.act==="listPrev"?-1:1;
       document.getElementById("matches").innerHTML=matchesHtml();
       return;
+    case "markSearch": {
+      const term=ui.query.trim();
+      if(!term)return;
+      for(let pos=data.text.indexOf(term);pos!==-1;pos=data.text.indexOf(term,pos+1)){
+        const end=pos+term.length;
+        if(data.spans.some(s=>s.status!=="dropped"&&s.start<end&&s.end>pos))continue;
+        focusRange(pos,end);
+        const rect=document.getElementById("q").getBoundingClientRect();
+        ui.patch={start:pos,end,text:term,type:"name",action:"code",rect};
+        render();document.querySelector('[data-act="patchAdd"]')?.focus();return;
+      }
+      el.textContent="匹配处已标注或有交叠";return;
+    }
     case "findText": {
       const term=ui.query.trim();
       let pos=data.text.indexOf(term,ui.findFrom||0);
@@ -1444,12 +1466,17 @@ document.addEventListener("change", (ev) => {
   if (ev.target.id === "patchMore") { ui.patch.type = ev.target.value; document.getElementById("layer").innerHTML = patchHtml(); placePatch(); }
 });
 document.addEventListener("keydown", (ev) => {
+  if (ev.target.closest("dialog")) return;
+  if (ui.dialog==="sign" && ev.key==="Tab"){
+    const buttons=[...document.querySelectorAll(".dialog button:not([disabled])")];
+    ev.preventDefault();buttons[(buttons.indexOf(document.activeElement)+(ev.shiftKey?-1:1)+buttons.length)%buttons.length]?.focus();return;
+  }
   if (ev.isComposing || ev.repeat && ev.key === "Enter" || ev.key === "Enter" && ev.target.closest("button,summary") || ev.target.id === "renameInput") return; // 改名输入自己的键处理已挂在其上
   if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && !ev.target.closest("input, select, textarea") && ev.key.toLowerCase() === "z") { ev.preventDefault(); op({ op: ev.shiftKey ? "redo" : "undo" }).then(() => render()); return; }
   if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && !ev.target.closest("input, select, textarea") && ev.key.toLowerCase() === "y") { ev.preventDefault(); op({ op: "redo" }).then(() => render()); return; }
   if (ui.dialog === "sign") {
     if (ev.key === "Enter" && !ev.target.closest("button")) { ev.preventDefault(); doExport(); }
-    else if (ev.key === "Escape") { ui.dialog = null; render(); }
+    else if (ev.key === "Escape") { ui.dialog = null; render();document.querySelector('[data-act="sign"]')?.focus(); }
     return;
   }
   if (ui.patch && ev.key === "Escape") { closePatch(); return; }
@@ -1491,6 +1518,8 @@ request("/api/state").then((res) => { if (!res.ok) throw new Error("HTTP " + res
   ui.errText = "载入失败：" + (e.message || "review_unreachable");
   render();
 });
+${familyScript}
+${coordinateScript}
 </script>
 </body>
 </html>

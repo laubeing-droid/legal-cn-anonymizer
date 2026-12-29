@@ -1,3 +1,4 @@
+import { familyStyle, familyScript, coordinateScript } from "./family.ts";
 // Served locally by the visual session. No external assets, OCR strings,
 // persistent browser storage or automatic page confirmations.
 export const VISUAL_PANEL_HTML=String.raw`<!doctype html>
@@ -68,17 +69,29 @@ footer{border-top:1px solid var(--line);border-bottom:none;flex-wrap:nowrap}
  h1{font-size:17px}#progress{font-size:12px}
  #status{max-height:64px}
 }
+${familyStyle}
+:root{--line:var(--edge);--accent:var(--ink);font:14px/1.625 var(--face);color:var(--ink);background:var(--soft)}
+header,nav,footer,section,aside,button,input,select,dialog{background:var(--paper);border-color:var(--line);color:var(--ink)}
+button.primary,button.primary:hover:enabled{background:var(--ink);color:var(--paper)}
+button:hover:enabled,.title button[aria-pressed=true],.box.selected{background:var(--fill);color:var(--ink)}
+.viewport{background:var(--fill)}.box{color:var(--ink);border-color:var(--line)}
+small,#page,#progress,#count{color:var(--weak)}#count{background:var(--soft)}
+.keep{color:var(--good)}.mask,#blacken{color:var(--warn)}#status.error{color:var(--bad)}
+#blockdetail{color:#58291e}#pageState{color:#6c4300}
+header h1{font-size:18px}
+@media(max-width:780px){body{min-height:740px}header,nav{gap:5px}.group{flex-wrap:wrap}}
+
 </style></head>
 <body>
 <header>
  <div class="group"><h1>逐页复核</h1><span id="progress">正在载入文档…</span></div>
- <div class="group"><button id="cancel" disabled>取消复核</button><button id="apply" class="primary" disabled>签署并保存</button><button id="close" hidden>关闭复核</button></div>
+ <div class="group" data-family-tools><button id="cancel" disabled>取消复核</button><button id="apply" class="primary" disabled>签署并保存</button><button id="close" hidden>关闭复核</button></div>
 </header>
 <nav aria-label="页面和缩放" hidden>
  <div class="group"><button id="prev" title="上一页（←）">上一页</button>
  <input id="jump" type="number" min="1" value="1" aria-label="前往第几页，按回车跳转">
  <span id="page"></span><button id="next" title="下一页（→）">下一页</button><button id="pending">下一待核页</button></div>
- <div class="group"><button id="smaller" aria-label="缩小">−</button><button id="zoom" title="适应宽度">100%</button><button id="larger" aria-label="放大">＋</button><button id="switch">看结果</button><button id="undo" title="撤销本页上一步（Ctrl + Z）">撤销</button><button id="blacken" hidden>整页涂黑</button></div>
+ <div class="group"><button id="smaller" aria-label="缩小">−</button><button id="zoom" title="适应宽度">100%</button><button id="larger" aria-label="放大">＋</button><button id="switch">看结果</button><button id="undo" title="撤销本页上一步（Ctrl + Z）">撤销</button><button id="redo" title="重做（Ctrl + Shift + Z）">重做</button><button id="coordinates">按坐标补框</button><button id="blacken" hidden>整页涂黑</button></div>
 </nav>
 <main class="loading" id="workspace">
  <section id="originalPane" class="active">
@@ -156,6 +169,7 @@ function controls(){
  $('pending').disabled=busy||!state.pages.some((p,i)=>i!==page&&p.assessment&&!p.confirmed);
  $('pending').hidden=n===1;
  $('blacken').hidden=!blocking(p)||!editable();$('blacken').disabled=busy;
+ $('coordinates').disabled=busy||!editable();$('redo').disabled=busy||!editable()||!p.canRedo;
  $('undo').disabled=busy||!editable()||!p.canUndo;
  $('confirm').disabled=busy||!editable()||!seen||p.confirmed||needsAction(p);
  $('confirm').textContent=p.confirmed?'本页已确认':'确认本页';
@@ -311,7 +325,7 @@ async function change(value){
  const snapshot=await api('decision',{...value,page,revision:current().revision});
  if(value.op==='confirm'){state=snapshot;paint();hint();controls();return;}
  showBlocks([]);if(value.op==='add')selected=snapshot.pages[page].boxes.at(-1).id;
- if(value.op==='undo')selected=null;
+ if(value.op==='undo'||value.op==='redo')selected=null;
  await refresh(snapshot);
 }
 async function poll(){
@@ -377,10 +391,12 @@ $('jump').onkeydown=e=>{if(e.key==='Enter'){const i=e.target.valueAsNumber;e.tar
 $('jump').onblur=()=>setTimeout(controls,0);
 $('smaller').onclick=()=>zoom(scale-25);$('larger').onclick=()=>zoom(scale+25);$('zoom').onclick=()=>zoom(100);
 $('undo').onclick=()=>run(()=>change({op:'undo'}));
-$('blacken').onclick=()=>run(()=>{const p=current();return change({op:'add',box:{x:0,y:0,width:p.width,height:p.height,shape:'rect'}});});
+$('coordinates').onclick=()=>enterRectangle(current().width,current().height,box=>run(()=>change({op:'add',box})));
+$('redo').onclick=()=>run(()=>change({op:'redo'}));
+$('blacken').onclick=()=>ask('整页遮盖将使本页内容无法阅读，确认继续？','遮盖本页',()=>{const p=current();return change({op:'add',box:{x:0,y:0,width:p.width,height:p.height,shape:'rect'}});});
 $('confirm').onclick=()=>run(()=>change({op:'confirm'}));
 $('retry').onclick=()=>run(()=>refresh());
-$('apply').onclick=()=>run(async()=>{
+$('apply').onclick=()=>ask('确认全部 '+state.pages.length+' 页已核对？副本会移除原文字层，遮盖的像素不可还原。请保管原件，已下载的副本无法撤回。','确认签署并保存',async()=>{
  showBlocks([]);say('正在重新扫描并校验文件，请保持窗口打开…');
  const count=state.pages.length,steps=state.format==='pdf'?2*count:count;
  const timer=setInterval(async()=>{
@@ -396,11 +412,13 @@ function end(text){
 $('cancel').onclick=()=>ask('取消本次复核？未签署的结果不会导出。','确认取消',async()=>{await api('cancel',{});end('已取消，没有导出文件。');});
 $('close').onclick=()=>run(async()=>{await api('shutdown',{});end('已关闭复核，交付文件已保存。');});
 document.onkeydown=e=>{
- if(e.target.matches('input,select')||busy||$('question').open)return;
- const id=(e.ctrlKey||e.metaKey)?(e.key.toLowerCase()==='z'?'undo':e.key==='Enter'?'confirm':''):e.key==='ArrowLeft'?'prev':e.key==='ArrowRight'?'next':'';
+ if(e.isComposing||e.target.closest('dialog')||e.target.matches('input,select')||busy||$('question').open)return;
+ const id=(e.ctrlKey||e.metaKey)?(e.key.toLowerCase()==='z'?(e.shiftKey?'redo':'undo'):e.key==='Enter'?'confirm':''):e.key==='ArrowLeft'?'prev':e.key==='ArrowRight'?'next':'';
  if(id){e.preventDefault();$(id).click();}
  if(e.key==='Escape'&&drag){drag=null;paint();}
 };
 window.onresize=()=>{if(previewLoaded){if(!mobile.matches)seen=true;paint();controls();}};
 const detectTimer=setInterval(poll,1500);run(()=>refresh());
+${familyScript}
+${coordinateScript}
 </script></body></html>`;

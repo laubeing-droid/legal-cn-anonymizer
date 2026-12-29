@@ -169,7 +169,7 @@ async function visual() {
     await f.locator("#confirm").click();
     const [response] = await Promise.all([
       page.waitForResponse((r: any) => r.url().endsWith("/api/apply")),
-      f.locator("#apply").click(),
+      f.locator("#apply").click().then(() => f.locator("#accept").click()),
     ]);
     if (!response.ok()) throw Error("visual_" + (await response.json()).error);
     await row.getByText("下载副本").waitFor();
