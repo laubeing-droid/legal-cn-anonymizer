@@ -1,0 +1,256 @@
+{
+  "node": "v26.15.1",
+  "received": [
+    {
+      "step": 1,
+      "url": "/v1/chat/completions",
+      "status": 429,
+      "bytes": 17070
+    },
+    {
+      "step": 2,
+      "url": "/v1/chat/completions",
+      "status": 200,
+      "bytes": 17070
+    },
+    {
+      "step": 3,
+      "url": "/v1/chat/completions",
+      "status": 200,
+      "bytes": 221
+    },
+    {
+      "step": 4,
+      "url": "/v1/chat/completions",
+      "status": 200,
+      "bytes": 182
+    },
+    {
+      "step": 5,
+      "url": "/v1/chat/completions",
+      "status": 200,
+      "bytes": 667
+    },
+    {
+      "step": 6,
+      "url": "/v1/chat/completions",
+      "status": 200,
+      "bytes": 464
+    },
+    {
+      "step": 7,
+      "url": "/v1/responses",
+      "status": 200,
+      "bytes": 340
+    },
+    {
+      "step": 8,
+      "url": "/v1/decisions",
+      "status": 200,
+      "bytes": 216
+    },
+    {
+      "step": 9,
+      "url": "/v1/rerank",
+      "status": 200,
+      "bytes": 156
+    },
+    {
+      "step": 10,
+      "url": "/v1/read-image",
+      "status": 200,
+      "bytes": 12984
+    },
+    {
+      "step": 11,
+      "url": "/v1/read-image",
+      "status": 200,
+      "bytes": 3578
+    },
+    {
+      "step": 12,
+      "url": "/v1/chat/completions",
+      "status": "disconnect",
+      "bytes": 221
+    },
+    {
+      "step": 13,
+      "url": "/v1/chat/completions",
+      "status": 200,
+      "bytes": 221
+    },
+    {
+      "step": 14,
+      "url": "/v1/chat/completions",
+      "status": 429,
+      "bytes": 221
+    }
+  ],
+  "routes": {
+    "pi": 9,
+    "pi-payload": 10,
+    "decision": 1,
+    "rerank": 3,
+    "vision": 2
+  },
+  "stopped": [
+    "unbound-thread",
+    "unbound-provider",
+    "endpoint-changed",
+    "model-changed",
+    "unbound-channel",
+    "expired-turn",
+    "edited-rerank",
+    "encoded-image-in-text",
+    "changed-image",
+    "foreign-thread",
+    "unauthorised-tool",
+    "foreign-recipient",
+    "unreviewed-late-field",
+    "cancelled",
+    "unbound-decision",
+    "revoked-retry",
+    "revoked-next-turn",
+    "unmounted-route"
+  ],
+  "tests": {
+    "digestEquality": true,
+    "http429Retry": true,
+    "idPair": true,
+    "originalUnchanged": true,
+    "localTool": true,
+    "reopenedImages": 2,
+    "toolReply": true,
+    "realHostDelegate": true,
+    "workbooks": {
+      "reader": "0.20.3",
+      "sheets": [
+        {
+          "ext": "xls",
+          "sheets": 1,
+          "nativeExtraction": false,
+          "checkedAmount": true
+        },
+        {
+          "ext": "xlsx",
+          "sheets": 2,
+          "nativeExtraction": true,
+          "checkedAmount": true
+        }
+      ],
+      "selectedAmountSent": true
+    },
+    "summary": true,
+    "schema": true,
+    "nativeSearch": true,
+    "cacheKey": true,
+    "classification": true,
+    "rerank": true,
+    "vision": true,
+    "mediaStill": true,
+    "connectionRetry": true
+  },
+  "calls": [
+    {
+      "channel": "pi",
+      "ms": 67.6
+    },
+    {
+      "channel": "pi-payload",
+      "ms": 0.4
+    },
+    {
+      "channel": "pi-payload",
+      "ms": 0.2
+    },
+    {
+      "channel": "pi",
+      "ms": 0.1
+    },
+    {
+      "channel": "pi-payload",
+      "ms": 0.1
+    },
+    {
+      "channel": "pi",
+      "ms": 0.3
+    },
+    {
+      "channel": "pi-payload",
+      "ms": 0.1
+    },
+    {
+      "channel": "pi",
+      "ms": 0.1
+    },
+    {
+      "channel": "pi-payload",
+      "ms": 0.1
+    },
+    {
+      "channel": "pi",
+      "ms": 0.1
+    },
+    {
+      "channel": "pi-payload",
+      "ms": 0.1
+    },
+    {
+      "channel": "pi",
+      "ms": 0.1
+    },
+    {
+      "channel": "pi-payload",
+      "ms": 0.1
+    },
+    {
+      "channel": "decision",
+      "ms": 0.1
+    },
+    {
+      "channel": "rerank",
+      "ms": 0.1
+    },
+    {
+      "channel": "rerank",
+      "ms": 0
+    },
+    {
+      "channel": "rerank",
+      "ms": 0.1
+    },
+    {
+      "channel": "vision",
+      "ms": 35.4
+    },
+    {
+      "channel": "vision",
+      "ms": 6.5
+    },
+    {
+      "channel": "pi",
+      "ms": 0.1
+    },
+    {
+      "channel": "pi-payload",
+      "ms": 0.1
+    },
+    {
+      "channel": "pi-payload",
+      "ms": 0.2
+    },
+    {
+      "channel": "pi",
+      "ms": 0.1
+    },
+    {
+      "channel": "pi",
+      "ms": 0.1
+    },
+    {
+      "channel": "pi-payload",
+      "ms": 0.1
+    }
+  ],
+  "peakMiB": 236
+}

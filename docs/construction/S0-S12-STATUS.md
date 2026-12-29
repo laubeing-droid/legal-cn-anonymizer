@@ -1,5 +1,7 @@
 # S0–S12 construction status
 
+[代收关系与五件首测](../field-trials/desktop/agency/README.md) · 首测 27 处应遮无原串、48 项保留，另有 2 字关系误遮。已按语境与模型联合修正，并保留失败。独立重开和托管安装结果另记。
+
 [文书金额与日期核对](../../packages/engine/test/review-facts.test.ts) · 合成五件确认 28 → 24 次，云机 Chromium 逐件签署并独立复开。[隔离 MCP](../../integrations/juscite/mcp-trial.mjs) 13 次实收均为指定副本，重连时撤回只读、移除工具或改变输入结构均未重发。托管 Windows 与全量回归另记。
 
 [Windows 桌面 8617ec56、宿主接线 cfc1aff5 与十二票](../field-trials/desktop/queue/README.md) · 托管 Windows 追加两批 10 件实收，折行 5 份均还原。云端独立历史草稿回归 751/751，托管回归仍各缺两项。未交付独立网页或 Linux 产品，未发布。

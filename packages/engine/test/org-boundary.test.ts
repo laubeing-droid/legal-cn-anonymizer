@@ -52,3 +52,21 @@ test('employment clauses keep the role and verb when NER agrees on both employer
     assert.deepEqual(hits.map(s => [s.start, s.end]), [[prefix.length, end]]);
   }
 });
+
+test('agency on a receipt survives without trimming a registered name or trusting a partial model tail', () => {
+  const canon = loadCanon();
+  const company = '远帆航运有限公司';
+  const scan = (left:string, prefix:string, right:string, offset:number) => {
+    const start=left.length, end=start+prefix.length+company.length;
+    const text=left+prefix+company+right;
+    const orgs=scanCanon(text,canon,{organizationSpans:[{start:start+offset,end}]}).filter(v=>v.ruleId==='org.suffix.cn');
+    assert.equal(orgs.length,1);
+    assert.equal(orgs[0]!.end,end);
+    return orgs[0]!.start-start;
+  };
+  assert.equal(scan('已付人民币12,650.80元，','系代','收取。',2),2);
+  assert.equal(scan('已付500元，','是代','垫付。',3),2);
+  assert.equal(scan('收款人：','系代','收取。',2),0);
+  assert.equal(scan('已付500元，','系代','开具收据。',2),0);
+  assert.equal(scan('已付500元，','系代','收取。',0),0);
+});

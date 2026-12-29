@@ -1,0 +1,1 @@
+{"control":{"loopbackPosts":1,"exposedSource":true,"exposedTrace":true},"ksHost":true,"dshContext":true,"childIPC":true,"liveDatabase":false,"loopbackPosts":2,"routes":["external mapped to loopback","configured loopback proxy"],"retainedAmount":true,"removedTrace":true,"deniedPerRoute":["path","model","newMaterial","revoked"]}

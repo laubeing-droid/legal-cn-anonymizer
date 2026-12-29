@@ -1,0 +1,27 @@
+{
+  "sourceUnchanged": true,
+  "exactCopy": true,
+  "remoteProvider": false,
+  "results": {
+    "approved": {
+      "status": "completed",
+      "received": 4,
+      "uploads": 1
+    },
+    "wrongCase": {
+      "status": "failed",
+      "received": 0,
+      "uploads": 0
+    },
+    "redirect": {
+      "status": "failed",
+      "received": 1,
+      "uploads": 0
+    },
+    "withdraw": {
+      "status": "failed",
+      "received": 1,
+      "uploads": 0
+    }
+  }
+}

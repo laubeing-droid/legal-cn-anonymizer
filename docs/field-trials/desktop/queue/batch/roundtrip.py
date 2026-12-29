@@ -6,10 +6,15 @@ from batch import run
 
 base = Path(__file__).resolve().parents[1]/'frozen'
 kit, out = map(Path, sys.argv[1:3])
+agency = '--agency' in sys.argv
+if agency:
+    base = base.parents[1]/'agency'
 audit = '--audit-only' in sys.argv
 out.mkdir(parents=True,exist_ok=audit)
 source = (base/'cases.json').read_bytes()
-assert sha256(source).hexdigest() == '6378f5897166785cafecc834308fe4f5827eff7f3a24f5e3a1d8a2f4759abda3'
+expected = ('b64119aa9caa6fd72d426afb30ac4c99c69fb49bf97bc16adcdb9d96941342a3' if agency else
+            '6378f5897166785cafecc834308fe4f5827eff7f3a24f5e3a1d8a2f4759abda3')
+assert sha256(source).hexdigest() == expected
 cases = json.loads(source)
 sample = {c['id']+'.txt':c['text'].encode() for c in cases}
 record = dict(rows=[],revision=json.loads((kit/'PORTABLE.json').read_text())['sourceRevision'])

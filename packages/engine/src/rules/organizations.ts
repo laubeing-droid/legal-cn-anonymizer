@@ -10,6 +10,11 @@ export function companyClauseStart(text: string, start: number, end: number, pro
   const prefix = text.slice(start, proposed);
   const before = text.slice(Math.max(0, start - 12), start);
   const after = text.slice(end, end + 10);
+  // Agency changes who ultimately paid or received the money. Require
+  // the payment context AND a separate organization proposal. Even when
+  // NER only saw a suffix, never trim any more than the agency marker.
+  if (/^(?:系|乃|是)代/.test(prefix) && /元(?:整)?[，,；;]$/.test(before) &&
+      /^(?:收取|代收|收款|支付|付款|垫付|偿还|缴纳|转交)/.test(after)) return start + 2;
   // Keep the linking verb in an employment clause. The same character
   // can begin a party's registered name when no job title follows.
   if (/^[为系是]$/.test(prefix) && /(?:原告|被告|申请人|上诉人|第三人)$/.test(before) &&
