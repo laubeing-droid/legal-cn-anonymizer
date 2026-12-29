@@ -3,6 +3,7 @@ import { test } from "node:test";
 import type { DetectedSpan } from "../src/engine.ts";
 import { CodeLedger, ReviewArchive, ReviewSession, createEngine, startReviewServer } from "../src/index.ts";
 import { adjustmentWindow } from "../src/review/adjust.ts";
+import { signedTextFields, restoreFields } from "../src/review/edition.ts";
 
 function person(start: number, end: number, extra: Partial<DetectedSpan> = {}): DetectedSpan {
   return {
@@ -22,7 +23,7 @@ function review(text: string, spans: DetectedSpan[]) {
   const ledger = new CodeLedger("adjust");
   const detection = { spans, ner: { available: false, reason: "disabled" } as const };
   const open = () => new ReviewSession({ text, detection, ledger, archive, mode: "alias" });
-  return { session: open(), open, archive };
+  return { session: open(), open, archive, ledger };
 }
 
 test("a correction affects just one occurrence, invalidates approvals and is one undo", () => {
@@ -159,4 +160,52 @@ test("local server rejects absent approval, stale or missing revision and locato
     await server.closed;
     await engine.dispose();
   }
+});
+
+test("corrected left edges separate opposing parties in the table, confirmation and signed output", async () => {
+  const text = "原告周宁，被告周宁。";
+  const { session: s, ledger } = review(text, [person(1, 4), person(6, 9)]);
+  s.adjust(0, 2, 4);
+  s.adjust(1, 7, 9);
+  const [a, b] = s.spansView();
+  assert.deepEqual([a!.role, b!.role], ["原告", "被告"]);
+  assert.notEqual(a!.code, b!.code);
+  assert.deepEqual(s.snapshot().codeTable.filter(r => r.inDocument).map(r => [r.firstOffset,r.inDocument]), [[2,1],[7,1]]);
+  s.confirmGroup("周宁", "原告");
+  assert.deepEqual(s.pendingConfirmationFrames().map(f => f.index), [1]);
+  s.confirmGroup("周宁", "被告");
+  s.assertReviewComplete();
+  const plan = s.buildPlan();
+  const engine = createEngine({ mode: "alias", ledger, ner: false });
+  try {
+    const result = await engine.scrubText(text, { plan });
+    assert.equal(result.text, "原告" + a!.code + "，被告" + b!.code + "。");
+    const fields = signedTextFields(text, result.text, plan, ledger);
+    assert.equal(fields.length, 2);
+    assert.equal(restoreFields(result.text, [fields[0]!]).text, "原告周宁，被告" + b!.code + "。");
+    assert.equal(restoreFields(result.text, fields).text, text);
+  } finally {
+    await engine.dispose();
+  }
+  s.undo();
+  assert.equal(s.spansView()[1]!.role, null);
+  s.redo();
+  assert.equal(s.spansView()[1]!.code, b!.code);
+  s.annotate(0, "fullMask");
+  assert.equal(s.snapshot().codeTable.filter(r => r.inDocument).length, 1);
+});
+
+test("the live code table counts logical names before export, excluding unused proposals", () => {
+  const { session: s } = review("周\n宁，周\n宁", [0,4].flatMap(base => [
+    person(base, base+1, { frame: { offset: 0, length: 3, part: 0 } }),
+    person(base+2, base+3, { frame: { offset: 2, length: 3, part: 1 } }),
+  ]));
+  const rows = () => s.snapshot().codeTable.filter(r => r.inDocument).map(r => [r.firstOffset,r.inDocument]);
+  assert.deepEqual(rows(), [[0,2]]);
+  s.annotate(1, "fullMask");
+  assert.deepEqual(rows(), [[4,1]]);
+  s.annotate(2, "fullMask");
+  assert.deepEqual(rows(), []);
+  s.undo();
+  assert.deepEqual(rows(), [[4,1]]);
 });

@@ -108,6 +108,8 @@ export interface CodeTableRow {
   surface: string;
   prefix: string;
   occurrences: Record<string, number>;
+  /** Live logical code uses, including unrendered review changes. */
+  inDocument: number;
   /** First occurrence offset in the reviewed text (panel locate-original). */
   firstOffset: number | null;
 }
@@ -365,15 +367,16 @@ export class ReviewSession {
     const views: ReviewSpanView[] = [];
     this.detected.forEach((span, i) => {
       const bounds = this.state.bounds.get(i);
+      const { start, end, role } = this.spanAt(i);
       const view = this.viewOf(
         i,
-        bounds?.start ?? span.start,
-        bounds?.end ?? span.end,
+        start,
+        end,
         span.type,
         span.codeLabel,
         bounds ? "manual" : span.provenance,
         bounds ? undefined : span.ruleId,
-        span.role,
+        role,
         this.reviewDefaultActionFor(span),
       );
       if (ordinaryIdentity(span)) view.adjustable = true;
@@ -428,11 +431,16 @@ export class ReviewSession {
   }
 
   private codeTableView(views: readonly ReviewSpanView[]): CodeTableRow[] {
-    const firstOffsets = new Map<string, number>();
+    const live = new Map<string, {firstOffset: number, inDocument: number}>();
     for (const view of views) {
+      if (view.status !== "active" || view.action !== "code") continue;
+      if ((this.detected[view.index]?.frame?.part ?? 0) !== 0) continue;
       const writing = this.writing(view.index, view);
       const key = surfaceKeyId({ surface: writing.surface, splitTag: view.role });
-      firstOffsets.set(key, Math.min(writing.start, firstOffsets.get(key) ?? Infinity));
+      const row = live.get(key) ?? {firstOffset: writing.start, inDocument: 0};
+      row.firstOffset = Math.min(row.firstOffset, writing.start);
+      row.inDocument++;
+      live.set(key, row);
     }
     return this.ledger.entriesView().map((entry) => {
       return {
@@ -440,7 +448,7 @@ export class ReviewSession {
         surface: entry.surface,
         prefix: entry.prefix,
         occurrences: { ...entry.occurrences },
-        firstOffset: firstOffsets.get(surfaceKeyId(entry)) ?? null,
+        ...(live.get(surfaceKeyId(entry)) ?? {firstOffset: null, inDocument: 0}),
       };
     });
   }
@@ -514,7 +522,13 @@ export class ReviewSession {
     if (!Number.isSafeInteger(index) || index < 0) throw new Error("review_bad_span_index");
     if (index < this.detected.length) {
       const span = this.detected[index]!;
-      return { start: span.start, end: span.end, ...this.state.bounds.get(index), type: span.type, typeLabel: span.codeLabel, role: span.role };
+      const { start, end } = this.state.bounds.get(index) ?? span;
+      // Match a manual addition at this location. A right-edge edit
+      // alone must not lose a role inherited from another occurrence.
+      const role = span.type === "name" && start !== span.start
+        ? roleTagFor(this.canon, this.text, start)
+        : span.role;
+      return { start, end, type: span.type, typeLabel: span.codeLabel, role };
     }
     const patch = this.state.patches[index - this.detected.length];
     if (patch === undefined) throw new Error(`review_bad_span_index: ${index}`);

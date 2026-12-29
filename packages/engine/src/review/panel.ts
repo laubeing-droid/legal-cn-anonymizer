@@ -253,7 +253,12 @@ select.input{padding-right:var(--sp-inline)}
 .entity.is-done summary .v{color:var(--text-muted)}
 .empty{padding:var(--sp-panel);color:var(--text-muted);font-size:var(--fs-sm);text-align:center}
 
-.table{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
+.table{width:100%;border-collapse:collapse;font-size:var(--fs-sm);overflow-wrap:anywhere}
+.table .code{white-space:normal;overflow-wrap:anywhere}
+.table th:first-child,.table td:first-child{width:36%;padding-inline:6px}
+.table td:last-child,.table th:last-child{padding-inline:4px}
+.table td:last-child{width:1%}
+.table .loc{padding:4px;border:0;background:none;font:inherit;color:inherit;cursor:pointer;text-decoration:underline}
 .table th,.table td{padding:var(--sp-inline) var(--sp-compact);border-bottom:1px solid var(--border);text-align:left;font-weight:400;vertical-align:middle}
 .table th{color:var(--text-muted);letter-spacing:.01em}
 .log{display:grid;gap:var(--sp-unit)}
@@ -706,17 +711,15 @@ function matchesHtml() {
   return html;
 }
 function codesHtml() {
-  const rows = data.codeTable;
+  const rows = data.codeTable.filter(row => row.inDocument > 0);
   if (!rows.length) return \`<p class="empty">还没有使用代号的项目。</p>\`;
-  return \`<table class="table"><caption class="visually-hidden">代号表</caption><thead><tr><th scope="col">代号</th><th scope="col">原文</th><th scope="col">类型</th><th scope="col">出现</th><th scope="col"><span class="visually-hidden">定位与改名</span></th></tr></thead><tbody>\` +
+  return \`<table class="table"><caption class="visually-hidden">代号表</caption><thead><tr><th scope="col">代号</th><th scope="col">原文</th><th scope="col"><span class="visually-hidden">定位与改名</span></th></tr></thead><tbody>\` +
     rows.map((row) => \`<tr>
-      <td><span class="code">\${esc(row.code)}</span></td>
+      <td><span class="code">\${esc(row.code)}</span><div class="small muted">\${esc(row.prefix)} · <span data-count>\${row.inDocument}</span> 处</div></td>
       <td>\${esc(row.surface)}</td>
-      <td class="small muted">\${esc(row.prefix)}</td>
-      <td class="small muted">\${Object.values(row.occurrences).reduce((a, b) => a + b, 0)}</td>
-      <td style="white-space:nowrap">\${row.firstOffset !== null ? \`<a class="loc cand" data-locate="\${row.firstOffset}" style="cursor:pointer;text-decoration:underline">定位</a>\` : ""} <button type="button" class="icon-btn" style="width:24px;height:24px" aria-label="修改代号 \${esc(row.code)}" title="修改代号" data-rename="\${esc(row.code)}">\${icon("pencil")}</button></td>
+      <td style="white-space:nowrap">\${row.firstOffset !== null ? \`<button type="button" class="loc" data-locate="\${row.firstOffset}" aria-label="定位代号 \${esc(row.code)}">定位</button>\` : ""} <button type="button" class="icon-btn" style="width:24px;height:24px" aria-label="修改代号 \${esc(row.code)}" title="修改代号" data-rename="\${esc(row.code)}">\${icon("pencil")}</button></td>
     </tr>\`).join("") +
-    \`</tbody></table><p class="small muted mt12" style="margin-top:12px">代号表只保存在本机的事项库里，凭它可以把副本还原成原文。行内改代号会同步到本项目所有文件。</p>\`;
+    \`</tbody></table><p class="small muted mt12" style="margin-top:12px">这里列出本份正在使用的代号，折行算一次。改名会更新本份同一代号的所有位置。已签署的副本不会跟着改变。</p>\`;
 }
 const eventLabels={session_open:"打开复核",confirm:"确认位置",confirm_group:"确认同组",patch_add:"手工补标",annotate:"修改处置",exempt:"保留同写法",unexempt:"取消保留",drop:"移除标记",rename_code:"修改代号",undo:"撤销",redo:"重做",apply:"签署导出"};
 function logHtml() {
