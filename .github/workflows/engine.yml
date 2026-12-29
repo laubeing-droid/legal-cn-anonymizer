@@ -66,13 +66,17 @@ jobs:
           node tools/verify-dsh-browser.ts
           LCA_BROWSER_DEPS="$LCA_DSH_TEST_DEPS" node tools/verify-studio.ts
       - name: Open extracted HTML without a server or network and inspect recipient copies
-        if: runner.os == 'Linux'
         working-directory: packages/browser
         run: |
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            export LCA_CHROMIUM="$(cygpath -w '/c/Program Files/Google/Chrome/Application/chrome.exe')"
+          else
+            export LCA_CHROMIUM="$(command -v google-chrome)"
+          fi
           npm ci --ignore-scripts --no-fund --no-audit || { echo "::error::Browser installation failed"; exit 1; }
           node --import ../engine/tools/ci-diagnostics.mjs build.mjs
           echo "::notice::Browser resources built"
-          LCA_CHROMIUM="$(command -v google-chrome)" LCA_BROWSER_FILE=1 node --import ../engine/tools/ci-diagnostics.mjs browser.test.mjs
+          LCA_BROWSER_FILE=1 node --import ../engine/tools/ci-diagnostics.mjs browser.test.mjs
       - name: Test Windows clipboard on a separate window station
         if: ${{ !cancelled() && runner.os == 'Windows' }}
         shell: powershell
