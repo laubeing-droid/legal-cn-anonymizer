@@ -1,5 +1,9 @@
 import * as pdfjs from "../engine/node_modules/pdfjs-dist/build/pdf.min.mjs";
-import { PDFDocument } from "../engine/node_modules/@cantoo/pdf-lib/dist/pdf-lib.esm.min.js";
+import {
+  PDFDocument,
+  PDFName,
+  PDFRawStream,
+} from "../engine/node_modules/@cantoo/pdf-lib/dist/pdf-lib.esm.min.js";
 import { positionedText } from "../engine/src/review/positioned-text.ts";
 
 const pdfURL = URL.createObjectURL(new Blob([window.lcaPDFWorker], { type: "text/javascript" }));
@@ -16,6 +20,101 @@ const textOps = new Set(
     .split(" ")
     .map((k) => pdfjs.OPS[k]),
 );
+// A copy we generate contains exactly one opaque image and one drawing
+// stream per page. Check the serialized objects too. A render alone would
+// miss an unused original image or an image hidden by a second layer.
+const copyOps = new Set(
+  ["save", "restore", "dependency", "transform", "paintImageXObject"].map((k) => pdfjs.OPS[k]),
+);
+const invalidCopy = () => Error("导出的 PDF 与核对结果不一致，已停止下载。请重新核对或使用便携版。");
+async function imageSizes(bytes, frames) {
+  const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+  const streams = doc.context.enumerateIndirectObjects().filter(([, v]) => v instanceof PDFRawStream);
+  if (doc.getPageCount() !== frames.length || streams.length !== 2 * frames.length) throw invalidCopy();
+  const images = new Set();
+  return doc.getPages().map((page, i) => {
+    const media = page.getMediaBox(),
+      [w, h] = frames[i].size;
+    if (media.x || media.y || Math.abs(media.width - w) > 0.001 || Math.abs(media.height - h) > 0.001)
+      throw invalidCopy();
+    const objects = page.node.Resources()?.lookup(PDFName.of("XObject"))?.values();
+    const image = objects?.length === 1 && doc.context.lookup(objects[0]);
+    if (!(image instanceof PDFRawStream) || images.has(image)) throw invalidCopy();
+    images.add(image);
+    const field = (name) => image.dict.lookup(PDFName.of(name));
+    if (
+      field("Subtype") !== PDFName.of("Image") ||
+      field("ColorSpace") !== PDFName.of("DeviceRGB") ||
+      field("BitsPerComponent")?.asNumber() !== 8 ||
+      field("Filter") !== PDFName.of("FlateDecode") ||
+      field("Mask") ||
+      field("SMask") ||
+      field("Decode") ||
+      field("ImageMask") ||
+      field("Interpolate")
+    )
+      throw invalidCopy();
+    return [field("Width").asNumber(), field("Height").asNumber()];
+  });
+}
+
+async function verifyPage(page, { blob, size }, [width, height]) {
+  const viewport = page.getViewport({ scale: 1 });
+  if (
+    page.rotate ||
+    page.userUnit !== 1 ||
+    Math.abs(viewport.width - size[0]) > 0.001 ||
+    Math.abs(viewport.height - size[1]) > 0.001 ||
+    (await page.getTextContent()).items.length ||
+    (await page.getAnnotations()).length
+  )
+    throw invalidCopy();
+  const { fnArray, argsArray } = await page.getOperatorList();
+  if (
+    !fnArray.every((op) => copyOps.has(op)) ||
+    fnArray.filter((op) => op === pdfjs.OPS.paintImageXObject).length !== 1
+  )
+    throw invalidCopy();
+
+  // Even on a uniform page, no part of the embedded picture may extend
+  // outside the sheet, where a recipient could extract unreviewed pixels.
+  const target = [size[0], 0, 0, size[1], 0, 0];
+  let matrix = [1, 0, 0, 1, 0, 0];
+  const stack = [];
+  for (const [i, op] of fnArray.entries()) {
+    if (op === pdfjs.OPS.save) stack.push(matrix);
+    if (op === pdfjs.OPS.restore) matrix = stack.pop();
+    if (op === pdfjs.OPS.transform) matrix = pdfjs.Util.transform(matrix, argsArray[i]);
+    if (op === pdfjs.OPS.paintImageXObject && target.some((n, k) => Math.abs(n - matrix[k]) > 0.001))
+      throw invalidCopy();
+  }
+
+  const bitmap = await createImageBitmap(blob);
+  const canvas = document.createElement("canvas");
+  try {
+    if (width !== bitmap.width || height !== bitmap.height) throw invalidCopy();
+    canvas.width = width;
+    canvas.height = height;
+    const g = canvas.getContext("2d", { willReadFrequently: true });
+    // The review raster uses ceil for each side separately. Reopen at that
+    // exact pixel grid, including fractional page sizes and long screenshots.
+    await page.render({
+      canvas,
+      viewport,
+      transform: [width / viewport.width, 0, 0, height / viewport.height, 0, 0],
+    }).promise;
+    const actual = new Uint32Array(g.getImageData(0, 0, width, height).data.buffer);
+    g.globalCompositeOperation = "copy";
+    g.drawImage(bitmap, 0, 0);
+    const expected = new Uint32Array(g.getImageData(0, 0, width, height).data.buffer);
+    for (let i = 0; i < actual.length; i++) if (actual[i] !== expected[i]) throw invalidCopy();
+  } finally {
+    canvas.width = 0;
+    bitmap.close();
+    page.cleanup();
+  }
+}
+
 window.localPDF = {
   async open(file, receive) {
     const loading = pdfjs.getDocument({
@@ -75,20 +174,25 @@ window.localPDF = {
       const image = await pdf.embedPng(new Uint8Array(await blob.arrayBuffer()));
       pdf.addPage(size).drawImage(image, { x: 0, y: 0, width: size[0], height: size[1] });
     }
-    const file = new Blob([await pdf.save()], { type: "application/pdf" });
+    // Leave page objects outside compressed object streams, so that only
+    // the two expected streams per page are present in a valid output.
+    const file = new Blob([await pdf.save({ useObjectStreams: false })], { type: "application/pdf" });
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const sizes = await imageSizes(bytes, frames).catch(() => {
+      throw invalidCopy();
+    });
     const check = pdfjs.getDocument({
-      data: new Uint8Array(await file.arrayBuffer()),
+      data: bytes,
       useWasm: false,
       stopAtErrors: true,
+      isEvalSupported: false,
     });
     try {
       const doc = await check.promise;
-      if (doc.numPages !== frames.length || (await doc.getAttachments())) throw Error("invalid");
-      for (let i = 1; i <= doc.numPages; i++) {
-        const page = await doc.getPage(i);
-        if ((await page.getTextContent()).items.length || (await page.getAnnotations()).length)
-          throw Error("hidden");
-      }
+      if (doc.numPages !== frames.length || (await doc.getAttachments())) throw invalidCopy();
+      for (let i = 0; i < doc.numPages; i++) await verifyPage(await doc.getPage(i + 1), frames[i], sizes[i]);
+    } catch {
+      throw invalidCopy();
     } finally {
       await check.destroy();
     }

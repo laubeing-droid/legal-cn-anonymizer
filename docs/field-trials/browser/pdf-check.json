@@ -1,0 +1,40 @@
+[
+  {
+    "name": "base",
+    "tests": {
+      "pixel": "accepted",
+      "blur": "accepted",
+      "swap": "accepted",
+      "resize": "accepted",
+      "resolution": "accepted",
+      "move": "accepted",
+      "orphan": "accepted",
+      "overlay": "accepted",
+      "drop": "blocked"
+    },
+    "encodeMs": 916,
+    "bytes": 32298,
+    "browser": "156.0.8078.79",
+    "rendererPeakMiB": 164,
+    "contractPages": 3
+  },
+  {
+    "name": "candidate",
+    "tests": {
+      "pixel": "blocked",
+      "blur": "blocked",
+      "swap": "blocked",
+      "resize": "blocked",
+      "resolution": "blocked",
+      "move": "blocked",
+      "orphan": "blocked",
+      "overlay": "blocked",
+      "drop": "blocked"
+    },
+    "encodeMs": 1142,
+    "bytes": 32662,
+    "browser": "156.0.8078.79",
+    "rendererPeakMiB": 199,
+    "contractPages": 3
+  }
+]
