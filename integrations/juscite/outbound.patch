@@ -147,10 +147,10 @@ index 151d074..9e7806b 100644
        void stream.result().then(release, release);
 diff --git a/runtime/src/delegate/pi/outbound.ts b/runtime/src/delegate/pi/outbound.ts
 new file mode 100644
-index 0000000..0ca4dc6
+index 0000000..b41ec9d
 --- /dev/null
 +++ b/runtime/src/delegate/pi/outbound.ts
-@@ -0,0 +1,86 @@
+@@ -0,0 +1,97 @@
 +import { createHash } from 'node:crypto';
 +import type { Api, Model, SimpleStreamOptions, TranscriptContext } from '@earendil-works/pi-ai';
 +import type { StructuredCall } from '../structured-output.js';
@@ -195,7 +195,18 @@ index 0000000..0ca4dc6
 +  // Do not forward user headers, SDK trace parents or free-form metadata.
 +  // Authentication is attached separately by the configured provider.
 +  const { sessionId, metadata, headers, identity, telemetry, fetch, ...rest } = options;
-+  const copy = await checked(prepare, 'pi', { context, sessionId, responseSchema }, rest.signal);
++  // Live Pi messages carry provider response IDs, timings and diagnostics
++  // absent from the projected database transcript. Keep those local. Like
++  // Pi transformMessages, never replay an incomplete assistant turn.
++  const messages = context.messages
++    .filter(m => m.role !== 'assistant' || (m.stopReason !== 'error' && m.stopReason !== 'aborted'))
++    .map(m => {
++      if (m.role !== 'assistant') return m;
++      const { responseId, responseModel, rawStopReason, durationMs, thinkingLevel,
++        providerThinkingLevel, diagnostics, errorMessage, endTurn, ...message } = m;
++      return message;
++    });
++  const copy = await checked(prepare, 'pi', { context: { ...context, messages }, sessionId, responseSchema }, rest.signal);
 +  if (!Array.isArray(copy.context?.messages) || (responseSchema && !copy.responseSchema)
 +      || (sessionId && sessionId === copy.sessionId)) throw new Error('outbound_copy_invalid');
 +  // Pi reads assistant.usage.totalTokens locally. Rehydrate the protocol

@@ -6,6 +6,8 @@
 
 [桌面接驳实测与复跑说明](../../docs/field-trials/host/README.md)覆盖真实 Electron、DSH、复核及签署文件领取。另应用 [桌面补丁](desktop.patch) 修复主窗口点复核无响应及签署后停在等待的问题。两份补丁都只交给宿主维护者。
 
+[桌面模型接驳回执](../../docs/field-trials/host/runtime.json)取自[独立启动脚本](runtime-trial.mjs)。隔离 Electron 走主进程 IPC、startReviewedRuntime、真实 Pi 对话和 KS 后台数据库任务。三次会话请求、两次知识库请求由回环 HTTP 服务实收。修复首轮能发、后续带 SDK 诊断字段被拒的问题。授权来源和待保护内容由测试预先指定，仍需宿主维护者接入正式的本机授权与资料选择。[复跑步骤及限制](../../docs/field-trials/host/README.md#桌面模型接驳)。
+
 ## 复验
 
 在 LCA 根目录使用 Node 26，先安装 packages/engine 的锁定依赖。指定 Juscite 该提交的干净检出目录。脚本只复制所需的已跟踪文件到临时目录，核对补丁，安装宿主依赖，运行宿主构建和 [replay.mjs](replay.mjs)，退出时删除临时目录。不要在正在合入其他功能的主线直接应用补丁。
@@ -59,7 +61,7 @@ session.revoke()
 |delegate/pi/tool-wrapper.ts|原身份检查后把当前工具许可的参数映射到本机真实值。工具结果和报错随下轮模型请求再检查|绑定当前模型、会话和调用，按工具声明逐字段处理。仅 read.path 示例已接通，其他工具保留原有参数校验，严禁全局查找替换或将任意路径当作已授权引用|
 |plugins/dsh-engine/knowledge/retrieval-plan.mjs|重排依旧先核准预览。预览与发送使用同一副本，复查正文、受众、时效和原访问权限|knowledge/index.js 将宿主的 resolveKnowledge 绑定到 reviewedRetrieval。保留用户现有预览确认，本地检索可继续|
 |workspace/materials-lib/mj-vision.js、ocr-runner.js 及 workspace/video/adapters.js|远程识图检查实际请求中的图和文字。OCR 在远程上传前选择核准 PNG，拒绝跳到未核验上传来源|在阅读器、OCR 上下文及影片上下文注入同一策略。已实测阅读器及媒体面板的静态图。createMaterialOcrService 传入 resolveOutbound。自定义 OCR 端点实测见下。跨域对象存储需另核收件方|
-|knowledge/ks-host.mjs 与 ks/outbound-gate.mjs|独立子进程通过 IPC 向宿主索取指定目标的副本|knowledge/index.js 创建 KsHost 时传入第三参 ctx.connection.resolveKnowledge。保留原 assertOutbound。真实数据库任务、生成的供应商代码及全量联网路径仍需接入验证|
+|knowledge/ks-host.mjs 与 ks/outbound-gate.mjs|独立子进程通过 IPC 向宿主索取指定目标的副本|knowledge/index.js 创建 KsHost 时传入第三参 ctx.connection.resolveKnowledge。保留原 assertOutbound。已用真实数据库跑通空知识库的合成首件分析及建页，其他知识库模板、供应商和非 fetch 路径仍需接入验证|
 |cases/interviews.js、lib/interviews/tts.js、supplement-service.js 和 utils.js|题干和指定短语共用案件插件的 reviewSpeech，先取已核文字，再查对应音频。密钥读取后重新核对，凭证只进入发送端，不进副本处理器|传入对应身份、会话、版本、题目和语音设置的精确绑定。本机逐字朗读仍需本机语音服务|
 
 [可执行绑定](binding.mjs)由本机受信代码创建。示例中的值必须取自当前授权、实际端点及下文建立的 session。不要从聊天参数推断目标。
@@ -72,7 +74,7 @@ const delivery = bindJuscite([{
 startReviewedRuntime(delivery)
 ```
 
-这是单轮绑定示例。按实际路由的全部字段匹配，切换或结束时调用 delivery.revoke()。长驻宿主需在受信任务开始和结束时更新绑定，按线程和任务隔离并处理并发。回放调用真实 initDelegate 和单独的工具包装器，未启动完整入口。SheetJS 分别读回合成 XLS 和 XLSX 并核对金额，内置 knowledge/text-extractor 仅成功提取 XLSX，向接收端单发核准金额。未测试任意工作簿自动提取。
+这是单轮绑定示例。按实际路由的全部字段匹配，切换或结束时调用 delivery.revoke()。长驻宿主需在受信任务开始和结束时更新绑定，按线程和任务隔离并处理并发。replay.mjs 调用真实 initDelegate 和单独的工具包装器。runtime-trial.mjs 另跑完整入口，后者不启用对话工具。SheetJS 分别读回合成 XLS 和 XLSX 并核对金额，内置 knowledge/text-extractor 仅成功提取 XLSX，向接收端单发核准金额。未测试任意工作簿自动提取。
 
 ### 访谈朗读和知识库单独复验
 
@@ -81,7 +83,7 @@ startReviewedRuntime(delivery)
 复跑时在前述带 --host-xlsx 的命令前加 `LCA_SPEECH_TRIAL=1`，需要可执行的 FFmpeg 和含普通话的 eSpeak NG。自定义安装可用 `ESPEAK_BIN` 和 `ESPEAK_ROOT` 指定程序和数据父目录。未启用时不跑朗读对照。两项试验均通过编译后的 DshPluginHost 创建指定插件的服务上下文，消息来自合成数据，未运行整个插件市场或完整案件客户端。
 
 - [朗读](speech-trial.mjs)调用原宿主的 /interviews/speak 处理器与 speakQuestion 服务，使用内存 SQLite、合成身份及测试密钥。只把传输目的地改为本机接收端。原版两次表单都含应遮机构名，题号相同但短语改变时还会播放旧内容。候选收三份已核文字，逐一对照完整题干或短语、日期和金额，均未见指定机构名、会话和本机身份。接收端按收到的文本离线合成普通话，返回的三段 MP3 均独立解码，缓存复用不再请求。测试的七种错误均未增加实收包，包含读密钥时撤权、题干变化、端点报错和身份不符。本机原题干不因脱敏改写。未连接 VoiceRSS，不代表服务商实际音质、可用性或实时音轨保护。
-- [知识库](ks-trial.mjs)使用 KsHost、独立 Node 子进程及其真实 fetch 包装器。原宿主把指向 127.0.0.1 的自配模型视为本机请求，实收原文及内部跟踪头。补丁对配置的回环模型来源也要求主进程发回处理好的副本。测试外部域名转入本机、直接配置本机代理两条路，各发一包，保留金额、去除原名和跟踪头。路径错误、模型变更、新内容和撤权每条路均停止。其他未配置为模型的本机地址不受此处保护。没有验证真实知识库数据库或其他传输库。
+- [知识库](ks-trial.mjs)使用 KsHost、独立 Node 子进程及其真实 fetch 包装器。原宿主把指向 127.0.0.1 的自配模型视为本机请求，实收原文及内部跟踪头。补丁对配置的回环模型来源也要求主进程发回处理好的副本。测试外部域名转入本机、直接配置本机代理两条路，各发一包，保留金额、去除原名和跟踪头。路径错误、模型变更、新内容和撤权每条路均停止。其他未配置为模型的本机地址不受此处保护。该子进程试验未启动数据库。新桌面试验另验 SQLite 和实际知识库插件，其他传输库仍未验。
 - 两条路由经 startReviewedRuntime 传至 DshPluginHost。只有案件插件获得 reviewSpeech，只有知识库插件获得 resolveKnowledge。朗读沿用 pi-payload 检查单字段 `{text}`，保留原网络许可。路由按 `provider: 'voicerss'`、`api: 'tts'`、`baseUrl: 'https://api.voicerss.org/'`、model（default 或 voice. 加音色名）、sessionId、caseId（存在时）、真实 revision、principalId、language、purpose（stem 或 phrase）、subject（题目 ID 或短语版本键）精确匹配。历史音频原样保留，旧缓存名不再命中。KS 绑定按 provider 为 ks、api 为 openai 或 anthropic、实际模型和完整请求 URL，允许 pi-payload。重排仅允许 rerank。隔离试验未模拟多用户并行授权。KS 请求本身缺案件字段，同一模型同时服务不同任务时要按授权任务隔离宿主，禁止按最后打开的案件推断。
 
 [OCR 上传实测](ocr-trial.mjs)通过 material-ocr.js 配置自定义端点，跑原有队列、Python 计页和转图、申请、上传、轮询和取结果。接收端在本机，回复为合成文字，不测供应商识别率。路由按 caseId、revision、page、baseUrl、provider 为 ocr、api 为 ocr、model 为 user-endpoint 匹配，channel 为 vision。事先用相同渲染器取得原页，绑定人工指定的遮盖图。成功一件，四次 HTTP 中唯一一次上传的字节和指定副本完全相同。错案零请求。跨域上传、申请后撤权各只收到一份含页序、总页数、语种和格式的申请，均未收到图片。切换后端或重试需重新授权。Google 备用请求、不同服务商、回环地址后再转发的本机代理未作此项验证。
