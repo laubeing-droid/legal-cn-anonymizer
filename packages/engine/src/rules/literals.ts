@@ -1,7 +1,7 @@
 // Browser + engine. Only the search copy is folded. All ranges point back to
 // the original UTF-16 text, including any layout separators inside a hit.
 // Punctuation remains significant. Do not collapse different names or roles.
-const GAPS = /[\s\u00ad\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069]+/gu;
+const GAPS = /[\s\u0085\u00ad\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069]+/gu;
 const WIDE = /[！-～]/gu;
 const narrow = (char: string) => String.fromCharCode(char.charCodeAt(0) - 0xfee0);
 

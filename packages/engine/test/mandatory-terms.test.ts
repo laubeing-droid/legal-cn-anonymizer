@@ -20,7 +20,7 @@ const customRules = compileCustomRules({...emptyRulesStore(),blacklist:terms});
 test("mandatory terms keep physical layout, UTF-16 positions, facts and reversibility", async () => {
   const engine = createEngine({ner:false,customRules});
   try {
-    for (const join of [""," ","　","\t","\n","\r\n","\n \n","\f","\u200b","\ufeff","\u00ad","\u2060"]) {
+    for (const join of [""," ","　","\t","\n","\r\n","\n \n","\f","\u200b","\ufeff","\u00ad","\u2060","\u0085"]) {
       const value = "维度"+join+"智能";
       const raw = "🧾抬头写"+value+"，编号ＱＺ－９０３，金额130.25元，签署于2024年5月1日。";
       const direct = findProtectedLiterals(raw,terms);
@@ -101,4 +101,42 @@ test("adjacent XLSX terms are projected only to their physical rows/columns, the
     }
     assert.equal(sha(),before);
   } finally { await engine.dispose(); }
+});
+
+test("a required homonym keeps opposing roles separate and a single confirmation covers all physical parts",async()=>{
+  const ledger = new CodeLedger("homonyms"), engine = createEngine({
+    ledger,ner:false,customRules:compileCustomRules({...emptyRulesStore(),blacklist:["秦弘远"]}),
+  });
+  try {
+    const raw="原告秦弘远，被告秦弘远，秦\n弘远于2024年5月1日签字。";
+    const detection=await engine.detectText(raw);
+    assert.deepEqual(detection.spans.filter(s=>s.ruleId==="blacklist").map(s=>s.role),["原告","被告","被告","被告"]);
+    const session=new ReviewSession({text:raw,detection,ledger,mode:"alias",archive:ReviewArchive.loadOrCreate(null,ledger.matterId)});
+    for (const hit of session.snapshot().spans) if(!detection.spans[hit.index]?.frame?.part) session.confirm(hit.index);
+    session.assertReviewComplete();
+    const result=await engine.scrubText(raw,{plan:session.buildPlan()});
+    assert.match(result.text,/原告<原告[^>]+>，被告<被告[^>]+>/);
+    assert.equal(ledger.restore(result.text).text,raw);
+  } finally {await engine.dispose();}
+});
+
+test("unlisted compounds and organizations require review, including otherwise missed reflowed occurrences",async()=>{
+  const engine=createEngine({ner:false});
+  try {
+    const raw="申请人欧阳明，联系人杜兰·莫兰，供职于晴舟印务。另附晴舟\n印务的函。于2025年1月1日支付618.70元。";
+    const d=await engine.detectText(raw);
+    for (const value of ["欧阳明","杜兰·莫兰","晴舟印务"]) {
+      const hit=d.spans.find(s=>raw.slice(s.start,s.end)===value);
+      assert.ok(hit?.reviewRequired);
+    }
+    const repeated=d.spans.filter(s=>s.provenance==="writingPropagation");
+    assert.equal(repeated.length,2);
+    assert.ok(repeated.every(s=>s.reviewRequired));
+    const out=await engine.scrubText(raw);
+    assert.ok(!remainingLiterals(out.text,["晴舟印务"]));
+    assert.match(out.text,/于2025年1月1日支付618.70元。$/);
+    for(const text of ["改成给智能设备的函。","抬头写办公设备。","申请人提交。","原告出庭。"]) {
+      assert.equal((await engine.detectText(text)).spans.some(s=>s.ruleId?.startsWith("context.")),false);
+    }
+  } finally {await engine.dispose();}
 });

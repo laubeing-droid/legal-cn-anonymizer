@@ -51,6 +51,7 @@ import {
   scanCustomRules,
   type CompiledCustomRules,
 } from "./rules/custom.ts";
+import { literalKey, literalOccurrences } from "./rules/literals.ts";
 import { loadCanon, type Canon, type CanonLoadOptions } from "./rules/canon.ts";
 import { CodeLedger, type LedgerStats, type SurfaceKey } from "./ledger/ledger.ts";
 import { creatorTag } from "./identity.ts";
@@ -482,7 +483,7 @@ export function propagateWritings(
   const sources = new Map<string, DetectedSpan[]>();
   for (const span of spans) {
     if (span.track !== "replace" && span.track !== "mask") continue;
-    const surface = text.slice(span.start, span.end);
+    const surface = literalKey(text.slice(span.start, span.end));
     if (surface.length < options.minWritingLength) continue;
     const bucket = sources.get(surface);
     if (bucket !== undefined) bucket.push(span);
@@ -506,41 +507,39 @@ export function propagateWritings(
   };
   const overlapsActive = overlapIndex(false), overlapsKeep = overlapIndex(true);
   const candidates: DetectedSpan[] = [];
-  for (const [surface, group] of sources) {
-    const ordered = [...group].sort((a, b) => a.start - b.start);
-    // Occurrences and role sources are both in ascending offset order.
-    // Advance one pointer instead of allocating a filtered list per match.
-    let sourceIndex = 0;
-    for (
-      let start = text.indexOf(surface);
-      start >= 0;
-      start = text.indexOf(surface, start + 1)
-    ) {
-      const end = start + surface.length;
-      // 票40: an occurrence outside every physical field is locator text.
-      if (options.regions !== undefined) {
-        const region = regionIndexAt(options.regions, start);
-        if (region < 0 || region !== regionIndexAt(options.regions, end - 1)) continue;
-      }
-      // Already covered or crossing: never carve an active frame.
-      if (overlapsActive(start,end)) continue;
-      const conflicts = overlapsKeep(start,end);
-      if (conflicts && !options.keepConflicts) continue;
-      while (sourceIndex + 1 < ordered.length && ordered[sourceIndex + 1]!.start <= start) sourceIndex++;
-      const source = ordered[sourceIndex]!;
-      const role = scanRoleTag(roleWords, text, start) ?? source.role;
-      candidates.push({
-        start,
-        end,
-        type: source.type,
-        track: source.track,
-        provenance: "writingPropagation",
-        reviewRequired: true,
-        ...(conflicts ? { reason: WRITING_PROPAGATION_CONFLICT_REASON } : {}),
-        codeLabel: source.codeLabel,
-        role,
-      });
+  // The search folds layout gaps once. Offset ranges and ledger entries
+  // always use original text. Hits are grouped by writing in reading order.
+  let previous = "", sourceIndex = 0;
+  let ordered: DetectedSpan[] = [];
+  for (const {start, end, literal} of literalOccurrences(text, [...sources.keys()])) {
+    if (previous !== literal) {
+      ordered = sources.get(literal)!.sort((a, b) => a.start - b.start);
+      previous = literal;
+      sourceIndex = 0;
     }
+    // 票40: an occurrence outside every physical field is locator text.
+    if (options.regions !== undefined) {
+      const region = regionIndexAt(options.regions, start);
+      if (region < 0 || region !== regionIndexAt(options.regions, end - 1)) continue;
+    }
+    // Already covered or crossing: never carve an active frame.
+    if (overlapsActive(start,end)) continue;
+    const conflicts = overlapsKeep(start,end);
+    if (conflicts && !options.keepConflicts) continue;
+    while (sourceIndex + 1 < ordered.length && ordered[sourceIndex + 1]!.start <= start) sourceIndex++;
+    const source = ordered[sourceIndex]!;
+    const role = scanRoleTag(roleWords, text, start) ?? source.role;
+    candidates.push({
+      start,
+      end,
+      type: source.type,
+      track: source.track,
+      provenance: "writingPropagation",
+      reviewRequired: true,
+      ...(conflicts ? { reason: WRITING_PROPAGATION_CONFLICT_REASON } : {}),
+      codeLabel: source.codeLabel,
+      role,
+    });
   }
   // Two candidates for different writings can overlap (a short source writing
   // occurring inside a longer source writing). Longest frame wins: a contained
@@ -568,8 +567,8 @@ function unifyNameRoles(text: string, spans: readonly DetectedSpan[]): DetectedS
   const lastExplicit = new Map<string, string>();
   const ordered = [...spans].sort((a, b) => a.start - b.start);
   return ordered.map((span) => {
-    if (span.type !== "name" || span.track === "keep") return span;
-    const surface = text.slice(span.start, span.end);
+    if ((span.type !== "name" && span.ruleId !== "blacklist") || span.track === "keep") return span;
+    const surface = literalKey(text.slice(span.start, span.end));
     if (span.role !== null) {
       lastExplicit.set(surface, span.role);
       return span;
@@ -751,7 +750,7 @@ export function createEngine(options: EngineOptions = {}): Engine {
       ...(span.entropy !== undefined ? { entropy: span.entropy } : {}),
       ...(span.reason !== undefined ? { reason: span.reason } : {}),
       codeLabel: span.codeLabel,
-      role: span.type === "name" ? scanRoleTag(roleWords, text, span.start) : null,
+      role: span.type === "name" || span.ruleId === "blacklist" ? scanRoleTag(roleWords, text, span.start) : null,
     }));
     // Ticket 29: bare-written occurrences of a roled writing inherit the
     // nearest preceding explicit role (看不出的就近归) before propagation,

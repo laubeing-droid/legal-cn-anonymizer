@@ -7,6 +7,12 @@ import type { RuleSpan } from "./engine.ts";
 const person = String.raw`(?:(?:[A-Z]\.){1,4}|[A-Z][a-zA-Z'’-]{1,30})(?:[ \t]+(?:[A-Z]\.|[A-Z][a-zA-Z'’-]{1,30})){1,3}`;
 const proper = String.raw`[A-Z][a-zA-Z'’-]{1,30}(?:[ \t]+[A-Z][a-zA-Z'’-]{1,30}){0,4}`;
 const cues: readonly [string, string, RegExp][] = [
+  // Explicit contract fields and hand-off verbs. Keep the role, case
+  // narrative and following financial/date facts outside the candidate.
+  ["name", "person.compound", /(?:原告|被告|申请人|上诉人|姓名|证人|联系人|收件人|收款人|签收人)[ \t:：]*((?:欧阳|上官|司马|皇甫|尉迟|慕容|诸葛|澹台|司徒|令狐|公孙|宇文|夏侯|西门|南宫|闻人)[\p{Script=Han}]{1,2}?)(?=[，。；、,;（(\s]|与|于|出庭|签署|主张|提交|支付|收取|确认|诉称|辩称|$)/dgu],
+  ["name", "person.transliterated", /(?:申请人|被告|原告|证人|代理人|代表|姓名|联系人|来自[\p{Script=Han}]{2,8}的)[ \t:：]*([\p{Script=Han}]{2,6}(?:[·•][\p{Script=Han}]{2,7}){1,3})(?=[，。；、,;（(）)\s]|$)/dgu],
+  ["address_label", "location.origin", /来自([\p{Script=Han}]{2,8})(?=的[\p{Script=Han}]{2,6}[·•][\p{Script=Han}]{2,7})/dgu],
+  ["org_suffix", "org.short", /(?:创办了?|创立了?|供职于|转账给|开票给|改成给|抬头(?:写|为|改为)|收款单位[：:]|受托单位[：:])[ \t]*([\p{Script=Han}]{2,6}?[ \t　\r\n]{0,3}(?:智能|印务|实业|物流|科技|制药|化工|建材|设备|资本|传媒|置业|机械|电子|贸易|证券|集团))(?=[，。；、,;（(）)\s]|的(?:函|邮件|通知|合同|发票)|$)/dgu],
   // A nickname with a personal hand-off cue, not an arbitrary two-character noun.
   ["name", "person.informal", /(?:从|向|交给|联系|经由|委托)([老小阿][\p{Script=Han}])(?=手中|手里|本人|处领取|处取得|签收|转交)/dgu],
   // Distinguish both components of a site (district + facility). The word
@@ -37,6 +43,7 @@ export function contextualCandidates(text: string, canon: Canon): RuleSpan[] {
     for (const match of text.matchAll(re)) {
       const [start, end] = match.indices![1]!;
       const value = text.slice(start, end);
+      if (id === "org.short" && /^(?:人工|智能|信息|电子|办公|机械|相关|二手|其他|合同|采购|买卖|普通|原告|被告|公司|上述|该公司|境内|境外|对外|国际|通用|医疗|专用)/.test(value)) continue;
       if (id === "person.informal" && /^(?:老人|老师|老公|老婆|小孩|小区|小姐|阿姨)$/.test(value)) continue;
       if (type === "name" && /(?:公司|银行|律师|代理人|法院|不详|未知|待定|无姓名|负责人|当事人|某单位|自然人|有限公司|其他|签字|盖章|见附件|本人|同上|未填写|申请人|被告|原告|\b(?:Court|Law|Agreement|Contract|Company|Office|New|Order|Notice|United|Plaintiff|Defendant|Section|The|This|Party|Parties|Government|Judgment|State|Date)\b)/.test(value)) continue;
       if (type === "address_label" && /(?:同上|不详|未知|待定|另附|见附件|金额|日期|本辖区|本行政区|行政区域|保护区|责任区|经营|销售|管理|所在|管辖|本人|名下|户籍|合同|约定|双方|原告|被告|案件|单位|公司|一年|二年|个月|每天|近日|手续|业务|运输|工作|外地|这里|当地|异地|城区|市区|境内|境外|国内|国外|现场|家中|\b(?:Court|Law|Article|Section|January|February|March|April|May|June|July|August|September|October|November|December)\b)/.test(value)) continue;

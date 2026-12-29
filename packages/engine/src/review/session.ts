@@ -488,14 +488,18 @@ export class ReviewSession {
   /** Reviewer confirms a hit as-is (audit-only event, no state change). */
   confirm(index: number): void {
     this.guardEditable();
-    const span = this.spanAt(index);
-    this.archive.append("confirm", {
-      index,
-      start: span.start,
-      end: span.end,
-      type: span.type,
-      surface: this.text.slice(span.start, span.end),
-    });
+    // As in annotate/drop, one logical selection may have multiple physical
+    // pieces. Record each piece so an audit never loses the actual offsets.
+    for (const member of this.members(index)) {
+      const span = this.spanAt(member);
+      this.archive.append("confirm", {
+        index: member,
+        start: span.start,
+        end: span.end,
+        type: span.type,
+        surface: this.text.slice(span.start, span.end),
+      });
+    }
     this.archive.save();
   }
 

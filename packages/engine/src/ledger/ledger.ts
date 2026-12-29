@@ -152,6 +152,17 @@ export class CodeLedger {
     this.protectedByLength.set(length, index);
   }
 
+  /** Backwards-compatible exact writing iterator. The independent folded
+   * verifier uses the indexed keys below, not these raw private values. */
+  *protectedWritingsIn(text: string): Iterable<string> {
+    for (const { surface } of this.entries.values()) {
+      if (surface.length >= 2 && text.includes(surface)) yield surface;
+    }
+    for (const record of this.records.values()) {
+      if (record.track === "mask" && record.surface.length >= 2 && text.includes(record.surface)) yield record.surface;
+    }
+  }
+
   /** Prefilter for per-cell re-verification of a folded output. Every registered code and
    * mask writing that occurs in the supplied text is returned, including
    * homonyms. The verifier decides what qualifies as a residual. */
