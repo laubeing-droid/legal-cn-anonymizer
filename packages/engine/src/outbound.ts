@@ -1,0 +1,311 @@
+// Local host boundary. Accepts plain JSON from final request assembly.
+// This module does not send anything, grant file access or sign user decisions.
+import { randomBytes } from "node:crypto";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { findProtectedLiterals, literalKey } from "./rules/literals.ts";
+import { remainingLiterals } from "./verify/literals.ts";
+import { verifyUtilityConservation } from "./verify/facts.ts";
+import { approvalPath } from "./review/approval.ts";
+import { plain, uuid } from "./review/edition.ts";
+import { editionStore, decode } from "./review/edition-store.ts";
+
+export interface OutboundRequest {
+  channel: string;
+  request: unknown;
+  signal?: AbortSignal;
+}
+export interface OutboundScope {
+  matter: string;
+  version: string;
+  recipient: string;
+  task: string;
+  rules: string;
+  threadId: string;
+  /** Must check the active matter, endpoint/model, task, revision and revocation.
+   * A session lives only in the trusted host process. Never populate this policy
+   * with a request, a model response or model-supplied settings. */
+  isCurrent: () => boolean;
+  required: readonly string[];
+  tools?: readonly { tool: string; field: string; value: string }[];
+  constants?: readonly string[]; // exact, authored protocol & template literals
+  reviewed?: readonly { original: string; copy: string }[];
+  images?: readonly { original: Uint8Array; copy: Uint8Array }[];
+}
+const protocol = new Set(
+  "role system developer user assistant tool toolResult toolCall toolUse stop text image image_url input_text input_image output_text function object string number integer boolean array null json_schema web_search web_search_call.action.sources image/png image/jpeg openai-completions openai-responses anthropic-messages google-generative-ai openai-codex-responses juscite-pi auto required none".split(
+    " ",
+  ),
+);
+const fields = new Set(
+  "context messages sessionId responseSchema role content data text toolsAdded tools type name description parameters properties path required additionalProperties strict schema timestamp id arguments toolName toolCallId stopReason usage input output totalTokens cacheRead cacheWrite model provider api isError mimeType image_url url tool_calls tool_call_id function stream stream_options include_usage store max_completion_tokens max_tokens max_output_tokens response_format json_schema prompt_cache_key include questions instructions choices value query documents top_n temperature tool_choice input_schema items enum additionalProperties format title default anyOf oneOf minItems maxItems parallel_tool_calls reasoning effort summary metadata headers user".split(
+    " ",
+  ),
+);
+const aliases = new Set(["id", "sessionId", "toolCallId", "tool_call_id", "prompt_cache_key"]);
+const numbers = new Set([
+  "max_completion_tokens",
+  "max_tokens",
+  "max_output_tokens",
+  "top_n",
+  "temperature",
+  "minItems",
+  "maxItems",
+]);
+const channels = new Set(["pi", "pi-payload", "decision", "rerank", "vision"]);
+const omit = new Set([
+  "headers",
+  "metadata",
+  "user",
+  "baggage",
+  "tracestate",
+  "traceparent",
+  "stack",
+  "telemetry",
+  "usage",
+  "identity",
+]);
+const token = () => randomBytes(16).toString("hex");
+const stop = (reason: string): never => {
+  throw new Error("outbound_" + reason);
+};
+
+// Closed language of case-independent operations. Never admit a substring,
+// suffix, path or arbitrary named entity merely because a verb matched.
+const instruction =
+  /^(?:继续|(?:请)?(?:按(?:日期|时间顺序)(?:梳理|排列|列成表格)|(?:把(?:上一条|这段|上文))?(?:压缩到(?:[一二三五十百]{1,4}|[1-9]\d{0,2})字|改成(?:表格|正式的律师函)|列成表格)|(?:付款|签订|交付)日期是哪天|只列(?:违约责任|付款条款|争议焦点)|给出对应页码|比较两版(?:付款|违约|管辖)条款|从(?:被告|原告)的角度改写|列出还缺哪些证据|总结(?:上文|要点)|重新生成|再简短一点|翻译成(?:中文|英文)))[。？?！!]?$/u;
+function cleanFacts(original: string, copy: string, terms: string[]) {
+  if (remainingLiterals(copy, terms)) stop("required_remaining");
+  if (
+    /(?:1[3-9]\d{9}|[\w.+-]+@[\w.-]+\.\w+|[A-Za-z]:[\\/]|(?:file|https?):\/\/|\/(?:Users|home|tmp|workspace)\/|(?:cookie|bearer|authorization)\s*[:= ]|\d{17}[\dXx])/i.test(
+      literalKey(copy),
+    )
+  )
+    stop("sensitive_remaining");
+  if (verifyUtilityConservation(original, copy).utility !== "pass") stop("fact_changed");
+}
+
+export function createOutboundSession(scope: OutboundScope) {
+  const { matter, version, recipient, task, rules, threadId, isCurrent } = scope;
+  if (
+    ![matter, version, recipient, task, rules, threadId].every(
+      (s) => typeof s === "string" && s.trim().length,
+    ) ||
+    typeof isCurrent !== "function"
+  )
+    stop("missing_scope");
+  const known = new Map<string, string>(),
+    reverse = new Map<string, string>(),
+    ids = new Map<string, string>();
+  const paths = new Map<string, string>();
+  const approved = new Map<string, string>(),
+    safe = new Set<string>(),
+    pictures = new Map<string, string>();
+  const constants = new Set(scope.constants);
+  const terms = [...new Set([...scope.required, threadId, ...(scope.tools ?? []).map((t) => t.value)])].filter(
+    (s) => literalKey(s),
+  );
+  let revoked = false;
+  function revoke() {
+    revoked = true;
+    for (const m of [known, reverse, approved, safe, pictures, paths, ids, constants]) m.clear();
+    terms.length = 0;
+  }
+  function current() {
+    if (!revoked) {
+      try {
+        if (isCurrent() === true) return;
+      } catch {}
+      revoke();
+    }
+    stop("stale");
+  }
+  current();
+  for (const item of scope.tools ?? []) {
+    if (!item.tool || !item.field || !item.value) stop("invalid_tool");
+    const ref = "file_" + token();
+    const key = literalKey(item.value);
+    if (known.has(key)) stop("ambiguous_tool");
+    known.set(key, ref);
+    paths.set(item.value, ref);
+    reverse.set(JSON.stringify([item.tool, item.field, ref]), item.value);
+    constants.add(item.tool);
+    constants.add(item.field);
+  }
+  for (const t of terms) {
+    const k = literalKey(t);
+    if (!known.has(k)) known.set(k, "〔对象" + token().slice(0, 16) + "〕");
+  }
+  function redact(text: string) {
+    let at = 0,
+      out = "";
+    for (const hit of findProtectedLiterals(text, terms)) {
+      out +=
+        text.slice(at, hit.start) + (known.get(literalKey(text.slice(hit.start, hit.end))) ?? "〔已遮盖〕");
+      at = hit.end;
+    }
+    return out + text.slice(at);
+  }
+  function admit(original: string, candidate: string) {
+    const value = redact(candidate);
+    cleanFacts(original, value, terms);
+    if (approved.has(original) && approved.get(original) !== value) stop("ambiguous_copy");
+    approved.set(original, value);
+    safe.add(value);
+  }
+  for (const { original, copy } of scope.reviewed ?? []) admit(original, copy);
+  for (const value of constants) admit(value, value);
+  for (const { original, copy } of scope.images ?? []) {
+    const src = Buffer.from(original).toString("base64"),
+      dst = Buffer.from(copy).toString("base64");
+    if (!src || src === dst || !dst.startsWith("iVBORw0KGgo") || pictures.has(src)) stop("image_mismatch");
+    pictures.set(src, dst);
+    pictures.set(dst, dst);
+  }
+  function resolveTool(input: { threadId: string; tool: string; args: Record<string, unknown> }) {
+    current();
+    if (input.threadId !== threadId || !Object.keys(input.args).length) stop("tool_scope");
+    const result: Record<string, string> = Object.create(null);
+    for (const [field, alias] of Object.entries(input.args)) {
+      const value = typeof alias === "string" && reverse.get(JSON.stringify([input.tool, field, alias]));
+      if (!value) return stop("tool_reference");
+      result[field] = value;
+    }
+    return result;
+  }
+  async function prepareOutbound({ channel, request, signal }: OutboundRequest): Promise<unknown> {
+    signal?.throwIfAborted();
+    current();
+    if (!channels.has(channel) || !request || typeof request !== "object" || Array.isArray(request))
+      stop("channel");
+    const parts: string[] = [];
+    function walk(value: unknown, key: string, depth: number): unknown {
+      if (depth > 48) stop("shape");
+      if (value === null || typeof value === "boolean") return value;
+      if (key === "timestamp" && typeof value === "number") return 0;
+      if (typeof value === "number" && Number.isFinite(value) && numbers.has(key)) return value;
+      if (Array.isArray(value)) return value.map((v) => walk(v, key, depth + 1));
+      if (value && typeof value === "object") {
+        const out: Record<string, unknown> = Object.create(null);
+        for (const [field, item] of Object.entries(value)) {
+          if (omit.has(field)) continue;
+          if (
+            (!fields.has(field) && !constants.has(field)) ||
+            remainingLiterals(field, terms) ||
+            ["__proto__", "prototype", "constructor"].includes(field)
+          )
+            stop("unknown_field");
+          out[field] = walk(item, field, depth + 1);
+        }
+        if (out.type === "image" && out.data) out.mimeType = "image/png";
+        return out;
+      }
+      if (typeof value !== "string") return stop("unreviewed_value");
+      if (aliases.has(key)) {
+        if (!value) stop("invalid_id");
+        if (ids.has(value)) return ids.get(value);
+        const alias = "ref_" + token();
+        ids.set(value, alias);
+        ids.set(alias, alias);
+        return alias;
+      }
+      if (key === "arguments") {
+        let args: unknown;
+        try {
+          args = JSON.parse(value);
+        } catch {
+          return stop("tool_arguments");
+        }
+        return JSON.stringify(walk(args, key, depth + 1));
+      }
+      if (key === "data" || key === "url" || key === "image_url") {
+        const raw =
+          key === "data" ? value : value.match(/^data:image\/(?:png|jpeg);base64,([a-zA-Z0-9+/=]+)$/)?.[1];
+        const image = raw && pictures.get(raw);
+        if (!image) return stop("image_review");
+        return key === "data" ? image : "data:image/png;base64," + image;
+      }
+      const mapped = key === "path" ? paths.get(value) : undefined;
+      if (key === "path" && !mapped && !safe.has(value)) stop("tool_reference");
+      let output = mapped ?? approved.get(value);
+      if (output === undefined) {
+        if (!value || safe.has(value) || protocol.has(value)) output = value;
+        else if (instruction.test(value.trim()) || known.has(literalKey(value))) output = redact(value);
+        else {
+          const hits = findProtectedLiterals(value, terms);
+          if (hits.length !== 1) return stop("review_new_text");
+          const { start, end } = hits[0]!;
+          const form = literalKey(value.slice(0, start) + "□" + value.slice(end));
+          if (
+            !/^(?:这笔款是付给□的|按时间顺序列成表格,抬头写□|列出□的(?:付款|交付|违约)记录|查看□)[。?？]?$/.test(
+              form,
+            )
+          )
+            return stop("review_new_text");
+          output = redact(value);
+        }
+        if (!protocol.has(value) && !safe.has(value)) cleanFacts(value, output, terms);
+        if (output !== value) safe.add(output);
+      }
+      if (mapped) safe.add(mapped);
+      if (
+        !protocol.has(output) ||
+        ["content", "text", "description", "instructions", "value", "input", "query", "documents"].includes(key)
+      )
+        parts.push(output);
+      return output;
+    }
+    const copy = walk(request, "", 0);
+    // Recheck joins, including terms split between an argument and a tool result.
+    if (remainingLiterals(parts.join(""), terms)) stop("joined_residual");
+    signal?.throwIfAborted();
+    current();
+    return copy;
+  }
+  return { prepareOutbound, resolveTool, revoke };
+}
+
+// Studio bridge for active, signed text and PNG copies. The local record binds
+// original, output, rules and audience. Provider, purpose and active source
+// generation still have to be authorized by Juscite at the moment of sending.
+export function createStudioOutboundSession(
+  vaultRoot: string,
+  editionId: string,
+  scope: Omit<OutboundScope, "version" | "reviewed" | "images">,
+) {
+  if (!uuid.test(editionId)) stop("edition");
+  const store = editionStore(vaultRoot);
+  const job = store.load().get(editionId);
+  if (!job || job.legacy || job.archivedId || job.retired || job.hidden || job.recipient !== "AI")
+    return stop("edition");
+  const text = plain.has(job.ext);
+  if (!text && ![".jpg", ".jpeg", ".png"].includes(job.ext)) return stop("unsupported_edition");
+  const { input, output } = store.verified(job);
+  const original = text ? decode(input) : input;
+  const copy = text ? new TextDecoder("utf8", { fatal: true, ignoreBOM: true }).decode(output) : output;
+  const paths = [
+    store.checked(job.id, "item.json"),
+    store.source(job),
+    store.result(job),
+    approvalPath(vaultRoot, job.id, original, copy),
+  ];
+  const stamp = () =>
+    paths
+      .map((p) => {
+        const s = statSync(p, { bigint: true });
+        return [s.dev, s.ino, s.size, s.mtimeNs, s.ctimeNs].join("/");
+      })
+      .join("|");
+  const initial = stamp();
+  return createOutboundSession({
+    ...scope,
+    version: job.id,
+    required: [...scope.required, ...job.terms],
+    reviewed: typeof original === "string" && typeof copy === "string" ? [{ original, copy }] : [],
+    images: typeof original !== "string" && typeof copy !== "string" ? [{ original, copy }] : [],
+    isCurrent: () =>
+      scope.isCurrent() &&
+      !existsSync(store.checked(job.id, "hidden")) &&
+      !existsSync(store.checked(job.id, "retired")) &&
+      stamp() === initial,
+  });
+}

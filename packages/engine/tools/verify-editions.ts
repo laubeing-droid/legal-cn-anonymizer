@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createRequire } from "node:module";
 import { startStudio } from "../dist/review/studio.js";
+import { followup } from "./trial-outbound.ts";
 
 const root = mkdtempSync(join(tmpdir(), "lca-editions-"));
 const cli = resolve("dist/cli/lca.js");
@@ -127,6 +128,7 @@ try {
   await page.keyboard.press("Enter");
   await sign("AI");
   const first = await signedText("AI");
+  const mustBeRevoked = await followup(one,fixture,first);
   assert.ok((await get(row("AI"), "取回原件")).bytes.equals(Buffer.from(fixture)));
   stage = "restore own";
   await row("AI").getByText("还原代号").click();
@@ -209,6 +211,7 @@ try {
   await page.click("#newEdition");
   await sign("AI");
   assert.equal(await page.locator(".retired").count(), 3);
+  await mustBeRevoked();
   assert.ok((await get(row("AI"), "下载副本")).bytes.toString().includes("48000"));
   stage = "distinct case and mismatched copy";
   await page.locator("#terms").fill("维度智能");

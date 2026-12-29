@@ -1,0 +1,95 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createOutboundSession, type OutboundScope } from "../src/outbound.ts";
+import { remainingLiterals } from "../src/verify/literals.ts";
+const dir = "/tmp/合成测试事项/收据.png";
+const setup: OutboundScope = {
+  matter: "A",
+  version: "1",
+  rules: "A1",
+  recipient: "local synthetic",
+  task: "answer",
+  threadId: "local-thread",
+  isCurrent: () => true,
+  required: ["维度智能"],
+  tools: [{ tool: "read", field: "path", value: dir }],
+  reviewed: [
+    { original: "维度", copy: "维度" },
+    { original: "智能", copy: "智能" },
+  ],
+};
+const request = (content: string) => ({ channel: "pi", request: { messages: [{ role: "user", content }] } });
+test("Known instructions, spaced variants, joined messages and unrelated new text are treated separately", async () => {
+  const { prepareOutbound } = createOutboundSession(setup);
+  const rows = [];
+  for (const variant of ["维度智能", "维度 智能", "维度\n智能", "维\u200b度智 能"]) {
+    const out = (await prepareOutbound(request("这笔款是付给" + variant + "的。"))) as any;
+    assert.ok(!remainingLiterals(out.messages[0].content, setup.required));
+    rows.push(out.messages[0].content);
+  }
+  assert.equal(new Set(rows).size, 1);
+  await assert.rejects(
+    prepareOutbound({ channel: "pi", request: { messages: [{ content: "维度" }, { content: "智能" }] } }),
+    /joined_residual/,
+  );
+  await assert.rejects(prepareOutbound(request("继续。附注未核。")), /review_new_text/);
+  await assert.rejects(
+    prepareOutbound({ channel: "vision", request: { image_url: { url: "https://example.invalid" } } }),
+    /image_review/,
+  );
+  await assert.rejects(
+    prepareOutbound({ channel: "pi", request: { text: "继续", privateId: "other" } }),
+    /unknown_field/,
+  );
+  await assert.rejects(prepareOutbound({ channel: "pi", request: { value: 13812345678 } }), /unreviewed/);
+  await assert.rejects(prepareOutbound({ channel: "pi", request: { data: "invalid" } }), /image_review/);
+  const after = (await prepareOutbound(request("继续。"))) as any;
+  assert.equal(after.messages[0].content, "继续。");
+});
+test("Local path references are exact, private to live editions and unusable across tools", async () => {
+  let current = true;
+  const s = createOutboundSession({ ...setup, isCurrent: () => current });
+  const body = {
+    sessionId: setup.threadId,
+    headers: { authorization: "private" },
+    metadata: { user: "private" },
+    tool_calls: [{ id: "call-id", function: { name: "read", arguments: JSON.stringify({ path: dir }) } }],
+    tool_call_id: "call-id",
+  };
+  const send = () => s.prepareOutbound({ channel: "pi-payload", request: body }) as Promise<any>;
+  const [a, b] = await Promise.all([send(), send()]);
+  assert.deepEqual(a, b);
+  assert.equal(a.tool_calls[0].id, a.tool_call_id);
+  assert.ok(!JSON.stringify(a).includes(dir) && !JSON.stringify(a).includes("private"));
+  const resolve = {
+    tool: "read",
+    threadId: setup.threadId,
+    args: JSON.parse(a.tool_calls[0].function.arguments),
+  };
+  assert.equal(s.resolveTool(resolve).path, dir);
+  assert.throws(() => s.resolveTool({ ...resolve, tool: "write" }), /tool_reference/);
+  assert.throws(() => s.resolveTool({ ...resolve, threadId: "other" }), /tool_scope/);
+  await assert.rejects(
+    s.prepareOutbound({ channel: "pi", request: { path: dir.replace("事项", "事 项") } }),
+    /tool_reference/,
+  );
+  for (const changed of [
+    { matter: "B" },
+    { version: "2" },
+    { recipient: "other" },
+    { rules: "A2" },
+    { task: "other" },
+  ]) {
+    const other = createOutboundSession({ ...setup, ...changed });
+    assert.throws(() => other.resolveTool(resolve), /tool_reference/);
+    const sent = (await other.prepareOutbound({ channel: "pi-payload", request: body })) as any;
+    assert.notEqual(sent.sessionId, a.sessionId);
+  }
+  await assert.rejects(s.prepareOutbound({ ...request("继续。"), signal: AbortSignal.abort() }), {
+    name: "AbortError",
+  });
+  current = false;
+  await assert.rejects(send(), /stale/);
+  current = true;
+  assert.throws(() => s.resolveTool(resolve), /stale/);
+});

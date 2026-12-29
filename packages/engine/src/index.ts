@@ -537,3 +537,8 @@ export {
 } from "./identity.ts";
 export type { IdentityTriple } from "./identity.ts";
 export { RuntimeDependencyError, loadOrt } from "./ner/inference.ts";
+
+export { createOutboundSession, createStudioOutboundSession } from "./outbound.ts";
+export type { OutboundScope, OutboundRequest } from "./outbound.ts";
+export { findProtectedLiterals, literalKey, literalPieces } from "./rules/literals.ts";
+export { remainingLiterals } from "./verify/literals.ts";
