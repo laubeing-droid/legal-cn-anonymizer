@@ -1,0 +1,198 @@
+{
+  "aiortc": "1.14.0",
+  "av": "16.1.0",
+  "labels": [
+    "接收成功",
+    "取消",
+    "完成",
+    "过期信息"
+  ],
+  "replay": [
+    {
+      "peer": "A",
+      "connection": 1,
+      "decodedFrames": 26,
+      "decodedAudioBlocks": 160,
+      "framesByPhrase": [
+        8,
+        0,
+        0,
+        0
+      ],
+      "peakBeforeAction": 0,
+      "phraseCorrelation": [
+        0.966,
+        0.452,
+        0.061,
+        0.096
+      ],
+      "raw20msMatches": [
+        31,
+        3,
+        1,
+        2
+      ],
+      "rejected": {
+        "video": {},
+        "audio": {}
+      }
+    },
+    {
+      "peer": "B",
+      "connection": 2,
+      "decodedFrames": 27,
+      "decodedAudioBlocks": 161,
+      "framesByPhrase": [
+        8,
+        8,
+        0,
+        0
+      ],
+      "peakBeforeAction": 22747,
+      "phraseCorrelation": [
+        0.966,
+        0.979,
+        0.185,
+        0.127
+      ],
+      "raw20msMatches": [
+        31,
+        22,
+        0,
+        0
+      ],
+      "rejected": {
+        "video": {},
+        "audio": {}
+      }
+    },
+    {
+      "peer": "B",
+      "connection": 3,
+      "decodedFrames": 26,
+      "decodedAudioBlocks": 160,
+      "framesByPhrase": [
+        0,
+        8,
+        8,
+        8
+      ],
+      "peakBeforeAction": 23450,
+      "phraseCorrelation": [
+        0.156,
+        0.979,
+        0.963,
+        0.96
+      ],
+      "raw20msMatches": [
+        1,
+        22,
+        24,
+        37
+      ],
+      "rejected": {
+        "video": {},
+        "audio": {}
+      }
+    }
+  ],
+  "bound": [
+    {
+      "peer": "A",
+      "connection": 1,
+      "decodedFrames": 26,
+      "decodedAudioBlocks": 160,
+      "framesByPhrase": [
+        8,
+        0,
+        0,
+        0
+      ],
+      "peakBeforeAction": 0,
+      "phraseCorrelation": [
+        0.966,
+        0.452,
+        0.061,
+        0.096
+      ],
+      "raw20msMatches": [
+        31,
+        3,
+        1,
+        2
+      ],
+      "rejected": {
+        "video": {},
+        "audio": {}
+      }
+    },
+    {
+      "peer": "B",
+      "connection": 2,
+      "decodedFrames": 26,
+      "decodedAudioBlocks": 160,
+      "framesByPhrase": [
+        0,
+        8,
+        0,
+        0
+      ],
+      "peakBeforeAction": 0,
+      "phraseCorrelation": [
+        0.405,
+        0.979,
+        0.185,
+        0.087
+      ],
+      "raw20msMatches": [
+        3,
+        22,
+        0,
+        0
+      ],
+      "rejected": {
+        "video": {
+          "oldConnection": 8
+        },
+        "audio": {
+          "oldConnection": 50
+        }
+      }
+    },
+    {
+      "peer": "B",
+      "connection": 3,
+      "decodedFrames": 26,
+      "decodedAudioBlocks": 160,
+      "framesByPhrase": [
+        0,
+        0,
+        8,
+        0
+      ],
+      "peakBeforeAction": 0,
+      "phraseCorrelation": [
+        0.169,
+        0.207,
+        0.963,
+        0.113
+      ],
+      "raw20msMatches": [
+        0,
+        0,
+        24,
+        1
+      ],
+      "rejected": {
+        "video": {
+          "oldConnection": 8,
+          "expired": 8
+        },
+        "audio": {
+          "oldConnection": 50,
+          "expired": 50
+        }
+      }
+    }
+  ]
+}

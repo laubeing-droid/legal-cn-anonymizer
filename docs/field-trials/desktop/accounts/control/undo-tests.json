@@ -1,0 +1,38 @@
+{
+ "baseline": {
+  "tests": 3,
+  "pass": 0,
+  "fail": 3,
+  "cancelled": 0,
+  "skipped": 0,
+  "todo": 0,
+  "missingModules": 0
+ },
+ "after": {
+  "tests": 3,
+  "pass": 3,
+  "fail": 0,
+  "cancelled": 0,
+  "skipped": 0,
+  "todo": 0,
+  "missingModules": 0
+ },
+ "regression": {
+  "tests": 31,
+  "pass": 29,
+  "fail": 2,
+  "cancelled": 0,
+  "skipped": 0,
+  "todo": 0,
+  "missingModules": 2
+ },
+ "dependent": {
+  "tests": 21,
+  "pass": 21,
+  "fail": 0,
+  "cancelled": 0,
+  "skipped": 0,
+  "todo": 0,
+  "missingModules": 0
+ }
+}
