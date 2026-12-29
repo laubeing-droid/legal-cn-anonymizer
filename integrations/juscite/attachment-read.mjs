@@ -46,7 +46,7 @@ export function createAttachmentReadSession(
     original,
     copy,
     question,
-    prompts,
+    prompts = [],
     resolution,
     withAttachmentInjection,
     attachmentContextInstruction,
@@ -92,11 +92,27 @@ export function createAttachmentReadSession(
   );
   // Juscite appends a document map on first use, a different indexed
   // summary on subsequent turns. Only admit these two exact templates.
-  const injections = new Map();
+  const suffixes = new Set();
   for (const extractionReused of [false, true]) {
     const variant = { ...resolution, documentMaps: [{ ...resolution.documentMaps[0], extractionReused }] };
     variant.instructionText = attachmentContextInstruction(variant);
-    for (const q of [question, ...prompts]) injections.set(withAttachmentInjection(q, variant), q);
+    const suffix = withAttachmentInjection('', variant);
+    if (!suffix || withAttachmentInjection(question, variant) !== question + suffix)
+      deny('attachment_template');
+    suffixes.add(suffix);
+  }
+  // Strip exactly one complete host appendix, never its unknown prefix.
+  // The question, including any new follow-up, still goes through the
+  // normal instruction and required-literal checks below.
+  function withoutAppendix(text) {
+    if (typeof text !== 'string') return text;
+    for (const suffix of suffixes) {
+      if (!text.endsWith(suffix)) continue;
+      const prefix = text.slice(0, -suffix.length);
+      if (!prefix.trim()) deny('attachment_template');
+      return prefix;
+    }
+    return text;
   }
   const session = createOutboundSession({
     ...scope,
@@ -117,11 +133,11 @@ export function createAttachmentReadSession(
       if (m.role === 'user') {
         next.content = Array.isArray(m.content)
           ? m.content.map((part) =>
-              part.type === 'text' && injections.has(part.text)
-                ? { ...part, text: injections.get(part.text) }
+              part.type === 'text'
+                ? { ...part, text: withoutAppendix(part.text) }
                 : part,
             )
-          : (injections.get(m.content) ?? m.content);
+          : withoutAppendix(m.content);
       }
       if (m.role === 'assistant' && Array.isArray(m.content)) {
         for (const part of m.content)

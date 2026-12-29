@@ -146,3 +146,19 @@ node --test --test-force-exit --test-concurrency=1 --test-name-pattern='secret h
 - 由本机在原有权限下调用 `FileAttachmentStore.resolveContent` 和 `resolveTurnAttachments`。传入已核原件摘要、相符的完整提取文本、准许该接收方取得的副本及核准问句。模板函数和输出长度处理函数直接取自同一版 runtime。文件名、目录、附件 ID 和本机工具详情留在本机。
 - `isCurrent` 要同时确认授权、所选版本和原件仍有效。工具执行和最终请求都检查。真实版本更新或撤销时废止绑定，不能给下一事项复用。试验脚本串行控制授权，并且每次重读小夹具比对摘要。正式宿主应使用不可变版本和现有的失效通知，勿照搬试验用临时文件作为授权来源。
 - 这个会话只向模型声明上述读取工具。其他工具、无法证明完整的提取、无法匹配的结果或额外材料需按各自任务重新处理。常规任务仍用原有会话。不能将模型传回的文字或引用直接登记成可信常量。
+
+### 附件连续追问与拒绝后继续
+
+用本目录新版 outbound.patch 套用到干净的 e02b580，按[附件接驳实测](../../docs/field-trials/host/README.md#模型要求读取本机附件)设置 LCA_HOST 和 LCA。运行以下命令，不连接真实提供方。
+
+```bash
+LCA_TRIAL_LONG=1 node "$LCA/integrations/juscite/tool-trial.mjs"
+```
+
+[第一次失败](../../docs/field-trials/desktop/turns/host-before.json) · [修正后 14 次实收](../../docs/field-trials/desktop/turns/host-long.json) · [短 Word](../../docs/field-trials/desktop/turns/host-docx.json) · [TXT](../../docs/field-trials/desktop/turns/host-text.json) · [同名改稿](../../docs/field-trials/desktop/turns/host-swap.json)
+
+初版把允许的问句与宿主附加的材料清单整体比对，未预填的追问会失败。现在只剥离本次所选原件的完整清单后缀，包括该版宿主首次提取和再次引用的两种模板。其余问句须单独通过正常检查。不得把用户输入追加到受信常量或 prompts。
+
+7,230 字合成 Word 已有本机核准副本。起始两次请求完成附件调用，随后十轮普通追问各一次请求，未另行登记这些问题。下一条未经复核的别案问题被拒，查询本机原会话仍看得到原句。再问一句成功到达，收件端未见被拒原句。跨线程与撤销各零次请求。另一次允许的请求收到无效附件代号，本机拒绝调用。回环 HTTP 记录 14 份正文共 209,583 字节，包含反例的那一次请求。仍重复传输已核历史，模型用量并未随本地检查一起减少。
+
+只改数据库回放时，Pi 仍保留失败请求。现在遇到 outbound_review_new_text 时让该线程下次重建模型上下文。仅外发投影排除该错误码、状态失败、恰好仅有一条用户问题和一条错误的回合。含工具操作、答复、其他错误或额外事件时不丢弃，仍须核准。没有删改本机记录。宿主合入时同时更新补丁和附件适配器。这个试验覆盖已核单附件、已知指令和固定合成回复，不代表自由对话或所有工具已接通。

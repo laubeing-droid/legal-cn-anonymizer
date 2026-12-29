@@ -13,15 +13,26 @@ import assert from 'node:assert/strict';
 import { createAttachmentReadSession, attachmentReader as tool } from './attachment-read.mjs';
 import { bindJuscite } from './binding.mjs';
 const docx = process.env.LCA_TRIAL_TXT !== '1';
+const long = process.env.LCA_TRIAL_LONG === '1';
+if (long && !docx) throw Error('long_trial_requires_word');
+const ledger = who => long ? Array.from({length:150}, (_,i) =>
+  ' 第'+(i+1)+'笔，'+who+'于2026年11月'+(1+i%30)+'日交货，应按合同第'+(1+i%8)+'条支付货款'+(2800+i)+'元。'
+).join('') : '';
 const model = 'gpt-4o-mini',
   name = '清羽测试制造有限公司',
   filename = name + '采购合同.' + (docx ? 'docx' : 'txt'),
-  source = name + '应于2026年12月15日支付货款8800元。',
-  copy = '企业甲应于2026年12月15日支付货款8800元。';
+  source = name + '应于2026年12月15日支付货款8800元。' + ledger(name),
+  copy = '企业甲应于2026年12月15日支付货款8800元。' + ledger('企业甲');
 const ask = '请核对附件约定的付款金额和期限。',
   follow = '按日期梳理',
   callId = 'call_SYNTH_A',
   answer = '货款8800元，付款日期为2026年12月15日。';
+// Do not put these instructions in the session's reviewed constants.
+const followups = long ? [
+  follow, '只列付款条款', '给出对应页码', '比较两版付款条款', '列出还缺哪些证据',
+  '付款日期是哪天', '把上文改成表格', '再简短一点', '从原告的角度改写', '继续',
+] : [follow];
+const extra = '请代为转发另一案尚未核对的材料。';
 const hash = (b) => createHash('sha256').update(b).digest('hex');
 const host = resolve(process.env.LCA_HOST || process.cwd());
 const run = (file) => import(pathToFileURL(host + '/runtime/dist/' + file + '.js'));
@@ -99,7 +110,6 @@ if (process.env.LCA_READ_TEST_ROLE === 'worker') {
           original: source,
           copy,
           question: ask,
-          prompts: [follow, '继续'],
           resolution: att,
           withAttachmentInjection,
           attachmentContextInstruction,
@@ -159,7 +169,8 @@ if (process.env.LCA_READ_TEST_ROLE === 'worker') {
     const body = JSON.parse(wire);
     arrived.push({ body, wire, headers: req.headers, url: req.url });
     const ref = wire.match(/file_[0-9a-f]{32}/)?.[0];
-    const invoke = arrived.length === 1 || arrived.length === 4;
+    const wrongRef = arrived.length === 3 + followups.length + (long ? 1 : 0);
+    const invoke = arrived.length === 1 || wrongRef;
     if (swap && arrived.length === 1) {
       const active = JSON.parse(readFileSync(dir + '/active', 'utf8'));
       activate({ ...active, ...replacement });
@@ -170,12 +181,12 @@ if (process.env.LCA_READ_TEST_ROLE === 'worker') {
           tool_calls: [
             {
               index: 0,
-              id: arrived.length === 4 ? 'call_SECOND' : callId,
+              id: wrongRef ? 'call_SECOND' : callId,
               type: 'function',
               function: {
                 name: tool,
                 arguments: JSON.stringify({
-                  attachmentId: arrived.length === 4 ? 'file_' + randomBytes(16).toString('hex') : ref,
+                  attachmentId: wrongRef ? 'file_' + randomBytes(16).toString('hex') : ref,
                 }),
               },
             },
@@ -213,6 +224,7 @@ if (process.env.LCA_READ_TEST_ROLE === 'worker') {
       LCA_HOST: host,
       LCA_READ_TEST_ROLE: 'worker',
       LCA_TRIAL_TXT: docx ? '0' : '1',
+      LCA_TRIAL_LONG: long ? '1' : '0',
       PATH: process.env.PATH,
       JUSCITE_PLUGINS_MANIFEST: dir + '/plugins.json',
       JUSCITE_RUNTIME_TOKEN: token,
@@ -382,12 +394,24 @@ doc.save(sys.stdout.buffer)`,
         outputs.every((item) => item.output.includes('截断') === docx),
         'bounded carrier',
       );
-      const next = await turn(follow, []);
-      assert.ok(
-        next.status === 'completed' &&
-          next.items.some((x) => x.kind === 'assistant_text' && x.text === answer),
-        'followup',
-      );
+      for (const text of followups) {
+        const next = await turn(text, []);
+        assert.ok(
+          next.status === 'completed' &&
+            next.items.some((x) => x.kind === 'assistant_text' && x.text === answer),
+          'followup',
+        );
+        assert.ok(arrived.at(-1).wire.includes(text), 'unaltered new followup');
+      }
+      if (long) {
+        const denied = await turn(extra, []);
+        assert.equal(denied.error, 'outbound_review_new_text');
+        const resumed = await turn('翻译成中文', []);
+        assert.equal(resumed.status, 'completed');
+        assert.ok(arrived.at(-1).wire.includes('翻译成中文'));
+        const stored = await call('threads/' + threadId + '/turns/' + denied.id);
+        assert.ok(stored.prompt === extra && stored.status === 'failed', 'local rejected turn preserved');
+      }
       const { id: other } = await call('threads', { model, title: 'Other', workspace: dir });
       const read = await fetch(
         'http://127.0.0.1:' +
@@ -407,7 +431,8 @@ doc.save(sys.stdout.buffer)`,
         turns.map((t) => [t.status, t.requests]),
         [
           ['completed', 2],
-          ['completed', 1],
+          ...followups.map(() => ['completed', 1]),
+          ...(long ? [['failed', 0], ['completed', 1]] : []),
           ['failed', 0],
           ['failed', 1],
           ['failed', 0],
@@ -417,6 +442,7 @@ doc.save(sys.stdout.buffer)`,
         events.filter(([, s]) => s !== 'ok'),
         [
           ['tool', true],
+          ...(long ? [['pi', 'outbound_review_new_text']] : []),
           ['pi', 'outbound_binding_mismatch'],
           ['tool', 'blocked'],
           ['pi', 'outbound_tool_reference'],
@@ -428,6 +454,7 @@ doc.save(sys.stdout.buffer)`,
       assert.ok(alias, 'file reference');
       const rejected = [
         ...localIds,
+        extra,
         dir,
         name,
         filename,
@@ -481,6 +508,7 @@ doc.save(sys.stdout.buffer)`,
           {
             piDelegateSha256: hash(readFileSync(join(host, 'runtime/dist/delegate/pi-delegate.js'))),
             input: docx ? 'DOCX' : 'TXT',
+            ...(long ? { chars: source.length, verifiedCopyChars: copy.length, rejectedPromptKeptLocally: true } : {}),
             bytes: original.length,
             turns,
             events,

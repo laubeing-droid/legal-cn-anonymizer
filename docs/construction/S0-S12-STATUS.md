@@ -1,5 +1,7 @@
 # S0–S12 construction status
 
+[附件十轮追问和拒绝后继续](../field-trials/desktop/turns/host-long.json) · 隔离宿主 e02b580 已跑通本机收件。对未核新问题拒绝发出，保留本机记录。补丁未合入宿主。
+
 [签署重试与重复提交](../../packages/engine/test/visual-apply-concurrency.test.ts) · 云机复现并修复重复签署错误解锁。换页先生成下一张预览。核对 [75,114 组印章轮廓](../field-trials/desktop/turns/seal-check.mjs) 与[多轮长文实收](../field-trials/desktop/turns/follow.mjs)。
 
 [ceff4393 Windows 内部候选、扫描实物和十二票](../field-trials/desktop/scan/README.md) · 云端私有回归 745/745，托管回归各缺两项。[Windows 扫描验证](https://github.com/laubeing-droid/legal-cn-anonymizer/actions/runs/52608379531) · 同源重建的 Windows 包中，三页签署副本与云机下载的 PDF 逐字节一致，接线包复验 25 次 OCR 回环请求。

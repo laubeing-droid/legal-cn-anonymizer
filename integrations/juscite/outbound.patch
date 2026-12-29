@@ -49,7 +49,7 @@ index dd762e0..5b4e037 100644
 -main();
 +if (import.meta.main) startReviewedRuntime();
 diff --git a/runtime/src/delegate/pi-delegate.ts b/runtime/src/delegate/pi-delegate.ts
-index 08702dc..5faf2a1 100644
+index 08702dc..895b9c2 100644
 --- a/runtime/src/delegate/pi-delegate.ts
 +++ b/runtime/src/delegate/pi-delegate.ts
 @@ -73,3 +73,3 @@ export class PiDelegate implements TurnDelegate {
@@ -94,6 +94,16 @@ index 08702dc..5faf2a1 100644
 +    }
 +    const images = pending.filter((img) => current?.includes(img.id) || !history.has(img.dataBase64)).map((img) => ({ type: 'image' as const, mimeType: img.mimeType, data: img.dataBase64 }));
      const abortSettle = new Promise<void>((r) => { if (input.signal.aborted) r(); else input.signal.addEventListener('abort', () => r(), { once: true }); });
+@@ -220,2 +237,9 @@ export class PiDelegate implements TurnDelegate {
+       if (final?.stopReason === 'error') throw new Error(final.errorMessage || 'model request failed (stopReason=error)');
++    } catch (error) {
++      // A rejected prompt is still present in Pi's in-memory transcript.
++      // On the next turn rebuild from the host store, including all effects.
++      if (this.opts.resolveOutbound && this.store && error instanceof Error
++          && error.message === 'outbound_review_new_text'
++          && this.agents.get(input.threadId)?.agent === agent) this.agents.delete(input.threadId);
++      throw error;
+     } finally {
 diff --git a/runtime/src/delegate/pi/live-turn.ts b/runtime/src/delegate/pi/live-turn.ts
 index 15552a6..ef1d270 100644
 --- a/runtime/src/delegate/pi/live-turn.ts
@@ -281,30 +291,52 @@ index 0000000..b41ec9d
 +  return { ...copy, options: optionsForSdk, seal };
 +}
 diff --git a/runtime/src/delegate/pi/projection-text.ts b/runtime/src/delegate/pi/projection-text.ts
-index 52a8e3a..173ba16 100644
+index 52a8e3a..1a2cfc5 100644
 --- a/runtime/src/delegate/pi/projection-text.ts
 +++ b/runtime/src/delegate/pi/projection-text.ts
 @@ -1 +1,2 @@
 +import { boundPrepare, checked, type ResolveOutbound } from './outbound.js';
  /**
-@@ -52,3 +53,3 @@ export function projectThreadMessagesImpl(
+@@ -18,3 +19,3 @@ import { PIPELINE_STAGE_LABELS, piApiForEndpointFormat, type DecisionProfile, ty
+
+-export function committedThreadItemsOf(store: Store | undefined, threadId: string, excludeTurnId?: string): TurnItem[] {
++export function committedThreadItemsOf(store: Store | undefined, threadId: string, excludeTurnId?: string, externalCopy = false): TurnItem[] {
+   if (!store) return [];
+@@ -22,3 +23,10 @@ export function committedThreadItemsOf(store: Store | undefined, threadId: strin
+     .filter((t) => t.status !== 'queued' && t.status !== 'running' && t.id !== excludeTurnId)
+-    .flatMap((t) => store.listItemsOfTurn(t.id));
++    .flatMap((t) => {
++      const items = store.listItemsOfTurn(t.id);
++      // A rejected prompt must not be replayed with the next ordinary
++      // question. Keep local history and all turns with effects intact.
++      if (externalCopy && t.status === 'failed' && t.error === 'outbound_review_new_text'
++          && items.length === 2 && items[0].kind === 'user_message' && items[1].kind === 'error') return [];
++      return items;
++    });
+ }
+@@ -52,3 +60,3 @@ export function projectThreadMessagesImpl(
    store: Store | undefined, settings: PiModelSettings | undefined, providerId: string,
 -  systemGuidance: string[] | undefined, threadId: string, excludeTurnId?: string,
 +  systemGuidance: string[] | undefined, threadId: string, excludeTurnId?: string, externalCopy = false,
  ): AgentMessage[] {
-@@ -72,3 +73,5 @@ export function projectThreadMessagesImpl(
+@@ -58,3 +66,3 @@ export function projectThreadMessagesImpl(
+   const api = piApiForEndpointFormat(settings?.endpointFormat ?? 'chat_completions'), modelId = settings?.model ?? 'unknown';
+-  const items = committedThreadItemsOf(store, threadId, excludeTurnId);
++  const items = committedThreadItemsOf(store, threadId, excludeTurnId, externalCopy);
+   let lastCompIdx = -1;
+@@ -72,3 +80,5 @@ export function projectThreadMessagesImpl(
      if (item.kind === 'user_message') {
 -      const note = item.attachmentIds?.length ? `\n[附件引用: ${item.attachmentIds.join(', ')}]` : '';
 +      // Replaying a persisted thread must not append local IDs to a reviewed
 +      // message. The turn resolver still supplies the files for verification.
 +      const note = !externalCopy && item.attachmentIds?.length ? `\n[附件引用: ${item.attachmentIds.join(', ')}]` : '';
        out.push({ role: 'user', content: `${item.text ?? ''}${note}`, timestamp: tsOf(item.createdAt) } as AgentMessage);
-@@ -191,3 +194,3 @@ function decisionWireQuestion(raw: unknown, index: number): Record<string, unkno
+@@ -191,3 +201,3 @@ function decisionWireQuestion(raw: unknown, index: number): Record<string, unkno
  export async function executeClassificationImpl(
 -  input: DelegateTurnInput, profile: DecisionProfile | undefined, outboundGate: PiOutboundGate | undefined, decisionFetch?: typeof fetch,
 +  input: DelegateTurnInput, profile: DecisionProfile | undefined, outboundGate: PiOutboundGate | undefined, decisionFetch?: typeof fetch, resolve?: ResolveOutbound,
  ): Promise<void> {
-@@ -200,12 +203,17 @@ export async function executeClassificationImpl(
+@@ -200,12 +210,17 @@ export async function executeClassificationImpl(
    const model = { id: profile.model, name: profile.model, api: 'openai-decisions', provider: 'juscite-decision', baseUrl: profile.baseUrl, input: ['text'], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 200_000, type: 'classifier' as const } as unknown as ClassifierModel<ClassifierApi>;
 -  const fetchImpl: typeof fetch = decisionFetch ?? ((urlIn, init) => {
 -    try {
@@ -330,7 +362,7 @@ index 52a8e3a..173ba16 100644
 -    raw = await postClassifierRequest('Juscite Decision', url, model, { model: profile.model, input: c.input, questions: c.questions.map(decisionWireQuestion) }, { apiKey: profile.apiKey, signal: input.signal, fetch: fetchImpl }, [404, 405, 501]);
 +    raw = await postClassifierRequest('Juscite Decision', url, model, approved, { apiKey: profile.apiKey, signal: input.signal, fetch: fetchImpl }, [404, 405, 501]);
    } catch (err) {
-@@ -214,3 +222,3 @@ export async function executeClassificationImpl(
+@@ -214,3 +229,3 @@ export async function executeClassificationImpl(
      const code = [400, 404, 405, 422, 501].includes(status) || /Unsupported classifier API|unsupported|not supported/i.test(msg) ? 'decision_unsupported' : 'decision_failed';
 -    throw Object.assign(new Error(`${code}: ${msg.slice(0, 240)}`), { code, status });
 +    throw Object.assign(new Error(code), { code, status });
