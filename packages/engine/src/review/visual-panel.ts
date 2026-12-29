@@ -108,7 +108,7 @@ header h1{font-size:18px}
  <small id="hint"><span class="mask">橙框遮盖</span> · <span class="keep">绿框保留</span><br>同一区域有重叠时，以实际结果为准。</small></aside>
 </main>
 <div id="blockdetail" role="region" aria-label="复查疑点" hidden></div>
-<footer><div class="feedback"><p id="draft" role="status" hidden></p><p id="status" role="status">正在获取预览…</p></div><button id="retry" hidden>重新载入</button><button id="confirm" class="primary" title="确认本页（Ctrl + Enter）" disabled>确认本页</button></footer>
+<footer><div class="feedback"><p id="draft" role="status" hidden></p><p id="status" role="status">正在获取预览…</p></div><button id="retry" hidden>重新载入</button><button id="continue" class="primary" title="确认本页后查看下一待核页（Ctrl + Shift + Enter）" hidden disabled>确认并继续</button><button id="confirm" class="primary" title="确认本页（Ctrl + Enter）" disabled>确认本页</button></footer>
 <dialog id="question" aria-labelledby="askText">
  <p id="askText"></p>
  <div class="group"><button id="dismiss" autofocus>返回</button><button class="primary" id="accept">确认</button></div>
@@ -140,7 +140,7 @@ let finding=null;
 const current=()=>state.pages[page];
 const reviewing=()=>state&&['reviewing','detecting'].includes(state.phase);
 const blocking=p=>p.assessment&&BLOCKING.includes(p.assessment.state);
-const needsAction=p=>blocking(p)&&!p.boxes.some(b=>b.kind==='manual'&&b.decision==='mask');
+const needsAction=p=>!!p.uncoveredIds?.length||(blocking(p)&&!p.boxes.some(b=>b.kind==='manual'&&b.decision==='mask'));
 const editable=()=>reviewing()&&previewLoaded&&current().assessment;
 const say=(text,error=false)=>{$('status').textContent=text;$('status').className=error?'error':'';};
 async function api(path,body,asImage=false){
@@ -181,12 +181,16 @@ function controls(){
  $('pageState').hidden=!p.assessment||!STATE_LABEL[p.assessment.state];
  if(!$('pageState').hidden)$('pageState').textContent=STATE_LABEL[p.assessment.state];
  $('prev').disabled=busy||!page;$('next').disabled=busy||page===n-1;
- $('pending').disabled=busy||!state.pages.some((p,i)=>i!==page&&p.assessment&&!p.confirmed);
+ const pending=state.pages.some((p,i)=>i!==page&&p.assessment&&!p.confirmed);
+ $('pending').disabled=busy||!pending;
  $('pending').hidden=n===1;
  $('blacken').hidden=!blocking(p)||!editable();$('blacken').disabled=busy;
  $('coordinates').disabled=busy||!editable();$('redo').disabled=busy||!editable()||!p.canRedo;
  $('undo').disabled=busy||!editable()||!p.canUndo;
  $('confirm').disabled=busy||!editable()||!seen||p.confirmed||needsAction(p);
+ $('continue').hidden=!reviewing()||p.confirmed||!pending;
+ $('continue').disabled=$('continue').hidden||$('confirm').disabled;
+ $('confirm').classList.toggle('primary',$('continue').hidden);
  $('confirm').textContent=p.confirmed?'本页已确认':'确认本页';
  $('apply').disabled=busy||!state.perceptionReady||confirmed!==n||state.phase!=='reviewing';
  $('cancel').disabled=busy||!reviewing();$('close').hidden=!!studioToken||state.phase!=='applied';
@@ -250,11 +254,11 @@ function list(){
  const area=$('boxes'),p=current(),filter=$('filter').value;
  const top=area.scrollTop;area.replaceChildren();
  $('count').textContent=p.boxes.length;
- const groups=new Map();
+ const groups=new Map(),required=new Set(p.requiredIds);
  for(const b of p.boxes){
   if(filter!=='all'&&b.decision!==filter)continue;
   const row=document.createElement('div');row.className='box'+(b.id===selected?' selected':'');row.dataset.id=b.id;
-  const jump=button('#'+b.id+' '+category(b),()=>locate(b));jump.className='locate '+b.decision;jump.title='定位到原图';
+  const jump=button('#'+b.id+' '+(required.has(b.id)?'指定必遮':category(b)),()=>locate(b));jump.className='locate '+b.decision;jump.title='定位到原图';
   const toggle=button(b.decision==='mask'?'保留':'恢复遮盖',()=>run(()=>change({op:b.decision==='mask'?'remove':'restore',id:b.id})));
   toggle.dataset.edit='1';toggle.setAttribute('aria-label',toggle.textContent+'第 '+b.id+' 框');
   row.append(jump,toggle);area.append(row);
@@ -268,7 +272,7 @@ function list(){
   const text=document.createElement('p');text.className='box';text.textContent=filter!=='all'?'没有符合条件的区域':p.assessment?'未发现候选框，请核对原图并按需补框。':'正在识别…';area.append(text);
  }
  for(const [key,items] of groups){
-  if(items.length<2)continue;
+  if(items.length<2||items.some(b=>required.has(b.id)))continue;
   const label='本页全部 '+items.length+' 处'+category(items[0]);
   const keep=button('保留'+label,()=>ask('将不遮盖'+label+'，请确认均可保留。','确认保留',()=>change({op:'keep_category',category:key})));
   keep.dataset.keepCategory=key;keep.dataset.edit='1';
@@ -307,6 +311,7 @@ function hint(){
  if(state.phase==='applied')say(studioToken?'已签署，请回工作台下载。':'已签署并保存，请关闭复核。');
  else if(state.phase==='closed')say('复核已结束。');
  else if(!p.assessment)say('正在识别本页。可先查看其他已识别页面，全部完成后才能签署。');
+ else if(p.uncoveredIds?.length)say('第 '+p.uncoveredIds[0]+' 框含指定必遮内容，请恢复遮盖或在原图补框。',true);
  else if(needsAction(p))say('本页识别不可靠，请在原图拖框补遮或整页涂黑，再确认。',true);
  else if(!seen)say('请点击“看结果”核对遮盖范围，再确认本页。');
  else if(p.confirmed)say(state.pages.every(p=>p.confirmed)?'全部页面已确认，可以签署并保存。':'已确认本页，请继续核对下一页。');
@@ -365,6 +370,7 @@ async function poll(){
   if(busy||drag||$('question').open||before!==state)return;
   if(current().revision!==next.pages[page].revision)return run(()=>refresh(next));
   state=next;controls();
+  if(state.phase==='reviewing'){list();hint();}
   if(state.phase==='closed')say('后续页面识别失败，请返回并重新处理。',true);
  }catch{if(!busy){say('连接中断，请重新载入。',true);$('retry').hidden=false;}}
 }
@@ -412,10 +418,15 @@ $('hideBoxes').onclick=()=>{
 $('filter').onchange=list;
 $('switch').onclick=()=>switchPane($('originalPane').classList.contains('active'));
 $('prev').onclick=()=>run(()=>go(page-1));$('next').onclick=()=>run(()=>go(page+1));
-$('pending').onclick=()=>run(()=>{
+$('continue').onclick=()=>run(async()=>{
+ await change({op:'confirm'});
+ await nextPending();
+});
+$('pending').onclick=()=>run(nextPending);
+function nextPending(){
  const pages=state.pages;
  for(let i=1;i<pages.length;i++){const index=(page+i)%pages.length;if(!pages[index].confirmed&&pages[index].assessment)return go(index);}
-});
+}
 $('jump').onkeydown=e=>{if(e.key==='Enter'){const i=e.target.valueAsNumber;e.target.blur();run(()=>go(i-1));}};
 $('jump').onblur=()=>setTimeout(controls,0);
 $('smaller').onclick=()=>zoom(scale-25);$('larger').onclick=()=>zoom(scale+25);$('zoom').onclick=()=>zoom(100);
@@ -436,14 +447,14 @@ $('apply').onclick=()=>ask('确认全部 '+state.pages.length+' 页已核对？�
 function end(text){
  clearInterval(detectTimer);state.phase='closed';$('workspace').hidden=true;
  $('blockdetail').hidden=true;$('retry').hidden=true;document.querySelector('nav').hidden=true;
- $('confirm').hidden=$('cancel').hidden=$('apply').hidden=true;say(text);
+ $('continue').hidden=$('confirm').hidden=$('cancel').hidden=$('apply').hidden=true;say(text);
 }
 $('cancel').onclick=()=>ask('取消本次复核？未签署的结果不会导出。','确认取消',async()=>{await api('cancel',{});end('已取消，没有导出文件。');});
 $('close').onclick=()=>run(async()=>{await api('shutdown',{});end('已关闭复核，交付文件已保存。');});
 document.onkeydown=e=>{
  if(e.isComposing||e.target.closest('dialog')||e.target.matches('input,select')||busy||$('question').open)return;
- const id=(e.ctrlKey||e.metaKey)?(e.key.toLowerCase()==='z'?(e.shiftKey?'redo':'undo'):e.key==='Enter'?'confirm':''):e.key==='ArrowLeft'?'prev':e.key==='ArrowRight'?'next':'';
- if(id){e.preventDefault();$(id).click();}
+ const id=(e.ctrlKey||e.metaKey)?(e.key.toLowerCase()==='z'?(e.shiftKey?'redo':'undo'):e.key==='Enter'?(e.shiftKey?'continue':'confirm'):''):e.key==='ArrowLeft'?'prev':e.key==='ArrowRight'?'next':'';
+ if(id){e.preventDefault();if(!e.repeat||!['confirm','continue'].includes(id))$(id).click();}
  if(e.key==='Escape'&&drag){drag=null;paint();}
 };
 window.onresize=()=>{if(previewLoaded){if(!mobile.matches)seen=true;paint();controls();}};

@@ -1,0 +1,46 @@
+[
+  {
+    "mode": "original",
+    "sha256": "c0e2903aa5d54605d4a4062a7a26acc8d09040a599d0244341c930bc4e601893",
+    "missing": 14,
+    "changed": 0,
+    "missesByView": {
+      "rendered": 14,
+      "stored": 14
+    },
+    "accepted": false
+  },
+  {
+    "mode": "masked",
+    "sha256": "397193964a27cd0e6836a3b197a74778ee062273988342619514d6e93acf35e4",
+    "missing": 0,
+    "changed": 0,
+    "missesByView": {
+      "rendered": 0,
+      "stored": 0
+    },
+    "accepted": true
+  },
+  {
+    "mode": "overlay",
+    "sha256": "43c2e556f5962f654dfe19466e146f485a34946523a1cdee68029ffc7b41ff1a",
+    "missing": 14,
+    "changed": 0,
+    "missesByView": {
+      "rendered": 0,
+      "stored": 14
+    },
+    "accepted": false
+  },
+  {
+    "mode": "damaged",
+    "sha256": "a2d90cffd5cde462815c6f303c3da52dd8ae23b22af8d700d93c2c3f5467fe12",
+    "missing": 0,
+    "changed": 1,
+    "missesByView": {
+      "rendered": 0,
+      "stored": 0
+    },
+    "accepted": false
+  }
+]

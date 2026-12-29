@@ -1,0 +1,246 @@
+{
+  "sourceSha256": "c0e2903aa5d54605d4a4062a7a26acc8d09040a599d0244341c930bc4e601893",
+  "fontSha256": "2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b",
+  "width": 1190,
+  "height": 1684,
+  "pages": [
+    {
+      "hide": [
+        {
+          "id": "org",
+          "kind": "organization",
+          "box": [
+            359,
+            309,
+            707,
+            353
+          ]
+        },
+        {
+          "id": "person1",
+          "kind": "name",
+          "box": [
+            359,
+            419,
+            479,
+            462
+          ]
+        },
+        {
+          "id": "phone1",
+          "kind": "phone",
+          "box": [
+            359,
+            529,
+            614,
+            563
+          ]
+        },
+        {
+          "id": "joint",
+          "kind": "organization",
+          "box": [
+            359,
+            1547,
+            555,
+            1591
+          ]
+        }
+      ],
+      "keep": [
+        {
+          "id": "delivery",
+          "kind": "date",
+          "box": [
+            359,
+            639,
+            627,
+            683
+          ]
+        },
+        {
+          "id": "price",
+          "kind": "money",
+          "box": [
+            359,
+            749,
+            580,
+            792
+          ]
+        }
+      ]
+    },
+    {
+      "hide": [
+        {
+          "id": "joint",
+          "kind": "organization",
+          "box": [
+            87,
+            266,
+            245,
+            308
+          ]
+        },
+        {
+          "id": "person1",
+          "kind": "name",
+          "box": [
+            443,
+            538,
+            551,
+            578
+          ]
+        },
+        {
+          "id": "phone1",
+          "kind": "phone",
+          "box": [
+            333,
+            648,
+            547,
+            679
+          ]
+        },
+        {
+          "id": "person2",
+          "kind": "name",
+          "box": [
+            840,
+            538,
+            948,
+            578
+          ]
+        },
+        {
+          "id": "phone2",
+          "kind": "phone",
+          "box": [
+            730,
+            648,
+            944,
+            679
+          ]
+        },
+        {
+          "id": "stroke",
+          "kind": "ink",
+          "box": [
+            179,
+            1254,
+            416,
+            1357
+          ]
+        },
+        {
+          "id": "stamp",
+          "kind": "seal",
+          "box": [
+            767,
+            1196,
+            958,
+            1387
+          ]
+        }
+      ],
+      "keep": [
+        {
+          "id": "receipt1",
+          "kind": "date",
+          "box": [
+            333,
+            758,
+            514,
+            789
+          ]
+        },
+        {
+          "id": "sum1",
+          "kind": "money",
+          "box": [
+            333,
+            868,
+            532,
+            908
+          ]
+        },
+        {
+          "id": "receipt2",
+          "kind": "date",
+          "box": [
+            730,
+            758,
+            911,
+            789
+          ]
+        },
+        {
+          "id": "sum2",
+          "kind": "money",
+          "box": [
+            730,
+            868,
+            929,
+            908
+          ]
+        }
+      ]
+    },
+    {
+      "hide": [
+        {
+          "id": "person2",
+          "kind": "name",
+          "box": [
+            359,
+            471,
+            479,
+            515
+          ]
+        },
+        {
+          "id": "account",
+          "kind": "account",
+          "box": [
+            359,
+            578,
+            703,
+            612
+          ]
+        },
+        {
+          "id": "phone2",
+          "kind": "phone",
+          "box": [
+            359,
+            899,
+            623,
+            933
+          ]
+        }
+      ],
+      "keep": [
+        {
+          "id": "bankdate",
+          "kind": "date",
+          "box": [
+            359,
+            685,
+            627,
+            729
+          ]
+        },
+        {
+          "id": "paid",
+          "kind": "money",
+          "box": [
+            359,
+            792,
+            580,
+            835
+          ]
+        }
+      ]
+    }
+  ]
+}

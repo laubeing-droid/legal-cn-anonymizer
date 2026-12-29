@@ -134,3 +134,22 @@ jobs:
             Write-Output "::error title=Isolated clipboard tests::$reasons"
           }
           exit $code
+      - name: Review a three-page scan and inspect the downloaded PDF independently
+        if: ${{ !cancelled() }}
+        working-directory: docs/field-trials/desktop/scan
+        run: |
+          $session = Get-Content -Raw (Join-Path $env:LCA_BUILD_ROOT "prod-windows-portable-session.json") | ConvertFrom-Json
+          $env:LCA_RELEASE_CHANNEL = Join-Path $session.portable "models"
+          $env:LCA_CHROMIUM = Join-Path $env:ProgramFiles "Google/Chrome/Application/chrome.exe"
+          $env:PYTHONUTF8 = "1"
+          $result = Join-Path $env:RUNNER_TEMP "scan-review"
+          python -m pip install --disable-pip-version-check --only-binary=:all: playwright==1.62.0 Pillow==13.0.0 numpy==2.3.5 pypdf==6.21.4 pypdfium2==5.13.0 reportlab==4.4.9
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python ui.py input.pdf $result --node (Join-Path $session.portable "node.exe") --cli (Join-Path $session.portable "app/dist/cli/lca.js")
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python scan.py check (Join-Path $result "copy.pdf") > (Join-Path $result "readback.json")
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $readback = Get-Content -Raw (Join-Path $result "readback.json") | ConvertFrom-Json
+          $ui = Get-Content -Raw (Join-Path $result "ui.json") | ConvertFrom-Json
+          if (!$readback.passed -or ($ui.downloaded -ne $readback.output)) { throw 'scan_download_failed' }
+          Write-Output "::notice title=Windows scan::Signed download $($ui.downloaded), missing $($readback.missing), changed $($readback.changed), external requests $($ui.external), wall $($ui.events[-1].elapsedMs) ms"
