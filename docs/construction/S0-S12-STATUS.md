@@ -1,5 +1,7 @@
 # S0–S12 construction status
 
+[五件混合项目](../field-trials/desktop/queue/batch/packed.json)和[五份折行还原](../field-trials/desktop/queue/frozen/result.json) · 云机用桌面包编译文件处理和复开，新增托管 Windows 实跑。未验证实际办公低配设备。
+
 [远程 MCP 检索接线](../../integrations/juscite/README.md#远程-mcp-只读检索) · 隔离 e02b580 套补丁重编译。先复现检索原文和服务别名外发，修后本机 SDK 实收 5 次核准副本，撤销后不重发。未合入宿主。
 
 [连续复核短文](../../packages/engine/src/review/studio-ner.ts) · 同一工作台复用校验过的模型，逐文件复核，取消、换格式、错误和空闲时释放。合成五文书新首测 27/31，修正带地区机构、合同编号、跨行账号后回放 31/31。另五件实际签署与复开保留 24 处任职连接词。云机辅助测试，Windows 及完整回归单列。

@@ -1,4 +1,5 @@
 {
+ "project_batches":{"status":"COMPLETED_LOCAL","product":"8617ec56","browser":"Chromium","windowsOfficeDevice":false,"syntheticSigned":10,"restored":5,"productionRelease":false},
  "mcp_search_transport":{"status":"COMPLETED_LOCAL","host":"e02b580","hostMerged":false,"readOnlyQuery":true,"receiver":"loopback","rawBefore":1,"exactAfter":5,"revokedRetry":0,"productionRelease":false},
  "desktop_material_queue": {"status":"COMPLETED_LOCAL","base":"5a663bc9","first":[27,31],"replay":[31,31],"protectedChanged":0,"batchSigned":5,"cachesSharedAcrossCases":false,"productionRelease":false},
  "windows_cd61a7e1": {"status": "INTERNAL_CANDIDATE", "revision": "cd61a7e177a6012b2002512e0fcbed6d1b67ae0b", "scope": "win32-x64", "productionRelease": false, "trial": "../field-trials/desktop/turns/README.md", "hostedWindows": "https://github.com/laubeing-droid/legal-cn-anonymizer/actions/runs/52611821452", "windowsInstallerSha256": "27298ff1311e8f0f59a024fc92b4f95688ff11bbf5cb099d38e7b193d26dc018", "privateRegression": "747/747", "hostedRegression": "Windows 727/729 and Linux 745/747, missing private reference at rules-canon 167 and 181", "jusciteConnector": "eebfda0e"},

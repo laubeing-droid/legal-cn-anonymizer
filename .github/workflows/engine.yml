@@ -97,6 +97,24 @@ jobs:
             exit 1
           }
           Write-Output "::notice title=Windows scan::Signed download $($ui.downloaded), missing $($readback.missing), changed $($readback.changed), external requests $($ui.external), wall $($ui.events[-1].elapsedMs) ms"
+      - name: Review two project batches, reopen downloaded copies and restore wrapped fields
+        if: ${{ !cancelled() }}
+        working-directory: .
+        run: |
+          $session = Get-Content -Raw (Join-Path $env:LCA_BUILD_ROOT "prod-windows-portable-session.json") | ConvertFrom-Json
+          $env:LCA_CHROMIUM = Join-Path $env:ProgramFiles "Google/Chrome/Application/chrome.exe"
+          $env:PYTHONUTF8 = "1"
+          $python = "$env:RUNNER_TEMP/scan-python/Scripts/python.exe"
+          & $python -m pip install --disable-pip-version-check --only-binary=:all: psutil==7.2.2 python-docx==1.2.0
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $dir = "docs/field-trials/desktop/queue/batch"
+          foreach ($job in @("batch", "roundtrip")) {
+            $out = Join-Path $env:RUNNER_TEMP "review-$job"
+            & $python "$dir/$job.py" $session.portable $out
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            $r = Get-Content -Raw "$out/result.json" | ConvertFrom-Json
+            Write-Output "::notice title=Windows $($job)::$($r.rows.Count) signed in $($r.elapsedMs) ms, first $($r.rows[0].readyMs) ms, peak $($r.peakTreeMiB) MiB, sampled CPU $($r.sampledCpuMs) ms, restored $($r.restored.Count), unchanged $($r.originalsUnchanged), external $($r.externalHTTP), passed $($r.passed)"
+          }
       - name: Compile WebView2 desktop host
         if: ${{ !cancelled() }}
         run: |

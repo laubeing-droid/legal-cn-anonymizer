@@ -1,0 +1,191 @@
+{
+  "revision": "cd61a7e177a6012b2002512e0fcbed6d1b67ae0b",
+  "rows": [
+    {
+      "number": 1,
+      "ext": ".txt",
+      "inputSha256": "21702fcce321d6bb338285794589bb92b415cd9f87876101870933b02792e41f",
+      "readyMs": 3560,
+      "nextWaitMs": 3865,
+      "openedMs": 3960,
+      "confirmations": 5,
+      "confirmMs": 5289,
+      "signedMs": 5818,
+      "availableMs": 7141,
+      "normalizedName": true,
+      "claimedMs": 7222,
+      "sampledCpuMs": 7250,
+      "peakTreeMiB": 797,
+      "peakProcesses": 3,
+      "sampledProcesses": 4,
+      "samples": 84
+    },
+    {
+      "number": 2,
+      "ext": ".md",
+      "inputSha256": "b1edd8f69f471954fa400cdbd67fbb17da37c52c65560362ca2e77ba566f74f6",
+      "readyMs": 6771,
+      "nextWaitMs": 504,
+      "openedMs": 7726,
+      "confirmations": 4,
+      "confirmMs": 8578,
+      "signedMs": 8969,
+      "availableMs": 10326,
+      "normalizedName": true,
+      "claimedMs": 10436,
+      "sampledCpuMs": 9350,
+      "peakTreeMiB": 797,
+      "peakProcesses": 3,
+      "sampledProcesses": 5,
+      "samples": 117
+    },
+    {
+      "number": 3,
+      "ext": ".txt",
+      "inputSha256": "5b022946417972983dd96d990871fb386e1b6d6ff7b256d4da1171cfe35385bb",
+      "readyMs": 9130,
+      "nextWaitMs": 268,
+      "openedMs": 10704,
+      "confirmations": 5,
+      "confirmMs": 11483,
+      "signedMs": 11757,
+      "availableMs": 12803,
+      "normalizedName": true,
+      "claimedMs": 12899,
+      "sampledCpuMs": 11220,
+      "peakTreeMiB": 797,
+      "peakProcesses": 3,
+      "sampledProcesses": 6,
+      "samples": 141
+    },
+    {
+      "number": 4,
+      "ext": ".md",
+      "inputSha256": "dfa35063345b0916fb9191c4aa9e17752686ce52a80609bcda175d29ee1939f9",
+      "readyMs": 12445,
+      "nextWaitMs": 239,
+      "openedMs": 13138,
+      "confirmations": 4,
+      "confirmMs": 13773,
+      "signedMs": 14582,
+      "availableMs": 14800,
+      "normalizedName": true,
+      "claimedMs": 14889,
+      "sampledCpuMs": 14340,
+      "peakTreeMiB": 815,
+      "peakProcesses": 3,
+      "sampledProcesses": 6,
+      "samples": 157
+    },
+    {
+      "number": 5,
+      "ext": ".docx",
+      "inputSha256": "d436b797d940086347492331b74c0ca70fe8105f2ca65c0afe2766b033d8eb02",
+      "readyMs": 18744,
+      "nextWaitMs": 4453,
+      "openedMs": 19342,
+      "confirmations": 10,
+      "confirmMs": 24214,
+      "signedMs": 24718,
+      "availableMs": 26116,
+      "normalizedName": true,
+      "claimedMs": 26296,
+      "sampledCpuMs": 23420,
+      "peakTreeMiB": 860,
+      "peakProcesses": 3,
+      "sampledProcesses": 6,
+      "samples": 232
+    }
+  ],
+  "passed": false,
+  "browser": "156.0.8078.79",
+  "studioReadyMs": 916,
+  "elapsedMs": 26296,
+  "failedRows": 0,
+  "originalsUnchanged": true,
+  "studioExit": 0,
+  "studioLifetimeMs": 33660,
+  "lifetimeCpuMs": 23912,
+  "sampledCpuMs": 23640,
+  "peakTreeMiB": 860,
+  "peakProcesses": 3,
+  "sampledProcesses": 6,
+  "samples": 291,
+  "externalHTTP": 0,
+  "pageErrors": 0,
+  "receiver": {
+    "copies": [
+      {
+        "number": 1,
+        "outputSha256": "f464d2e9218f18bffd0f635d1f7bc723c717fdb91a8f2f5e4293f955368c1497",
+        "bytes": 168,
+        "expected": 3,
+        "residuals": 0,
+        "facts": 2,
+        "changed": 0,
+        "roleAliases": [
+          1,
+          1
+        ],
+        "structure": true
+      },
+      {
+        "number": 2,
+        "outputSha256": "bc3bff0365168924395e1100a8d0f43f224183af2bb8851ccfcd9f04cf7e7754",
+        "bytes": 118,
+        "expected": 2,
+        "residuals": 0,
+        "facts": 2,
+        "changed": 0,
+        "roleAliases": [
+          1,
+          1
+        ],
+        "structure": true
+      },
+      {
+        "number": 3,
+        "outputSha256": "06e8543a8552cb35c4f5cb82717331f51eca4373aa3c9ef42bf2928c4288bfa9",
+        "bytes": 142,
+        "expected": 3,
+        "residuals": 0,
+        "facts": 2,
+        "changed": 0,
+        "roleAliases": [
+          1,
+          1
+        ],
+        "structure": true
+      },
+      {
+        "number": 4,
+        "outputSha256": "59718fad3482ca94f79bc23084ab97fa2863b7302b3e2cd8ab9e54f48bec80cb",
+        "bytes": 158,
+        "expected": 2,
+        "residuals": 0,
+        "facts": 2,
+        "changed": 0,
+        "roleAliases": [
+          1,
+          1
+        ],
+        "structure": true
+      },
+      {
+        "number": 5,
+        "outputSha256": "c1d27c2c5121f8f9497b2de911f812f887bffc0fe38ffaf0a652d8e5c3cbb215",
+        "bytes": 1744,
+        "expected": 192,
+        "residuals": 0,
+        "facts": 48,
+        "changed": 0,
+        "roleAliases": [
+          24,
+          48
+        ],
+        "structure": true
+      }
+    ],
+    "sameAliases": false
+  }
+}
