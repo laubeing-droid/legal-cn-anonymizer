@@ -4,7 +4,10 @@ on:
   push:
     branches: [codex/cloud-anonymizer-optimization]
     paths:
+      - '.github/workflows/engine-regression.yml'
       - 'packages/engine/src/**'
+      - 'packages/engine/eval/**'
+      - 'packages/engine/tools/**'
       - 'packages/engine/test/**'
       - 'packages/engine/package*.json'
       - 'packages/engine/rules/**'

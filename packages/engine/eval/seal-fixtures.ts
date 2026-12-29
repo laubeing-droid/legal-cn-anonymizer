@@ -9,7 +9,13 @@
 // seal over printed text); negatives cover text-only / blank / seeded noise
 // (a printed-text page must NOT count as a seal).
 
-import { createCanvas, type SKRSContext2D } from "@napi-rs/canvas";
+import { fileURLToPath } from "node:url";
+import { createCanvas, GlobalFonts, type SKRSContext2D } from "@napi-rs/canvas";
+
+// Use the shipped Chinese glyphs even on a fresh host without CJK fonts.
+// Otherwise missing-glyph boxes change both the ink geometry and OCR input.
+const fixtureFont = fileURLToPath(new URL("../../../models/pdf-font-noto-sans-sc/NotoSansSC-Regular.otf", import.meta.url));
+if (!GlobalFonts.registerFromPath(fixtureFont, "NotoSansSC")) throw new Error("seal_fixture_font_missing");
 
 export interface SealFixture {
   name: string;

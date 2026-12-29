@@ -7,6 +7,10 @@
   "targeted": {"cloud_entities_project_and_folded_names": 14, "math_properties": 24, "ticket32": 8},
   "native_run": {"run": 52494611819, "linux_packaging": "passed", "windows_packaging": "failed", "windows_clipboard": "failed"},
   "follow_up": {"run": 52495335180, "linux_packaging": "passed", "windows_packaging": "tar.exe:3221225477", "signed_ledger_tamper": "rejected", "targeted": {"passed":28,"total":28}},
+  "package_revision": "709c6f9c27b7014bb233fa3c3c627f993b76bb53",
+  "product_run": {"run":52496159272,"windows":"passed","linux":"passed"},
+  "clean_linux": {"revision":"b734467","tests":679,"passed":670,"failed":8,"skipped":1},
+  "seal_fixture_portability": {"pinnedFont":true,"assertionsChanged":false,"passed":13,"tests":13},
   "production_release": false
  },
  "post_race_second_batch_20261204": {
