@@ -305,7 +305,7 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
     const ledgerSha256 = options.ledgerPath === undefined ? undefined : session.saveLedger(options.ledgerPath);
     // Each Studio job owns one immutable table. CLI/MCP matters can span
     // multiple documents and their tables legitimately evolve over time.
-    const signedPlan = studio && !document ? { ...approvalPlan, ledgerSha256 } : approvalPlan;
+    const signedPlan = studio ? { ...approvalPlan, ledgerSha256 } : approvalPlan;
     saveReviewApproval(vaultRoot, approvalInput, approvalOutput, signedPlan, session.matterId, result.receipt.verify);
     verifyReviewApproval(vaultRoot, approvalInput, approvalOutput, signedPlan, session.matterId);
     publishNewFileSync(options.outPath, approvalOutput);
