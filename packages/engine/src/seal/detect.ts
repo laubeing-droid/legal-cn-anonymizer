@@ -186,9 +186,9 @@ export class SealSession {
 
 /** Moore-neighbor boundary trace of one connected region (8-conn, clockwise
  *  in image coords), returning pixel centers. Guards with a step cap. */
-function traceOuterLoop(bin: Uint8Array, w: number, h: number, startIdx: number, visited: Uint8Array): Point[] {
+function traceOuterLoop(bin: Uint8Array, w: number, h: number, startIdx: number, value: number): Point[] {
   const isFg = (x: number, y: number): boolean =>
-    x >= 0 && y >= 0 && x < w && y < h && bin[y * w + x] === 1;
+    x >= 0 && y >= 0 && x < w && y < h && bin[y * w + x] === value;
   // Clockwise neighbor order starting from W (backtrack enters going E).
   const NB: [number, number][] = [
     [-1, 0], [-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1],
@@ -204,7 +204,6 @@ function traceOuterLoop(bin: Uint8Array, w: number, h: number, startIdx: number,
   let steps = 0;
   const cap = 4 * w * h + 8;
   do {
-    visited[cy * w + cx] = 1;
     loop.push({ x: cx, y: cy });
     // find the neighbor index of (bx,by) around (cx,cy), scan clockwise from it
     let dir = NB.findIndex(([dx, dy]) => dx === bx - cx && dy === by - cy);
@@ -238,102 +237,51 @@ interface TracedLoop {
  *  8-connected fg component + one loop per enclosed background region. */
 function traceLoops(bin: Uint8Array, w: number, h: number): TracedLoop[] {
   const loops: TracedLoop[] = [];
-  const comp = new Int32Array(w * h).fill(-1);
-  const find = (a: number): number => {
-    while (comp[a] !== a) {
-      comp[a] = comp[comp[a]!]!;
-      a = comp[a]!;
-    }
-    return a;
-  };
-  const comps: number[][] = [];
-  for (let i = 0; i < w * h; i += 1) {
-    if (bin[i] !== 1) continue;
-    comp[i] = i;
-    const x = i % w;
-    const y = Math.floor(i / w);
-    for (const [dx, dy] of [[-1, -1], [0, -1], [1, -1], [-1, 0]] as const) {
-      const nx = x + dx;
-      const ny = y + dy;
-      if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
-      const j = ny * w + nx;
-      if (bin[j] !== 1) continue;
-      const ra = find(i);
-      const rb = find(j);
-      if (ra !== rb) comp[rb] = ra;
-    }
-  }
-  const byRoot = new Map<number, number[]>();
-  for (let i = 0; i < w * h; i += 1) {
-    if (bin[i] !== 1) continue;
-    const root = find(i);
-    const arr = byRoot.get(root);
-    if (arr === undefined) byRoot.set(root, [i]);
-    else arr.push(i);
-  }
-  const traced = new Uint8Array(w * h);
-  for (const pixels of byRoot.values()) {
-    const start = pixels[0]!;
-    const loop = traceOuterLoop(bin, w, h, start, traced);
-    if (loop.length >= 3) loops.push({ points: loop, area: signedArea(loop) });
-  }
-
-  // Hole loops: background regions not reachable from the canvas border
-  // (4-connected bg flood fill), traced over their own pixel centers.
-  const bgComp = new Int32Array(w * h).fill(-1);
-  const bgFind = (a: number): number => {
-    while (bgComp[a] !== a) {
-      bgComp[a] = bgComp[bgComp[a]!]!;
-      a = bgComp[a]!;
-    }
-    return a;
-  };
-  const borderRoots = new Set<number>();
-  for (let i = 0; i < w * h; i += 1) {
-    if (bin[i] === 1) continue;
-    bgComp[i] = i;
-    const x = i % w;
-    const y = Math.floor(i / w);
-    for (const [dx, dy] of [[0, -1], [-1, 0]] as const) {
-      const nx = x + dx;
-      const ny = y + dy;
-      if (nx < 0 || ny < 0) {
-        borderRoots.add(bgFind(i));
-        continue;
-      }
-      const j = ny * w + nx;
-      if (bin[j] === 1) continue;
-      const ra = bgFind(i);
-      const rb = bgFind(j);
-      if (ra !== rb) {
-        bgComp[rb] = ra;
-        if (borderRoots.has(rb)) {
-          borderRoots.delete(rb);
-          borderRoots.add(ra);
-        }
+  if (!bin.includes(1)) return loops;
+  // One queue per map, reused for every component. Marks distinguish
+  // visited cells (1) from the current background component (2).
+  const seen = new Uint8Array(bin.length);
+  const queue = new Int32Array(bin.length);
+  function flood(start: number, foreground: boolean) {
+    const color = foreground ? 1 : 0;
+    const mark = foreground ? 1 : 2;
+    let count = 0, border = false;
+    function add(i: number) {
+      if (!seen[i] && bin[i] === color) {
+        seen[i] = mark;
+        queue[count++] = i;
       }
     }
-    if (x === w - 1 || y === h - 1) borderRoots.add(bgFind(i));
+    add(start);
+    for (let k = 0; k < count; k++) {
+      const i = queue[k]!, x = i % w;
+      const left = x > 0, right = x < w - 1, up = i >= w, down = i + w < bin.length;
+      if (!left || !right || !up || !down) border = true;
+      if (left) add(i - 1);
+      if (right) add(i + 1);
+      if (up) add(i - w);
+      if (down) add(i + w);
+      if (foreground) {
+        if (up && left) add(i - w - 1);
+        if (up && right) add(i - w + 1);
+        if (down && left) add(i + w - 1);
+        if (down && right) add(i + w + 1);
+      }
+    }
+    if (foreground || !border) {
+      // Trace only this hole. Two background regions touching at a
+      // corner must stay separate even though the tracer uses 8 neighbors.
+      const points = traceOuterLoop(foreground ? bin : seen, w, h, start, mark);
+      if (points.length >= 3) loops.push({ points, area: signedArea(points) });
+    }
+    if (!foreground) {
+      for (let k = 0; k < count; k++) seen[queue[k]!] = 1;
+    }
   }
-  const bgByRoot = new Map<number, number[]>();
-  for (let i = 0; i < w * h; i += 1) {
-    if (bin[i] === 1) continue;
-    const root = bgFind(i);
-    if (borderRoots.has(root)) continue;
-    const arr = bgByRoot.get(root);
-    if (arr === undefined) bgByRoot.set(root, [i]);
-    else arr.push(i);
-  }
-  // Trace each hole region's outline with the same Moore tracer by inverting
-  // the roles: hole cells act as the traced region (visited bookkeeping must
-  // not collide with the fg pass — separate flag array).
-  for (const pixels of bgByRoot.values()) {
-    const holeBin = new Uint8Array(w * h);
-    for (const i of pixels) holeBin[i] = 1;
-    const holeVisited = new Uint8Array(w * h);
-    const loop = traceOuterLoop(holeBin, w, h, pixels[0]!, holeVisited);
-    if (loop.length >= 3) loops.push({ points: loop, area: signedArea(loop) });
-  }
+  // Preserve row-major seed order, outer contours before holes. Order
+  // matters when the candidate limit is reached.
+  for (let i = 0; i < bin.length; i++) if (bin[i] && !seen[i]) flood(i, true);
+  for (let i = 0; i < bin.length; i++) if (!seen[i]) flood(i, false);
   return loops;
 }
 

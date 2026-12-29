@@ -348,11 +348,11 @@ async function refresh(snapshot){
  $('workspace').classList.remove('loading');$('retry').hidden=true;
  previewLoaded=true;seen=!mobile.matches||$('resultPane').classList.contains('active');controls();hint();
 }
-async function go(index){
+async function go(index,snapshot){
  if(!Number.isInteger(index)||index<0||index>=state.pages.length)throw Error('visual_page_not_ready');
  $('hideBoxes').ariaPressed='false';$('hideBoxes').textContent='隐藏框线';page=index;selected=null;finding=null;previewLoaded=false;$('filter').value='all';
  switchPane(false);$('left').scrollTo(0,0);$('right').scrollTo(0,0);$('boxes').scrollTop=0;
- await refresh();
+ await refresh(snapshot);
 }
 async function change(value){
  $('hideBoxes').ariaPressed='false';$('hideBoxes').textContent='隐藏框线';
@@ -420,12 +420,12 @@ $('switch').onclick=()=>switchPane($('originalPane').classList.contains('active'
 $('prev').onclick=()=>run(()=>go(page-1));$('next').onclick=()=>run(()=>go(page+1));
 $('continue').onclick=()=>run(async()=>{
  await change({op:'confirm'});
- await nextPending();
+ await nextPending(state.phase==='reviewing'?state:undefined);
 });
 $('pending').onclick=()=>run(nextPending);
-function nextPending(){
+function nextPending(snapshot){
  const pages=state.pages;
- for(let i=1;i<pages.length;i++){const index=(page+i)%pages.length;if(!pages[index].confirmed&&pages[index].assessment)return go(index);}
+ for(let i=1;i<pages.length;i++){const index=(page+i)%pages.length;if(!pages[index].confirmed&&pages[index].assessment)return go(index,snapshot);}
 }
 $('jump').onkeydown=e=>{if(e.key==='Enter'){const i=e.target.valueAsNumber;e.target.blur();run(()=>go(i-1));}};
 $('jump').onblur=()=>setTimeout(controls,0);

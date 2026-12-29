@@ -3,7 +3,7 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import { findProtectedLiterals, literalKey } from "./rules/literals.ts";
-import { remainingLiterals } from "./verify/literals.ts";
+import { remainingLiterals, verificationKey } from "./verify/literals.ts";
 import { verifyUtilityConservation } from "./verify/facts.ts";
 import { approvalPath } from "./review/approval.ts";
 import { plain, uuid } from "./review/edition.ts";
@@ -143,10 +143,18 @@ export function createOutboundSession(scope: OutboundScope) {
   const terms = [...new Set([...scope.required, threadId, ...(scope.tools ?? []).map((t) => t.value)])].filter(
     (s) => literalKey(s),
   );
+  // These belong to this recipient, task and version only. A required
+  // literal crossing any join can use at most length-1 units on either side.
+  const keys = [...new Set(terms.map(verificationKey))].filter(Boolean);
+  const edge = keys.reduce((max, key) => Math.max(max, key.length - 1), 0);
+  const edges = new Map<string, { first: string; last: string }>();
+  const checkedFields = new Set<string>();
+  const residual = (text: string) => keys.some(key => text.includes(key));
   let revoked = false;
   function revoke() {
     revoked = true;
-    for (const m of [known, reverse, approved, safe, pictures, paths, ids, constants]) m.clear();
+    for (const m of [known, reverse, approved, safe, pictures, paths, ids, constants, edges, checkedFields]) m.clear();
+    keys.length = 0;
     terms.length = 0;
   }
   function current() {
@@ -188,6 +196,14 @@ export function createOutboundSession(scope: OutboundScope) {
     const value = redact(candidate);
     cleanFacts(original, value, terms);
     if (approved.has(original) && approved.get(original) !== value) stop("ambiguous_copy");
+    // cleanFacts checked the entire immutable copy, including its middle.
+    // Fold before slicing: a name can contain arbitrary runs of separators.
+    if (value.length > 2 * edge) {
+      const folded = verificationKey(value);
+      if (folded.length > 2 * edge) {
+        edges.set(value, { first: folded.slice(0, edge), last: folded.slice(folded.length - edge) });
+      }
+    }
     approved.set(original, value);
     safe.add(value);
   }
@@ -218,7 +234,16 @@ export function createOutboundSession(scope: OutboundScope) {
     current();
     if (!channels.has(channel) || !request || typeof request !== "object" || Array.isArray(request))
       stop("channel");
-    const parts: string[] = [];
+    let joined = "";
+    function append(output: string) {
+      const ends = edges.get(output);
+      if (ends) {
+        if (residual(joined + ends.first)) stop("joined_residual");
+        joined = ends.last;
+      } else {
+        joined += verificationKey(output);
+      }
+    }
     const verifyImages = new Set<() => Promise<void>>();
     function walk(value: unknown, key: string, depth: number): unknown {
       if (depth > 48) stop("shape");
@@ -230,12 +255,15 @@ export function createOutboundSession(scope: OutboundScope) {
         const out: Record<string, unknown> = Object.create(null);
         for (const [field, item] of Object.entries(value)) {
           if (omit.has(field)) continue;
-          if (
-            (!fields.has(field) && !constants.has(field)) ||
-            remainingLiterals(field, terms) ||
-            ["__proto__", "prototype", "constructor"].includes(field)
-          )
-            stop("unknown_field");
+          if (!checkedFields.has(field)) {
+            if (
+              (!fields.has(field) && !constants.has(field)) ||
+              residual(verificationKey(field)) ||
+              ["__proto__", "prototype", "constructor"].includes(field)
+            )
+              stop("unknown_field");
+            checkedFields.add(field);
+          }
           out[field] = walk(item, field, depth + 1);
         }
         if (out.type === "image" && out.data) out.mimeType = "image/png";
@@ -295,12 +323,12 @@ export function createOutboundSession(scope: OutboundScope) {
         !protocol.has(output) ||
         ["content", "text", "description", "instructions", "value", "input", "query", "documents"].includes(key)
       )
-        parts.push(output);
+        append(output);
       return output;
     }
     const copy = walk(request, "", 0);
     // Recheck joins, including terms split between an argument and a tool result.
-    if (remainingLiterals(parts.join(""), terms)) stop("joined_residual");
+    if (residual(joined)) stop("joined_residual");
     for (const check of verifyImages) {
       signal?.throwIfAborted();
       await check();
@@ -351,7 +379,7 @@ export function createStudioOutboundSession(
     reviewed: typeof original === "string" && typeof copy === "string" ? [{ original, copy }] : [],
     images: typeof original !== "string" && typeof copy !== "string" ? [{ original, copy }] : [],
     isCurrent: () =>
-      scope.isCurrent() &&
+      scope.isCurrent() === true &&
       !existsSync(store.checked(job.id, "hidden")) &&
       !existsSync(store.checked(job.id, "retired")) &&
       stamp() === initial,

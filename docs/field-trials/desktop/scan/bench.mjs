@@ -36,6 +36,15 @@ try{
  }
  const paced=mode==='paced';
  const delay=6000;
+ let last=performance.now(),lag=0;
+ const timer=setInterval(()=>{
+  const time=performance.now();
+  lag=Math.max(lag,time-last-20);
+  last=time;
+ },20);
+ timer.unref();
+ let sent=performance.now();
+
  for(let i=0;i<pages.length;i++){
   const page=pages[i];
   const act=cmd=>session.decision({page:i,revision:session.snapshot().pages[i].revision,...cmd});
@@ -50,9 +59,9 @@ try{
   await session.original(i);
   await session.preview(i,session.snapshot().pages[i].revision);
   if(paced){
-   report('view-'+(i+1));
+   report('view-'+(i+1),{afterConfirm:Math.round(performance.now()-sent),lag:Math.round(lag)});lag=0;
    await new Promise(resolve=>setTimeout(resolve,delay));
-   act({op:'confirm'});
+   report('confirm-'+(i+1),{lag:Math.round(lag)});lag=0;sent=performance.now();act({op:'confirm'});
   }
  }
  report('viewed',{injectedWaitMs:paced?delay*pages.length:0});

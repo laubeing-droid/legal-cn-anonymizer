@@ -116,3 +116,33 @@ test("Only requested, opaque PNG copies with changed pixels can cross the image 
   await assert.rejects(send(await sharp(original).png({ compressionLevel: 0 }).toBuffer()), /image_pixels/);
   await assert.rejects(send(await sharp(changed).withMetadata().png().toBuffer()), /image_pixels/);
 });
+
+test("approved histories keep checking both ends across short, reordered and folded parts", async () => {
+  const padding = "已核合同条款。".repeat(500);
+  const head = padding + "临" + " ".repeat(90) + "桥";
+  const mid = "\n\u200bＢ\t";
+  const tail = "厂" + padding;
+  const kinds = [head, mid, tail, padding, "临桥", "Ｂ厂", "\u200b".repeat(500)];
+  const { prepareOutbound, revoke } = createOutboundSession({
+    ...setup,
+    required: ["临桥B厂"],
+    reviewed: kinds.map(original => ({ original, copy: original })),
+  });
+  const send = (parts: string[]) => prepareOutbound({
+    channel: "pi-payload", request: { messages: parts.map(content => ({ role: "user", content })) },
+  });
+  // Compare against full, uncached normalization over the received text.
+  for (const parts of [
+    [head, mid, tail], [head, padding, mid, tail], [tail, mid, head], [head, "Ｂ厂"],
+    ["临桥", mid, tail], [head, mid, kinds[6]!, tail], [head, head, mid, tail, tail],
+  ]) {
+    if (remainingLiterals(parts.join(""), ["临桥B厂"])) await assert.rejects(send(parts), /joined_residual/);
+    else {
+      const result = await send(parts) as {messages: {content:string}[]};
+      assert.deepEqual(result.messages.map(m => m.content), parts);
+    }
+  }
+  await assert.rejects(send([padding + "另案材料"]), /review_new_text/);
+  revoke();
+  await assert.rejects(send([padding]), /stale/);
+});

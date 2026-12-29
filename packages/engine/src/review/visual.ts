@@ -300,22 +300,24 @@ export async function observe(image:Uint8Array,perception:Perception,verifiedMas
  }
 }
 
+type Preview={page:Page;revision:number;result:ReturnType<typeof renderVisualPage>};
+
 export class VisualReviewSession {
  readonly format:'image'|'pdf';readonly inputSha256:string;
  #input:Uint8Array;#pages:Page[];#perception:Perception|null=null;#analyses:Analysis[]=[];#phase:'reviewing'|'detecting'|'applying'|'applied'|'closed'='reviewing';#nextId=1;
  // Only the last 30 manual changes per page are undoable. Do not include
  // previous decisions in an exported plan or restore a stale confirmation.
  #history=new Map<Page,VisualHistory>();
- #preview:undefined|{page:Page;revision:number;result:ReturnType<typeof renderVisualPage>};
+ #preview?:Preview;
  #verifiedPages=0;
  // One fresh rescan of a confirmed preview can overlap reading the next
  // page. Never retain its image here, nor use initial recognition as proof.
  #rescans=new Map<Page,{revision:number;digest:string;analysis:Analysis}>();
  #background?:Promise<void>;
- #startRescan(page:Page){
-  const preview=this.#preview,perception=this.#perception,revision=page.revision;
+ #startRescan(preview:Preview){
+  const {page,revision}=preview,perception=this.#perception;
   if(this.#phase!=='reviewing'||this.#pages.length<2||this.#background||!perception||
-     preview?.page!==page||preview.revision!==revision||this.#rescans.has(page))return;
+     page.confirmed!==revision||page.revision!==revision||this.#rescans.has(page))return;
   const originalBoxes=page.boxes;
   const masks=originalBoxes.filter(box=>box.decision==='mask').map(box=>({...box}));
   this.#background=(async()=>{
@@ -573,6 +575,7 @@ export class VisualReviewSession {
   assertCurrent();await page.ready;assertCurrent();
   // Reopening a verified preview must not pay for another PNG decode,
   // encode and pixel comparison. Only keep the most recent page.
+  const previous=this.#preview;
   if(this.#preview?.page!==page||this.#preview.revision!==revision){
    const result=renderNormalizedPage(page.image,page.boxes.filter(box=>box.decision==='mask'));
    this.#preview={page,revision,result};
@@ -580,6 +583,9 @@ export class VisualReviewSession {
   }
   const result=await this.#preview.result;
   assertCurrent();page.previewed=revision;
+  // Native inference can block the request loop. Let the next preview
+  // finish before handing its predecessor to the single rescan slot.
+  if(previous&&previous.page!==page)this.#startRescan(previous);
   return {image:Uint8Array.from(result.image),report:{...result.report}};
  }
  decision(body:VisualDecision):void{
@@ -595,7 +601,7 @@ export class VisualReviewSession {
   if(this.#phase!=='reviewing'&&this.#phase!=='detecting')throw new Error('visual_session_busy_or_closed');
   if(page.width===0||(this.#phase==='detecting'&&page.assessment===null))throw new Error('visual_page_not_ready');
   if(body.revision!==page.revision)throw new Error('visual_revision_stale');
-  if(body.op==='confirm'){if(!page.originalViewed||page.previewed!==page.revision)throw new Error('visual_actual_preview_required');if(page.assessment!==null&&blockingPageState(page.assessment.state)&&!page.boxes.some(box=>box.kind==='manual'&&box.decision==='mask'))throw new Error('visual_unresolved_page_requires_disposition');page.confirmed=page.revision;this.#startRescan(page);return;}
+  if(body.op==='confirm'){if(!page.originalViewed||page.previewed!==page.revision)throw new Error('visual_actual_preview_required');if(page.assessment!==null&&blockingPageState(page.assessment.state)&&!page.boxes.some(box=>box.kind==='manual'&&box.decision==='mask'))throw new Error('visual_unresolved_page_requires_disposition');page.confirmed=page.revision;return;}
   const history=this.#history.get(page)??new VisualHistory();
   this.#history.set(page,history);
   if(body.op==='undo')history.undo();
@@ -765,7 +771,22 @@ export async function startVisualReviewServer(options:{session:VisualReviewSessi
   if(req.method!=='POST'||req.headers.origin!==origin||req.headers['x-lca-review']!=='1'){json(res,403,{error:'visual_write_origin_guard'});return;}
   if(path==='/api/shutdown'){if(session.snapshot().phase!=='applied')throw new Error('visual_save_before_close_required');json(res,200,{closed:true,saved:true});close();return;}
   if(path==='/api/cancel'){if(!['reviewing','detecting'].includes(session.snapshot().phase))throw new Error('visual_session_busy_or_closed');session.cancel();json(res,200,{cancelled:true});close();return;}
-  if(path==='/api/apply'){try{const result=await session.renderApproved();if(cancelled)throw new Error('visual_session_closed');options.onPlan?.(result.plan);saveReviewApproval(options.vaultRoot,result.input,result.output,result.plan,options.matterId);verifyReviewApproval(options.vaultRoot,result.input,result.output,result.plan,options.matterId);if(cancelled)throw new Error('visual_session_closed');try{publishNewFileSync(options.outPath,result.output);}catch{throw new Error('visual_save_failed');}session.markApplied();json(res,200,{schemaVersion:'visual-review-apply-v1',outputSha256:hash(result.output),pages:result.plan.pages.length,productionQualification:false,verification:result.plan.verification});}catch(error){session.publicationFailed();throw error;}return;}
+  if(path==='/api/apply'){
+   // Only the request that acquired approval may roll back publication.
+   // renderApproved handles its own failures, including a busy session.
+   const result=await session.renderApproved();
+   try{
+    if(cancelled)throw new Error('visual_session_closed');
+    options.onPlan?.(result.plan);
+    saveReviewApproval(options.vaultRoot,result.input,result.output,result.plan,options.matterId);
+    verifyReviewApproval(options.vaultRoot,result.input,result.output,result.plan,options.matterId);
+    if(cancelled)throw new Error('visual_session_closed');
+    try{publishNewFileSync(options.outPath,result.output);}catch{throw new Error('visual_save_failed');}
+    session.markApplied();
+    json(res,200,{schemaVersion:'visual-review-apply-v1',outputSha256:hash(result.output),pages:result.plan.pages.length,productionQualification:false,verification:result.plan.verification});
+   }catch(error){session.publicationFailed();throw error;}
+   return;
+  }
   if(path==='/api/decision'){let size=0,body='';for await(const chunk of req){size+=chunk.length;if(size>16384)throw new Error('visual_request_too_large');body+=chunk.toString('utf8');}let value;try{value=JSON.parse(body);}catch{throw new Error('visual_json_invalid');}session.decision(value);options.onDraft?.(session.draft());json(res,200,session.snapshot());return;}
   json(res,404,{error:'visual_not_found'});
  }
