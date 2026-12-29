@@ -1,4 +1,5 @@
 {
+ "scan_launch": {"status": "COMPLETED_LOCAL", "productionRelease": false, "hostRun": 52606517659, "initialHostedFailure": "ui.py no launch address", "trial": "../field-trials/desktop/scan/ci/162785523292.json"},
  "scan_hosted": {"status": "COMPLETED_LOCAL", "productionRelease": false, "initialHostedResult": "FAILED", "windowsScanRun": 52604140337, "readback": "scan/strict.py", "officeHardware": false},
  "scan_retry": {"status": "COMPLETED_LOCAL", "scope": "offline synthetic scan", "productionRelease": false, "firstAttempt": "unhandled rejection, exit 1", "correctedExit": 5, "downloadedAfterRepair": true, "reopenedDraftRequired": true, "trial": "../field-trials/desktop/scan/retry"},
  "scan_review": {"status": "COMPLETED_LOCAL", "productionRelease": false, "scope": "synthetic scan review", "trial": "../field-trials/desktop/scan", "previousMissing": 1, "targets": 14, "missedAfterReplay": 0, "retained": 8, "requiredFragmentUndo": true},

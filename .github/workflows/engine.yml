@@ -64,7 +64,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $env:LCA_RELEASE_CHANNEL = Join-Path $session.portable "models"
           & (Join-Path $session.portable 'node.exe') tools/verify-dsh-browser.ts $session.portable
-      - name: Sign and download a three-page scan in Windows Chrome
+      - name: Start packaged studio, check undo and sign a three-page scan
         if: ${{ !cancelled() }}
         working-directory: docs/field-trials/desktop/scan
         run: |

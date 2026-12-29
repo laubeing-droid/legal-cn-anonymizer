@@ -1,5 +1,7 @@
 # S0–S12 construction status
 
+[Windows 独立复开定位](../field-trials/desktop/scan/ci/162785523292.json) · 脚本未取到本机地址。按现有工作台验收方式让程序新建资料库，隔离调用者的 PowerShell 模块目录。
+
 [首轮托管扫描复开失败](https://github.com/laubeing-droid/legal-cn-anonymizer/actions/runs/52604140337) · 拆开浏览器签署和收件检查，保留原断言。日志下载遭拒，不能据其他步骤通过判定 Windows 扫描成功。
 
 [缺模型重试与重开草稿](../field-trials/desktop/scan/retry) · 初版 4d17eeac 云机实跑 744/744。已修正模型损坏时的错误提示、命令行异常路径及重开草稿后的必遮位置关联。

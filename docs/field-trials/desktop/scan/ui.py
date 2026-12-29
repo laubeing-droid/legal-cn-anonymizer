@@ -32,8 +32,12 @@ with tempfile.TemporaryDirectory() as vault, sync_playwright() as pw:
     external, errors = [], []
     page.on('request', lambda r: external.append(r.resource_type) if r.url.startswith('http') and not r.url.startswith('http://127.0.0.1:') else None)
     page.on('pageerror', lambda e: errors.append(e.name))
-    child = subprocess.Popen([args.node, args.cli, 'studio'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                             env=dict(os.environ, LCA_NO_BROWSER='1', LCA_VAULT_ROOT=vault))
+    # os.environ on Windows folds key names to uppercase. Do not carry
+    # PowerShell Core's PSMODULEPATH into the Windows PowerShell ACL helper.
+    env = {k:v for k,v in os.environ.items() if k.upper() != 'PSMODULEPATH'}
+    env.update(LCA_NO_BROWSER='1', LCA_VAULT_ROOT=str(Path(vault).resolve()/'vault'))
+    child = subprocess.Popen([args.node, args.cli, 'studio'], stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE, env=env)
     frame = page.frame_locator('iframe')
     loc = frame.locator
     start = time.perf_counter()
@@ -47,7 +51,14 @@ with tempfile.TemporaryDirectory() as vault, sync_playwright() as pw:
     def snap(name):
         page.screenshot(path=out/(name+'.png'))
     try:
-        url = child.stdout.readline().decode('utf-8', errors='replace').strip().split()[-1]
+        line = child.stdout.readline().decode('utf-8', errors='replace').strip()
+        if not line:
+            code = child.wait(timeout=10)
+            msg = child.stderr.read().decode('utf8', errors='replace')
+            reason = 'vault' if '私有库' in msg else 'port' if '端口已占用' in msg else 'launcher'
+            log(f'no-address-{reason}-{code}')
+            raise RuntimeError('studio_address_missing')
+        url = line.split()[-1]
         if not url.startswith('http://127.0.0.1:'):
             raise RuntimeError('studio_not_local')
         log('studio')
