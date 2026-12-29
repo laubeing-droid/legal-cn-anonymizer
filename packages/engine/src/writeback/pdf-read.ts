@@ -103,12 +103,13 @@ export interface RasterOptions {
 
 const BOX_DESCENT = 0.25; // fraction of fontSize padded below the baseline
 const BOX_ASCENT = 0.3; // fraction of fontSize padded above the baseline
-const standardFontDataUrl = join(dirname(createRequire(import.meta.url).resolve("pdfjs-dist/package.json")), "standard_fonts").replaceAll("\\", "/") + "/";
+const pdfAssets = dirname(createRequire(import.meta.url).resolve("pdfjs-dist/package.json")).replaceAll("\\", "/");
+const standardFontDataUrl = pdfAssets + "/standard_fonts/";
 // pdf.js v6 decodes JBIG2/OpenJPEG scan images through the bundled wasm
 // assets; without this local path those images silently rasterize as blank
 // white pages (ticket 34 real-file regression: a JBIG2 scan exported as a
 // 6.4KB all-white page with status "ok"). Local read, never a download.
-const wasmUrl = join(dirname(createRequire(import.meta.url).resolve("pdfjs-dist/package.json")), "wasm").replaceAll("\\", "/") + "/";
+const wasmUrl = pdfAssets + "/wasm/";
 
 // Only an entirely textual horizontal page may skip first-pass OCR. An
 // unknown operation, a form, overlaid scan, clip path, vector or annotation
@@ -131,6 +132,8 @@ export async function openPdf(input: Uint8Array, options: PdfOpenOptions = {}): 
     data: new Uint8Array(input),
     ...(options.password !== undefined ? { password: options.password } : {}),
     useSystemFonts: false,
+    cMapUrl: pdfAssets + "/cmaps/",
+    cMapPacked: true,
     standardFontDataUrl,
     wasmUrl,
   });

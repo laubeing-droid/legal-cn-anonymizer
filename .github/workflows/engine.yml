@@ -16,8 +16,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
-            target: linux-x64
           - os: windows-latest
             target: win32-x64
     runs-on: ${{ matrix.os }}
@@ -58,26 +56,38 @@ jobs:
           $env:LCA_RELEASE_CHANNEL = Join-Path $session.portable "models"
           & (Join-Path $session.portable "node.exe") --import ./tools/ci-diagnostics.mjs tools/verify-studio.ts
       - name: Mount DSH plugin and exercise signed review in Chrome
-        if: runner.os == 'Linux'
         run: |
-          export LCA_DSH_TEST_DEPS="$RUNNER_TEMP/dsh-sdk"
-          export LCA_CHROMIUM="$(command -v google-chrome)"
-          npm install --prefix "$LCA_DSH_TEST_DEPS" --ignore-scripts --no-fund --no-audit @deepseek-ai/dsh-tools@0.4.0-rc.2 @deepseek-ai/cordis@4.3.0 esbuild@0.28.2 playwright-core@1.66.1 react@19.3.1 react-dom@19.3.1
-          node tools/verify-dsh-browser.ts
-          LCA_BROWSER_DEPS="$LCA_DSH_TEST_DEPS" node tools/verify-studio.ts
-      - name: Open extracted HTML without a server or network and inspect recipient copies
-        working-directory: packages/browser
-        shell: bash
+          $session = Get-Content -Raw (Join-Path $env:LCA_BUILD_ROOT "prod-windows-portable-session.json") | ConvertFrom-Json
+          $env:LCA_DSH_TEST_DEPS = Join-Path $env:RUNNER_TEMP "dsh-sdk"
+          $env:LCA_CHROMIUM = Join-Path $env:ProgramFiles "Google/Chrome/Application/chrome.exe"
+          npm install --prefix "$env:LCA_DSH_TEST_DEPS" --ignore-scripts --no-fund --no-audit '@deepseek-ai/dsh-tools@0.4.0-rc.2' '@deepseek-ai/cordis@4.3.0' esbuild@0.28.2 playwright-core@1.66.1 react@19.3.1 react-dom@19.3.1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:LCA_RELEASE_CHANNEL = Join-Path $session.portable "models"
+          & (Join-Path $session.portable 'node.exe') tools/verify-dsh-browser.ts $session.portable
+      - name: Install, open the native window, upgrade, remove and check retention
+        if: ${{ !cancelled() }}
         run: |
-          if [[ "$RUNNER_OS" == "Windows" ]]; then
-            export LCA_CHROMIUM="$(cygpath -w '/c/Program Files/Google/Chrome/Application/chrome.exe')"
-          else
-            export LCA_CHROMIUM="$(command -v google-chrome)"
-          fi
-          npm ci --ignore-scripts --no-fund --no-audit || { echo "::error::Browser installation failed"; exit 1; }
-          node --import ../engine/tools/ci-diagnostics.mjs build.mjs
-          echo "::notice::Browser resources built"
-          LCA_BROWSER_FILE=1 node --import ../engine/tools/ci-diagnostics.mjs browser.test.mjs
+          $session = Get-Content -Raw (Join-Path $env:LCA_BUILD_ROOT "prod-windows-portable-session.json") | ConvertFrom-Json
+          if (!(Test-Path "${env:ProgramFiles(x86)}/NSIS/makensis.exe")) {
+            choco install nsis -y --no-progress
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          $setup = Join-Path $env:LCA_BUILD_ROOT 'Setup.exe'
+          python tools/desktop/build.py --portable $session.portable --out $setup
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & ./tools/desktop/smoke.ps1 -Installer $setup -EvidenceDirectory (Join-Path $env:RUNNER_TEMP "lca-synthetic")
+      - name: Keep the two synthetic WebView2 screenshots only
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: desktop-synthetic
+          path: ${{ runner.temp }}/lca-synthetic/desktop-*.png
+          retention-days: 3
+          if-no-files-found: error
+      - name: Exercise the home measurement kit
+        if: ${{ !cancelled() }}
+        run: |
+          $session = Get-Content -Raw (Join-Path $env:LCA_BUILD_ROOT "prod-windows-portable-session.json") | ConvertFrom-Json
+          & (Join-Path $session.portable 'node.exe') ../../docs/field-trials/desktop/machine/check.mjs --root $session.portable --out $env:RUNNER_TEMP
       - name: Test Windows clipboard on a separate window station
         if: ${{ !cancelled() && runner.os == 'Windows' }}
         shell: powershell

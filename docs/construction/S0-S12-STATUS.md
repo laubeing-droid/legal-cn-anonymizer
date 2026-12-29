@@ -1,6 +1,8 @@
 # S0–S12 construction status
 
-[最新候选 ff0badd3](../field-trials/followup/README.md) · 新规则云端 Linux 完整回归 713/713。托管两端产品通过，托管回归各缺私有草稿两项。仅供内部人工复核，完整 Juscite、真实低配电脑和连续音视频未验。
+本轮按最新裁决仅交付 Windows 桌面。旧网页和 Linux 发行物保留。窗口、安装升级卸载及 Windows 上的 DSH 需看本轮运行回执。
+
+[前次候选 ff0badd3](../field-trials/followup/README.md) · 新规则云端 Linux 完整回归 713/713。托管两端产品通过，托管回归各缺私有草稿两项。仅供内部人工复核，完整 Juscite、真实低配电脑和连续音视频未验。
 
 [续验](../field-trials/followup/historical.json) · 业主补给历史草稿只放在云机检出目录外。摘要、长度与行尾核对一致，原断言两项均过。修改识别规则前，Linux 本机完整回归 711/711，无跳过。此前托管失败记录保留。新增验收包括[真实录制回调](../field-trials/disclosure/stream/README.md)与[朗读和知识库接收](../../integrations/juscite/host-continuation.json)。
 

@@ -46,7 +46,7 @@ export function ocrSpanBoxes(
     // OCR saw a 180° rotation of this crop; the exported pixels are still
     // in the original orientation. Mirror both horizontal endpoints back.
     const xAt = (offset: number) => {
-      const advance = (advances[offset]! / advances[text.length]!) * width;
+      const advance = (result.lines[i]!.uniformAdvance ? offset / text.length : advances[offset]! / advances[text.length]!) * width;
       return Math.round(angleFlipped ? box.x1 - advance : box.x0 + advance);
     };
     const x0 = xAt(from);

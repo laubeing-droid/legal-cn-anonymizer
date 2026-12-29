@@ -31,7 +31,7 @@ const hash=(bytes:Uint8Array)=>createHash('sha256').update(bytes).digest('hex');
 type Kind='ocr'|'face'|'seal'|'signature'|'barcode'|'manual';
 export interface VisualBox extends ImageMaskBox {id:number;kind:Kind;category?:string;decision:'mask'|'keep';}
 export interface VisualReviewDraft {schemaVersion:'visual-review-draft-v1';inputSha256:string;format:'image'|'pdf';pages:{page:number;sourcePageSha256:string;width:number;height:number;revision:number;boxes:VisualBox[]}[];}
-interface Page {textLayer?:OcrImageResult;image:Uint8Array;digest:string;width:number;height:number;pdfWidth:number;pdfHeight:number;revision:number;confirmed:number|null;previewed:number|null;originalViewed:boolean;boxes:VisualBox[];inkRatio:number;assessment:VisualPageAssessment|null;dispositions:VisualPageDisposition[];/** 票41: settled once the page image is rasterized; rejects when it never will be. */ready:Promise<void>;}
+interface Page {textLayer?:OcrImageResult;supplement?:OcrImageResult;image:Uint8Array;digest:string;width:number;height:number;pdfWidth:number;pdfHeight:number;revision:number;confirmed:number|null;previewed:number|null;originalViewed:boolean;boxes:VisualBox[];inkRatio:number;assessment:VisualPageAssessment|null;dispositions:VisualPageDisposition[];/** 票41: settled once the page image is rasterized; rejects when it never will be. */ready:Promise<void>;}
 export interface Observation {kind:Exclude<Kind,'manual'>;box:ImageMaskBox;category?:string;surface?:string;}
 export interface Analysis {ocr:OcrImageResult;observations:Observation[];modelEvidence:Record<string,unknown>;}
 export interface Perception {engine:Engine;ocr:OcrSession;face:FaceSession;seal:SealSession;signature:SignatureReader;assetOrigin?:'vault';}
@@ -298,6 +298,9 @@ export class VisualReviewSession {
   for(const item of source.items)textItems[item.pageIndex]!.push(item);
   const raster=async(i:number)=>{
    pages[i]!.textLayer=await positionedText(source,i,textItems[i]!,2);
+   if(!pages[i]!.textLayer&&source.pages[i]!.width===pages[i]!.pdfWidth&&source.pages[i]!.height===pages[i]!.pdfHeight){
+    pages[i]!.supplement=await positionedText(source,i,textItems[i]!,2,true);
+   }
    await fill(pages[i]!,await source.rasterizePage(i,[],{scale:2,jpegQuality:100}));settle[i]!.resolve();};
   try{await raster(0);}catch(error){await source.destroy();throw error;}
   const session=new VisualReviewSession(input,format,pages);
@@ -383,7 +386,25 @@ export class VisualReviewSession {
         if(repeated.size>=24)repeated.delete(repeated.keys().next().value!);
         if(!page.textLayer)repeated.set(page.digest,analysis);
        }
-       analyses[index]=await analysis;
+       const scanned=await analysis;
+       analyses[index]=scanned;
+       // A line, logo or scan rules out the text-only shortcut. Keep real
+       // OCR and also check positioned strings for partially read fields.
+       const layer=page.supplement;
+       if(layer && layer.width===page.width && layer.height===page.height){
+        const detected=await engine.detectText(layer.text);
+        if(!detected.ner.available)throw new Error('visual_primary_ner_unavailable');
+        const observations=[...scanned.observations];
+        for(const span of detected.spans){
+         if(actionForDetection(engine.mode,span)==='keep')continue;
+         for(const coords of ocrSpanBoxes(layer,span.start,span.end)){
+          const box=rectangle(coords,page.width,page.height);
+          if(observations.some(item=>item.kind==='ocr'&&contains(item.box,box)))continue;
+          observations.push({kind:'ocr',category:span.type,box,surface:layer.text.slice(span.start,span.end)});
+         }
+        }
+        analyses[index]={...scanned,observations};
+       }
       }
       catch(error){failed??=error;return;}
       if(this.#phase!=='detecting')return;

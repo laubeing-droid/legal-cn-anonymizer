@@ -3,6 +3,32 @@
 import type { Canon } from "./canon.ts";
 import type { RuleSpan, ScanCanonOptions } from "./engine.ts";
 
+// A model can drop the first character of a name, and a name can itself
+// start with a verb. Only narrow when clause and model boundaries agree.
+export function companyClauseStart(text: string, start: number, end: number, proposed?: number) {
+  if (proposed === undefined || proposed <= start || end - proposed < 6) return start;
+  const prefix = text.slice(start, proposed);
+  const before = text.slice(Math.max(0, start - 12), start);
+  const after = text.slice(end, end + 10);
+  if (/^(?:被执行人|申请执行人|执行申请人|托运人|承运人|收货人|发货人|出租人|承租人|买受人|出卖人)$/.test(prefix)) return proposed;
+  if (/^请(?:冻结|扣留|查封)应?付给$/.test(prefix) && after.startsWith("的")) return proposed;
+  if (/^(?:经|后经)$/.test(prefix) && /^(?:与|回复|审核|确认|转交|同意|批准|核实)/.test(after)) return proposed;
+  if (/^由$/.test(prefix) && /^(?:出具|提供|于\d|负责|签署)/.test(after)) return proposed;
+  if (/^日前向$/.test(prefix) && /\d$/.test(before) && /^(?:支付|移交|提交|交付|返还)/.test(after)) return proposed;
+  if (/^(?:接受|受)$/.test(prefix) && /^的?(?:委托|委任|指派)/.test(after)) return proposed;
+  if (/^(?:处理|解决|负责处理)?与$/.test(prefix) && /^(?:之间|的争议|签订|签署)/.test(after)) return proposed;
+  if (/^(?:买入|卖出|购入|持有|认购)$/.test(prefix) && /^(?:的)?(?:股票|债券|股份|股权)/.test(after)) return proposed;
+  if ((/^日(?:通过|从|向|由)$/.test(prefix) && /\d$/.test(before) ||
+      /^(?:通过|从|向|由)$/.test(prefix) && /\d日$/.test(before)) &&
+      /^(?:获赔|收到|取得|支付|收取|借入|汇入|买入|卖出|购入|出具|签发)/.test(after)) return proposed;
+  if (!before || /[\s，。；：:）)]$/.test(before)) {
+    if (/^(?:我在|本人在|我司|本公司|我方|(?:楼上|楼下|相邻|隔壁)商户)$/.test(prefix)) return proposed;
+  }
+  if (/^(?:致|敬致)$/.test(prefix) && (!before || /\n$/.test(before)) &&
+      /^(?:[\p{Script=Han}]{1,5}部)?[：:]/u.test(after)) return proposed;
+  return start;
+}
+
 const DECLARATION =
   /^[ \t]*[（(][ \t]*(?:以下简称为?|下称|简称为?|英文简称|hereinafter(?: referred to as)?)[ \t:：]*[“"「‘']?([\p{Script=Han}A-Za-z][\p{Script=Han}A-Za-z0-9&.-]{1,19})[”"」’']?[ \t]*[)）]/diu;
 // Require a full token in a clause, rather than replacing two characters

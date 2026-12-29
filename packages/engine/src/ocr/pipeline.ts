@@ -20,6 +20,8 @@ import { runRec, loadCharset, type Charset, type RecAlternative } from "./rec.ts
 export type { PixelBox } from "./det.ts";
 
 export interface OcrLine {
+  /** Positioned PDF with a full-em advance per unit. */
+  uniformAdvance?: boolean;
   text: string;
   score: number;
   box: PixelBox;

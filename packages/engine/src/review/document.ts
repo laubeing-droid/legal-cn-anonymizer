@@ -151,10 +151,12 @@ export async function prepareDocumentReview(input: Uint8Array, engine: Engine, l
  if(format==='xlsx') {
   const zip=await JSZip.loadAsync(input);
   const media=await collectOfficeImages(zip,format);
+  const charts=!media.length&&Object.keys(zip.files).some(name=>/^xl\/charts\/chart\d+\.xml$/.test(name));
   for(const name of Object.keys(zip.files)){
    if(name.endsWith('/'))continue;
-   if(/^xl\/(?:embeddings|activeX|externalLinks|charts|pivotCache|pivotTables)\//.test(name)||/^customXml\//.test(name)||
-      /^xl\/drawings\//.test(name)&&!name.endsWith('.vml')&&!name.includes('/_rels/')&&!(media.length&&/^xl\/drawings\/drawing\d+\.xml$/.test(name)))throw Error('xlsx_payload_visual_review_required');
+   if(/^xl\/(?:embeddings|activeX|externalLinks|pivotCache|pivotTables)\//.test(name)||/^customXml\//.test(name)||
+      /^xl\/charts\//.test(name)&&!charts||
+      /^xl\/drawings\//.test(name)&&!name.endsWith('.vml')&&!name.includes('/_rels/')&&!((media.length||charts)&&/^xl\/drawings\/drawing\d+\.xml$/.test(name)))throw Error('xlsx_payload_visual_review_required');
   }
   if(media.length){
    sheetImages={layout:await sheetImageLayout(zip),media};

@@ -102,3 +102,25 @@ test("roles, ordinary departments, common language, event names and judicial ins
   ])
     assert.deepEqual(newOrgs(text, text.includes("陈乐") ? ["陈乐"] : []), []);
 });
+
+test("preserve legal clauses only when the institution spans agree", () => {
+  const firms = (s: string, names: string[]) => scanCanon(s, canon, {
+    retainOverlaps: true,
+    organizationSpans: names.map(name => {
+      const start = s.indexOf(name);
+      assert.ok(start >= 0);
+      return { start, end: start + name.length };
+    }),
+  }).filter(x => x.ruleId === "org.suffix.cn").map(x => s.slice(x.start, x.end));
+  const a = "嘉岛港务有限公司", b = "云池食品有限公司";
+  assert.deepEqual(firms(a + "与" + b + "签约。", [a, b]), [a, b]);
+  for (const s of ["接受" + a + "的委托", "我在" + a + "工作", "2026年2月9日向" + a + "支付960元", "买入" + a + "的股票"]) {
+    assert.deepEqual(firms(s, [a]), [a]);
+  }
+  for (const p of ["通过", "致", "和", "向", "由", "受"]) {
+    assert.deepEqual(firms(p + a + "运营。", [a]), [p + a]);
+    assert.deepEqual(firms(p + a + "：", [p + a]), [p + a]);
+  }
+  assert.deepEqual(firms("致" + a + "财务部：", [a.slice(1)]), ["致" + a]);
+  assert.deepEqual(firms("接受" + a + "的委托", []), ["接受" + a]);
+});

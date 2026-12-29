@@ -765,6 +765,10 @@ async function editViaExcelModel(
     }
     output=await outputZip.generateAsync({type:'uint8array'});
   }
+  if(options.occurrenceReview && Object.keys(sourceZip.files).some(name=>/^xl\/charts\/chart\d+\.xml$/.test(name))) {
+    const { addReviewedCharts } = await import("./xlsx-charts.ts");
+    output = await addReviewedCharts(sourceZip, output, stats.sheetNames, hidden);
+  }
   return { output, plan, formulas, stats };
 }
 

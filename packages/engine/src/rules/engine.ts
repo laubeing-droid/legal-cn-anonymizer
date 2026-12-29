@@ -15,7 +15,7 @@
 // Default scans stay confirmed-only, so the delivery-check rescan, the
 // fixture suite and the header preconditions keep their exact pre-F3 power.
 
-import { organizationReferences } from "./organizations.ts";
+import { companyClauseStart, organizationReferences } from "./organizations.ts";
 import { namedProjects } from "./projects.ts";
 import { contextualCandidates, opposingPartyNames, partyRecords } from "./context.ts";
 import type { Track } from "../modes.ts";
@@ -122,6 +122,10 @@ export function scanCanon(
   options?: ScanCanonOptions,
 ): RuleSpan[] {
   const hits: RuleSpan[] = [];
+  const starts = new Map<number, number>();
+  for (const org of options?.organizationSpans ?? []) {
+    starts.set(org.end, Math.min(starts.get(org.end) ?? org.start, org.start));
+  }
   // Fullwidth digits map one UTF16 unit to one unit; original text/offsets stay intact.
   const scanText = text.replace(/[０-９]/g, digit => String.fromCharCode(digit.charCodeAt(0) - 0xff10 + 0x30));
   for (const rule of canon.rules) {
@@ -151,7 +155,26 @@ export function scanCanon(
       // express mandates and independent model evidence stay active.
       if (rule.id === "org.insurance" && text.slice(start, end) === "保险公司") continue;
       if (rule.id === "org.suffix.cn") {
+        // A separately recognized law firm is dispositioned by its own
+        // rule. Keep the company matcher out of the prior firm's text.
+        const company = starts.get(end);
+        if (company && company > start + 5 && starts.has(company - 2) &&
+            text.slice(start, company).endsWith("律师事务所接受") &&
+            text.startsWith("的委托", end)) start = company - 2;
+        // A greedy suffix match can swallow both parties. Require separate
+        // NER evidence and two complete company forms before splitting.
+        const second = starts.get(end);
+        if (second && second > start + 6 && end - second >= 6 &&
+            /有限(?:责任)?公司[与及和或]$/.test(text.slice(start, second)) &&
+            starts.has(second - 1) && starts.get(second - 1)! >= start) {
+          end = second - 1;
+          rule.re.lastIndex = second;
+        }
         // Role/clause prefixes belong to the person/context, not the company.
+        const role = /^(?:[甲乙丙丁]方(?:可(?:另行?)?委托)?)/.exec(text.slice(start,end));
+        if (role && end-start-role[0].length >= 6 &&
+            (start === 0 || /[\s，。：；、]$/.test(text[start-1]!) || text.slice(start-2,start)==="公司") &&
+            (starts.get(end)??0) >= start+role[0].length) start+=role[0].length;
         const value = text.slice(start, end);
         const brokerage = value.startsWith("经") && /^(?:居间|介绍|撮合|调解|见证|担保|代理)/.test(text.slice(end));
         const boundary = /(?:^(?:(?:双方|各方)?(?:同意|约定|决定|委托|指定)由)|^(?:[据由与及和向或]|根据)?(?:发包人|承包人|分包人|建设单位|施工单位)(?:为|系|是)?|^(?:栏|处)?(?:加盖了?|盖有|盖上|盖具)|(?:签约方|收款方|付款方|收款单位|付款单位|委托人|受托人|债权人|债务人|[甲乙丙丁]方)[为系是]|(?:被申请人|申请人|被上诉人|上诉人|原告|被告|第三人)[\u4e00-\u9fa5]{2,4}(?:被|与|及)|(?:被申请人|申请人|被上诉人|上诉人|原告|被告|第三人))/.exec(value);
@@ -163,6 +186,9 @@ export function scanCanon(
           const person = options?.personSpans?.find(span => span.start >= start && span.end < end && /[被与及]/.test(text[span.end]) && end - span.end - 1 >= 6);
           if (person) start = person.end + 1;
         }
+      }
+      if (rule.id === "org.suffix.cn" || rule.id === "org.insurance" || rule.id === "org.securities") {
+        start = companyClauseStart(scanText, start, end, starts.get(end));
       }
       if (["org.court", "org.procuratorate", "org.police", "org.public_authority", "org.law_firm"].includes(rule.id)) {
         const org = options?.organizationSpans?.find(span => span.start <= start && span.end === end);
@@ -250,7 +276,7 @@ export function scanCanon(
   // Labels without colons and suffix-style lawyer declarations use real PER boundaries.
   for (const person of options?.personSpans ?? []) {
     const prefix = text.slice(Math.max(0, person.start - 30), person.start);
-    const judicial = /(?:审判长|审判员|代理审判员|助理审判员|人民陪审员|书记员|检察员|公诉人|承办检察员|主审法官|执行员|律师)\s*[:：]?\s*$/.test(prefix);
+    const judicial = /(?:审判长|审判员|代理审判员|助理审判员|人民陪审员|书记员|检察员|公诉人|承办检察员|主审法官|执行法官|执行员|律师)\s*[:：]?\s*$/.test(prefix);
     const lawyer = /(?:委托诉讼代理人|诉讼代理人|委托代理人)\s*[:：]?\s*$/.test(prefix) && /^[，,（(]\s*[^，。；\n]{0,50}律师(?:[，。；\s）)]|$)/.test(text.slice(person.end, person.end + 70));
     const category = canon.categories.get("court_actor");
     if ((judicial || lawyer) && category?.enabled && category.track === "keep") hits.push({start:person.start,end:person.end,type:"court_actor",track:"keep",provenance:"rule",ruleId:"court.actor.ner-role",codeLabel:category.label});

@@ -1,0 +1,6 @@
+*.json -text
+*.docx -text
+*.xlsx -text
+*.pdf -text
+*.py text eol=lf
+SHA256SUMS text eol=lf
