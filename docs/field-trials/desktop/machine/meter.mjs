@@ -8,18 +8,20 @@ import childProcess from "node:child_process";
 if (isMainThread && process.env.LCA_TRIAL_METRICS) {
   // Measure just the synthetic child's waits. No paths, arguments, payloads
   // or environment values belong in the timing report.
-  const timing = { preloadMs: Math.round(performance.now()), powershellCalls: 0, powershellMs: 0 };
+  const timing = { preloadMs: Math.round(performance.now()), powershellCalls: 0, powershellMs: 0, desktopCalls: 0, desktopMs: 0 };
   if (process.platform === "win32") {
     // The child_process.spawn channel does not cover synchronous invocations.
     const spawnSync = childProcess.spawnSync;
     childProcess.spawnSync = function (file, ...args) {
-      if (typeof file !== "string" || basename(file).toLowerCase() !== "powershell.exe")
-        return spawnSync(file, ...args);
+      const exe = typeof file === "string" ? basename(file).toLowerCase() : "";
+      const desktop = exe === "lca.exe" && args[0]?.[0] === "--check-private-vault";
+      if (!desktop && exe !== "powershell.exe") return spawnSync(file, ...args);
       const start = performance.now();
       try { return spawnSync(file, ...args); }
       finally {
-        timing.powershellCalls++;
-        timing.powershellMs += Math.round(performance.now() - start);
+        const key = desktop ? "desktop" : "powershell";
+        timing[key+"Calls"]++;
+        timing[key+"Ms"] += Math.round(performance.now() - start);
       }
     };
     syncBuiltinESMExports();

@@ -104,13 +104,13 @@ def compile_host(work, root):
         compiler = [prefix / "usr/bin/mono-sgen", mono / "mcs.exe"]
     else:
         compiler = ["mcs"]
-    for src in ["Desktop.cs", "Studio.cs", "LCA.exe.config"]:
+    for src in ["Desktop.cs", "Studio.cs", "Vault.cs", "LCA.exe.config"]:
         shutil.copyfile(HERE / src, work / src)
     refs = [*framework_refs, "Microsoft.Web.WebView2.Core.dll", "Microsoft.Web.WebView2.WinForms.dll"]
     # Framework csc and Mono both accept the dash-prefixed options.
     subprocess.run([*compiler, "-nologo", "-optimize+", "-target:winexe", "-platform:x64",
                     "-out:LCA.exe", "-win32icon:desktop.ico", "-codepage:65001",
-                    *["-r:" + ref for ref in refs], "Desktop.cs", "Studio.cs"], cwd=work, env=env, check=True)
+                    *["-r:" + ref for ref in refs], "Desktop.cs", "Studio.cs", "Vault.cs"], cwd=work, env=env, check=True)
     binary = (work / "LCA.exe").read_bytes()
     pe = struct.unpack_from("<I", binary, 60)[0]
     if (binary[pe:pe+6] != b"PE\0\0\x64\x86" or struct.unpack_from("<H", binary, pe+92)[0] != 2):

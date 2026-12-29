@@ -4,13 +4,19 @@ import {spawn,spawnSync} from 'node:child_process';
 import {once} from 'node:events';
 import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,existsSync,symlinkSync} from 'node:fs';
 import {join,resolve} from 'node:path';
-import {ensurePrivateVault} from '../src/ledger/security.ts';
-import {acquireMatterLock,releaseMatterLock} from '../src/ledger/matterlock.ts';
-import {saveReviewApproval,verifyReviewApproval} from '../src/review/approval.ts';
-import {writeDiscovery,GATEWAY_DISCOVERY_SCHEMA} from '../src/gateway/discovery.ts';
+import {pathToFileURL} from 'node:url';
+import {tmpdir} from 'node:os';
+
+const kit=process.argv.includes('--desktop');
+const folder=kit?new URL('app/dist/',pathToFileURL(process.execPath)):new URL('../src/',import.meta.url);
+const source=(name:string)=>new URL(name+(kit?'.js':'.ts'),folder).href;
+const {ensurePrivateVault}=await import(source('ledger/security'));
+const {acquireMatterLock,releaseMatterLock}=await import(source('ledger/matterlock'));
+const {saveReviewApproval,verifyReviewApproval}=await import(source('review/approval'));
+const {writeDiscovery,GATEWAY_DISCOVERY_SCHEMA}=await import(source('gateway/discovery'));
 
 assert.equal(process.platform,'win32');
-const root=mkdtempSync(join(resolve('施工门禁'),'private-vault-'));
+const root=mkdtempSync(join(kit?tmpdir():resolve('施工门禁'),'private-vault-'));
 const vault=join(root,'vault'),file=join(vault,'matters','synthetic','private.txt');
 mkdirSync(join(vault,'matters','synthetic'),{recursive:true});writeFileSync(file,'SYNTHETIC PRIVATE FIXTURE');
 const shell=join(process.env.SystemRoot!,'System32/WindowsPowerShell/v1.0/powershell.exe');
@@ -46,6 +52,12 @@ $allowed=@($sid,'S-1-5-18','S-1-5-32-544')
 $broad=@($acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])|Where-Object{$_.AccessControlType -eq 'Allow' -and $_.IdentityReference.Value -notin $allowed}).Count
 @{restrictedReadError=[VaultKernelProbe]::Open($cfg.file);broadAllowCount=$broad;protected=$acl.AreAccessRulesProtected;ownerRead=(Test-Path -LiteralPath $cfg.file)}|ConvertTo-Json -Compress
 `;
+// Give the synthetic file a known readable baseline even on private runner profiles.
+// No parent permissions or personal folders are changed.
+ps(`$c=[Console]::In.ReadToEnd()|ConvertFrom-Json;$a=Get-Acl -LiteralPath $c.file
+$everyone=[Security.Principal.SecurityIdentifier]::new("S-1-1-0")
+$a.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($everyone,'Read','Allow'))
+Set-Acl -LiteralPath $c.file -AclObject $a;@{ok=$true}|ConvertTo-Json -Compress`,{file});
 const before=ps(probe,{file});assert.equal(before.restrictedReadError,0);assert.ok(before.broadAllowCount>0);
 const parentBefore=ps("$c=[Console]::In.ReadToEnd()|ConvertFrom-Json;@{sddl=(Get-Acl -LiteralPath $c.path).Sddl}|ConvertTo-Json -Compress",{path:root});
 ps("$c=[Console]::In.ReadToEnd()|ConvertFrom-Json;$a=Get-Acl -LiteralPath $c.file;$s=[Security.Principal.WindowsIdentity]::GetCurrent().User;$a.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($s,'WriteData','Deny')));Set-Acl -LiteralPath $c.file -AclObject $a;@{ok=$true}|ConvertTo-Json -Compress",{file});
@@ -61,9 +73,12 @@ const gatewayFile=writeDiscovery(join(root,'gateway-vault'),{schema:GATEWAY_DISC
 const mixed=join(root,'ordinary-folder');mkdirSync(mixed);writeFileSync(join(mixed,'unrelated.txt'),'SYNTHETIC');assert.throws(()=>ensurePrivateVault(mixed),/vault_root_not_exclusive/);assert.equal(existsSync(join(mixed,'.vault-security-v1')),false);
 const linked=join(root,'linked-vault'),outside=join(root,'outside');mkdirSync(linked);mkdirSync(outside);symlinkSync(outside,join(linked,'matters'),'junction');
 const outsideBefore=ps("$c=[Console]::In.ReadToEnd()|ConvertFrom-Json;@{sddl=(Get-Acl -LiteralPath $c.path).Sddl}|ConvertTo-Json -Compress",{path:outside});assert.throws(()=>ensurePrivateVault(linked),/vault_security_initialization_failed/);assert.equal(existsSync(join(linked,'.vault-security-v1')),false);assert.deepEqual(ps("$c=[Console]::In.ReadToEnd()|ConvertFrom-Json;@{sddl=(Get-Acl -LiteralPath $c.path).Sddl}|ConvertTo-Json -Compress",{path:outside}),outsideBefore);
-const race=join(root,'concurrent-vault'),url=new URL('../src/ledger/security.ts',import.meta.url).href;
+const race=join(root,'concurrent-vault'),url=source('ledger/security');
 const children=Array.from({length:6},()=>spawn(process.execPath,['--input-type=module','-e',`import{ensurePrivateVault}from ${JSON.stringify(url)};ensurePrivateVault(process.argv[1]);`,race],{windowsHide:true,stdio:['ignore','pipe','pipe']}));
 const results=await Promise.allSettled(children.map(async child=>{let error='';child.stderr!.on('data',value=>error+=value);const [code]=await once(child,'exit');assert.equal(code,0,error);}));for(const result of results)if(result.status==='rejected')throw result.reason;
 assert.equal(readFileSync(join(race,'.vault-security-v1'),'utf8'),'private-vault-v1');
-const evidence={syntheticOnly:true,desktopOperations:false,actualKernelCreateFile:true,before,after,existingDenyRetained:true,newFileRestrictedReadError:inherited.restrictedReadError,actualSigningKeyRestrictedReadError:keyAccess.restrictedReadError,signedApprovalStillVerifies:true,gatewayCredentialRestrictedReadError:gatewayAccess.restrictedReadError,parentAclUnchanged:true,mixedDirectoryRefused:true,junctionRefusedBeforeMigration:true,outsideAclUnchanged:true,concurrentInitializers:children.length,concurrentFailures:0,productionQualification:false};
-writeFileSync(join(root,'evidence.json'),JSON.stringify(evidence,null,2));console.log(JSON.stringify({root,...evidence}));
+const plain=join(race,'review');mkdirSync(plain);const receipt=join(plain,'synthetic.txt');
+writeFileSync(receipt,'SYNTHETIC');const fresh=ps(probe,{file:receipt});
+assert.equal(fresh.restrictedReadError,5);assert.equal(fresh.broadAllowCount,0);
+const evidence={desktopKit:kit,emptyVaultRestrictedReadError:fresh.restrictedReadError,syntheticOnly:true,desktopOperations:false,actualKernelCreateFile:true,before,after,existingDenyRetained:true,newFileRestrictedReadError:inherited.restrictedReadError,actualSigningKeyRestrictedReadError:keyAccess.restrictedReadError,signedApprovalStillVerifies:true,gatewayCredentialRestrictedReadError:gatewayAccess.restrictedReadError,parentAclUnchanged:true,mixedDirectoryRefused:true,junctionRefusedBeforeMigration:true,outsideAclUnchanged:true,concurrentInitializers:children.length,concurrentFailures:0,productionQualification:false};
+writeFileSync(join(root,'evidence.json'),JSON.stringify(evidence,null,2));console.log(kit?'::notice title=Vault ACL::'+JSON.stringify(evidence):JSON.stringify({root,...evidence}));

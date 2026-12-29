@@ -27,6 +27,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           lfs: true
+          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -133,6 +134,11 @@ jobs:
           $env:LCA_CHROMIUM = Join-Path $env:ProgramFiles "Google/Chrome/Application/chrome.exe"
           $env:PYTHONUTF8 = "1"
           & "$env:RUNNER_TEMP/scan-python/Scripts/python.exe" docs/field-trials/desktop/office-next/exercise.py (Join-Path $env:RUNNER_TEMP "embedded") --codes --node (Join-Path $session.portable "node.exe")
+      - name: Compare startup before adding the desktop host on ACL changes
+        run: |
+          if (!(git diff --name-only HEAD~1 HEAD -- src/ledger/security.ts tools/desktop/Vault.cs)) { exit 0 }
+          $session = Get-Content -Raw (Join-Path $env:LCA_BUILD_ROOT "prod-windows-portable-session.json") | ConvertFrom-Json
+          & (Join-Path $session.portable 'node.exe') ../../docs/field-trials/desktop/machine/check.mjs --root $session.portable --out $env:RUNNER_TEMP --compare-start
       - name: Compile WebView2 desktop host
         if: ${{ !cancelled() }}
         run: |
@@ -143,6 +149,10 @@ jobs:
             Write-Output "::error title=Desktop compiler::$errors"
             exit 1
           }
+      - name: Verify packaged ACL policy with a restricted Windows token
+        run: |
+          $session = Get-Content -Raw (Join-Path $env:LCA_BUILD_ROOT "prod-windows-portable-session.json") | ConvertFrom-Json
+          & (Join-Path $session.portable 'node.exe') --import ./tools/ci-diagnostics.mjs tools/verify-private-vault.ts --desktop
       - name: Build Windows installer
         if: ${{ !cancelled() }}
         run: |

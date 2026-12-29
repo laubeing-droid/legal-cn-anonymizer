@@ -133,6 +133,11 @@ try {
     }
     Assert-NoService
     Assert-SignedCopies
+    foreach ($phase in @('open','reopen')) {
+        $elapsed = [IO.File]::ReadAllText((Join-Path $scratch "$phase.ms"))
+        if ($elapsed -notmatch '^\d+,\d+,\d+$') { throw 'desktop_timing_missing' }
+        Write-Output "::notice title=Desktop $phase::from shown to WebView2, service, navigation (ms) $elapsed"
+    }
     Save-Evidence
     Assert-Preserved
     Invoke-Candidate $remove '/S' 'uninstall'

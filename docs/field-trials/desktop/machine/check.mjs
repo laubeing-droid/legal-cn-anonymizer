@@ -12,6 +12,7 @@ import {createInterface} from "node:readline/promises";
 const here = import.meta.dirname, win = process.platform === "win32";
 const arg = name => process.argv.includes(name) ? process.argv[process.argv.indexOf(name)+1] : undefined;
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");
+const permissionMs = metrics => metrics.timing.powershellMs + metrics.timing.desktopMs;
 const now = () => Math.round(performance.now());
 const requireOk = value => { if (!value) { const error = Error("check"); Error.captureStackTrace(error, requireOk); throw error; } };
 const phone = "13812345678", id = "110105199003074210", add = "橙色备忘录";
@@ -307,7 +308,16 @@ function desktop(root) {
       env:{...process.env,TEMP:temp,TMP:temp,LCA_DESKTOP_TEST_SESSION:session,
         LCA_VAULT_ROOT:join(own,"vault")}});
     requireOk(existsSync(join(own,"vault")) && existsSync(join(own,"WebView2")));
-    return {passed:true, exerciseMs:now()-start};
+    const stats = {passed:true, exerciseMs:now()-start};
+    for (const step of ["open","reopen"]) {
+      const log = join(own, step+".ms");
+      if (!existsSync(log)) continue;
+      const times = readFileSync(log,"utf8");
+      requireOk(/^\d+,\d+,\d+$/.test(times));
+      const [webViewMs,serviceMs,navigationMs] = times.split(",").map(Number);
+      stats[step] = {webViewMs,serviceMs,navigationMs};
+    }
+    return stats;
   } finally {
     rmSync(temp,{recursive:true,force:true,maxRetries:8});
   }
@@ -351,6 +361,8 @@ async function main() {
       console.log("即将打开桌面版。请等待它自动检查合成样本并关闭窗口。");
       try {
         build.desktop = desktop(env);
+        if (build.desktop.open && build.desktop.reopen) summary.push("窗口显示到首页载入 " +
+          build.desktop.open.navigationMs+" 毫秒，重开 "+build.desktop.reopen.navigationMs+" 毫秒。");
         summary.push("新版桌面窗口打开、合成复核和退出共 "+build.desktop.exerciseMs+" 毫秒。");
       } catch (error) {
         build.desktop = {passed:false, exitCode:Number.isInteger(error.status) ? error.status : null};
@@ -375,15 +387,16 @@ async function main() {
       if (build.studio.reopened) {
         const { readyMs, process: metrics } = build.studio.reopened;
         const details = "同一空库重开 " + readyMs + " 毫秒，首次及重开的权限进程等待 " +
-          build.studio.process.timing.powershellMs + " / " + metrics.timing.powershellMs + " 毫秒。";
+          permissionMs(build.studio.process) + " / " + permissionMs(metrics) + " 毫秒。";
         summary.push(details);
-        if (process.env.GITHUB_ACTIONS) console.log("::notice title=Machine studio::"+line+details);
+        const mode = build.studio.process.timing.desktopCalls ? "Desktop" : "PowerShell";
+        if (process.env.GITHUB_ACTIONS) console.log("::notice title=Machine studio "+mode+"::"+line+details);
         if (win) {
           build.systemPaths = await checkStudio(env,true);
           const comparison = "保留 Windows 系统目录变量，另建临时配置和空库 " +
-            build.systemPaths.readyMs + " 毫秒，权限进程等待 " + build.systemPaths.process.timing.powershellMs + " 毫秒。";
+            build.systemPaths.readyMs + " 毫秒，权限进程等待 " + permissionMs(build.systemPaths.process) + " 毫秒。";
           summary.push(comparison);
-          if (process.env.GITHUB_ACTIONS) console.log("::notice title=Machine system::"+comparison);
+          if (process.env.GITHUB_ACTIONS) console.log("::notice title=Machine system "+mode+"::"+comparison);
         }
       }
     } catch {
@@ -421,9 +434,10 @@ async function main() {
         : "未通过。请检查「"+row.stage+"」阶段。");
       console.log(line);
       summary.push(line);
-      if (process.env.GITHUB_ACTIONS) console.log("::"+(row.passed?"notice":"error")+" title=Machine "+kind+"::"+line+" line="+(row.failureLine??0));
+      const prefix = row.process?.timing?.desktopCalls ? "Machine " : "Machine standalone ";
+      if (process.env.GITHUB_ACTIONS) console.log("::"+(row.passed?"notice":"error")+" title="+prefix+kind+"::"+line+" line="+(row.failureLine??0));
       if (row.passed && process.env.GITHUB_ACTIONS) {
-        console.log("::notice title=Machine phases "+kind+"::"+JSON.stringify({
+        console.log("::notice title="+prefix+"phases "+kind+"::"+JSON.stringify({
           ...row.process.timing, panelMs:row.panelMs, firstReviewMs:row.firstReviewMs,
           restoreMs:row.restoreMs, restoreShellMs:row.restoreProcess?.timing.powershellMs,
         }));

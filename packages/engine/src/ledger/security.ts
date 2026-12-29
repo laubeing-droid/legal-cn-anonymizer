@@ -81,6 +81,20 @@ try {
 } catch {exit 1} finally {if($held){$mutex.ReleaseMutex()};if($null -ne $mutex){$mutex.Dispose()}}
 `;
 
+// Resolve only our own desktop host beside bundled Node. Source and engine-only
+// builds use the original PowerShell path. Failure is never a migration signal.
+function verifiedByDesktop(root:string):boolean {
+ const kit=dirname(process.execPath);
+ if(relative(kit,import.meta.dirname).toLowerCase()!==join('app','dist','ledger') ||
+    !existsSync(join(kit,'DESKTOP.json')))return false;
+ const result=spawnSync(join(kit,'LCA.exe'),['--check-private-vault'],{
+  input:root,encoding:'utf8',windowsHide:true,timeout:60000
+ });
+ if(!result.error && result.status===41)return true;
+ if(!result.error && result.status===42)return false;
+ throw new Error('vault_security_initialization_failed');
+}
+
 /** Harden only an application-owned vault, before a transaction writes secrets. */
 export function ensurePrivateVault(vaultRoot:string):void {
  const root=resolve(vaultRoot);assertVaultPath(root,root);if(initialized.has(root)) return;
@@ -89,8 +103,10 @@ export function ensurePrivateVault(vaultRoot:string):void {
   if(lstatSync(root).isSymbolicLink()||readdirSync(root).some(name=>!ownedEntries.has(name.toLowerCase())&&!/^\.vault-security-v1\.\d+\.[a-f0-9-]{36}\.tmp$/i.test(name)&&!/^dsh-[a-z0-9]+-[a-z0-9]+\.(?:map\.json|report\.md)$/i.test(name))) throw new Error('vault_root_not_exclusive');
  } else mkdirSync(root,{recursive:true,mode:0o700});
  const marker=join(root,'.vault-security-v1');
+ if(existsSync(marker))assertVaultPath(root,marker);
  if(existsSync(marker)&&readFileSync(marker,'utf8')!=='private-vault-v1') throw new Error('vault_security_marker_invalid');
  if(process.platform==='win32') {
+  if(verifiedByDesktop(root)){initialized.add(root);return;}
   const shell=join(process.env.SystemRoot!,'System32/WindowsPowerShell/v1.0/powershell.exe');
   const result=spawnSync(shell,['-NoProfile','-NonInteractive','-Command',script],{input:JSON.stringify({root}),encoding:'utf8',env:{...process.env,PSModulePath:join(process.env.SystemRoot!,'System32/WindowsPowerShell/v1.0/Modules')},windowsHide:true,timeout:60000});
   if(result.status!==0||result.error) throw new Error('vault_security_initialization_failed');

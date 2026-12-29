@@ -34,6 +34,7 @@ internal sealed class Desktop : Form
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args.Length == 1 && args[0] == "--check-private-vault") return Vault.Check();
         bool testing = args.Length == 1 && args[0] == "--desktop-smoke";
         if (args.Length > 0 && !testing) return 2;
         bool created;
@@ -110,6 +111,7 @@ internal sealed class Desktop : Form
         Controls.Add(web);
         label.BringToFront();
         Shown += async delegate {
+            var elapsed = System.Diagnostics.Stopwatch.StartNew();
             try {
                 await web.EnsureCoreWebView2Async();
                 if (closing) return;
@@ -117,7 +119,9 @@ internal sealed class Desktop : Form
                 testStage = 21;
                 Configure(core);
                 testStage = 22;
+                long webReady = elapsed.ElapsedMilliseconds;
                 await service.Start(testVault);
+                long serviceReady = elapsed.ElapsedMilliseconds;
                 testStage = 23;
                 if (closing) return;
                 var loaded = new TaskCompletionSource<bool>();
@@ -132,6 +136,8 @@ internal sealed class Desktop : Form
                 web.Focus();
                 watch.Start();
                 if (TestingMode) {
+                    File.WriteAllText(Path.Combine(Path.GetDirectoryName(testVault), reopened ? "reopen.ms" : "open.ms"),
+                        webReady + "," + serviceReady + "," + elapsed.ElapsedMilliseconds);
                     if (!reopened) await Exercise(core);
                     await DownloadSigned(core);
                     Environment.ExitCode = 0;
