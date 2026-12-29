@@ -1,5 +1,6 @@
 // Document-local proposals. Names are inferred from grammatical relationships
 // and the document itself, never from a vendor list or a different matter.
+import type { DetectedSpan } from "../engine.ts";
 import type { Canon } from "./canon.ts";
 import type { RuleSpan, ScanCanonOptions } from "./engine.ts";
 
@@ -10,6 +11,15 @@ export function companyClauseStart(text: string, start: number, end: number, pro
   const prefix = text.slice(start, proposed);
   const before = text.slice(Math.max(0, start - 12), start);
   const after = text.slice(end, end + 10);
+  // A complete principal, a delegation verb and a payment by the agent.
+  // The model must agree exactly. Never drop a verb-like name prefix alone.
+  if (prefix === "委托" && /有限(?:责任)?公司$/.test(before) &&
+      /^代(?:付|收|偿|缴|垫|为支付)/.test(after)) return proposed;
+  if ((prefix === "元由" && /\d[ \t　]*$/.test(before) ||
+       prefix === "由" && /\d[ \t　]*元$/.test(before)) &&
+      /^代(?:收|付|偿|缴|垫)/.test(after)) return proposed;
+  if (prefix === "核对" && /(?:^|[，,。；;])$/.test(before) &&
+      /^的?(?:原始凭证|付款凭证|收款凭证|发票|回单)/.test(after)) return proposed;
   // Agency changes who ultimately paid or received the money. Require
   // the payment context AND a separate organization proposal. Even when
   // NER only saw a suffix, never trim any more than the agency marker.
@@ -144,4 +154,45 @@ export function organizationReferences(
     add(a, b, "exchange");
   }
   return candidates;
+}
+
+// Layout variants have distinct reversible keys. Only link the printed
+// labels for an unambiguous Chinese corporate name, never across distinct roles.
+export function companyBase(surface: string): string | undefined {
+  if (surface.length > 80 || !/[ \t　\n\r]/.test(surface)) return;
+  const base = surface.replace(/[ \t　\n\r]/g, "");
+  if (/^[\p{Script=Han}]{2,50}有限(?:责任)?公司$/u.test(base) &&
+      !base.slice(0,-2).includes("公司")) return base;
+}
+
+// A complete name inside ONE physical cell can be split by the priority
+// sweep where a suffix rule and a whole-cell NER proposal overlap. Rejoin
+// just those pieces, before propagation or creation of physical frames.
+export function joinCellCompanies(text: string, spans: DetectedSpan[],
+  regions: readonly {start:number; end:number}[]): DetectedSpan[] {
+  if (!spans.length) return spans;
+  let i = 0;
+  const result: DetectedSpan[] = [];
+  for (const region of regions) {
+    while (i < spans.length && spans[i]!.start < region.start) result.push(spans[i++]!);
+    const first = spans[i];
+    if (first?.start !== region.start || first.end >= region.end || first.type !== "org_suffix" ||
+        first.track !== "replace" || !first.sourceSpans?.some(source =>
+          source.start === region.start && source.end === region.end && source.type === "org_suffix")) continue;
+    const value = text.slice(region.start, region.end);
+    if (!companyBase(value)) continue;
+    let j = i + 1, end = first.end;
+    while (j < spans.length && end < region.end) {
+      const next = spans[j]!;
+      if (next.type !== first.type || next.role !== first.role || next.track !== first.track ||
+          next.start < end || next.end > region.end || /[^ \t\n\r　]/.test(text.slice(end, next.start))) break;
+      end = next.end;
+      j++;
+    }
+    if (end !== region.end) continue;
+    result.push({...first, end, reviewRequired:true,
+      sourceSpans:spans.slice(i,j).flatMap(s => s.sourceSpans ?? [])});
+    i = j;
+  }
+  return result.concat(spans.slice(i));
 }

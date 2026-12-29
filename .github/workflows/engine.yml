@@ -106,7 +106,7 @@ jobs:
           $env:LCA_CHROMIUM = Join-Path $env:ProgramFiles "Google/Chrome/Application/chrome.exe"
           $env:PYTHONUTF8 = "1"
           $python = "$env:RUNNER_TEMP/scan-python/Scripts/python.exe"
-          & $python -m pip install --disable-pip-version-check --only-binary=:all: psutil==7.2.2 python-docx==1.2.0
+          & $python -m pip install --disable-pip-version-check --only-binary=:all: psutil==7.2.2 python-docx==1.2.0 openpyxl==3.1.5
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $dir = "docs/field-trials/desktop/queue/batch"
           foreach ($job in @("batch", "roundtrip", "agency")) {
@@ -198,6 +198,27 @@ jobs:
         run: |
           $session = Get-Content -Raw (Join-Path $env:LCA_BUILD_ROOT "prod-windows-portable-session.json") | ConvertFrom-Json
           & (Join-Path $session.portable 'node.exe') ../../docs/field-trials/desktop/machine/check.mjs --root $session.portable --out $env:RUNNER_TEMP --compare-start
+      - name: Review a folded agreement workbook and verify both downloads after reopening
+        if: ${{ !cancelled() }}
+        working-directory: docs/field-trials/desktop/accounts
+        run: |
+          $session = Get-Content -Raw (Join-Path $env:LCA_BUILD_ROOT "prod-windows-portable-session.json") | ConvertFrom-Json
+          $env:KIT = $session.portable
+          $env:LCA_CHROMIUM = Join-Path $env:ProgramFiles "Google/Chrome/Application/chrome.exe"
+          $env:PYTHONUTF8 = "1"
+          $python = "$env:RUNNER_TEMP/scan-python/Scripts/python.exe"
+          $failures = 0
+          foreach ($mode in @('default','specified')) {
+            $output = Join-Path $env:RUNNER_TEMP "accounts-$mode"
+            $flags = if ($mode -eq 'specified') { '--specified' } else { '--align' }
+            & $python run.py $output $flags
+            if ($LASTEXITCODE -or !(Test-Path "$output/evidence.xlsx")) { $failures++; continue }
+            & $python receive.py evidence.xlsx "$output/evidence.xlsx" > "$output/readback.json"
+            if ($LASTEXITCODE) { $failures++; continue }
+            & $python check.py $output
+            if ($LASTEXITCODE) { $failures++ }
+          }
+          if ($failures) { throw "workbook acceptance failed: $failures" }
       - name: Test Windows clipboard on a separate window station
         if: ${{ !cancelled() && runner.os == 'Windows' }}
         shell: powershell

@@ -136,7 +136,7 @@ select.input{padding-right:var(--sp-inline)}
 
 /* ── 应用框架 ── */
 .app{height:100vh;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto;overflow:hidden}
-#main{display:grid;grid-template-rows:minmax(0,1fr);min-height:0;position:relative}
+#main{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);min-width:0;min-height:0;position:relative}
 #main>*{min-height:0}
 .app-head{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--sp-section);padding:var(--sp-panel) var(--sp-section-wide) var(--sp-compact)}
 .head-main{display:flex;align-items:flex-start;gap:var(--sp-compact);min-width:0}
@@ -350,8 +350,19 @@ dialog{padding:20px;border:1px solid var(--edge);border-radius:12px;color:var(--
 [hidden]{display:none!important}
 #block-banner{max-height:40vh;overflow:auto}
 @media(max-width:820px){.toolbar-right{margin:0!important}.app-head{gap:10px}.statusbar{padding:8px}.pane-head{padding:10px}}
-.doc .locator{display:inline;color:var(--primary);font-size:12px;font-weight:600;background:var(--surface)}
+.doc .locator{display:block;white-space:normal;color:var(--text-muted);font-size:13px;font-weight:500;line-height:1.5;letter-spacing:.01em;margin:calc(14px + var(--align,0px)) 0 3px;border-top:1px solid var(--border);padding-top:11px;user-select:none}
+.doc .locator:first-child{margin-top:0;border-top:0;padding-top:0}
 .doc{tab-size:4}
+@media(min-width:821px) and (max-height:810px){
+  .side-body>.scroll{padding-block:7px}
+  .review-card{margin-top:7px;padding-block:8px}
+  .opts,.rc-actions{gap:3px;margin-top:7px}
+  .opt{min-height:32px;gap:2px 8px;padding:4px 8px}
+  .opt:not([data-action="code"]){grid-template-columns:16px auto minmax(0,1fr) auto;align-items:center}
+  .opt:not([data-action="code"]) .opt-desc{grid-column:3;grid-row:1}
+  .opt:not([data-action="code"]) kbd{grid-column:4;grid-row:1}
+  .opt .opt-desc{overflow-wrap:anywhere}
+}
 .jump{display:none}
 @media(max-width:820px){
   .app{overflow:visible;display:block;padding-bottom:52px}
@@ -561,6 +572,20 @@ function pageControls(){
   if(count<=1)return "";
   return '<div class="toolbar-right"><button class="btn btn-outline" data-page="-1" '+(part?"":"disabled")+'>上段</button>第 '+(part+1)+' / '+count+' 段<button class="btn btn-outline" data-page="1" '+(part+1<count?"":"disabled")+'>下段</button></div>';
 }
+// Only parser-owned locator text is translated. Selection and signing
+// continue to use original absolute UTF-16 positions.
+const fieldLabels = new Map(Object.entries({
+  creator:"作者",lastModifiedBy:"最后修改者",title:"标题",subject:"主题",
+  description:"说明",keywords:"关键词",category:"类别",company:"公司",manager:"负责人",
+  oddHeader:"奇数页页眉",oddFooter:"奇数页页脚",evenHeader:"偶数页页眉",
+  evenFooter:"偶数页页脚",firstHeader:"首页页眉",firstFooter:"首页页脚"
+}));
+function locatorHtml(value) {
+  const label=value.trim().replace(/^【(.*)】$/, "$1")
+    .replace(/^(工作簿属性|工作表 [0-9]+) ([a-zA-Z]+)$/, (_,part,name)=>part+" · "+(fieldLabels.get(name)||name))
+    .replace(/^(工作表 [0-9]+)!/, "$1 · ");
+  return '<span class="locator" data-units="'+value.length+'">'+esc(label)+'</span>';
+}
 function docHtml(pane) {
   const [from,to]=pageBounds();
   const headings=(data.headings||[]).slice(part*pageSize,(part+1)*pageSize);
@@ -570,7 +595,7 @@ function docHtml(pane) {
     for(const h of headings){
       if(h.end<=start||h.start>=end)continue;
       if(start<h.start)text+=esc(data.text.slice(start,h.start));
-      text+='<span class="locator">'+esc(data.text.slice(Math.max(start,h.start),Math.min(end,h.end)))+'</span>';
+      text+=locatorHtml(data.text.slice(Math.max(start,h.start),Math.min(end,h.end)));
       start=Math.min(end,h.end);
     }
     return text+esc(data.text.slice(start,end));
@@ -946,7 +971,12 @@ function showBlock(detail) {
   } else if (detail.error === "review_confirmation_required") {
     title.textContent = "复核未完成：还有 " + (detail.candidates ? detail.candidates.length : 0) + " 处未确认";
   } else {
-    const hints={review_adjust_invalid:"范围涉及其他标记、保留内容或已失效。请核对当前标记，重新选择范围。",review_phone_range_invalid:"选定的范围或预览已失效，请重新选择工作表和行号再预览。",review_revision_stale:"材料已改变，请刷新并重新核对。",review_semantic_findings_require_resolution:"复扫仍发现敏感内容，请检查结果并在原件选中文字补标。",visual_all_pages_must_be_confirmed:"请先在图片页核对并确认每张图片。",review_document_part_verification_failed:"文档局部检查失败，请核对表格、页眉及页脚。"};
+    const hints={
+      xlsx_sheet_name_sensitive_review_required:"更改工作表名可能使公式失效。请检查工作表名称的标记。误标可改为保留，确需遮盖请在本机另存副本并改名后重新导入。",
+      xlsx_chart_review_required:"图表的文字或引用无法原样保留。请检查图表标题、数据源和外部链接。",
+      review_xlsx_required_term_remaining:"重开副本时仍找到必遮内容。请检查隐藏工作表、相邻单元格和公式结果。",
+      review_package_required_term_remaining:"副本中仍有指定内容。请检查批注、图表、链接和文档属性。",
+      review_adjust_invalid:"范围涉及其他标记、保留内容或已失效。请核对当前标记，重新选择范围。",review_phone_range_invalid:"选定的范围或预览已失效，请重新选择工作表和行号再预览。",review_revision_stale:"材料已改变，请刷新并重新核对。",review_semantic_findings_require_resolution:"复扫仍发现敏感内容，请检查结果并在原件选中文字补标。",visual_all_pages_must_be_confirmed:"请先在图片页核对并确认每张图片。",review_document_part_verification_failed:"文档局部检查失败，请核对表格、页眉及页脚。"};
     title.textContent = hints[detail.error] || "导出未完成，请核对标注后重试。错误代码 " + (detail.error || "未知原因");
     if (detail.reasons && detail.reasons.length) title.textContent += "（" + detail.reasons.join("；") + "）";
   }
@@ -1015,6 +1045,16 @@ async function op(body) {
       data.eventCount=next.eventCount;data.canUndo=next.canUndo;data.canRedo=next.canRedo;
     }else data=next;
     invalidate();
+    // Undo may remove the selected manual mark. Leave the next pending
+    // decision reachable without a click back into the text.
+    if ((body.op==="undo"||body.op==="redo") && !current()) {
+      const pending=entsOf().find(e=>e.pendCount>0);
+      if(pending) {
+        ui.sel=pending.gi;
+        ui.selOcc=firstPending(pending);
+        reveal(pending.spans[ui.selOcc].start);
+      }
+    }
     return true;
   } catch (e) {
     ui.blockDetail={error:e.message};
@@ -1375,6 +1415,31 @@ function errorHtml() {
   </section></div>\`;
 }
 
+// Align matching fields in the visible page only. Read all heights
+// before writing spacing, even when a long comment wraps on just one side.
+function alignFields() {
+  if(!data?.headings?.length || ui.view!=="both" || ui.tab==="images") return;
+  const a=document.querySelectorAll("#srcDoc .locator"), b=document.querySelectorAll("#outDoc .locator");
+  if(!a.length || a.length!==b.length) return;
+  for(const node of [...a,...b]) node.style.removeProperty("--align");
+  if(window.innerWidth<=820) return;
+  const gaps=[];
+  for(let i=1;i<a.length;i++){
+    const diff=(a[i].offsetTop-a[i-1].offsetTop)-(b[i].offsetTop-b[i-1].offsetTop);
+    if(diff) gaps.push([diff>0?b[i]:a[i],Math.abs(diff)]);
+  }
+  for(const [node,delta] of gaps) node.style.setProperty("--align",delta+"px");
+}
+function pairFields(){
+  if(!data?.headings?.length || ui.view!=="both" || ui.tab==="images") return;
+  const left=document.querySelector("#srcBody .scroll"),right=document.querySelector("#outBody .scroll");
+  if(!left||!right)return;
+  for(const [from,to] of [[left,right],[right,left]]) from.onscroll=()=>{
+    if(window.innerWidth>820 && Math.abs(to.scrollTop-from.scrollTop)>1)
+      to.scrollTop=from.scrollTop;
+  };
+  alignFields();
+}
 const SCROLLS = ["#srcBody .scroll", "#outBody .scroll", "#sideScroll"];
 function render(opts) {
   if (!data || ui.phase === "loading" || ui.phase === "error" || ui.phase === "stopped") {
@@ -1391,6 +1456,8 @@ function render(opts) {
   document.getElementById("toolbarSlot").innerHTML = toolbarHtml();
   document.getElementById("workHost").innerHTML = ui.phase === "done" ? doneHtml() : workHtml();
   document.getElementById("statusSlot").innerHTML = statusHtml();
+  placeSplits();
+  pairFields();
   SCROLLS.forEach((s, i) => { const e = document.querySelector(s); if (e && kept[i] != null) e.scrollTop = kept[i]; });
   document.getElementById("layer").innerHTML = ui.phase === "exporting" ? exportDialogHtml() : ui.dialog === "sign" ? signDialogHtml() : ui.patch ? patchHtml() : "";
   mountBanner();
@@ -1399,12 +1466,11 @@ function render(opts) {
   if (opts && opts.scroll) scrollActive();
   if (opts && opts.focusCard) { const c = document.querySelector(".review-card"); if (c) c.focus({ preventScroll: true }); }
   if (ui.patch) placePatch();
-  placeSplits();
   mountImages();
 }
 function scrollActive() {
   for (const id of ["srcBody", "outBody"]) {
-    const host = document.getElementById(id);
+    const host = document.querySelector("#"+id+" .scroll");
     const el = host && host.querySelector(".hit-active, .out-active");
     if (el) host.scrollTop += el.getBoundingClientRect().top-host.getBoundingClientRect().top-host.clientHeight/2;
   }
@@ -1463,6 +1529,7 @@ function placeSplits() {
         h.style.left = Math.round(target - main.getBoundingClientRect().left - 6) + "px";
       };
       const onUp = () => {
+        alignFields();
         h.removeEventListener("pointermove", onMove);
         h.removeEventListener("pointerup", onUp);
         try { localStorage.setItem("lca-review-cols", JSON.stringify(cols)); } catch (e3) { /* 本地持久化失败忽略，仅本次会话生效 */ }
@@ -1475,7 +1542,7 @@ function placeSplits() {
   mk("f1", out.getBoundingClientRect().left);
   mk("w3", side.getBoundingClientRect().left);
 }
-window.addEventListener("resize", () => { applyCols(); placeSplits(); if (ui.patch) placePatch(); });
+window.addEventListener("resize", () => { applyCols(); placeSplits(); alignFields(); if (ui.patch) placePatch(); });
 
 // ── 划词补标 ──
 const PATCH_CHIPS = ["name", "org_suffix", "address_label", "phone", "landline", "email", "id_card"];
@@ -1485,8 +1552,9 @@ function absOffset(node, offset) {
   let acc = pageBounds()[0];
   while (walker.nextNode()) {
     const n = walker.currentNode;
-    if (n === node) return acc + offset;
-    acc += n.textContent.length;
+    const units = n.parentElement?.dataset.units;
+    if (n === node) return units ? null : acc + offset;
+    acc += units ? Number(units) : n.textContent.length;
   }
   return null;
 }

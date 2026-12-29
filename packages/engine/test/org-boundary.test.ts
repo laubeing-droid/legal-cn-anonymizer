@@ -70,3 +70,33 @@ test('agency on a receipt survives without trimming a registered name or trustin
   assert.equal(scan('已付500元，','系代','开具收据。',2),0);
   assert.equal(scan('已付500元，','系代','收取。',0),0);
 });
+
+test('代付、代收、核对须有关系语境与独立边界，不截相似名称',async()=>{
+  const {companyClauseStart}=await import('../src/rules/organizations.ts');
+  const start=(before:string,word:string,after:string,n=word.length)=>{
+    const firm='北辰澄远贸易有限公司';
+    return companyClauseStart(before+word+firm+after,before.length,before.length+word.length+firm.length,before.length+n)-before.length;
+  };
+  for(const [before,word,after] of [['甲辰机械有限公司','委托','代付。'],['费用123.45 ','元由','代收。'],['请跟进，','核对','原始凭证。']]) {
+    assert.equal(start(before,word,after),word.length);
+    assert.equal(start(before,word,after,0),0);
+    assert.equal(start(before,word,after,word.length+1),0);
+    assert.equal(start(before,word,'签收。'),0);
+    assert.equal(start('企业全称：',word,after),0);
+  }
+});
+
+test('只连接一个单元格内有完整候选的同类机构片段，不跨格或改保留项',async()=>{
+  const {joinCellCompanies}=await import('../src/rules/organizations.ts');
+  const text='苏州川宁\n科技有限公司';
+  const regions=[{start:0,end:text.length}];
+  const span={start:0,end:5,type:'org_suffix',track:'replace' as const,role:null,codeLabel:'机构名',provenance:'rule' as const};
+  const first={...span,sourceSpans:[{...regions[0],type:span.type}]};
+  const last={...span,start:5,end:text.length};
+  const matches=joinCellCompanies(text,[first,last],regions);
+  assert.deepEqual(matches.map(s=>[s.start,s.end,s.reviewRequired]),[[0,text.length,true]]);
+  assert.deepEqual(joinCellCompanies(text,[span,last],regions),[span,last]);
+  assert.deepEqual(joinCellCompanies(text,[first,last],[{start:0,end:5},{start:5,end:text.length}]),[first,last]);
+  for (const other of [{...last,track:'keep' as const},{...last,type:'name'},{...last,role:'原告'}])
+    assert.deepEqual(joinCellCompanies(text,[first,other],regions),[first,other]);
+});

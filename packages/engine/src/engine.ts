@@ -36,6 +36,7 @@
 // residual counts) embedded, page markers via declared page seams, and the
 // output hash binding.
 
+import { joinCellCompanies } from "./rules/organizations.ts";
 import { hasGap, pieceCode, pieces, renderCode } from "./writeback/gaps.ts";
 import { createHash } from "node:crypto";
 import { arbitratePrioritySpans, calibratedTier, ruleSignal, type EntropyCalibration, type PriorityResult, type PrioritySpan } from "./priority.ts";
@@ -777,6 +778,7 @@ export function createEngine(options: EngineOptions = {}): Engine {
         }
       }
     }
+    if (regions?.length) spans = joinCellCompanies(text, spans, regions);
     spans = unifyNameRoles(text, spans);
     // Ticket 23: whitelist literals exempt an exactly-matching detected
     // surface from every disposition (rules, custom rules, NER alike). The

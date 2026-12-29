@@ -18,6 +18,7 @@
 // Safe boundary: the mapping lives in this instance or under a matter record
 // inside the vault directory and never leaves the anonymizer process.
 
+import { companyBase } from "../rules/organizations.ts";
 import { verificationKey } from "../verify/literals.ts";
 import { hasGap, pieceCode, pieces, renderCode } from "../writeback/gaps.ts";
 import { createHash } from "node:crypto";
@@ -136,6 +137,11 @@ export class CodeLedger {
   /** Prefix -> last sequence number handed out (interval bookkeeping:
    *  allocation always continues, a handed-out number is never reused). */
   private readonly counters = new Map<string, number>();
+  // A new manual proposal can be withdrawn only by its originating session,
+  // before a render, another consumer, or a successful save has used it.
+  private readonly patchOwners = new Map<string, symbol>();
+  private readonly withdrawn = new Map<string, CodeEntry>();
+  private readonly reservedAliases = new Set<string>();
   private maskCount = 0;
   private readonly records = new Map<string, LedgerRecord>();
   /** Every registered writing; allocation refuses codes colliding with it. */
@@ -227,6 +233,7 @@ export class CodeLedger {
     prefix: string,
     file: string = "",
     count: boolean = true,
+    patchOwner?: symbol,
   ): { code: string; fresh: boolean } {
     if (typeof prefix !== "string" || prefix.length === 0) {
       throw new Error("ledger_bad_prefix");
@@ -237,18 +244,40 @@ export class CodeLedger {
     const id = surfaceKeyId(key);
     const existing = this.entries.get(id);
     if (existing !== undefined) {
+      if (this.patchOwners.has(id) && (count || this.patchOwners.get(id) !== patchOwner)) {
+        this.patchOwners.delete(id);
+      }
       if (count) bumpOccurrences(existing.occurrences, file);
       return { code: existing.display, fresh: false };
     }
+    const previous = this.withdrawn.get(id);
+    if (previous) {
+      this.withdrawn.delete(id);
+      for (const alias of previous.displayHistory) this.reservedAliases.delete(alias);
+      if (count) bumpOccurrences(previous.occurrences, file);
+      this.register(id, previous, count ? undefined : patchOwner);
+      return { code: previous.display, fresh: true };
+    }
     let seq = this.counters.get(prefix) ?? 0;
+    // Use the stable generated base, never a user-edited display or raw name.
+    // The full variant identity still participates in the project label.
+    let printedPrefix = prefix;
+    const base = companyBase(key.surface);
+    if (base) {
+      const baseId = surfaceKeyId({surface:base,splitTag:key.splitTag});
+      const plain = this.entries.get(baseId);
+      const label = this.sharedLabel ? this.sharedLabel(baseId, prefix)
+        : plain?.prefix === prefix ? plain.code : undefined;
+      if (label?.startsWith("<") && label.endsWith(">")) printedPrefix = label.slice(1,-1) + "·写法";
+    }
     let code: string;
     if (this.sharedLabel) {
       seq++;
-      code = this.sharedLabel(id, prefix);
+      code = this.sharedLabel(id, printedPrefix);
       if (this.isCodeTaken(code) || code === key.surface) throw Error("project_label_collision");
     } else do {
       seq += 1;
-      code = `<${prefix}${letterSequence(seq)}>`;
+      code = `<${printedPrefix}${letterSequence(seq)}>`;
     } while (this.isCodeTaken(code) || code === key.surface);
     this.counters.set(prefix, seq);
     const entry: CodeEntry = {
@@ -262,16 +291,46 @@ export class CodeLedger {
       occurrences: {},
     };
     if (count) bumpOccurrences(entry.occurrences, file);
-    this.entries.set(id, entry);
-    this.byCode.set(code, entry);
-    this.byDisplay.set(code, entry);
-    this.surfaces.add(key.surface);
-    this.indexProtected(key.surface);
+    this.register(id, entry, count ? undefined : patchOwner);
     return { code, fresh: true };
+  }
+
+  private register(id: string, entry: CodeEntry, patchOwner?: symbol): void {
+    this.entries.set(id, entry);
+    this.byCode.set(entry.code, entry);
+    for (const alias of entry.displayHistory) this.byDisplay.set(alias, entry);
+    this.surfaces.add(entry.surface);
+    this.indexProtected(entry.surface);
+    if (patchOwner) this.patchOwners.set(id, patchOwner);
+  }
+
+  /** Remove only a never-used preview. Keep its names reserved for redo;
+   * neither restoration nor saved tables should see a withdrawn proposal. */
+  withdrawPatch(id: string, owner: symbol): void {
+    if (typeof owner !== "symbol" || this.patchOwners.get(id) !== owner) return;
+    const entry = this.entries.get(id)!;
+    if (Object.keys(entry.occurrences).length) throw Error("ledger_preview_in_use");
+    this.patchOwners.delete(id);
+    this.entries.delete(id);
+    this.byCode.delete(entry.code);
+    for (const alias of entry.displayHistory) {
+      this.byDisplay.delete(alias);
+      this.reservedAliases.add(alias);
+    }
+    this.withdrawn.set(id, entry);
+    // No other record (including another role or a mask) loses protection.
+    const surface = verificationKey(entry.surface);
+    if (surface.length < 2) return;
+    const bucket = this.protectedByLength.get(surface.length)!;
+    const count = bucket.get(surface)!;
+    if (count > 1) bucket.set(surface, count - 1);
+    else bucket.delete(surface);
+    if (!bucket.size) this.protectedByLength.delete(surface.length);
   }
 
   private isCodeTaken(candidate: string): boolean {
     return (
+      this.reservedAliases.has(candidate) ||
       this.byDisplay.has(candidate) ||
       this.byCode.has(candidate) ||
       this.surfaces.has(candidate)
@@ -301,7 +360,7 @@ export class CodeLedger {
   }
 
   private isDisplayTaken(candidate: string, except: CodeEntry): boolean {
-    if (this.surfaces.has(candidate)) return true;
+    if (this.surfaces.has(candidate) || this.reservedAliases.has(candidate)) return true;
     const holder = this.byDisplay.get(candidate);
     return holder !== undefined && holder !== except;
   }
@@ -492,6 +551,7 @@ export class CodeLedger {
     mkdirSync(dirname(path), { recursive: true });
     const bytes = Buffer.from(JSON.stringify(payload, null, 2)+"\n");
     atomicWriteFileSync(path,bytes);
+    this.patchOwners.clear();
     return createHash("sha256").update(bytes).digest("hex");
   }
 

@@ -22,6 +22,7 @@ import { loadCanon, type Canon } from "../rules/canon.ts";
 import { roleTagFor, WRITING_PROPAGATION_CONFLICT_REASON, type DetectResult, type DetectedSpan, type RenderPlan, type RenderPlanSpan, type SpanProvenance } from "../engine.ts";
 import { renderMask } from "../writeback/text.ts";
 import { pieceCode, renderCode } from "../writeback/gaps.ts";
+import { companyBase } from "../rules/organizations.ts";
 import { CodeLedger, surfaceKeyId, type SurfaceKey } from "../ledger/ledger.ts";
 import { fitsColumn, type ReviewColumn } from "./phone-column.ts";
 import { ReviewArchive } from "./archive.ts";
@@ -215,6 +216,7 @@ export class ReviewSession {
   private readonly undoLimit: number;
   private readonly canon: Canon;
   private readonly ledger: CodeLedger;
+  private readonly patchOwner = Symbol();
   private readonly archive: ReviewArchive;
   private readonly file: string;
 
@@ -982,10 +984,21 @@ export class ReviewSession {
     this.guardEditable();
     if (this.undoStack.length === 0) throw new Error("review_undo_empty");
     this.redoStack.push(serializeState(this.state));
+    const oldPatches = this.state.patches;
     this.state = parseState(this.undoStack.pop()!);
     this.archive.replaceWhitelist(this.state.whitelist);
     this.archive.append("undo", undefined, { stack: this.undoStack.length }, "engine");
     this.archive.save();
+    // Patches append in groups. A previous occurrence of the same writing
+    // can still own the proposal after the newest group has been undone.
+    if (oldPatches.length > this.state.patches.length) {
+      const key = (p: PatchSpan) => surfaceKeyId({ surface:this.text.slice(p.start,p.end), splitTag:p.role });
+      const retained = new Set(this.state.patches.map(key));
+      for (const patch of oldPatches.slice(this.state.patches.length)) {
+        const id = key(patch);
+        if (!retained.has(id)) this.ledger.withdrawPatch(id, this.patchOwner);
+      }
+    }
     this.syncAllocations();
   }
 
@@ -1004,13 +1017,18 @@ export class ReviewSession {
    *  edits codes before anything renders. Uncounted: the render pass books
    *  the real occurrence (double counting would falsify the code table). */
   private syncAllocations(): void {
+    const variants: {key:SurfaceKey; prefix:string; owner:symbol|undefined}[] = [];
     for (const view of this.spansView()) {
-      if (view.status !== "active" || view.action !== "code") continue;
+      if (view.status !== "active" || view.action !== "code" || this.detected[view.index]?.frame?.part) continue;
       const key: SurfaceKey = { surface: this.writing(view.index, view).surface, splitTag: view.role };
-      if (this.ledger.fwd(key) === null) {
-        this.ledger.allocateFor(key, view.role ?? view.typeLabel, this.file, false);
-      }
+      const owner = view.index >= this.detected.length ? this.patchOwner : undefined;
+      const prefix = view.role ?? view.typeLabel;
+      if (!view.code && companyBase(key.surface)) variants.push({key,prefix,owner});
+      else this.ledger.allocateFor(key, prefix, this.file, false, owner);
     }
+    // Full and wrapped forms may occur in either order. Keep every writing
+    // independent for confirmation, exceptions, renaming and restoration.
+    for (const {key,prefix,owner} of variants) this.ledger.allocateFor(key, prefix, this.file, false, owner);
   }
 
   /** Compile the reviewed decisions into the render plan for the engine.

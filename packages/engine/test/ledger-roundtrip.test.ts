@@ -508,3 +508,30 @@ test("cli: restore without a matter record fails closed with a named error (exit
   assert.equal(run.status, 3);
   assert.ok(run.stderr!.includes("matter_not_found"));
 });
+
+test('机构版式代号关联原编号，每种空格和折行仍逐字可还原，项目之间不通用', async t => {
+  const {renderCode}=await import('../src/writeback/gaps.ts');
+  const {projectLabel}=await import('../src/review/edition.ts');
+  const dir=mkdtempSync(join(tmpdir(),'lca-layout-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const forms=['苏州川宁科技有限公司','苏州川宁\n科技有限公司','苏州川 宁科技有限公司'];
+  const allocate=(ledger:CodeLedger,surface:string)=>ledger.allocateFor({surface,splitTag:null},'机构名').code;
+  const ledger=new CodeLedger("layouts"), path=matterLedgerPath(dir,'layouts');
+  const tokens=forms.map(value=>renderCode(value,allocate(ledger,value)));
+  assert.ok(tokens[1].includes('〔1〕\n') && tokens[1].endsWith('〔2〕'));
+  assert.ok(tokens.slice(1).every(v=>v.startsWith(tokens[0].slice(0,-1)+'·写法')));
+  assert.equal(ledger.codeEntryCount,3);
+  ledger.save(path);
+  const saved=CodeLedger.load(path);
+  assert.equal(saved.restore(tokens.join('/')).text,forms.join('/'));
+  assert.equal(saved.restore(tokens[1].split('\n')[1]).text,forms[1].split('\n')[1]);
+  const project=(id:string)=>CodeLedger.loadOrCreate(join(dir,'file-'+id+'.json'),'sheet',projectLabel(id.repeat(64)));
+  const normal=allocate(project('a'),forms[0]), wrapped=allocate(project('a'),forms[1]);
+  assert.ok(wrapped.startsWith(normal.slice(0,-1)+'·写法'));
+  assert.notEqual(wrapped,allocate(project('b'),forms[1]));
+  assert.equal(project('b').restore(wrapped).restored,0);
+  const p = project('c');
+  const roles = ['被告','原告'].map(splitTag => forms.map(surface=>p.allocateFor({surface,splitTag},splitTag).code));
+  assert.ok(roles.every(([plain,folded])=>folded.startsWith(plain.slice(0,-1)+'·写法')));
+  assert.notEqual(roles[0][1],roles[1][1]);
+});

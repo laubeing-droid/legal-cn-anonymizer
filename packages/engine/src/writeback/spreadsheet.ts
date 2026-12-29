@@ -321,6 +321,7 @@ interface FormulaPlan {
 }
 
 interface EditStats {
+  movedNotes: Map<string,string>;
   hyperlinksRemoved:number;
   hiddenChecks: { kind: 'property'|'header'|'note'|'link'|'validation'; field:string; sheetIndex:number; address:string; expected:string }[];
   headerColumns: TableHeaderColumnReceipt[];
@@ -346,6 +347,56 @@ async function readXlsxPart(zip:JSZip,kind:string,name:string):Promise<any> {
   return new Parser().parseStream(Readable.from([await part.async('string')]));
 }
 
+// ExcelJS 4.4 recognizes only an xdr:wsDr root, xl/commentsN.xml and
+// xl/drawings/vmlDrawingN.vml. Normalize those spellings in memory only.
+// The real drawing, labels and links still pass through addReviewedCharts.
+async function excelInput(input:Uint8Array, zip:JSZip, charts:boolean, moved:Map<string,string>) {
+  const names=Object.keys(zip.files);
+  const notes=names.some(name=>/^xl\/comments\/comment\d+\.xml$/.test(name));
+  if(!charts && !notes)return input;
+  let changed=false;
+  for(const name of names){
+    const part=zip.file(name);
+    if(!part)continue;
+    if(charts && /^xl\/drawings\/drawing\d+\.xml$/.test(name)){
+      const xml=await part.async('string');
+      if(!/<wsDr\s/.test(xml))continue;
+      const root='<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"';
+      zip.file(name,xml.replace(/<wsDr(?=\s)/,root).replace('</wsDr>','</xdr:wsDr>'));
+      changed=true;
+    }
+    if(!notes)continue;
+    const sheet=/^xl\/worksheets\/_rels\/sheet(\d+)\.xml\.rels$/.exec(name);
+    if(!sheet)continue;
+    const links=await readXlsxPart(zip,'core/relationships',name);
+    let updated=false;
+    for(const link of links){
+      const note=/^(?:\/xl|\.\.)\/comments\/comment\d+\.xml$/.test(link.Target);
+      if(!note && !/^(?:\/xl|\.\.)\/drawings\/commentsDrawing\d+\.vml$/.test(link.Target))continue;
+      const type=note?'comments':'vmlDrawing';
+      const original=link.Target.replace(/^(?:\/xl|\.\.)\//,'xl/');
+      const next=note?'comments'+sheet[1]+'.xml':'drawings/vmlDrawing'+sheet[1]+'.vml';
+      const file=zip.file(original);
+      if(!file || link.TargetMode || link.Type!=='http://schemas.openxmlformats.org/officeDocument/2006/relationships/'+type ||
+        zip.file('xl/'+next))throw Error('xlsx_comment_reference_invalid');
+      let xml=await file.async('string');
+      // ExcelJS ignores plain <t> children, but reads the equivalent rich run.
+      if(note)xml=xml.replace(/<text>\s*(<t(?:\s[^>]*)?>[^<]*<\/t>)\s*<\/text>/g,'<text><r>$1</r></text>');
+      zip.file('xl/'+next,xml);
+      zip.remove(original);
+      moved.set(original,'xl/'+next);
+      link.Target='../'+next;
+      updated=true;
+    }
+    if(updated){
+      const Relationships=createRequire(import.meta.url)('exceljs/lib/xlsx/xform/core/relationships-xform.js');
+      zip.file(name,new Relationships().toXml(links));
+      changed=true;
+    }
+  }
+  return changed ? zip.generateAsync({type:'uint8array'}) : input;
+}
+
 async function editViaExcelModel(
   input: Uint8Array,
   engine: SpreadsheetSpanSource,
@@ -355,7 +406,9 @@ async function editViaExcelModel(
 ): Promise<{ output: Uint8Array; plan: CellPlan[]; formulas: FormulaPlan[]; stats: EditStats }> {
   const wb = new ExcelJS.Workbook();
   const sourceZip=await JSZip.loadAsync(input);
-  await wb.xlsx.load(input as unknown as ExcelJS.Buffer);
+  const charts=!!options.occurrenceReview && Object.keys(sourceZip.files).some(name=>/^xl\/charts\/chart\d+\.xml$/.test(name));
+  const movedNotes=new Map<string,string>();
+  await wb.xlsx.load(await excelInput(input,sourceZip,charts,movedNotes) as unknown as ExcelJS.Buffer);
   // The pinned ExcelJS 4.4 loader drops notes on empty cells. Reuse its own
   // XML parsers to restore those notes through actual package relationships.
   const workbook=await readXlsxPart(sourceZip,'book/workbook','xl/workbook.xml');
@@ -386,6 +439,7 @@ async function editViaExcelModel(
     for(const [index,comment] of notes.comments.entries()) {
       if(!/^[A-Z]{1,3}[1-9][0-9]*$/.test(comment.ref)) throw new Error('xlsx_comment_reference_invalid');
       const cell=ws.getCell(comment.ref);
+      if(movedNotes.size && (!comment.note?.texts?.length || noteCells.get(ws)?.has(cell)))throw Error('xlsx_comment_reference_invalid');
       if(!cell.note) cell.note={...comment.note,...shapes?.comments[index]};
       if(!noteCells.has(ws)) noteCells.set(ws,new Set());
       noteCells.get(ws)!.add(cell);
@@ -394,6 +448,7 @@ async function editViaExcelModel(
 
   const headerRows = headerRowSet(options.spreadsheetHeaderSearchRows);
   const stats: EditStats = {
+    movedNotes,
     hyperlinksRemoved:0,
     hiddenChecks: [],
     headerColumns: [],
@@ -464,6 +519,9 @@ async function editViaExcelModel(
     stats.mergesBefore += ws.model.merges?.length ?? 0;
     ws.eachRow({ includeEmpty: false }, (row, rowNumber) => {
       row.eachCell({ includeEmpty: false }, (cell, colNumber) => {
+        // Covered cells read and write the master's value in ExcelJS.
+        // Review it once at its real address, retaining each distinct note.
+        if (cell.master !== cell) return;
         const info = cellValueInfo(cell.value);
         if (info === null) return;
         const isHeaderRow = headerRows.has(rowNumber);
@@ -583,7 +641,7 @@ async function editViaExcelModel(
         for(const change of edited.changes) stats.surfaces.push(original.slice(change.start,change.end));
         stats.hiddenChecks.push({kind:'note',field:'',sheetIndex,address:cell.address,expected:expectedSegments.join('')});
       }
-      if(isHyperlink(cell.value)) {
+      if(cell.master===cell && isHyperlink(cell.value)) {
         const value=cell.value;
         if(!/^(https?:|mailto:|#)/i.test(value.hyperlink)) throw new Error('xlsx_external_resource_review_required');
         const expected=await hidden(value.hyperlink,`工作表 ${sheetIndex+1}!${cell.address} 链接目标`);
@@ -765,7 +823,7 @@ async function editViaExcelModel(
     }
     output=await outputZip.generateAsync({type:'uint8array'});
   }
-  if(options.occurrenceReview && Object.keys(sourceZip.files).some(name=>/^xl\/charts\/chart\d+\.xml$/.test(name))) {
+  if(charts) {
     const { addReviewedCharts } = await import("./xlsx-charts.ts");
     output = await addReviewedCharts(sourceZip, output, stats.sheetNames, hidden);
   }
@@ -827,7 +885,7 @@ async function verifyExcelModelOutput(
   });
   const lost = inNames.filter(
     (name) =>
-      !outNames.includes(name) && !TOLERATED_LOST_ENTRIES.has(name),
+      !outNames.includes(stats.movedNotes.get(name)??name) && !TOLERATED_LOST_ENTRIES.has(name),
   );
   if (lost.length > 0) {
     return { ok: false, reason: "entries_lost", lost, entriesBefore: inNames.length, entriesAfter: outNames.length };

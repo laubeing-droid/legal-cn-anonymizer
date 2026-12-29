@@ -1,0 +1,55 @@
+{
+ "source": "e2f825406641bcb676911b29174d7d8cd34d34176f6fcf50b7c4f92b1ec41da0",
+ "copy": "40f8a1d1aba0514335c313d24a2a1738804a36b766b26662d3cd033dfbb99012",
+ "sheetNames": true,
+ "targetCount": 24,
+ "exactCount": 39,
+ "fragmentCount": 10,
+ "residualAtSource": [],
+ "adjacentAtSource": [],
+ "exactChanged": [],
+ "fragmentsChanged": [],
+ "wrapRetained": true,
+ "formulas": 6,
+ "dates": 3,
+ "moneyAmountOrFormulaFormatChanged": [],
+ "hiddenRetained": true,
+ "structure": {
+  "filter": true,
+  "freeze": true,
+  "columns": true,
+  "rows": true,
+  "merged": true,
+  "wrapStyle": true,
+  "chartCount": true
+ },
+ "notesBefore": 1,
+ "notesAfter": 1,
+ "aliasSameAfterWhitespace": {
+  "B4": false,
+  "B5": true,
+  "C5": false,
+  "C4": true
+ },
+ "aliasSameAfterRemovingPartNumbers": {
+  "B4": false,
+  "C5": false
+ },
+ "aliasWidth": {
+  "B3": 6,
+  "B4": 26,
+  "C3": 6,
+  "C5": 10
+ },
+ "foldOneCodeTwoPieces": true,
+ "foldSameAsCompact": false,
+ "spacedSingleCode": true,
+ "supplementalNoteParts": 3,
+ "supplementalNoteChanged": [],
+ "wholeInPackage": 0,
+ "chartCount": 1,
+ "chartDataAndStylesSame": true,
+ "chartPositionSame": true,
+ "privacyChecked": true,
+ "retentionChecked": true
+}
