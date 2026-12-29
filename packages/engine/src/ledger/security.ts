@@ -8,6 +8,11 @@ const ownedEntries=new Set(['.locks','matters','mcp','review','models','gateway'
 /** Guard only the accessed path, including existing ancestors. No recursive
  * vault scan and no cached permission result stands in for this check. */
 export function assertVaultPath(vaultRoot:string,target:string):void {
+ checkedVaultPath(vaultRoot,target);
+}
+// Return the verified long spelling if the directory already exists. In
+// particular, .NET expands DOS aliases inside TEMP in Path.GetFullPath().
+function checkedVaultPath(vaultRoot:string,target:string):string|undefined {
  const root=resolve(vaultRoot),absolute=resolve(target),inside=relative(root,absolute);
  if(inside==='..'||inside.startsWith('..'+sep)||isAbsolute(inside))throw new Error('vault_path_outside_root');
  const normalized=(value:string)=>process.platform==='win32'?resolve(value).toLowerCase():resolve(value);
@@ -33,6 +38,7 @@ export function assertVaultPath(vaultRoot:string,target:string):void {
     throw new Error('vault_reparsepoint_not_supported');
   current=actual;
  }
+ return current;
 }
 const script=String.raw`
 $ErrorActionPreference='Stop'
@@ -97,7 +103,7 @@ function verifiedByDesktop(root:string):boolean {
 
 /** Harden only an application-owned vault, before a transaction writes secrets. */
 export function ensurePrivateVault(vaultRoot:string):void {
- const root=resolve(vaultRoot);assertVaultPath(root,root);if(initialized.has(root)) return;
+ const root=resolve(vaultRoot),checked=checkedVaultPath(root,root);if(initialized.has(root)) return;
  if(dirname(root)===root) throw new Error('vault_root_not_exclusive');
  if(existsSync(root)) {
   if(lstatSync(root).isSymbolicLink()||readdirSync(root).some(name=>!ownedEntries.has(name.toLowerCase())&&!/^\.vault-security-v1\.\d+\.[a-f0-9-]{36}\.tmp$/i.test(name)&&!/^dsh-[a-z0-9]+-[a-z0-9]+\.(?:map\.json|report\.md)$/i.test(name))) throw new Error('vault_root_not_exclusive');
@@ -106,7 +112,11 @@ export function ensurePrivateVault(vaultRoot:string):void {
  if(existsSync(marker))assertVaultPath(root,marker);
  if(existsSync(marker)&&readFileSync(marker,'utf8')!=='private-vault-v1') throw new Error('vault_security_marker_invalid');
  if(process.platform==='win32') {
-  if(verifiedByDesktop(root)){initialized.add(root);return;}
+  // Recheck newly made directories. Never follow an unchecked reparse
+  // point just to normalize a path for the desktop host.
+  const physical=checked??checkedVaultPath(root,root);
+  if(!physical)throw new Error('vault_security_initialization_failed');
+  if(verifiedByDesktop(physical)){initialized.add(root);return;}
   const shell=join(process.env.SystemRoot!,'System32/WindowsPowerShell/v1.0/powershell.exe');
   const result=spawnSync(shell,['-NoProfile','-NonInteractive','-Command',script],{input:JSON.stringify({root}),encoding:'utf8',env:{...process.env,PSModulePath:join(process.env.SystemRoot!,'System32/WindowsPowerShell/v1.0/Modules')},windowsHide:true,timeout:60000});
   if(result.status!==0||result.error) throw new Error('vault_security_initialization_failed');

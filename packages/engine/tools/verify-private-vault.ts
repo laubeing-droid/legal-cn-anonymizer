@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {spawn,spawnSync} from 'node:child_process';
 import {once} from 'node:events';
-import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,existsSync,symlinkSync} from 'node:fs';
+import {mkdtempSync,realpathSync,mkdirSync,writeFileSync,readFileSync,existsSync,symlinkSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {tmpdir} from 'node:os';
@@ -61,6 +61,14 @@ Set-Acl -LiteralPath $c.file -AclObject $a;@{ok=$true}|ConvertTo-Json -Compress`
 const before=ps(probe,{file});assert.equal(before.restrictedReadError,0);assert.ok(before.broadAllowCount>0);
 const parentBefore=ps("$c=[Console]::In.ReadToEnd()|ConvertFrom-Json;@{sddl=(Get-Acl -LiteralPath $c.path).Sddl}|ConvertTo-Json -Compress",{path:root});
 ps("$c=[Console]::In.ReadToEnd()|ConvertFrom-Json;$a=Get-Acl -LiteralPath $c.file;$s=[Security.Principal.WindowsIdentity]::GetCurrent().User;$a.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($s,'WriteData','Deny')));Set-Acl -LiteralPath $c.file -AclObject $a;@{ok=$true}|ConvertTo-Json -Compress",{file});
+if(kit){
+ // A legacy tree should select migration, never success or a generic failure.
+ const probePath=(path:string)=>spawnSync(process.execPath.replace(/node\.exe$/i,'LCA.exe'),['--check-private-vault'],{input:path,windowsHide:true,timeout:60000}).status;
+ const physical=realpathSync.native(vault);
+ const raw=probePath(vault),resolved=probePath(physical);
+ console.log('::notice title=Desktop path::alias='+String(physical.toLowerCase()!==vault.toLowerCase())+' legacy status='+raw+' resolved='+resolved);
+ assert.equal(resolved,42);
+}
 ensurePrivateVault(vault);
 const lock=acquireMatterLock(vault,'synthetic');releaseMatterLock(lock);
 const after=ps(probe,{file});assert.equal(after.restrictedReadError,5);assert.equal(after.broadAllowCount,0);assert.equal(after.protected,true);assert.equal(readFileSync(file,'utf8'),'SYNTHETIC PRIVATE FIXTURE');

@@ -1,5 +1,7 @@
 # S0–S12 construction status
 
+Windows 8be2e95e 安装窗可打开，但临时库迁移和三个单件启动失败，见 52633830468。改将逐级核实的长目录名交给桌面程序，保留 .NET 严格路径校验及旧库迁移。云端路径与存储回归 14 项通过，托管 Windows 待复验。
+
 [Windows 桌面私有库](../../packages/engine/tools/desktop/Vault.cs) · 对空库和已保护库改用随包 .NET 检查。遇旧目录保留原迁移流程。本地交叉编译和相关 17 项回归通过，待 Windows 受限令牌、同机计时及安装复验。
 
 [Windows 桌面 e32fd970 交付](../field-trials/desktop/agency/README.md) · 托管 Windows 26 步通过，三批共 15 件签署下载，图码按键定位、撤销与复开。独立草稿仅在云机，755/755。托管回归各缺两项。独立复验工具在临时目录下仍有明显的权限进程等待。未在办公弱机或日常宿主全链验证。
