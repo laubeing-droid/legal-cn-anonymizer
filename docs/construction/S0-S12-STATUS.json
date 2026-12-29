@@ -1,6 +1,19 @@
 {
  "cloud_20261229": {
-  "status": "IN_PROGRESS",
+  "status": "CANDIDATE_WITH_OPEN_FAILURES",
+  "acceptance": "../cloud-acceptance/results.json",
+  "final_verification": {
+   "revision": "4f04a900ea3dffdcdb53ccdf95f719f3162887ff",
+   "product_run": 52497628663,
+   "windows_and_linux_product": "passed",
+   "regression_run": 52497628665,
+   "regression": "FAILED",
+   "windows_including_isolated_cli": {"total":679,"passed":672,"failed":7,"skipped":0},
+   "linux": {"total":679,"passed":670,"failed":8,"skipped":1},
+   "independent_field_universe": "missing",
+   "scanned_47_synthetic_ms":323616,
+   "synthetic_v42_recall":{"hits":91,"total":98}
+  },
   "branch": "codex/cloud-anonymizer-optimization",
   "baseline_commit": "abbd7a81d17a0212bdeb65ff1c3c6d7607482fc4",
   "scope": "Synthetic materials only. Offline workbench, review and restore, NER, visual processing, CLI, DSH, MCP, packaging.",

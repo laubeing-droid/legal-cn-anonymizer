@@ -1,6 +1,6 @@
 # Legal-CN-Anonymizer · 法律文书脱敏
 
-[离线工作台使用说明](docs/LOCAL-WORKBENCH.md) · [DSH 插件](dsh-bundle/README.md) · [云端交接基线](docs/CLOUD-HANDOFF.md)
+[离线工作台使用说明](docs/LOCAL-WORKBENCH.md) · [DSH 插件](dsh-bundle/README.md) · [云端交接基线](docs/CLOUD-HANDOFF.md) · [候选包验收与截图](docs/cloud-acceptance/README.md)
 
 本分支的产品入口位于 `packages/engine`。完整解压便携包后，Windows 双击 `lca.cmd`，Linux 运行 `./lca`。先试用合成文书，核对并签署后再下载。候选版仍需人工检查，不能保证全部识别。
 
