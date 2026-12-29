@@ -1,0 +1,79 @@
+name: Local anonymizer
+
+on:
+  push:
+    branches: [codex/cloud-anonymizer-optimization]
+    paths-ignore: ['docs/**', 'README*.md']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  product:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: linux-x64
+          - os: windows-latest
+            target: win32-x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: packages/engine
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          lfs: true
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 26.15.1
+      - name: Install isolated Linux clipboard dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y xvfb xauth xclip
+      - name: Install legacy importer dependencies under the Windows Python launcher
+        if: runner.os == 'Windows'
+        run: py -3 -m pip install cryptography pydantic jsonschema lxml rapidfuzz pywin32
+      - run: npm ci --ignore-scripts --include=optional --no-audit --no-fund
+      - run: npm run build
+      - run: node tools/build-dsh-bundle.ts
+      - run: git diff --exit-code -- ../../dsh-bundle
+      - name: Package locked runtime and model assets
+        run: node tools/build-windows-portable.ts ${{ matrix.target }}
+      - name: Extract and test offline inference, PDF and MCP
+        run: node tools/verify-windows-portable.ts
+      - name: Run Windows launcher without system Node
+        if: runner.os == 'Windows'
+        run: node tools/verify-portable-launcher.ts
+      - name: Mount DSH plugin and exercise signed review in Chrome
+        if: runner.os == 'Linux'
+        run: |
+          export LCA_DSH_TEST_DEPS="$RUNNER_TEMP/dsh-sdk"
+          export LCA_CHROMIUM="$(command -v google-chrome)"
+          npm install --prefix "$LCA_DSH_TEST_DEPS" --ignore-scripts --no-fund --no-audit @deepseek-ai/dsh-tools@0.4.0-rc.1 @deepseek-ai/cordis@4.3.0 esbuild@0.28.2 playwright-core@1.66.1 react@19.3.1 react-dom@19.3.1
+          node tools/verify-dsh-browser.ts
+          LCA_BROWSER_DEPS="$LCA_DSH_TEST_DEPS" node tools/verify-studio.ts
+      - name: Test Windows clipboard on a separate window station
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        shell: powershell
+        run: |
+          $tool = (Resolve-Path "tools/run-isolated-clipboard.ps1").Path
+          $testFile = (Resolve-Path "test/cli-full.test.ts").Path
+          & $tool -NodePath (Get-Command node.exe).Source -TestPath $testFile -LogPath "$env:RUNNER_TEMP\clipboard.log"
+      - name: Run all remaining suites even if packaging fails
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          LCA_TEST_XVFB: '1'
+        run: |
+          files=()
+          for testfile in test/*.test.ts; do
+            if [[ "$RUNNER_OS" == "Windows" && "$testfile" == "test/cli-full.test.ts" ]]; then continue; fi
+            files+=("$testfile")
+          done
+          node --test --test-concurrency=2 --test-timeout=180000 --test-force-exit --test-reporter=./tools/test-summary.mjs "${files[@]}"
