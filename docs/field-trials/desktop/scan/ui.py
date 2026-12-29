@@ -1,8 +1,18 @@
 """用 Windows 工作台所用的本机复核界面实际签署并下载独立扫描件。只用合成材料。"""
-import argparse, hashlib, json, os, shutil, subprocess, tempfile, time
+import argparse, hashlib, json, os, shutil, subprocess, tempfile, time, sys, traceback
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
+def report_error(kind, exc, trace):
+    # The test machine may be unable to retrieve raw logs. Publish only
+    # diagnostic stages and this file's line numbers, never URLs or paths.
+    frames = [f.lineno for f in traceback.extract_tb(trace) if f.filename == __file__]
+    if os.getenv('GITHUB_ACTIONS'):
+        print(f"::error title=Scan review::{kind.__name__} ui.py {frames}", flush=True)
+    else:
+        sys.__excepthook__(kind, exc, trace)
+
+sys.excepthook = report_error
 cli = argparse.ArgumentParser()
 cli.add_argument("input", type=Path, help="冻结的合成三页扫描 PDF")
 cli.add_argument("out", type=Path)
@@ -16,7 +26,7 @@ before = digest(src)
 assert before == "c0e2903aa5d54605d4a4062a7a26acc8d09040a599d0244341c930bc4e601893"
 with tempfile.TemporaryDirectory() as vault, sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.getenv('LCA_CHROMIUM') or shutil.which('chromium'))
-    page = browser.new_page(viewport={'width': 1360, 'height': 840})
+    page = browser.new_page(viewport={'width': 1360, 'height': 840}, locale='zh-CN')
     page.set_default_timeout(150000)
     page.on("dialog", lambda dialog: dialog.accept())
     external, errors = [], []
@@ -32,12 +42,15 @@ with tempfile.TemporaryDirectory() as vault, sync_playwright() as pw:
         item = dict(event=event, elapsedMs=round((time.perf_counter()-start)*1000))
         print(json.dumps(item), flush=True)
         receipt.append(item)
+        if os.getenv('GITHUB_ACTIONS'):
+            print(f"::notice title=Scan step::{event} {item['elapsedMs']} ms", flush=True)
     def snap(name):
         page.screenshot(path=out/(name+'.png'))
     try:
         url = child.stdout.readline().decode('utf-8', errors='replace').strip().split()[-1]
         if not url.startswith('http://127.0.0.1:'):
             raise RuntimeError('studio_not_local')
+        log('studio')
         page.goto(url)
         page.locator('#terms').fill('临澜桥实业有限公司\n沈明珂\n宋亦葵\n13800000462\n15700000674\n6200000000000745')
         page.locator('#picker').set_input_files(src)
@@ -85,6 +98,9 @@ with tempfile.TemporaryDirectory() as vault, sync_playwright() as pw:
         dest = out/'copy.pdf'
         got.value.save_as(dest)
         log('saved')
+        page.locator('#exit').click()
+        assert child.wait(timeout=30) == 0
+        log('closed')
         assert digest(src)==before and not external and not errors
         data = dict(browser=browser.version, original=before, downloaded=digest(dest), preserved=True, external=len(external), errors=len(errors), events=receipt)
         (out/'ui.json').write_text(json.dumps(data,indent=2)+'\n')
@@ -92,6 +108,7 @@ with tempfile.TemporaryDirectory() as vault, sync_playwright() as pw:
         snap('last')
         raise
     finally:
-        child.terminate()
-        child.wait(timeout=15)
+        if child.poll() is None:
+            child.terminate()
+            child.wait(timeout=15)
         browser.close()

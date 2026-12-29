@@ -1,5 +1,7 @@
 # S0–S12 construction status
 
+[首轮托管扫描复开失败](https://github.com/laubeing-droid/legal-cn-anonymizer/actions/runs/52604140337) · 拆开浏览器签署和收件检查，保留原断言。日志下载遭拒，不能据其他步骤通过判定 Windows 扫描成功。
+
 [缺模型重试与重开草稿](../field-trials/desktop/scan/retry) · 初版 4d17eeac 云机实跑 744/744。已修正模型损坏时的错误提示、命令行异常路径及重开草稿后的必遮位置关联。
 
 [合成扫描件复开](../field-trials/desktop/scan) · 修复页眉隔断机构，逐页确认时复查，误保留指定项即时提示。首测漏 1 片，重放 14 片均覆盖，8 处金额日期保持。

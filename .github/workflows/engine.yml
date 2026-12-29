@@ -64,6 +64,39 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $env:LCA_RELEASE_CHANNEL = Join-Path $session.portable "models"
           & (Join-Path $session.portable 'node.exe') tools/verify-dsh-browser.ts $session.portable
+      - name: Sign and download a three-page scan in Windows Chrome
+        if: ${{ !cancelled() }}
+        working-directory: docs/field-trials/desktop/scan
+        run: |
+          $session = Get-Content -Raw (Join-Path $env:LCA_BUILD_ROOT "prod-windows-portable-session.json") | ConvertFrom-Json
+          $env:LCA_RELEASE_CHANNEL = Join-Path $session.portable "models"
+          $env:LCA_CHROMIUM = Join-Path $env:ProgramFiles "Google/Chrome/Application/chrome.exe"
+          $env:PYTHONUTF8 = "1"
+          $result = Join-Path $env:RUNNER_TEMP "scan-review"
+          python -m venv "$env:RUNNER_TEMP/scan-python"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $python = "$env:RUNNER_TEMP/scan-python/Scripts/python.exe"
+          & $python -m pip install --disable-pip-version-check --only-binary=:all: playwright==1.62.0 Pillow==13.0.0 numpy==2.3.5 pypdf==6.21.4 pypdfium2==5.13.0 reportlab==4.4.9
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Write-Output "::notice title=Scan environment::Offline reader and browser driver installed"
+          & $python ui.py input.pdf $result --node (Join-Path $session.portable "node.exe") --cli (Join-Path $session.portable "app/dist/cli/lca.js")
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Check the embedded image and rendered pages of the signed scan
+        if: ${{ !cancelled() }}
+        working-directory: docs/field-trials/desktop/scan
+        run: |
+          $env:PYTHONUTF8 = "1"
+          $result = Join-Path $env:RUNNER_TEMP "scan-review"
+          if (!(Test-Path "$result/copy.pdf")) { throw "No signed scan to check" }
+          & "$env:RUNNER_TEMP/scan-python/Scripts/python.exe" scan.py check (Join-Path $result "copy.pdf") > (Join-Path $result "readback.json")
+          $exitCode = $LASTEXITCODE
+          $readback = Get-Content -Raw (Join-Path $result "readback.json") | ConvertFrom-Json
+          $ui = Get-Content -Raw (Join-Path $result "ui.json") | ConvertFrom-Json
+          if ($exitCode -or !$readback.passed -or ($ui.downloaded -ne $readback.output)) {
+            Write-Output "::error title=Scan recipient::exit $exitCode missing $($readback.missing) changed $($readback.changed) warnings $($readback.warnings -join ',')"
+            exit 1
+          }
+          Write-Output "::notice title=Windows scan::Signed download $($ui.downloaded), missing $($readback.missing), changed $($readback.changed), external requests $($ui.external), wall $($ui.events[-1].elapsedMs) ms"
       - name: Compile WebView2 desktop host
         if: ${{ !cancelled() }}
         run: |
@@ -134,22 +167,3 @@ jobs:
             Write-Output "::error title=Isolated clipboard tests::$reasons"
           }
           exit $code
-      - name: Review a three-page scan and inspect the downloaded PDF independently
-        if: ${{ !cancelled() }}
-        working-directory: docs/field-trials/desktop/scan
-        run: |
-          $session = Get-Content -Raw (Join-Path $env:LCA_BUILD_ROOT "prod-windows-portable-session.json") | ConvertFrom-Json
-          $env:LCA_RELEASE_CHANNEL = Join-Path $session.portable "models"
-          $env:LCA_CHROMIUM = Join-Path $env:ProgramFiles "Google/Chrome/Application/chrome.exe"
-          $env:PYTHONUTF8 = "1"
-          $result = Join-Path $env:RUNNER_TEMP "scan-review"
-          python -m pip install --disable-pip-version-check --only-binary=:all: playwright==1.62.0 Pillow==13.0.0 numpy==2.3.5 pypdf==6.21.4 pypdfium2==5.13.0 reportlab==4.4.9
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python ui.py input.pdf $result --node (Join-Path $session.portable "node.exe") --cli (Join-Path $session.portable "app/dist/cli/lca.js")
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python scan.py check (Join-Path $result "copy.pdf") > (Join-Path $result "readback.json")
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $readback = Get-Content -Raw (Join-Path $result "readback.json") | ConvertFrom-Json
-          $ui = Get-Content -Raw (Join-Path $result "ui.json") | ConvertFrom-Json
-          if (!$readback.passed -or ($ui.downloaded -ne $readback.output)) { throw 'scan_download_failed' }
-          Write-Output "::notice title=Windows scan::Signed download $($ui.downloaded), missing $($readback.missing), changed $($readback.changed), external requests $($ui.external), wall $($ui.events[-1].elapsedMs) ms"
