@@ -278,7 +278,7 @@ export class VisualReviewSession {
  #verifiedPages=0;
  #pageConcurrency=1;#panelGate:Promise<void>|null=null;#detectWork:Promise<void>|null=null;#raster:Promise<void>=Promise.resolve();
  private constructor(input:Uint8Array,format:'image'|'pdf',pages:Page[]){this.#input=Uint8Array.from(input);this.inputSha256=hash(input);this.format=format;this.#pages=pages;}
- static async open(input:Uint8Array,format:'image'|'pdf'):Promise<VisualReviewSession>{
+ static async open(input:Uint8Array,format:'image'|'pdf',extraOcr=false):Promise<VisualReviewSession>{
   input=Uint8Array.from(input); // immutable input snapshot before the first decode await
   const pages:Page[]=[];const fill=async(page:Page,image:Uint8Array)=>{const clean=await normalized(image),meta=await sharp(clean).metadata();page.image=clean;page.digest=hash(clean);page.width=meta.width!;page.height=meta.height!;page.inkRatio=await measureInkRatio(clean);};
   const blank=(pdfWidth:number,pdfHeight:number,ready:Promise<void>=Promise.resolve()):Page=>({image:new Uint8Array(),digest:'',width:0,height:0,pdfWidth,pdfHeight,revision:0,confirmed:null,previewed:null,originalViewed:false,boxes:[],inkRatio:0,assessment:null,dispositions:[],ready});
@@ -297,7 +297,7 @@ export class VisualReviewSession {
   const textItems=pages.map(()=>[] as typeof source.items);
   for(const item of source.items)textItems[item.pageIndex]!.push(item);
   const raster=async(i:number)=>{
-   pages[i]!.textLayer=await positionedText(source,i,textItems[i]!,2);
+   if(!extraOcr)pages[i]!.textLayer=await positionedText(source,i,textItems[i]!,2);
    if(!pages[i]!.textLayer&&source.pages[i]!.width===pages[i]!.pdfWidth&&source.pages[i]!.height===pages[i]!.pdfHeight){
     pages[i]!.supplement=await positionedText(source,i,textItems[i]!,2,true);
    }
@@ -594,7 +594,7 @@ export class VisualReviewSession {
   const perception=this.#perception;this.#perception=null;if(perception){const results=await Promise.allSettled([perception.ocr.dispose(),perception.face.dispose(),perception.seal.dispose(),perception.signature.dispose()]);if(results.some(result=>result.status==='rejected'))throw new Error('visual_perception_dispose_failed');}}
 }
 
-export const prepareVisualReview=(input:Uint8Array,options:{format:'image'|'pdf'})=>VisualReviewSession.open(input,options.format);
+export const prepareVisualReview=(input:Uint8Array,options:{format:'image'|'pdf';extraOcr?:boolean})=>VisualReviewSession.open(input,options.format,options.extraOcr);
 export async function startVisualReviewServer(options:{session:VisualReviewSession;vaultRoot:string;matterId:string;outPath:string;studioOrigin?:string;port?:number;onDraft?:(draft:VisualReviewDraft)=>void;onPlan?:(plan:unknown)=>void}){
  const studio=options.studioOrigin,studioToken=process.env.LCA_STUDIO_TOKEN;
  if(studio!==undefined&&(!/^http:\/\/127\.0\.0\.1:\d+$/.test(studio)||!studioToken))throw new Error('studio_origin');

@@ -34,6 +34,13 @@ h2{font-size:18px;font-weight:600}
 #drop .actions{margin:18px 0 14px;justify-content:center}
 #drop button{padding:10px 22px;font-size:15px}
 #preferences{padding:22px;display:flex;flex-direction:column;justify-content:center}
+details{margin-top:12px}details summary{padding:4px;border:none}details label{display:block;margin:6px 0}
+#projectLine{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:15px}
+#projectLine select{flex:1;min-width:140px}
+#projectHelp{display:block;margin:-6px 0 14px}
+#packList{max-height:38vh;overflow:auto;margin:12px 0}
+#packList label{padding:8px;background:var(--fill);border-radius:6px;overflow-wrap:anywhere}
+#packList input{margin-right:10px}
 fieldset{padding:0;border:none;min-width:0}
 legend,.caption{font-weight:600;padding:0}
 .choice{gap:4px;padding:4px;background:var(--fill);border-radius:9px;margin:8px 0 18px}
@@ -108,26 +115,45 @@ ${familyStyle}
 <input type="file" hidden multiple id="picker" accept=".doc,.docx,.xls,.xlsx,.pdf,.png,.jpg,.jpeg,.txt,.text,.md,.markdown">
 </section>
 <section id="preferences" aria-label="副本设置">
+<div id="projectLine"><label for="project" class="caption">项目</label>
+<select id="project" data-command="选择项目"><option value="">各份独立处理</option><option value="new">＋ 新建项目</option></select>
+<input id="projectName" type="text" aria-label="新项目名称" placeholder="仅本机可见的项目名" maxlength="72" hidden></div>
+<small id="projectHelp" hidden>同项目给同一接收方时，同写法、同角色共用自动代号。同名不同人请另分项目。人工改名只对当前副本生效。</small>
 <fieldset><legend>这份副本给谁？</legend>
 <div class="choice"><label><input type="radio" name="recipient" value="AI" checked><span>AI</span></label><label><input type="radio" name="recipient" value="同事"><span>同事</span></label><label><input type="radio" name="recipient" value="对方"><span>对方</span></label></div>
 </fieldset>
 <label for="terms" class="caption">指定必遮内容 <small>（可选）</small></label>
 <textarea id="terms" rows="2" placeholder="姓名、公司名或其他写法，每行一项" data-command="指定必遮内容" spellcheck="false" autocomplete="off"></textarea>
-<small>选择只标记副本用途，不会自动发送。请核对图片和不同写法。</small>
+<small>不会自动发送。请核对图片和不同写法。</small>
+<details><summary>本次识别选项</summary>
+<label><input type="checkbox" id="maskCounsel"> 一并遮盖已识别的律师和律所</label>
+<label><input type="checkbox" id="extraOcr"> PDF 文字页也用图像识别复查</label>
+<small>扫描页自动识别。额外复查会更慢。法院人员、金额和法律日期默认保留。</small></details>
 </section>
 </div>
 <p id="privacy">本机离线识别，不收取调用费。原件不改写，快照和代号表保存在本机私有库。对外请只发下载的脱敏副本。</p>
 <div class="title"><h2>处理记录</h2><span id="summary" role="status"></span>
+<button id="nextReview" class="primary" hidden data-command="核对下一份">核对下一份</button>
+<button id="pack" hidden data-command="打包签署副本">打包副本</button>
 <select id="scope" aria-label="筛选记录" data-command="筛选处理记录"><option value="active">全部记录</option><option value="AI">给 AI</option><option value="同事">给同事</option><option value="对方">给对方</option><option value="history">已停用与历史</option><option value="hidden">已移除</option></select>
 <input type="search" id="filter" placeholder="按文件名或编号查找" aria-label="按文件名或编号查找" autocomplete="off"></div>
 <div id="jobs"></div>
 </main>
+<dialog id="packageDialog" aria-labelledby="packTitle">
+<h2 id="packTitle">打包已签署的副本</h2>
+<label>接收方<select id="packRecipient"><option>AI</option><option>同事</option><option>对方</option></select></label>
+<label>项目<select id="packProject"></select></label>
+<p class="muted">请核对文件和版本。同一原件只能选一份。压缩包内按下列顺序编号，不包含原件、代号表或备份。</p>
+<div id="packList"></div><p id="packStatus" role="status"></p>
+<div class="actions"><button data-close>取消</button><button class="primary" id="savePack">保存压缩包</button></div></dialog>
 <div id="workspace" hidden><div class="bar"><button id="back">‹ 返回列表</button><strong id="label"></strong><span id="progress"></span></div><iframe title="文书复核" allow="clipboard-write"></iframe></div>
 <dialog id="editor" aria-labelledby="heading"><h2 id="heading">粘贴文字</h2><p id="hint"></p><textarea id="text" aria-label="文书内容" spellcheck="false" autocomplete="off"></textarea><div id="picks"></div><p id="count" role="status"></p><div class="actions"><button id="dismiss">取消</button><button id="submit" class="primary">开始识别</button></div></dialog>
 <dialog id="edition" aria-labelledby="editionTitle"><h2 id="editionTitle"></h2><p id="basis"></p>
 <label id="replacementLabel">修正后的原件<input id="replacement" type="file" accept=".doc,.docx,.xls,.xlsx,.pdf,.png,.jpg,.jpeg,.txt,.text,.md,.markdown"></label>
 <label>接收方<select id="who"><option>AI</option><option>同事</option><option>对方</option></select></label>
 <label>指定必遮内容（每行一项）<textarea id="required" rows="3" spellcheck="false" autocomplete="off"></textarea></label>
+<label><input id="editCounsel" type="checkbox"> 一并遮盖已识别的律师和律所</label>
+<label id="editOcrLabel"><input id="editOcr" type="checkbox"> PDF 文字页也用图像识别复查</label>
 <label id="reuseLabel"><input type="checkbox" id="reuse" checked> 沿用上次的全遮、擦除和补标建议</label>
 <label id="confirmPriorLabel"><input type="checkbox" id="confirmPrior"> 我确认沿用上次签署中完全相同的明确遮盖与代号。保留和有疑义的位置仍需核对。</label>
 <p id="revisionHint" class="muted"></p><p id="editionError" role="alert"></p>
@@ -147,14 +173,15 @@ ${familyStyle}
 const $=id=>document.getElementById(id), key=location.hash.slice(1), frame=document.querySelector("iframe");
 let jobs=[],current="",follow="",timer,last="",restoreId="",closed=false,refreshing,queued=false;
 const destination=j=>j.legacy?"旧版 · 未指定":"给 "+j.recipient;
-const caption=j=>destination(j)+" · 原件第 "+j.revision+" 版 · "+j.id.slice(0,8);
-function toast(message){$("notice").textContent=message;$("notice").hidden=false;clearTimeout(timer);timer=setTimeout(()=>$("notice").hidden=true,4500)}
+const caption=j=>(j.projectName?j.projectName+" · ":"")+destination(j)+" · 原件第 "+j.revision+" 版 · "+j.id.slice(0,8);
+function toast(message){if(closed)return;$("notice").textContent=message;$("notice").hidden=false;clearTimeout(timer);timer=setTimeout(()=>$("notice").hidden=true,4500)}
 async function api(path,body="",headers={}){
  const res=await fetch("/"+path,{method:"POST",headers:{"x-lca-token":key,...headers},body});
  if(!res.ok){
   const detail=await res.json().catch(()=>({}));
   if(detail.reason==="wrong_copy")throw Error("这段文字与另一条记录完全相同，请在正确的记录中使用原副本还原。");
   if(detail.reason==="backup")throw Error("密码不正确或备份资料不完整。请检查密码和所选文件。");
+  if(detail.reason==="large_bundle")throw Error("副本合计超过 128 MB，请分两次打包，或逐个下载。");
   throw Error(({403:"此页面已过期，请从本机重新打开工作台。",415:"格式不支持，请转换为上列文件类型。",413:"请选择非空文件，每份最多 128 MB。",409:"文件正在处理、已停用或签名不匹配。请检查当前状态。",412:"代号表缺失或与签署时不一致。请核对备份，未还原文字。",422:"无法读取。请检查文件、文字编码或指定的词条。纯文本需使用 UTF-8。"})[res.status]||"操作未完成，请重新打开工作台。");
  }
  return res;
@@ -201,10 +228,64 @@ async function manage(j){
  },"danger");
  $("management").showModal();
 }
+function projectChoices(el,desired){
+ const projects=new Map(jobs.filter(j=>j.projectRef&&!j.retired&&!j.hidden&&!j.archivedId&&j.state!=="invalid").map(j=>[j.projectRef,j.projectName]));
+ const old=el.value;
+ el.replaceChildren(new Option(el.id==="project"?"各份独立处理":"未分项目",""));
+ if(el.id==="project")el.add(new Option("＋ 新建项目","new"));
+ for(const [ref,name] of projects)el.add(new Option(name+" · "+ref.slice(0,6),ref));
+ el.value=desired||old;
+ if(el.selectedIndex<0)el.selectedIndex=0;
+}
+function projectHint(){
+ $("projectName").hidden=$("project").value!=="new";
+ $("projectHelp").hidden=!$("project").value;
+}
+$("project").onchange=()=>{projectHint();if(!$("projectName").hidden)$("projectName").focus()};
+const canPack=j=>j.state==="done"&&!j.legacy&&!j.hidden&&!j.retired&&!j.archivedId;
+function showPack(){
+ const list=$("packList");
+ list.replaceChildren();
+ const ready=jobs.filter(j=>canPack(j)&&j.recipient===$("packRecipient").value&&(j.projectRef||"")===$("packProject").value);
+ for(const j of ready){
+  const label=node("label","",""),check=node("input","","");
+  check.type="checkbox";check.value=j.id;
+  check.checked=!!j.projectRef&&ready.filter(x=>x.sourceId===j.sourceId).length===1;
+  label.append(check,j.name,node("small","","　"+caption(j)));list.append(label);
+ }
+ updatePack();
+}
+function updatePack(){
+ const selected=[...$("packList").querySelectorAll("input:checked")].map(el=>jobs.find(j=>j.id===el.value));
+ const distinct=new Set(selected.map(j=>j?.sourceId)).size===selected.length;
+ $("packStatus").textContent=!$("packList").childElementCount?"暂无可领取的签署副本，请检查接收方和项目。":!distinct?"同一原件有多份副本，请只选一个版本。":"已选 "+selected.length+" 份";
+ $("savePack").disabled=!distinct||!selected.length;
+}
+$("packList").onchange=updatePack;
+$("packProject").onchange=$("packRecipient").onchange=showPack;
+$("pack").onclick=()=>{
+ projectChoices($("packProject"),$("project").value);
+ $("packRecipient").value=document.querySelector('input[name="recipient"]:checked').value;
+ showPack();$("packageDialog").showModal();
+};
+$("savePack").onclick=async()=>{
+ const recipient=$("packRecipient").value,ids=[...$("packList").querySelectorAll("input:checked")].map(el=>el.value);
+ const dialog=$("packageDialog");
+ dialog.querySelectorAll("input,button,select").forEach(el=>el.disabled=true);
+ $("packStatus").textContent="正在逐份核验签署和版本…";
+ try{
+  const blob=await (await api("bundle",JSON.stringify({recipient,ids}))).blob();
+  if(dialog.open){dialog.close();fileSave(blob,"已脱敏-"+recipient+"-"+ids.length+"份.zip")}
+ }catch(e){$("packStatus").textContent=e.message}
+ finally{dialog.querySelectorAll("input,button,select").forEach(el=>el.disabled=false)}
+};
 function render(){
+ if(document.activeElement!==$("project")){projectChoices($("project"));projectHint()}
  const visible=jobs.filter(j=>!j.hidden),pending=visible.filter(j=>["queued","processing","review"].includes(j.state)).length;
  const summary=$("summary"),scope=$("scope").value,filter=$("filter").value.trim().toLowerCase();
  const count=visible.filter(j=>j.state==="done").length;
+ $("pack").hidden=!visible.some(canPack);
+ let next;
  summary.replaceChildren();
  if(visible.length){
   if(pending){
@@ -219,7 +300,8 @@ function render(){
   if(scope==="hidden"?!j.hidden:j.hidden)continue;
   if(scope==="history"&&!j.retired)continue;
   if(["AI","同事","对方"].includes(scope)&&(j.legacy||j.retired||j.recipient!==scope))continue;
-  if(![j.name,j.id,j.sourceId].some(v=>v.toLowerCase().includes(filter)))continue;
+  if(![j.name,j.id,j.sourceId,j.projectName||""].some(v=>v.toLowerCase().includes(filter)))continue;
+  if(j.state==="review"&&!j.hidden&&!j.retired)next=j;
   const row=node("article","row",""),desc=node("div","desc",""),actions=node("div","actions","");
   row.id=j.id;row.setAttribute("aria-label",j.name+" · "+caption(j));
   desc.append(node("strong","",j.name),node("div","",caption(j)+(j.mustHide?" · 指定 "+j.mustHide+" 项":"")),node("small","",new Date(j.created).toLocaleString("zh-CN",{hour12:false})+" · "+(j.size<1024?j.size+" B":Math.ceil(j.size/1024)+" KB")));
@@ -255,6 +337,7 @@ function render(){
   }
   host.append(row);
  }
+ $("nextReview").hidden=!next;$("nextReview").onclick=()=>{if(next)show(next)};
  if(!host.children.length)host.append(node("p","empty",jobs.length?"未找到匹配的文件":"导入材料后，可在这里查看进度、下载副本或取回原件。"));
  if(focusRow){
   const controls=[...($(focusRow)?.querySelectorAll("button")||[])];
@@ -266,9 +349,9 @@ async function refresh(){
  if(refreshing){queued=true;return refreshing}
  refreshing=(async()=>{
   try{
-   const response=await api("list");
+   const response=await api("list");if(closed)return;
    $("portableWarning").hidden=!response.headers.has("x-lca-private-folder");
-   const data=await response.text();
+   const data=await response.text();if(closed)return;
    if(data!==last){jobs=JSON.parse(data);last=data;render()}
    const j=jobs.find(j=>j.id===(current||follow));
    if(current&&j?.state!=="review"){back();toast(j?.state==="done"?"签署已核验，确认接收方后下载副本。":"复核已停止，请查看列表。")}
@@ -281,7 +364,7 @@ async function refresh(){
 function fileSave(blob,name){
  const a=node("a","","");a.href=URL.createObjectURL(blob);a.download=name;
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
- toast("已请求保存 "+name+"，可在浏览器下载记录中查看。");
+ toast("已请求保存 "+name+"，请在保存位置确认文件。");
 }
 async function save(j,mode){
  const original=mode==="original",history=mode==="history";
@@ -305,21 +388,32 @@ async function add(files){
  let terms;
  try{terms=lines("terms")}catch(e){toast(e.message);return}
  const recipient=document.querySelector('input[name="recipient"]:checked').value;
+ const maskCounsel=$("maskCounsel").checked,extraOcr=$("extraOcr").checked;
+ let projectRef=$("project").value,newProject;
+ if(projectRef==="new"){
+  newProject=$("projectName").value.trim();
+  if(!newProject){toast("请先填写项目名称。");$("projectName").focus();return}
+  projectRef="";
+ }
+ $("project").disabled=$("projectName").disabled=true;
  importing=true;$("choose").disabled=$("paste").disabled=true;
  follow="";$("scope").value="active";$("filter").value="";
  let first="",n=0,failed=0;
  for(const file of files){
   try{
    toast("正在导入 "+(++n)+" / "+files.length);
-   const {id}=await upload(file,{recipient,terms});
+   const {id,projectRef:ref}=await upload(file,{recipient,terms,projectRef,newProject,maskCounsel,extraOcr:extraOcr&&/\.pdf$/i.test(file.name)});
+   if(ref){projectRef=ref;newProject=undefined}
    if(!first&&!current)first=id;
   }catch(e){failed++;toast(e.message)}
   await refresh();
  }
  importing=false;$("choose").disabled=$("paste").disabled=false;
+ $("project").disabled=$("projectName").disabled=false;
+ if(projectRef){projectChoices($("project"),projectRef);projectHint();$("projectName").value=""}
  if(first){
   follow=first;
-  if(!failed)$("terms").value="";
+  if(!failed){$("terms").value="";$("maskCounsel").checked=$("extraOcr").checked=false}
   if(failed)toast("已导入 "+(files.length-failed)+" 份，另有 "+failed+" 份未能读取。");
   else toast("已导入 "+files.length+" 份，正在识别。");
   await refresh();
@@ -330,11 +424,12 @@ async function newEdition(j,change){
  const prior=await (await api("preferences/"+j.id)).json();
  target=j;changing=change;$("editionTitle").textContent=change?"更换原件":"从原件另做一份";
  $("basis").textContent=j.name+" · "+caption(j);
+ $("editCounsel").checked=!!prior.maskCounsel;$("editOcr").checked=!!prior.extraOcr;$("editOcrLabel").hidden=j.ext!==".pdf"&&!change;
  $("who").value=prior.recipient;$("required").value=prior.terms.join("\n");$("replacement").value="";
  $("reuseLabel").hidden=change||!j.codes;$("reuse").checked=!change&&j.codes;
  $("confirmPriorLabel").hidden=change||!j.codes||!!j.legacy;$("confirmPrior").checked=false;
- const protectChanged=()=>{$("confirmPrior").checked=false;$("confirmPrior").disabled=!$("reuse").checked||JSON.stringify(lines("required"))!==JSON.stringify(prior.terms)};
- $("required").oninput=()=>{try{protectChanged()}catch{$("confirmPrior").disabled=true}};$("reuse").onchange=protectChanged;protectChanged();
+ const protectChanged=()=>{$("confirmPrior").checked=false;$("confirmPrior").disabled=!$("reuse").checked||$("editCounsel").checked!==!!prior.maskCounsel||JSON.stringify(lines("required"))!==JSON.stringify(prior.terms)};
+ $("required").oninput=()=>{try{protectChanged()}catch{$("confirmPrior").disabled=true}};$("editCounsel").onchange=$("reuse").onchange=protectChanged;protectChanged();
  $("replacementLabel").hidden=!change;
  $("revisionHint").textContent=change?"完成导入后，此原件旧版的各接收方副本均停用。保留快照供本人取回。":"原副本保留，需重新签署。更改必遮内容后需逐项核对。";
  $("editionError").textContent="";$("edition").showModal();
@@ -342,7 +437,7 @@ async function newEdition(j,change){
 $("newEdition").onclick=async()=>{
  const b=$("newEdition");b.disabled=true;
  try{
-  const data={recipient:$("who").value,terms:lines("required"),reuse:$("reuse").checked,confirmPrior:$("confirmPrior").checked};
+  const data={recipient:$("who").value,maskCounsel:$("editCounsel").checked,extraOcr:$("editOcr").checked,terms:lines("required"),reuse:$("reuse").checked,confirmPrior:$("confirmPrior").checked};
   if(changing&&!$("replacement").files.length)throw Error("请选择修正后的原件。");
   if(changing&&!confirm("旧版本将全部停用并保留为历史。确认更换？"))return;
   $("editionError").textContent="正在准备新版本…";
@@ -438,7 +533,7 @@ document.addEventListener("paste",e=>{
 document.ondragover=e=>{e.preventDefault();if(!current)$("drop").classList.add("over")};
 document.ondragleave=()=>$("drop").classList.remove("over");
 document.ondrop=e=>{e.preventDefault();$("drop").classList.remove("over");if(!current&&!document.querySelector("dialog[open]"))add([...e.dataTransfer.files])};
-$("exit").onclick=async()=>{if(confirm("退出后未签署的材料需重新核对。确认退出吗？")){await api("exit");closed=true;document.body.textContent="工作台已退出，现在可以关闭页面。"}};
+$("exit").onclick=async()=>{if(confirm("退出后未签署的材料需重新核对。确认退出吗？")){await api("exit");closed=true;clearTimeout(timer);document.body.textContent="工作台已退出，现在可以关闭页面。"}};
 refresh();setInterval(()=>{if(jobs.some(j=>["checking","queued","processing","review"].includes(j.state))||follow||current)refresh()},800);
 ${familyScript}
 </script></body></html>`;

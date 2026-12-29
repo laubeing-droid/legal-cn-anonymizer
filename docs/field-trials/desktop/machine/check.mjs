@@ -355,6 +355,7 @@ async function main() {
       summary.push(line);
       console.log(line);
     } catch {
+      if (process.env.GITHUB_ACTIONS) console.log("::error title=Machine::studio startup");
       build.studio = {empty:false};
       process.exitCode = 1;
       summary.push(label+" 工作台启动或隔离检查未通过。");
@@ -374,7 +375,9 @@ async function main() {
         requireOk(row.sourceIntact && existsSync(join(dir,"vault")));
         writeFileSync(join(out,label+"-合成副本."+kind), readFileSync(output), {flag:"wx"});
         row.passed = true;
-      } catch {
+      } catch (error) {
+        row.failureLine = Number(/check\.mjs:(\d+):/.exec(error.stack)?.[1] ?? 0);
+        row.errorType = error.name;
         row.sourceIntact = existsSync(input) && readFileSync(input).equals(bytes);
       } finally {
         try { rmSync(dir,{recursive:true,force:true,maxRetries:4}); }
@@ -386,6 +389,7 @@ async function main() {
         : "未通过。请检查「"+row.stage+"」阶段。");
       console.log(line);
       summary.push(line);
+      if (process.env.GITHUB_ACTIONS) console.log("::"+(row.passed?"notice":"error")+" title=Machine "+kind+"::"+line+" line="+(row.failureLine??0));
       if (!row.passed) process.exitCode = 1;
     }
     try {

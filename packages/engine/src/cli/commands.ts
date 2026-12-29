@@ -639,6 +639,7 @@ async function review(args: CliArgs): Promise<void> {
     usageError("review requires --in <file> (the document to review)");
   }
   const studioOrigin = process.send ? process.env.LCA_STUDIO_ORIGIN : undefined;
+  const maskCounsel = !!studioOrigin && process.env.LCA_STUDIO_MASK_COUNSEL === "1";
   const reviewFormat = extname(args.in).toLowerCase();
   if (!["", ".txt", ".text", ".json", ".md", ".markdown", ".docx", ".doc", ".xlsx", ".xls", ".pdf", ".png", ".jpg", ".jpeg"].includes(reviewFormat)) {
     throw new Error("review_format_unsupported: binary documents require a format-aware review session");
@@ -659,8 +660,9 @@ async function review(args: CliArgs): Promise<void> {
     // deliverable (<out stem>.transcript.docx).
     const transcriptOut=`${outPath.replace(/\.(?:pdf|png)$/i,"")}.transcript.docx`;
     const {prepareVisualReview,startVisualReviewServer}=await import("../review/visual.ts");
-    const session=await prepareVisualReview(readFileSync(args.in),{format:reviewFormat==='.pdf'?'pdf':'image'});
-    const engine=createEngine({mode:args.mode,...(args.noNer?{ner:false}:{}),...(args.modelDir!==undefined?{ner:{modelDir:args.modelDir}}:{}),...customRulesOption(args)});
+    const session=await prepareVisualReview(readFileSync(args.in),{format:reviewFormat==='.pdf'?'pdf':'image',
+      extraOcr:!!studioOrigin && process.env.LCA_STUDIO_EXTRA_OCR==="1"});
+    const engine=createEngine({mode:args.mode,maskCounsel,...(args.noNer?{ner:false}:{}),...(args.modelDir!==undefined?{ner:{modelDir:args.modelDir}}:{}),...customRulesOption(args)});
     let server:Awaited<ReturnType<typeof startVisualReviewServer>>|undefined;
     let transcriptServer:Awaited<ReturnType<typeof startReviewServer>>|undefined;
     const interrupted=()=>{server?.close();transcriptServer?.close();};
@@ -708,10 +710,13 @@ async function review(args: CliArgs): Promise<void> {
   let input = inputBytes === undefined ? readInput(args) : "";
   const ledgerPath = matterPathOrUnauthorized(vaultRoot, matter);
   const lockPath = acquireMatterLock(vaultRoot, matter); // busy -> exit 4
-  const ledger = CodeLedger.loadOrCreate(ledgerPath, matter);
+  const project = studioOrigin && process.env.LCA_STUDIO_PROJECT;
+  const ledger = CodeLedger.loadOrCreate(ledgerPath, matter, project
+    ? (await import("../review/edition.ts")).projectLabel(project) : undefined);
   const archive = ReviewArchive.loadOrCreate(reviewEventsPath(vaultRoot, matter), matter);
   const fileLabel = basename(args.in);
   const engine = createEngine({
+    maskCounsel,
     mode: args.mode,
     ledger,
     file: fileLabel,

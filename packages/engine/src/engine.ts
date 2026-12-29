@@ -221,6 +221,7 @@ export interface NerEngineOptions {
 // so the reviewed view and the rendered output always agree) and the honest
 // three-tier provenance of the station-3 arbitration.
 export interface DetectedSpan {
+  counselMask?: true;
   /** Physical review pieces of one logical writing. Relative geometry also
    * survives workbook occurrence remapping without retaining raw surfaces. */
   frame?: { offset: number; length: number; part: number; cells?: readonly {start:number; end:number}[] };
@@ -297,6 +298,8 @@ export interface ScrubTextOptions {
 }
 
 export interface EngineOptions {
+  /** Explicit per-edition opt-in. Never changes the court actor default. */
+  maskCounsel?: boolean;
   calibration?: EntropyCalibration;
   strictReview?: boolean;
   /** Explicit category switches; omitted preserves the owner-approved defaults. */
@@ -635,7 +638,8 @@ export function mergeRuleAndNerSpans(
   return arbitratePrioritySpans(candidates, options.strictReview);
 }
 
-export function actionForDetection(mode: Mode, span: { provenance: SpanProvenance; track: Track }): Action {
+export function actionForDetection(mode: Mode, span: { provenance: SpanProvenance; track: Track; counselMask?: boolean }): Action {
+  if (span.counselMask) return "fullMask";
   if (span.track === "keep") return "keep";
   return span.provenance === "defaultMasked" && mode === "alias" ? "fullMask" : actionFor(mode, span.track);
 }
@@ -755,6 +759,20 @@ export function createEngine(options: EngineOptions = {}): Engine {
     // Ticket 29: bare-written occurrences of a roled writing inherit the
     // nearest preceding explicit role (看不出的就近归) before propagation,
     // so one person lands in one entity group with one code.
+    if(options.maskCounsel){
+      for(const span of spans){
+        if(span.track!=="keep")continue;
+        const prefix=text.slice(Math.max(0,span.start-28),span.start);
+        const suffix=text.slice(span.end,span.end+60);
+        if(span.type==="org_law_firm" ||
+           (span.type==="name" && lawyerNameKeep(text,span)) ||
+           (span.type==="court_actor" && (/律师\s*[:：]?\s*$/.test(prefix) ||
+             /代理人\s*[:：]?\s*$/.test(prefix) && /^[，,（(]\s*[^，。；\n]{0,50}律师/.test(suffix)))) {
+          span.track="mask";
+          span.counselMask=true;
+        }
+      }
+    }
     spans = unifyNameRoles(text, spans);
     // Ticket 23: whitelist literals exempt an exactly-matching detected
     // surface from every disposition (rules, custom rules, NER alike). The

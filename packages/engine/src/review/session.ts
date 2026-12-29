@@ -729,6 +729,7 @@ export class ReviewSession {
    *  preserves the standing keep decision and the human flips the disposition
    *  when the conflict really is a birth date (确认后全遮). */
   private reviewDefaultActionFor(span: DetectedSpan): Action {
+    if (span.counselMask) return "fullMask";
     if (span.track === "keep") return "keep";
     if (span.ruleId?.startsWith("blacklist") && this.mode === "partial") return "fullMask";
     if (span.reason === WRITING_PROPAGATION_CONFLICT_REASON) return "keep";

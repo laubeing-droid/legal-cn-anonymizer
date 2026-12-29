@@ -13,6 +13,7 @@ import {
   inputLimit as limit,
   plain,
   preferences,
+  projectNamespace,
   protectiveEdits,
   restoreFields,
   rewriteFields,
@@ -25,6 +26,7 @@ import { editionStore, outputExt, decode, type Job } from "./edition-store.ts";
 import { backupLimit } from "./studio-backup.ts";
 
 const token = () => randomBytes(32).toString("hex");
+const projectRef = (job: Job) => job.project && sha(job.project.seed);
 async function read(req: IncomingMessage, max: number) {
   const parts: Buffer[] = [];
   let size = 0;
@@ -99,6 +101,7 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
         !existsSync(checked(prior.id, "hidden")) &&
         prior.hash === job.hash &&
         prior.sourceId === job.sourceId &&
+        prior.maskCounsel === job.maskCounsel && prior.extraOcr === job.extraOcr &&
         ruleBytes(prior) === ruleBytes(job)
           ? prior.id
           : undefined;
@@ -124,6 +127,9 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
             LCA_STUDIO_TOKEN: secret,
             LCA_STUDIO_ORIGIN: origin,
             LCA_STUDIO_EDITION: editionHash(job),
+            LCA_STUDIO_PROJECT: projectNamespace(job),
+            LCA_STUDIO_MASK_COUNSEL: job.maskCounsel ? "1" : undefined,
+            LCA_STUDIO_EXTRA_OCR: job.extraOcr ? "1" : undefined,
             LCA_STUDIO_AUTHORIZED_SOURCE: sourceAuthorization,
             LCA_STUDIO_REUSE: job.proposalHash ? checked(job.id, "proposals.json") : undefined,
             LCA_STUDIO_REUSE_HASH: job.proposalHash,
@@ -223,8 +229,9 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
         200,
         [...jobs.values()]
           .sort((a, b) => b.created - a.created)
-          .map(({ hash, outputHash, proposalHash, terms, ...job }) => ({
+          .map(({ hash, outputHash, proposalHash, project, terms, ...job }) => ({
             ...job,
+            ...(project ? { projectName: project.name, projectRef: sha(project.seed) } : {}),
             mustHide: terms.length,
             outputExt: outputExt(job),
             codes: plain.has(job.ext),
@@ -251,6 +258,32 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
       } finally {
         transferring = false;
       }
+    }
+    if (req.url === "/bundle") {
+      const { ids, recipient } = JSON.parse(decode(await read(req, 20000)));
+      if (!Array.isArray(ids) || !ids.length || ids.length > 250 || new Set(ids).size !== ids.length)
+        return reply(400, {});
+      const items = ids.map(id => jobs.get(id));
+      const eligible = (j: Job | undefined): j is Job => !!j && jobs.get(j.id) === j && !j.legacy &&
+        !j.hidden && !j.archivedId && !j.retired && j.state === "done" && j.recipient === recipient &&
+        j.project?.seed === items[0]?.project?.seed &&
+        !existsSync(checked(j.id,"retired")) && !existsSync(checked(j.id,"hidden"));
+      if (!items.every(eligible) || new Set(items.map(j=>j.sourceId)).size !== items.length)
+        return reply(409, {});
+      const { default: Zip } = await import("jszip");
+      const archive = new Zip();
+      let total = 0;
+      for (const [i,j] of items.entries()) {
+        const { output } = verified(j);
+        total += output.byteLength;
+        if (total > limit) return reply(413, {reason:"large_bundle"});
+        archive.file(String(i+1).padStart(3,"0")+"-已脱敏-"+recipient+"-V"+j.revision+outputExt(j), output);
+      }
+      const buffer = await archive.generateAsync({type:"nodebuffer"});
+      if (!items.every(eligible)) return reply(409, {});
+      res.writeHead(200, {"content-type":"application/zip","content-disposition":"attachment"});
+      res.end(buffer);
+      return;
     }
     const [, action, id] = req.url?.split("/") ?? [];
     const job = jobs.get(id);
@@ -310,6 +343,15 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
         ? [...jobs.values()].filter((j) => j.sourceId === parent.sourceId && !j.archivedId && !j.retired)
         : [];
       const change = action === "revise";
+      let project = parent?.project;
+      if (!parent && data.projectRef) {
+        const selected = [...jobs.values()].find(j => j.project && projectRef(j) === data.projectRef &&
+          !j.hidden && !j.retired && !j.archivedId && j.state !== "invalid");
+        if (!selected) return reply(409,{});
+        project = selected.project;
+      } else if (!parent && data.newProject) {
+        project = {name:data.newProject,seed:token()};
+      }
       if (
         change &&
         siblings.some(
@@ -320,6 +362,7 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
       const fresh = store.create(
         {
           id: newId,
+          project,
           name,
           ext: "",
           hash,
@@ -337,7 +380,7 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
       jobs.set(newId, fresh);
       if (proposals && data.confirmPrior === true) authorized.add(newId);
       if (change) for (const older of siblings) store.retire(older);
-      reply(201, { id: newId });
+      reply(201, { id: newId, projectRef:projectRef(fresh) });
       runQueue();
       return;
     }
@@ -420,7 +463,7 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
       job.state = "invalid";
       return reply(409, {});
     }
-    if (action === "preferences") return reply(200, { recipient: job.recipient, terms: job.terms });
+    if (action === "preferences") return reply(200, preferences(job));
     if (action === "download" || action === "original" || action === "history") {
       if (action === "download" && (job.retired || existsSync(checked(job.id, "retired"))))
         return reply(409, {});

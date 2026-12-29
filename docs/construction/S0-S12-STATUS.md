@@ -1,6 +1,6 @@
 # S0–S12 construction status
 
-本轮按最新裁决仅交付 Windows 桌面。旧网页和 Linux 发行物保留。窗口、安装升级卸载及 Windows 上的 DSH 需看本轮运行回执。
+本轮按最新裁决仅交付 Windows 桌面。旧网页和 Linux 发行物保留。a877911 在 Windows 通过打包、MCP、DSH 及 Chrome 复核，首次安装步骤和机器复验失败，仍在校正。项目复核见 [实测](../field-trials/desktop/evidence/project.jsonl)。
 
 [前次候选 ff0badd3](../field-trials/followup/README.md) · 新规则云端 Linux 完整回归 713/713。托管两端产品通过，托管回归各缺私有草稿两项。仅供内部人工复核，完整 Juscite、真实低配电脑和连续音视频未验。
 

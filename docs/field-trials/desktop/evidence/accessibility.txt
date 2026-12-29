@@ -1,0 +1,77 @@
+- main:
+  - heading "处理新材料" [level=1]
+  - paragraph: 导入后自动查找敏感信息。逐份核对，签署后下载副本。
+  - region "导入材料":
+    - heading "拖入文件或直接粘贴截图" [level=2]
+    - button "选择文件"
+    - button "粘贴文字"
+    - text: 可多选 Word、Excel、PDF、PNG、JPG、TXT 和 Markdown 每份最多 128 MB
+  - region "副本设置":
+    - text: 项目
+    - combobox "项目":
+      - option "各份独立处理"
+      - option "＋ 新建项目"
+      - option "乙项目 · f4b71e" [selected]
+      - option "甲项目 · 406c99"
+    - text: 同项目给同一接收方时，同写法、同角色共用自动代号。同名不同人请另分项目。人工改名只对当前副本生效。
+    - group "这份副本给谁？":
+      - text: 这份副本给谁？
+      - radio "AI" [checked]
+      - text: AI
+      - radio "同事"
+      - text: 同事
+      - radio "对方"
+      - text: 对方
+    - text: 指定必遮内容 （可选）
+    - textbox "指定必遮内容 （可选）":
+      - /placeholder: 姓名、公司名或其他写法，每行一项
+    - text: 不会自动发送。请核对图片和不同写法。
+    - group: 本次识别选项
+  - paragraph: 本机离线识别，不收取调用费。原件不改写，快照和代号表保存在本机私有库。对外请只发下载的脱敏副本。
+  - heading "处理记录" [level=2]
+  - status: 共 4 份 · 待处理 0 份
+  - button "打包副本"
+  - combobox "筛选记录":
+    - option "全部记录" [selected]
+    - option "给 AI"
+    - option "给同事"
+    - option "给对方"
+    - option "已停用与历史"
+    - option "已移除"
+  - searchbox "按文件名或编号查找"
+  - article "合成对账单.txt · 乙项目 · 给 AI · 原件第 1 版 · 034610b7":
+    - text: TXT
+    - strong: 合成对账单.txt
+    - text: 乙项目 · 给 AI · 原件第 1 版 · 034610b7 2026/12/29 16:49:09 · 86 B 已签署
+    - button "下载副本 · 乙项目 · 给 AI · 原件第 1 版 · 034610b7": 下载副本
+    - button "另做一份 · 乙项目 · 给 AI · 原件第 1 版 · 034610b7": 另做一份
+    - button "还原代号 · 乙项目 · 给 AI · 原件第 1 版 · 034610b7": 还原代号
+    - button "取回原件 · 乙项目 · 给 AI · 原件第 1 版 · 034610b7": 取回原件
+    - button "更多 · 乙项目 · 给 AI · 原件第 1 版 · 034610b7": 更多
+  - article "合成催告函.txt · 甲项目 · 给 同事 · 原件第 1 版 · b6a4ea32":
+    - text: TXT
+    - strong: 合成催告函.txt
+    - text: 甲项目 · 给 同事 · 原件第 1 版 · b6a4ea32 2026/12/29 16:49:04 · 86 B 已签署
+    - button "下载副本 · 甲项目 · 给 同事 · 原件第 1 版 · b6a4ea32": 下载副本
+    - button "另做一份 · 甲项目 · 给 同事 · 原件第 1 版 · b6a4ea32": 另做一份
+    - button "还原代号 · 甲项目 · 给 同事 · 原件第 1 版 · b6a4ea32": 还原代号
+    - button "取回原件 · 甲项目 · 给 同事 · 原件第 1 版 · b6a4ea32": 取回原件
+    - button "更多 · 甲项目 · 给 同事 · 原件第 1 版 · b6a4ea32": 更多
+  - article "合成清单.txt · 甲项目 · 给 AI · 原件第 1 版 · 0713cff1":
+    - text: TXT
+    - strong: 合成清单.txt
+    - text: 甲项目 · 给 AI · 原件第 1 版 · 0713cff1 2026/12/29 16:48:47 · 86 B 已签署
+    - button "下载副本 · 甲项目 · 给 AI · 原件第 1 版 · 0713cff1": 下载副本
+    - button "另做一份 · 甲项目 · 给 AI · 原件第 1 版 · 0713cff1": 另做一份
+    - button "还原代号 · 甲项目 · 给 AI · 原件第 1 版 · 0713cff1": 还原代号
+    - button "取回原件 · 甲项目 · 给 AI · 原件第 1 版 · 0713cff1": 取回原件
+    - button "更多 · 甲项目 · 给 AI · 原件第 1 版 · 0713cff1": 更多
+  - article "合成起诉状.txt · 甲项目 · 给 AI · 原件第 1 版 · 95d82ba7":
+    - text: TXT
+    - strong: 合成起诉状.txt
+    - text: 甲项目 · 给 AI · 原件第 1 版 · 95d82ba7 2026/12/29 16:48:46 · 86 B 已签署
+    - button "下载副本 · 甲项目 · 给 AI · 原件第 1 版 · 95d82ba7": 下载副本
+    - button "另做一份 · 甲项目 · 给 AI · 原件第 1 版 · 95d82ba7": 另做一份
+    - button "还原代号 · 甲项目 · 给 AI · 原件第 1 版 · 95d82ba7": 还原代号
+    - button "取回原件 · 甲项目 · 给 AI · 原件第 1 版 · 95d82ba7": 取回原件
+    - button "更多 · 甲项目 · 给 AI · 原件第 1 版 · 95d82ba7": 更多

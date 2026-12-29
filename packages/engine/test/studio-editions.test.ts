@@ -135,3 +135,20 @@ test("restart repairs interrupted retirement and explicit cleanup also works aft
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("project scope separates recipients and homonyms without sharing signed tables", async () => {
+  const {projectLabel,projectNamespace} = await import("../src/review/edition.ts");
+  const a=edition({id:randomUUID(),sourceId:randomUUID(),revision:1,created:1,terms:[],ext:".txt",
+    hash:"0".repeat(64),name:"证据.txt",size:123,recipient:"AI",
+    project:{name:"合成材料",seed:randomBytes(32).toString("hex")}});
+  const b=edition({...a,id:randomUUID(),sourceId:randomUUID()});
+  const role=projectLabel(projectNamespace(a)!);
+  const same=projectLabel(projectNamespace(b)!);
+  const other=projectLabel(projectNamespace({...a,recipient:"同事"})!);
+  const next=projectLabel(projectNamespace({...a,project:{name:a.project!.name,seed:randomBytes(32).toString("hex")}})!);
+  assert.equal(role("甲","原告"),same("甲","原告"));
+  assert.equal(new Set([role("甲","原告"),role("乙","原告"),role("甲","被告"),other("甲","原告"),next("甲","原告")]).size,5);
+  assert.notEqual(editionHash(a),editionHash({...a,maskCounsel:true}));
+  assert.notEqual(editionHash(a),editionHash({...a,extraOcr:true}));
+  assert.throws(()=>edition({...a,project:{name:"",seed:"no"}}));
+});

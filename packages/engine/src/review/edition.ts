@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { extname } from "node:path";
 import type { RenderPlan } from "../engine.ts";
@@ -30,6 +30,9 @@ export const uuid = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/;
 export const recipients = ["AI", "同事", "对方"] as const;
 type Recipient = (typeof recipients)[number];
 export interface Edition {
+  maskCounsel?: true;
+  extraOcr?: true;
+  project?: { name: string; seed: string };
   id: string; // existing matter id, binds exactly one signed output
   sourceId: string; // independent of file name, shared only by deliberate derivation
   revision: number;
@@ -45,7 +48,23 @@ export interface Edition {
   proposalHash?: string;
 }
 
-export function preferences(value: { recipient?: unknown; terms?: unknown }) {
+// Share automatic labels, never ledgers. A signed copy can still be opened
+// or removed independently. The project seed never appears in a delivery.
+export function projectNamespace(item: Edition) {
+  return item.project && createHmac("sha256", Buffer.from(item.project.seed, "hex"))
+    .update(item.recipient).digest("hex");
+}
+
+export function projectLabel(scope: string) {
+  if (!/^[a-f0-9]{64}$/.test(scope)) throw Error("project_scope_invalid");
+  return (id: string, prefix: string) => {
+    const token = createHmac("sha256", Buffer.from(scope, "hex"))
+      .update(JSON.stringify([id,prefix])).digest("base64url").slice(0,10);
+    return "<" + prefix + "·" + token + ">";
+  };
+}
+
+export function preferences(value: { recipient?: unknown; terms?: unknown; maskCounsel?: unknown; extraOcr?: unknown }) {
   const recipient = value.recipient ?? "AI";
   const terms = value.terms ?? [];
   if (
@@ -58,7 +77,9 @@ export function preferences(value: { recipient?: unknown; terms?: unknown }) {
     )
   )
     throw new Error("edition_preferences");
-  return { recipient: recipient as Recipient, terms: [...new Set<string>(terms)] };
+  return { recipient: recipient as Recipient, terms: [...new Set<string>(terms)],
+    ...(value.maskCounsel===true ? {maskCounsel:true as const} : {}),
+    ...(value.extraOcr===true ? {extraOcr:true as const} : {}) };
 }
 
 export function validateName(name: string) {
@@ -88,6 +109,10 @@ export function edition(item: Edition): Edition {
   const base = { id, name, ext, hash, created, size };
   if (item.sourceId === undefined || item.legacy === true)
     return { ...base, ...preferences({}), sourceId: id, revision: 1, legacy: true };
+  const project = item.project;
+  if (project !== undefined && (!project || typeof project.name !== "string" ||
+      !project.name.trim() || project.name.length > 72 || /[\x00-\x1f\u202a-\u202e\u2066-\u2069]/.test(project.name) ||
+      typeof project.seed !== "string" || !/^[a-f0-9]{64}$/.test(project.seed))) throw Error("project_invalid");
   if (
     !uuid.test(item.sourceId) ||
     !Number.isSafeInteger(item.revision) ||
@@ -103,6 +128,7 @@ export function edition(item: Edition): Edition {
     revision: item.revision,
     basedOn,
     proposalHash,
+    ...(project ? {project:{name:project.name, seed:project.seed}} : {}),
   };
 }
 

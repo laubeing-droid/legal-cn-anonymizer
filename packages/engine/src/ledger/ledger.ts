@@ -198,6 +198,7 @@ export class CodeLedger {
 
 
   readonly matterId: string;
+  private sharedLabel?: (identity: string, prefix: string) => string;
 
   constructor(matterId: string = "") {
     this.matterId = matterId;
@@ -241,7 +242,11 @@ export class CodeLedger {
     }
     let seq = this.counters.get(prefix) ?? 0;
     let code: string;
-    do {
+    if (this.sharedLabel) {
+      seq++;
+      code = this.sharedLabel(id, prefix);
+      if (this.isCodeTaken(code) || code === key.surface) throw Error("project_label_collision");
+    } else do {
       seq += 1;
       code = `<${prefix}${letterSequence(seq)}>`;
     } while (this.isCodeTaken(code) || code === key.surface);
@@ -607,9 +612,10 @@ export class CodeLedger {
     return ledger;
   }
 
-  static loadOrCreate(path: string, matterId: string): CodeLedger {
-    if (existsSync(path)) return CodeLedger.load(path);
-    return new CodeLedger(matterId);
+  static loadOrCreate(path: string, matterId: string, sharedLabel?: (identity: string, prefix: string) => string): CodeLedger {
+    const ledger = existsSync(path) ? CodeLedger.load(path) : new CodeLedger(matterId);
+    ledger.sharedLabel = sharedLabel;
+    return ledger;
   }
 }
 

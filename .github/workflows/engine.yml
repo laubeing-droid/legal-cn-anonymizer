@@ -64,18 +64,49 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $env:LCA_RELEASE_CHANNEL = Join-Path $session.portable "models"
           & (Join-Path $session.portable 'node.exe') tools/verify-dsh-browser.ts $session.portable
-      - name: Install, open the native window, upgrade, remove and check retention
+      - name: Compile WebView2 desktop host
+        if: ${{ !cancelled() }}
+        run: |
+          $session = Get-Content -Raw (Join-Path $env:LCA_BUILD_ROOT "prod-windows-portable-session.json") | ConvertFrom-Json
+          $messages = python tools/desktop/build.py --portable $session.portable --host-only 2>&1
+          if ($LASTEXITCODE) {
+            $errors = ([regex]::Matches(($messages -join ' '), 'CS[0-9]+|[A-Za-z]+Error|SHA-256 mismatch|HTTP [0-9]+') | ForEach-Object Value | Select-Object -Unique) -join ' '
+            Write-Output "::error title=Desktop compiler::$errors"
+            exit 1
+          }
+      - name: Build Windows installer
         if: ${{ !cancelled() }}
         run: |
           $session = Get-Content -Raw (Join-Path $env:LCA_BUILD_ROOT "prod-windows-portable-session.json") | ConvertFrom-Json
           if (!(Test-Path "${env:ProgramFiles(x86)}/NSIS/makensis.exe")) {
             choco install nsis -y --no-progress
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            if (!(Test-Path "${env:ProgramFiles(x86)}/NSIS/makensis.exe")) {
+              $nsis = Join-Path $env:RUNNER_TEMP "nsis"
+              $url = "https://github.com/electron-userland/electron-builder-binaries/releases/download/nsis-3.0.5.0/nsis-3.0.5.0.7z"
+              Invoke-WebRequest -Uri $url -OutFile "$nsis.7z"
+              if ((Get-FileHash "$nsis.7z").Hash -ne '44755ffcf6401ef358369fa80fb4351d7d0d649d8d3deda39a8d29035cbb9747') {throw "NSIS archive mismatch"}
+              7z x "$nsis.7z" "-o$nsis" -y | Out-Null
+              $env:NSISDIR = $nsis
+              $env:Path = "$nsis/Bin;$env:Path"
+            }
           }
           $setup = Join-Path $env:LCA_BUILD_ROOT 'Setup.exe'
-          python tools/desktop/build.py --portable $session.portable --out $setup
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          & ./tools/desktop/smoke.ps1 -Installer $setup -EvidenceDirectory (Join-Path $env:RUNNER_TEMP "lca-synthetic")
+          $messages = python tools/desktop/build.py --portable $session.portable --installer-only --out $setup 2>&1
+          if ($LASTEXITCODE) {
+            $errors = ([regex]::Matches(($messages -join ' '), 'line [0-9]+|[A-Za-z]+Error|WinError [0-9]+|missing|Invalid desktop build input tree') | ForEach-Object Value | Select-Object -Unique) -join ' '
+            Write-Output "::error title=Desktop installer::$errors"
+            exit 1
+          }
+      - name: Install, open the native window, upgrade, remove and check retention
+        if: ${{ !cancelled() }}
+        run: |
+          $setup = Join-Path $env:LCA_BUILD_ROOT 'Setup.exe'
+          try { & ./tools/desktop/smoke.ps1 -Installer $setup -EvidenceDirectory (Join-Path $env:RUNNER_TEMP "lca-synthetic") }
+          catch {
+            $code = [regex]::Match($_.Exception.Message, 'desktop_[a-z_0-9-]+').Value
+            Write-Output "::error title=Desktop actions::$code line $($_.InvocationInfo.ScriptLineNumber) $($_.Exception.GetType().Name)"
+            exit 1
+          }
       - name: Keep the two synthetic WebView2 screenshots only
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
