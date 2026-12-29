@@ -47,6 +47,9 @@ jobs:
       - name: Install isolated Linux clipboard dependencies
         if: runner.os == 'Linux'
         run: sudo apt-get update -qq && sudo apt-get install -y xvfb xauth xclip
+      - name: Install Python transfer dependencies for Linux
+        if: runner.os == 'Linux'
+        run: python3 -m pip install cryptography pydantic jsonschema lxml rapidfuzz
       - name: Install legacy importer dependencies under the Windows Python launcher
         if: runner.os == 'Windows'
         run: py -3 -m pip install cryptography pydantic jsonschema lxml rapidfuzz pywin32

@@ -1,3 +1,4 @@
+import { signedCliText } from "./reviewed-cli.ts";
 // Skeleton tests. Synthetic material only — never real case data.
 // Run: npm test  (node --test test/)
 
@@ -173,23 +174,19 @@ test("ner-worker: ping round-trip and real inference (ticket-3 wiring)", async (
   }
 });
 
-test("cli: scrub --mode partial end to end (subprocess)", () => {
+test("cli: scrub --mode partial requires signed review before output", async () => {
   const cliPath = join(here, "..", "src", "cli", "lca.ts");
   const run = spawnSync(
     process.execPath,
     [cliPath, "scrub", "--mode", "partial"],
     { input: TEXT, encoding: "utf8", timeout: 120_000 },
   );
-  assert.equal(run.status, 0, `stderr: ${run.stderr}`);
-  assert.ok(run.stdout!.includes("138****5678"));
-  assert.ok(run.stdout!.includes(CASE_NO));
-  const receipt = JSON.parse(run.stderr!.trim()) as {
-    schemaVersion: string;
-    counts: Record<string, number>;
-    ner: { available: boolean };
-    verify: { status: string };
-  };
-  assert.equal(receipt.schemaVersion, "sanitization-report-v1");
+  assert.equal(run.status,1);
+  assert.match(run.stderr!,/delivery_review_required/);
+  assert.equal(run.stdout,"");
+  const receipt = await signedCliText(cliPath,TEXT,"partial");
+  assert.ok(receipt.text.includes("138****5678"));
+  assert.ok(receipt.text.includes(CASE_NO));
   assert.ok(receipt.counts.partialMask >= 2, `counts=${JSON.stringify(receipt.counts)}`);
   assert.equal(receipt.ner.available, true, "CLI runs the NER-wired engine by default");
   assert.equal(receipt.verify.status, "pass", "delivery check passes on a clean scrub");

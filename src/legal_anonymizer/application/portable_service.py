@@ -56,6 +56,15 @@ def export_portable(state_root: Path, matter_id: str, out_path: Path,
         raise PortableError(f"matter unavailable: {exc}") from exc
 
     password = password if password is not None else _read_password(confirm=True)
+    return write_envelope(private, matter_id, out_path, password=password)
+
+
+def write_envelope(private: dict, matter_id: str, out_path: Path, *, password: str) -> dict:
+    """Transfer an already authorized in-memory snapshot without accessing DPAPI."""
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    if not password:
+        raise PortableError("empty password")
     salt = secrets.token_bytes(16)
     nonce = secrets.token_bytes(12)
     key = hashlib_scrypt(password, salt)
@@ -86,10 +95,8 @@ def hashlib_scrypt(password: str, salt: bytes) -> bytes:
     return kdf.derive(password.encode("utf-8"))
 
 
-def import_portable(state_root: Path, in_path: Path, *,
-                    password: str | None = None) -> str:
-    """Unseal a .lapx into a new matter. Wrong password and tampered file are
-    indistinguishable by design. Returns the matter id."""
+def read_envelope(in_path: Path, *, password: str | None = None) -> tuple[str, dict]:
+    """Authenticate a transfer in memory. Persistent import still requires DPAPI."""
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     from cryptography.exceptions import InvalidTag
 
@@ -107,7 +114,14 @@ def import_portable(state_root: Path, in_path: Path, *,
     except (InvalidTag, Exception):  # noqa: BLE001 - uniform failure
         raise PortableError("authentication failed") from None
     private = json.loads(plaintext.decode("utf-8"))
+    return matter_id, private
 
+
+def import_portable(state_root: Path, in_path: Path, *,
+                    password: str | None = None) -> str:
+    """Unseal a .lapx into a new matter. Wrong password and tampered file are
+    indistinguishable by design. Returns the matter id."""
+    matter_id, private = read_envelope(in_path, password=password)
     try:
         target_root = safe_root(Path(state_root))
     except StorageError as exc:

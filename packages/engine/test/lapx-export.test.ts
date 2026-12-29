@@ -58,7 +58,7 @@ test("F18 CLI import/export preserves snapshot and refuses overwrite", () => {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("F18 actual old importer accepts TS envelope and reexports legacy fields unchanged", () => {
+test("F18 Python imports TS and reexports unchanged fields (Windows DPAPI, Unix memory only)", () => {
   const dir = mkdtempSync(join(tmpdir(), "lca-f18-old-"));
   try {
     const state = unsealLapx(fixture, password).state as Record<string, unknown>;
@@ -66,9 +66,26 @@ test("F18 actual old importer accepts TS envelope and reexports legacy fields un
     const { envelope } = exportCodeTableToLapx(table, "cross-pass", { legacyState: state });
     const input = join(dir, "in.lapx"); const output = join(dir, "out.lapx");
     writeFileSync(input, JSON.stringify(envelope));
-    const script = ["import sys", "from pathlib import Path", "sys.path.insert(0, sys.argv[1])", "from legal_anonymizer.application.portable_service import import_portable, export_portable", "root=Path(sys.argv[2])/'vault'", "mid=import_portable(root, Path(sys.argv[2])/'in.lapx', password='cross-pass')", "export_portable(root, mid, Path(sys.argv[2])/'out.lapx', password='back-pass')", "print('OLD_IMPORT_EXPORT_OK')"].join("\n");
+    const windows = process.platform === "win32";
+    const script = windows ? ["import sys", "from pathlib import Path", "sys.path.insert(0, sys.argv[1])", "from legal_anonymizer.application.portable_service import import_portable, export_portable", "root=Path(sys.argv[2])/'vault'", "mid=import_portable(root, Path(sys.argv[2])/'in.lapx', password='cross-pass')", "export_portable(root, mid, Path(sys.argv[2])/'out.lapx', password='back-pass')", "print('OLD_IMPORT_EXPORT_OK')"].join("\n") : `import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from legal_anonymizer.application.portable_service import import_portable, read_envelope, write_envelope
+from legal_anonymizer.security.dpapi_vault import VaultError
+d = Path(sys.argv[2])
+source = d/'in.lapx'
+try:
+    import_portable(d/'vault', source, password='cross-pass')
+except VaultError as exc:
+    assert exc.code == 'mapping_vault_unavailable'
+else:
+    raise RuntimeError('must not persist a private vault without DPAPI')
+assert not list((d/'vault').rglob('private.dpapi'))
+mid, snapshot = read_envelope(source, password='cross-pass')
+write_envelope(snapshot, mid, d/'out.lapx', password='back-pass')
+print('OLD_IMPORT_EXPORT_OK')`;
     const scriptPath = join(dir, "bridge.py"); writeFileSync(scriptPath, script);
-    const stdout = execFileSync("py", ["-3", scriptPath, join(here, "../../../src"), dir], { encoding: "utf8" });
+    const stdout = execFileSync(windows ? "py" : "python3", [...(windows ? ["-3"] : []), scriptPath, join(here, "../../../src"), dir], { encoding: "utf8" });
     assert.match(stdout, /OLD_IMPORT_EXPORT_OK/);
     const back = unsealLapx(JSON.parse(readFileSync(output, "utf8")), "back-pass").state as any;
     delete back.lca_portable;

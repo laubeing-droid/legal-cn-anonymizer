@@ -1,3 +1,4 @@
+import { signedCliText } from "./reviewed-cli.ts";
 // Ticket-5 acceptance: the project code table (station-4 ledger seam).
 // Scrub -> restore round-trip identity, property-test style over seeded
 // random synthetic documents (synthetic material only — never real case
@@ -455,7 +456,7 @@ test("engine role split E2E: homonym split and full text round trip through NER"
 const cliTmp = mkdtempSync(join(tmpdir(), "lca-ledger-cli-"));
 after(() => rmSync(cliTmp, { recursive: true, force: true }));
 
-test("cli: scrub --matter persists the code table, restore --matter round-trips it", () => {
+test("cli: only signed review persists the code table, restore --matter round-trips it", async () => {
   const cliPath = join(here, "..", "src", "cli", "lca.ts");
   const env = { ...process.env, LCA_VAULT_ROOT: cliTmp };
   const text = "联系电话13812345678。案号（2026）海民初1024号。";
@@ -466,8 +467,11 @@ test("cli: scrub --matter persists the code table, restore --matter round-trips 
     timeout: 120_000,
     env,
   });
-  assert.equal(scrub.status, 0, `stderr: ${scrub.stderr}`);
-  const sanitized = scrub.stdout!;
+  assert.equal(scrub.status,1);
+  assert.match(scrub.stderr!,/delivery_review_required/);
+  assert.equal(scrub.stdout,"");
+  assert.throws(()=>readFileSync(matterLedgerPath(cliTmp,"matter-cli")),{code:"ENOENT"});
+  const sanitized = (await signedCliText(cliPath,text,"alias",env,"matter-cli")).text;
   assert.ok(sanitized.includes("<手机号A>"));
   const record = matterLedgerPath(cliTmp, "matter-cli");
   const persisted = JSON.parse(readFileSync(record, "utf8")) as { schemaVersion: string; matterId: string };

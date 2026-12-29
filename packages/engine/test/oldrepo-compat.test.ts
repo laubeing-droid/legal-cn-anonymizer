@@ -7,8 +7,7 @@
 // Golden canonical vectors below were recorded by RUNNING the old
 // contracts/canonical.py on this machine (py -3.12), not hand-computed.
 //
-// Live cross-language checks (py -3 roundtrips) run when py -3 exists and are
-// named skips otherwise.
+// Windows also exercises DPAPI. Other systems use the same Python envelope writer in memory.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -57,15 +56,6 @@ const CANON_VECTOR = {
   flag: true,
   money: "1234.56",
 };
-
-function py3Available(): boolean {
-  try {
-    execFileSync("py", ["-3", "-c", "import sys"], { stdio: "ignore" });
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 /** Minimal checker for the constructs the old schemas actually use
  *  (type/const/enum/pattern/required): a field-by-field validator, not a
@@ -234,11 +224,12 @@ describe("ticket 24 · .lapx 兼容（真实旧仓信封）", () => {
     assert.throws(() => unsealLapx({ ...env, kdf_params: { n: 1024, r: 8, p: 1 } }, "pw-1"), PortableError);
   });
 
-  it("LIVE: py -3 exports a fresh .lapx and TS unseals it (cross-language)", { skip: !py3Available() ? "py -3 unavailable" : undefined }, (t) => {
+  it("LIVE: Python exports a fresh .lapx and TS unseals it (cross-language)", (t) => {
     void t;
     const dir = mkdtempSync(join(tmpdir(), "lca-t24-live-"));
     try {
-      const script = [
+      const windows = process.platform === "win32";
+      const script = windows ? [
         "import sys, json",
         `sys.path.insert(0, r"${join(HERE, "..", "..", "..", "src").replace(/\//g, "\\")}")`,
         "from pathlib import Path",
@@ -252,10 +243,18 @@ describe("ticket 24 · .lapx 兼容（真实旧仓信封）", () => {
         "state.write_private(private)",
         "env = export_portable(Path(sys.argv[1]), 'live-compat-0001', Path(sys.argv[2]), password='live-pass-03')",
         "print(json.dumps(env, sort_keys=True))",
-      ].join("\n");
+      ].join("\n") : `import sys, json
+from pathlib import Path
+sys.path.insert(0, sys.argv[3])
+from legal_anonymizer.application.portable_service import write_envelope
+from legal_anonymizer.application.portable_service import read_envelope
+_, private = read_envelope(Path(sys.argv[4]), password=sys.argv[5])
+private.update(matter_id='live-compat-0001', entities=[], identifier_aliases=[dict(kind='email',surface='live@example.invalid', alias='邮箱A')])
+env = write_envelope(private, 'live-compat-0001', Path(sys.argv[2]), password='live-pass-03')
+print(json.dumps(env, sort_keys=True))`;
       const scriptPath = join(dir, "export_lapx.py");
       writeFileSync(scriptPath, script, "utf8");
-      const out = execFileSync("py", ["-3", scriptPath, dir, join(dir, "live.lapx")], { encoding: "utf8" });
+      const out = execFileSync(windows ? "py" : "python3", [...(windows?["-3"]:[]), scriptPath, dir, join(dir, "live.lapx"), join(HERE,"../../../src"), join(FIXTURES,"oldrepo-portable-sample.lapx"), LAPX_PASSWORD], { encoding: "utf8" });
       const envelope = JSON.parse(out.trim().split(/\r?\n/).at(-1)!) as Record<string, unknown>;
       assert.equal(envelope.matter_id, "live-compat-0001");
       const { matterId, state } = unsealLapx(envelope, "live-pass-03");
