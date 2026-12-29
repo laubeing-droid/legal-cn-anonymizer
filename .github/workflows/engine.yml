@@ -65,6 +65,13 @@ jobs:
           npm install --prefix "$LCA_DSH_TEST_DEPS" --ignore-scripts --no-fund --no-audit @deepseek-ai/dsh-tools@0.4.0-rc.2 @deepseek-ai/cordis@4.3.0 esbuild@0.28.2 playwright-core@1.66.1 react@19.3.1 react-dom@19.3.1
           node tools/verify-dsh-browser.ts
           LCA_BROWSER_DEPS="$LCA_DSH_TEST_DEPS" node tools/verify-studio.ts
+      - name: Open extracted HTML without a server or network and inspect recipient copies
+        if: runner.os == 'Linux'
+        working-directory: packages/browser
+        run: |
+          npm ci --ignore-scripts --no-fund --no-audit
+          npm run build
+          LCA_CHROMIUM="$(command -v google-chrome)" LCA_BROWSER_FILE=1 npm test
       - name: Test Windows clipboard on a separate window station
         if: ${{ !cancelled() && runner.os == 'Windows' }}
         shell: powershell

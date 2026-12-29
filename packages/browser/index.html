@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; connect-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src blob: data:; font-src blob: data:; worker-src blob:; form-action 'none'; base-uri 'none'"
+    />
+    <title>文书脱敏 · 离线工作台</title>
+    <link rel="stylesheet" href="app.css" />
+    <script defer src="local.js"></script>
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <header>
+      <svg aria-hidden="true" viewBox="0 0 32 32" width="32" height="32">
+        <rect width="32" height="32" rx="8" fill="currentColor" />
+        <path d="M8 9h16M8 23h11" stroke="var(--paper)" stroke-width="2" />
+        <rect x="8" y="13" width="16" height="6" rx="1.5" fill="var(--paper)" />
+      </svg>
+      <strong>文书脱敏</strong><span class="hint">浏览器离线版</span>
+      <button id="how" data-command="使用说明">使用说明</button>
+      <button data-palette title="命令（Ctrl 或 ⌘ + K）">命令 <kbd>Ctrl K</kbd></button>
+    </header>
+    <div class="layout">
+      <aside id="rail">
+        <button id="create" data-command="新建处理">＋　添加材料</button>
+        <div class="line">
+          <h2>本次处理</h2>
+          <small id="count">0 份</small>
+        </div>
+        <nav id="jobs" aria-label="材料列表"><p>添加材料后，可在这里切换。</p></nav>
+        <div class="privacy">
+          <strong><span class="led"></span> 仅在本机处理</strong>
+          <p>不上传原件，不调用云端模型。本页不收费。关闭后清空记录，请先保存副本。</p>
+        </div>
+      </aside>
+      <main>
+        <section id="home">
+          <h1>处理新材料</h1>
+          <p>自动查找敏感信息，核对后另存副本。原件保持不变。</p>
+          <div id="drop">
+            <svg
+              width="60"
+              height="52"
+              viewBox="0 0 60 52"
+              aria-hidden="true"
+              fill="var(--paper)"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linejoin="round"
+            >
+              <path d="M7 40V12q0-4 4-4h13l5 5h19q4 0 4 4v24H7z" fill="var(--fill)" />
+              <path d="M17 31V4h22l6 6v22Z" />
+              <path d="M38 4v8h7M23 12h9M23 17h15" fill="none" />
+              <path d="M3 23h54l-4 19q-.5 3-4 3H11q-4 0-4-3Z" />
+              <path d="M22 33h16" stroke-width="4" />
+            </svg>
+            <h2>拖放文件到这里</h2>
+            <p>支持多选，也可以在此粘贴截图或文字</p>
+            <button class="primary" id="choose">选择文件</button>
+            <input id="files" type="file" accept=".txt,.md,.png,.jpg,.jpeg,.pdf" hidden multiple />
+            <p class="note">TXT、Markdown、PNG、JPEG、PDF</p>
+          </div>
+          <div class="line"><label for="source">直接粘贴文字</label><small id="length">0 字</small></div>
+          <textarea
+            id="source"
+            placeholder="粘贴需要处理的文书或对话记录…"
+            spellcheck="false"
+            autocomplete="off"
+            data-command="粘贴文字"
+          ></textarea>
+          <label for="terms">必须遮盖的内容 <small>选填，每行一项，本批通用</small></label>
+          <textarea
+            id="terms"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="例如公司全称、简称、当事人姓名"
+          ></textarea>
+          <div class="line">
+            <p class="note">Word、Excel 和需要还原的材料请使用本机便携版。</p>
+            <button class="primary" id="start" data-command="开始识别文字" disabled>开始识别</button>
+          </div>
+        </section>
+        <section id="review" hidden>
+          <div class="line wide">
+            <h1 id="title"></h1>
+            <button id="remove" data-command="移除本份材料">移除</button>
+          </div>
+          <div id="working" hidden>
+            <p id="state" role="status"></p>
+            <button id="retry">重试</button>
+          </div>
+          <div id="ready" hidden>
+            <div class="line wide" id="toolbar">
+              <label
+                >副本给谁
+                <select id="audience">
+                  <option>AI</option>
+                  <option>同事</option>
+                  <option>对方</option>
+                </select></label
+              >
+              <button id="undo">撤销</button><button id="redo">重做</button>
+              <button id="zoom" data-command="放大查看" aria-pressed="false">放大</button>
+              <button id="view" data-command="切换原件和副本">只看副本</button>
+              <button id="finish" class="primary" data-command="核对并签署">核对并签署</button>
+            </div>
+            <div class="line wide" id="pages">
+              <button id="prev">上一页</button><span id="pageNo"></span><button id="next">下一页</button
+              ><button id="checked" data-command="确认本页">确认本页</button
+              ><button id="coordinates">按坐标补框</button>
+            </div>
+            <div id="compare">
+              <section>
+                <h2>原件</h2>
+                <div class="page" tabindex="0" id="original" aria-label="原件"></div>
+              </section>
+              <section>
+                <h2>脱敏副本</h2>
+                <div class="page" tabindex="0" id="result" aria-label="脱敏副本"></div>
+              </section>
+            </div>
+            <div class="line wide">
+              <strong id="summary" aria-live="polite"></strong
+              ><button id="copy" data-command="复制副本" hidden>复制副本</button
+              ><button id="download" class="primary" data-command="下载副本" hidden>下载副本</button>
+            </div>
+            <p class="note" id="tip"></p>
+            <div class="line wide">
+              <input
+                id="q"
+                spellcheck="false"
+                type="search"
+                placeholder="输入要查找的文字"
+                aria-label="查找并补遮"
+                autocomplete="off"
+              /><button id="mark" data-command="补遮全部同写法">补遮全部同写法</button>
+            </div>
+            <div id="items" aria-label="识别结果"></div>
+          </div>
+        </section>
+      </main>
+    </div>
+    <div id="notice" role="status" hidden></div>
+    <dialog id="decision" aria-labelledby="dlgTitle">
+      <h2 id="dlgTitle"></h2>
+      <p id="detail"></p>
+      <div class="line">
+        <button id="cancel" autofocus>返回</button><button class="primary" id="accept"></button>
+      </div>
+    </dialog>
+  </body>
+</html>

@@ -1,0 +1,15 @@
+{
+  "name": "lca-browser",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node browser.test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "onnxruntime-web": "1.24.3",
+    "playwright-core": "1.66.1"
+  }
+}
