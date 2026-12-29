@@ -1,0 +1,74 @@
+{
+  "browser": "156.0.8078.79",
+  "original": "c0e2903aa5d54605d4a4062a7a26acc8d09040a599d0244341c930bc4e601893",
+  "downloaded": "5b286e16f9056921a8402c63de5cf9d2726b5cd1e7c909d6558b512828b35ae1",
+  "preserved": true,
+  "external": 0,
+  "errors": 0,
+  "events": [
+    {
+      "event": "studio",
+      "elapsedMs": 402
+    },
+    {
+      "event": "loaded",
+      "elapsedMs": 1169
+    },
+    {
+      "event": "first",
+      "elapsedMs": 18540
+    },
+    {
+      "event": "ready",
+      "elapsedMs": 22983
+    },
+    {
+      "event": "key-start",
+      "elapsedMs": 23082
+    },
+    {
+      "event": "key-next",
+      "elapsedMs": 23936
+    },
+    {
+      "event": "partial-warning",
+      "elapsedMs": 25893
+    },
+    {
+      "event": "undo",
+      "elapsedMs": 26883
+    },
+    {
+      "event": "click-start",
+      "elapsedMs": 27063
+    },
+    {
+      "event": "click-next",
+      "elapsedMs": 27588
+    },
+    {
+      "event": "reviewed",
+      "elapsedMs": 27975
+    },
+    {
+      "event": "signed",
+      "elapsedMs": 35443
+    },
+    {
+      "event": "saved",
+      "elapsedMs": 36372
+    },
+    {
+      "event": "bad-file-isolated",
+      "elapsedMs": 36389
+    },
+    {
+      "event": "next-file-verified",
+      "elapsedMs": 41334
+    },
+    {
+      "event": "closed",
+      "elapsedMs": 47654
+    }
+  ]
+}

@@ -1,4 +1,5 @@
 {
+ "windows_8617ec56":{"status":"INTERNAL_CANDIDATE","revision":"8617ec569c01aedc68cb88b832ffa4f9885c2f75","kit":"cfc1aff5","hostMerged":false,"windowsJobs":[52617056724,52618985706],"localTests":[751,751],"hostedRegression":{"windows":[731,733],"linux":[749,751],"missingPrivateBaseline":true},"evidence":"../field-trials/desktop/queue/README.md","productionRelease":false},
  "project_batches":{"status":"COMPLETED_LOCAL","product":"8617ec56","browser":"Chromium","windowsOfficeDevice":false,"syntheticSigned":10,"restored":5,"productionRelease":false},
  "mcp_search_transport":{"status":"COMPLETED_LOCAL","host":"e02b580","hostMerged":false,"readOnlyQuery":true,"receiver":"loopback","rawBefore":1,"exactAfter":5,"revokedRetry":0,"productionRelease":false},
  "desktop_material_queue": {"status":"COMPLETED_LOCAL","base":"5a663bc9","first":[27,31],"replay":[31,31],"protectedChanged":0,"batchSigned":5,"cachesSharedAcrossCases":false,"productionRelease":false},

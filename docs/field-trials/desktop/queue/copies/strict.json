@@ -1,0 +1,73 @@
+{
+  "output": "5b286e16f9056921a8402c63de5cf9d2726b5cd1e7c909d6558b512828b35ae1",
+  "textBytesAfterStrip": 0,
+  "pages": [
+    {
+      "page": 1,
+      "keptMaxChannelDelta": [
+        4,
+        4
+      ],
+      "inkLeftInTargets": 0,
+      "coveredOutsideTargets": {
+        "170": 0,
+        "225": 0,
+        "245": 0
+      },
+      "removedMaskPixels": 0,
+      "restoredNotOriginal": 0,
+      "restoredMinRGB": null,
+      "restoredMaxRGB": null,
+      "addedMaskPixels": 0,
+      "addedInkPixels": 0
+    },
+    {
+      "page": 2,
+      "keptMaxChannelDelta": [
+        4,
+        4,
+        3,
+        4
+      ],
+      "inkLeftInTargets": 0,
+      "coveredOutsideTargets": {
+        "170": 0,
+        "225": 0,
+        "245": 0
+      },
+      "removedMaskPixels": 23182,
+      "restoredNotOriginal": 0,
+      "restoredMinRGB": [
+        255,
+        254,
+        252
+      ],
+      "restoredMaxRGB": [
+        255,
+        254,
+        252
+      ],
+      "addedMaskPixels": 9185,
+      "addedInkPixels": 1753
+    },
+    {
+      "page": 3,
+      "keptMaxChannelDelta": [
+        3,
+        3
+      ],
+      "inkLeftInTargets": 0,
+      "coveredOutsideTargets": {
+        "170": 0,
+        "225": 0,
+        "245": 342
+      },
+      "removedMaskPixels": 0,
+      "restoredNotOriginal": 0,
+      "restoredMinRGB": null,
+      "restoredMaxRGB": null,
+      "addedMaskPixels": 0,
+      "addedInkPixels": 0
+    }
+  ]
+}

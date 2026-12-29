@@ -1,5 +1,7 @@
 # S0–S12 construction status
 
+[Windows 桌面 8617ec56、宿主接线 cfc1aff5 与十二票](../field-trials/desktop/queue/README.md) · 托管 Windows 追加两批 10 件实收，折行 5 份均还原。云端独立历史草稿回归 751/751，托管回归仍各缺两项。未交付独立网页或 Linux 产品，未发布。
+
 [五件混合项目](../field-trials/desktop/queue/batch/packed.json)和[五份折行还原](../field-trials/desktop/queue/frozen/result.json) · 云机用桌面包编译文件处理和复开，新增托管 Windows 实跑。未验证实际办公低配设备。
 
 [远程 MCP 检索接线](../../integrations/juscite/README.md#远程-mcp-只读检索) · 隔离 e02b580 套补丁重编译。先复现检索原文和服务别名外发，修后本机 SDK 实收 5 次核准副本，撤销后不重发。未合入宿主。
