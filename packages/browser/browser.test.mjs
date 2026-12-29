@@ -283,6 +283,25 @@ try {
   await click("remove");
   await click("accept");
   assert.doesNotMatch(await p.textContent("#jobs"), /补充/);
+  // A long document must navigate to the visible text, including a
+  // field kept by the reviewer. The original pane is hidden in this view.
+  await click("create");
+  await p.fill("#source", "履行记录\n".repeat(32) + "联系电话 13812345678。");
+  await click("start");
+  await ready("longTextMs");
+  await click("view");
+  const position = p.locator(".entry button").filter({ hasText: "13812345678" }).first();
+  await position.click();
+  const visibleOffset = () => p.locator("#result").evaluate((el) => el.scrollTop);
+  assert((await visibleOffset()) > 0);
+  await p.locator(".entry").filter({hasText: "13812345678"}).getByRole("button",{name:/保留此处/}).click();
+  await click("accept");
+  assert((await visibleOffset()) > 0);
+  await p.locator("#result").evaluate((el) => (el.scrollTop = 0));
+  await position.click();
+  assert((await visibleOffset()) > 0);
+  await click("view");
+  assert((await p.locator("#original").evaluate((el) => el.scrollTop)) > 0);
   assert.deepEqual(errors, []);
   assert.deepEqual(external, []);
   metrics.outsideRequests = external.length;

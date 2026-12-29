@@ -269,7 +269,7 @@ function manual({ x, y, width, height }) {
   savePoint();
   entries().push({ boxes: [{ x, y, width, height }], hide: true, label: "手动遮盖" });
   render();
-  message("已补框，请核对右侧副本。");
+  message("已补框，请核对脱敏副本。");
 }
 function drawBox(c) {
   const point = (e) => {
@@ -321,20 +321,48 @@ function drawBox(c) {
   };
 }
 $("coordinates").onclick = () => enterRectangle(frame().width, frame().height, manual);
-function locate(row, id) {
+// The original and result have matching text/mark nodes, even when a
+// non-BMP character expands to two UTF-16 units only in the original.
+function textLocation(host, row) {
+  const source = $("original").childNodes;
+  let offset = 0;
+  for (let i = 0; i < source.length; i++) {
+    const length = source[i].textContent.length;
+    if (row.start < offset + length) {
+      const node = host.childNodes[i];
+      const range = document.createRange();
+      if (node.nodeType === Node.TEXT_NODE) {
+        range.setStart(node, row.start - offset);
+        range.setEnd(node, Math.min(length, row.end - offset));
+      } else range.selectNodeContents(node);
+      return range;
+    }
+    offset += length;
+  }
+}
+function locate(row) {
   const box = row.boxes[0];
   if (box) {
     const c = $("original").querySelector("canvas");
     if (!c) return;
     const k = (c.clientWidth || $("result").querySelector("canvas").clientWidth) / c.width;
+    ($("original").clientWidth ? $("original") : $("result")).scrollIntoView({ block: "nearest" });
     for (const host of [$("original"), $("result")]) {
       host.scrollTo({ left: box.x * k - 60, top: box.y * k - 50 });
     }
   } else {
-    const node = $("original").querySelector('[data-idx="' + id + '"]');
-    if (node) {
-      node.scrollIntoView({ block: "nearest" });
-      node.animate?.([{ outline: "2px solid var(--focus)" }, { outline: "2px solid transparent" }], 1500);
+    const pane = $("original").clientWidth ? $("original") : $("result");
+    const range = textLocation(pane, row);
+    const rect = range?.getClientRects()[0];
+    if (!rect) return;
+    pane.scrollTop += rect.top - pane.getBoundingClientRect().top - pane.clientHeight / 3;
+    pane.scrollIntoView({ block: "nearest" });
+    if (CSS.highlights) {
+      const highlight = new Highlight(range);
+      CSS.highlights.set("located", highlight);
+      setTimeout(() => {
+        if (CSS.highlights.get("located") === highlight) CSS.highlights.delete("located");
+      }, 1800);
     }
   }
 }
@@ -353,7 +381,7 @@ function items() {
     div.className = "entry";
     const position = action(id + 1 + "　" + label + (value ? " · " + value : ""), () => {
       for (const el of host.children) el.classList.toggle("selected", el === div);
-      locate(row, id);
+      locate(row);
     });
     if (row.uncertain && !row.required) div.append(line("请留意"));
     div.append(position, line(row.hide ? "已遮盖" : "保留原文"));
@@ -401,7 +429,11 @@ $("mark").onclick = () => {
   message("已补遮 " + count + " 处，含折行或空格变体。");
 };
 $("view").onclick = () => {
+  const result = $("result");
+  const fraction = result.scrollTop / Math.max(1, result.scrollHeight - result.clientHeight);
   $("view").textContent = $("compare").classList.toggle("single") ? "并排对照" : "只看副本";
+  result.scrollTop = fraction * (result.scrollHeight - result.clientHeight);
+  $("original").scrollTop = result.scrollTop;
 };
 $("zoom").onclick = () => {
   $("zoom").setAttribute("aria-pressed", String($("compare").classList.toggle("large")));
@@ -411,7 +443,7 @@ for (const [a, b] of [
   ["result", "original"],
 ])
   $(a).onscroll = () => {
-    if ($(b).clientWidth) {
+    if ($(a).clientWidth && $(b).clientWidth) {
       $(b).scrollTop = $(a).scrollTop;
       $(b).scrollLeft = $(a).scrollLeft;
     }
@@ -471,8 +503,9 @@ async function render() {
     : "";
   const a = $("original"),
     b = $("result"),
-    top = a.scrollTop,
-    left = a.scrollLeft;
+    visible = a.clientWidth ? a : b,
+    top = visible.scrollTop,
+    left = visible.scrollLeft;
   a.replaceChildren();
   b.replaceChildren();
   items();

@@ -261,6 +261,10 @@ canvas {
 .large canvas {
   min-width: 150%;
 }
+::highlight(located) {
+  color: #312100;
+  background: #ffd15b;
+}
 mark {
   background: #ffe4c3;
   color: #653100;
@@ -362,6 +366,8 @@ dialog::backdrop {
     display: none;
   }
   #jobs button {
+    flex: none;
+    width: max-content;
     min-width: 150px;
     margin: 0;
   }

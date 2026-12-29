@@ -38,3 +38,30 @@ test("only a contact cue proposes nonstandard or split numbers and keeps review 
     await e.dispose();
   }
 });
+
+test("an explicitly labelled malformed ID goes to review, without moving adjacent facts or superseding checksums", async () => {
+  const e = createEngine({ner:false});
+  try {
+    for (const value of ["000000199901010000", "００００００\n１９９９０１０１０００Ｘ", "123456789012345"]) {
+      const text = "证件类型为居民身份证，号码为" + value + "。借款9000元。";
+      const { spans } = await e.detectText(text);
+      const hits = spans.filter(s => s.ruleId === "context.id.document");
+      assert.ok(hits.length && hits.every(s => s.reviewRequired && s.track === "mask"));
+      assert.equal(text.slice(hits[0]!.start, hits.at(-1)!.end), value);
+      assert.deepEqual(hits.map(s => text.slice(s.start, s.end)), value.split("\n"));
+      if (hits.length > 1) {
+        assert.deepEqual(hits.map(s => s.frame?.part), [0, 1]);
+        assert.ok(hits.every(s => s.frame?.length === value.length));
+      }
+      assert.ok(spans.some(s=>s.type==="money" && s.track==="keep"));
+    }
+    for (const input of ["号码为000000199901010000","身份证号：000000199901010000元","身份证号：0000001999010100001","身份证号：00000019\t9901010000"]) {
+      assert.ok(!runRules(input,{}, {checksumCandidates:true}).some(s=>s.ruleId==="context.id.document"));
+    }
+    const {spans} = await e.detectText("身份证号：110105194912310021");
+    assert.ok(spans.some(s=>s.reason==="id_checksum_mismatch" && s.track==="keep"));
+    assert.ok(!spans.some(s=>s.ruleId==="context.id.document"));
+  } finally {
+    await e.dispose();
+  }
+});

@@ -47,11 +47,14 @@ export function arbitratePrioritySpans(input:readonly PrioritySpan[],strictRevie
   const locks:Candidate[]=[];
   for(const span of structured){
     const prev=locks.at(-1);
+    // An explicit ID label binds the entire suspect number, including
+    // fragments which accidentally match a phone. Never auto-confirm it.
+    const review = span.ruleId === "context.id.document";
     if(prev&&span.start<prev.end){
       // Nested fields stay inside one complete outer field. Crossing fields need review of classification.
       const crossing=span.end>prev.end;
-      prev.end=Math.max(prev.end,span.end);prev.sources.push(reference(span));prev.mustReview||=crossing;
-    }else locks.push({...span,sources:[reference(span)],mustReview:false,key:locks.length});
+      prev.end=Math.max(prev.end,span.end);prev.sources.push(reference(span));prev.mustReview||=crossing||review;
+    }else locks.push({...span,sources:[reference(span)],mustReview:review,key:locks.length});
   }
   const candidates:Candidate[]=[...locks,...input.filter(s=>s.signal!=='structured-rule').map((s,i)=>({...s,sources:[reference(s)],mustReview:strictReview&&s.signal==='model-hesitant'||s.signal==='review-candidate'||s.ruleId?.startsWith("context.")===true,key:locks.length+i}))];
   const cuts=[...new Set(candidates.flatMap(s=>[s.start,s.end]))].sort((a,b)=>a-b);

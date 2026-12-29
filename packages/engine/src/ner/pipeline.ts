@@ -323,6 +323,12 @@ export async function runNerPipeline(
     if (span.type === "PER" && /^(?:职务|职称|职位|身份|姓名|性别|职业|电话|住址)$/.test(value)
         && (span.start === 0 || /[，,；;。\s]/.test(text[span.start - 1]!))
         && /^[ \t]*[：:]/.test(text.slice(span.end))) return false;
+    // In an addressed letter the model sometimes emits just the last
+    // characters of the department following the full company name.
+    if (span.type === "ORG" && value.length <= 5 && /^[ \t]*[：:]/.test(text.slice(span.end, span.end + 8))) {
+      const unit = /有限公司(财务部|法务部|人事部|人力资源部|办公室|采购部)$/.exec(text.slice(Math.max(0, span.end - 10), span.end));
+      if (unit && value.length <= unit[1]!.length) return false;
+    }
     return isPureEntity(span.type, value);
   });
   const spans = dedupeLongest(pure);

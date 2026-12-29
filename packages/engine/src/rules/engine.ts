@@ -259,6 +259,22 @@ export function scanCanon(
   for (const hit of namedProjects(text)) hits.push(hit);
   for (const hit of opposingPartyNames(text)) hits.push(hit);
   for (const hit of partyRecords(text, options?.personSpans ?? [], hits)) hits.push(hit);
+  // OCR can drop a digit or read the leading region digit as zero.
+  // Only propose a malformed number after an explicit identity label.
+  // A normal GB11643 match (including a checksum dispute) keeps its own decision.
+  const idCard = canon.categories.get("id_card");
+  if (idCard?.enabled && options?.checksumCandidates && scanText.includes("身份")) {
+    const seen = new Set(hits.filter(h => h.type === "id_card").map(h => h.start));
+    const guide = /(?:身份证|公民身份)[ \t]*[，,、]?[ \t]*(?:证件)?(?:号码?|编号)?[ \t:：为是]{0,6}(?:\r?\n[ \t]{0,4})?/gu;
+    for (const cue of scanText.matchAll(guide)) {
+      const start = cue.index + cue[0].length;
+      if (seen.has(start)) continue;
+      const value = /^\d(?:[ \u200b\ufeff]{0,2}(?:\r?\n[ ]{0,4})?\d){13,16}[ \u200b\ufeff]{0,2}[\dXxＸｘ](?=$|[，。；、,;）)\r\n]|[ \t]+(?![ \t\d元万亿]))/u.exec(scanText.slice(start, start + 150))?.[0];
+      if (!value) continue;
+      hits.push({start, end: start + value.length, type: "id_card", track: idCard.track, provenance: "rule",
+        ruleId: "context.id.document", codeLabel: idCard.label, reason: "id_format_uncertain"});
+    }
+  }
   // Nonstandard prefixes and broken rows in contact lists are review
   // proposals only. Do not join arbitrary digits across fields.
   const phone = canon.categories.get("phone");
