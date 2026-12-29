@@ -72,7 +72,15 @@ async function load(name, onprogress) {
   await call({ name, bytes }, [bytes.buffer], onprogress);
   loaded.add(name);
 }
-export async function recognize(data, onprogress) {
+// Limit model calls to one at a time. A signed export may use the next
+// available slot between pages of a batch, without blocking the workbench.
+let pending = Promise.resolve();
+export function recognize(data, onprogress) {
+  const result = pending.then(() => run(data, onprogress));
+  pending = result.catch(() => {});
+  return result;
+}
+async function run(data, onprogress) {
   clearTimeout(timer);
   try {
     for (const name of [

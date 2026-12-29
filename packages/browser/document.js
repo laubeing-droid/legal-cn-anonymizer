@@ -258,13 +258,10 @@ let identity;
 const algorithm = { name: "ECDSA", hash: "SHA-256" };
 export async function approve(job, draft, progress) {
   const file = await makeCopy(job.frames, draft, progress);
-  identity ??= await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, [
-    "sign",
-    "verify",
-  ]);
+  identity ??= crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
   const signature = await crypto.subtle.sign(
     algorithm,
-    identity.privateKey,
+    (await identity).privateKey,
     await binding(job, draft, file),
   );
   return { file, signature };
@@ -272,7 +269,12 @@ export async function approve(job, draft, progress) {
 export async function verified(job, draft) {
   const { file, signature } = draft.signed;
   if (
-    !(await crypto.subtle.verify(algorithm, identity.publicKey, signature, await binding(job, draft, file)))
+    !(await crypto.subtle.verify(
+      algorithm,
+      (await identity).publicKey,
+      signature,
+      await binding(job, draft, file),
+    ))
   )
     throw Error("副本与核对记录不一致，请重新核对。");
   return file;

@@ -77,7 +77,12 @@ async function save(name) {
   start = performance.now();
   await click("finish");
   await click("accept");
-  await p.waitForFunction(() => !document.querySelector(".layout").inert, undefined, { timeout: 180000 });
+  if (name === "chat.png") {
+    await p.getByRole("button", { name: /粘贴文字 1/ }).click();
+    assert(await p.isVisible("#download"));
+    await p.getByRole("button", { name: /长聊天截图/ }).click();
+  }
+  await p.waitForFunction(() => !document.querySelector("#review").inert, undefined, { timeout: 180000 });
   assert(await p.isVisible("#download"), await p.textContent("#notice"));
   const [dl] = await Promise.all([p.waitForEvent("download"), click("download")]);
   assert.match(dl.suggestedFilename(), /^脱敏副本-(同事|AI|对方)-[0-9a-f]{8}-V\d+\./);
@@ -205,6 +210,7 @@ try {
     undefined,
     { timeout: 3000 },
   );
+  await p.evaluate(() => window.scrollTo(0, 0));
   await shot("05-chat");
   assert((await p.locator(".entry").count()) > 0);
   await p.locator("#original").evaluate((e) => (e.scrollTop = 0));

@@ -6,8 +6,7 @@ let selected = null,
   queue = Promise.resolve(),
   phase = 0,
   activePage = 0,
-  toast,
-  signing = false;
+  toast;
 const draft = () => selected?.editions[selected.recipient];
 const message = (text, keep = false) => {
   clearTimeout(toast);
@@ -49,11 +48,15 @@ function list() {
       b.removeAttribute("aria-current");
       if (job === selected) b.setAttribute("aria-current", "true");
       const s = document.createElement("small");
-      s.textContent = job.error
-        ? "未完成 · 可重试"
-        : job.frames
-          ? job.recipient + " · " + (job.editions[job.recipient].signed ? "已签署" : "待核对")
-          : job.status;
+      s.textContent = job.signing
+        ? job.status
+        : job.editions[job.recipient]?.problem
+          ? "复查未通过 · 可修正"
+          : job.error
+            ? "未完成 · 可重试"
+            : job.frames
+              ? job.recipient + " · " + (job.editions[job.recipient].signed ? "已签署" : "待核对")
+              : job.status;
       b.append(s);
       return b;
     }),
@@ -61,9 +64,13 @@ function list() {
   focused?.focus({ preventScroll: true });
 }
 function show(job) {
-  if (signing) return;
+  if (selected?.frames) selected.page = activePage;
   selected = job;
-  activePage = 0;
+  $("review").inert = !!job?.signing;
+  if (job?.signing) message(job.status, true);
+  else if (draft()?.problem) message(draft().problem, true);
+  else $("notice").hidden = true;
+  activePage = job?.page || 0;
   phase++;
   $("review").hidden = !job;
   $("home").hidden = !!job;
@@ -146,6 +153,7 @@ function add(files) {
     processJob(job);
   }
   if (first) {
+    $("terms").value = "";
     show(first);
     message("已添加 " + files.length + " 份，逐份在本机识别。");
   }
@@ -166,8 +174,14 @@ $("start").onclick = () => {
   $("source").oninput();
 };
 document.addEventListener("paste", (e) => {
-  if (signing || document.querySelector("dialog[open]")) return;
-  const images = [...e.clipboardData.files].filter((f) => /^image\/(png|jpeg)$/.test(f.type));
+  if (document.querySelector("dialog[open]")) return;
+  const images = [...e.clipboardData.files]
+    .filter((f) => /^image\/(png|jpeg)$/.test(f.type))
+    .map((f) =>
+      /\.(png|jpe?g)$/i.test(f.name)
+        ? f
+        : new File([f], "粘贴截图." + (f.type === "image/jpeg" ? "jpg" : "png"), { type: f.type }),
+    );
   if (images.length) {
     e.preventDefault();
     add(images);
@@ -184,7 +198,7 @@ document.addEventListener("paste", (e) => {
 });
 document.ondragover = (e) => {
   e.preventDefault();
-  if (!signing) document.body.classList.add("drag");
+  document.body.classList.add("drag");
 };
 document.ondragleave = (e) => {
   if (!e.relatedTarget) document.body.classList.remove("drag");
@@ -192,7 +206,7 @@ document.ondragleave = (e) => {
 document.ondrop = (e) => {
   e.preventDefault();
   document.body.classList.remove("drag");
-  if (!signing && !document.querySelector("dialog[open]")) add([...e.dataTransfer.files]);
+  if (!document.querySelector("dialog[open]")) add([...e.dataTransfer.files]);
 };
 $("retry").onclick = () => processJob(selected);
 $("remove").onclick = () =>
@@ -216,6 +230,7 @@ function savePoint() {
   invalidate(d);
 }
 function invalidate(d) {
+  d.problem = "";
   d.checked = [];
   d.signed = null;
   d.version++;
@@ -232,6 +247,7 @@ function step(key, to) {
 $("undo").onclick = () => step("undo", "redo");
 $("redo").onclick = () => step("redo", "undo");
 $("audience").onchange = (e) => {
+  $("notice").hidden = true;
   const prev = draft(),
     job = selected;
   job.recipient = e.target.value;
@@ -515,25 +531,32 @@ $("finish").onclick = () => {
       (visual ? "将生成扁平的像素副本，原有文本层、批注及数字签名不会保留。" : "将生成不可逆的星号文本。") +
       "\n\n仅在本页签署核对记录，不会发送给任何人。下载后无法撤回。",
     "确认并复验",
-    () => {
-      signing = true;
-      document.querySelector(".layout").inert = true;
-      message("正在排队复验，当前材料不会发送。", true);
-      queue = queue.then(async () => {
-        try {
-          d.signed = await approve(job, d, (t) => message(t, true));
-          await verified(job, d);
-          message("已签署，可下载副本。");
+    async () => {
+      const progress = (text) => {
+        job.status = text;
+        if (job === selected) message(text, true);
+        list();
+      };
+      job.signing = true;
+      d.problem = "";
+      $("review").inert = true;
+      progress("正在复验，可切换其他材料。");
+      try {
+        d.signed = await approve(job, d, progress);
+        await verified(job, d);
+      } catch (e) {
+        d.signed = null;
+        d.problem = e.message || "复验未完成，请重新核对。";
+      } finally {
+        job.signing = false;
+        list();
+        if (job === selected) {
+          $("review").inert = false;
+          message(d.problem || "已签署，可下载副本。", !!d.problem);
           await render();
-        } catch (e) {
-          d.signed = null;
-          message(e.message || "复验未完成，请重新核对。", true);
-        } finally {
-          signing = false;
-          document.querySelector(".layout").inert = false;
-          if (d.signed) $("download").focus();
+          if (d.signed && job === selected) $("download").focus();
         }
-      });
+      }
     },
   );
 };
@@ -571,7 +594,12 @@ async function take(copy) {
 $("download").onclick = () => take(false);
 $("copy").onclick = () => take(true);
 document.addEventListener("keydown", (e) => {
-  if (e.isComposing || e.target.closest("input,textarea,select,dialog") || !selected?.frames || signing)
+  if (
+    e.isComposing ||
+    e.target.closest("input,textarea,select,dialog") ||
+    !selected?.frames ||
+    selected.signing
+  )
     return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
     e.preventDefault();
