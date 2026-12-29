@@ -14,6 +14,9 @@ test("a speaker label never exempts a quoted signature from masking", () => {
 test("contract roles, stamping verbs and generic descriptions are not company names", () => {
   const text = "由建设单位镜泽实业有限公司与分包人鹭川实业有限公司签署。盖有玉川实业有限公司印章。保险公司另行赔付。镜泽保险公司承保。";
   const orgs = runRules(text).filter(s => s.type.startsWith("org_"));
+  const agents = "经清溪置业有限公司介绍。双方约定由青泉机电有限公司付款。经纬机电有限公司供货。";
+  assert.deepEqual(runRules(agents).filter(s => s.type === "org_suffix").map(s => agents.slice(s.start,s.end)),
+    ["清溪置业有限公司","青泉机电有限公司","经纬机电有限公司"]);
   assert.deepEqual(orgs.map(s => text.slice(s.start,s.end)), [
     "镜泽实业有限公司","鹭川实业有限公司","玉川实业有限公司","镜泽保险公司",
   ]);

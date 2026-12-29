@@ -205,6 +205,7 @@ try {
   await snap("review");
   await page.setViewportSize({ width: 390, height: 844 });
   await snap("mobile-review");
+  assert(!(await page.locator("#notice").isVisible()), "import progress must not cover the review controls");
   for (const pane of ["outBody", "images-panel-wrap", "srcBody"]) {
     await f.locator('[data-jump="' + pane + '"]').click();
     const visible = await f

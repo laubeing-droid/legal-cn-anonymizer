@@ -163,6 +163,7 @@ const states={checking:"核验中",queued:"等待中",processing:"正在识别",
 const hints={model:"当前程序缺少识别模型，请重新解压完整包",busy:"另一窗口正在处理，请关闭后重试",format:"请检查文件格式、加密或嵌入内容，必要时另存为 PDF",start:"无法启动识别，请重启工作台"};
 function node(tag,cls,text){const el=document.createElement(tag);el.className=cls;el.textContent=text;return el}
 function show(job){
+ clearTimeout(timer);$("notice").hidden=true;
  current=job.id;follow="";$("label").textContent=job.name+" · "+caption(job);
  $("workspace").hidden=false;document.body.style.overflow="hidden";
  document.querySelector("main").inert=true;document.querySelector("header").inert=true;

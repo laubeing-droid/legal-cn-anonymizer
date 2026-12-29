@@ -67,6 +67,7 @@ jobs:
           LCA_BROWSER_DEPS="$LCA_DSH_TEST_DEPS" node tools/verify-studio.ts
       - name: Open extracted HTML without a server or network and inspect recipient copies
         working-directory: packages/browser
+        shell: bash
         run: |
           if [[ "$RUNNER_OS" == "Windows" ]]; then
             export LCA_CHROMIUM="$(cygpath -w '/c/Program Files/Google/Chrome/Application/chrome.exe')"

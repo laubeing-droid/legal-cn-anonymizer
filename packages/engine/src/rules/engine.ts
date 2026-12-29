@@ -153,8 +153,11 @@ export function scanCanon(
       if (rule.id === "org.suffix.cn") {
         // Role/clause prefixes belong to the person/context, not the company.
         const value = text.slice(start, end);
-        const boundary = /(?:^(?:[据由与及和向或]|根据)?(?:发包人|承包人|分包人|建设单位|施工单位)(?:为|系|是)?|^(?:栏|处)?(?:加盖了?|盖有|盖上|盖具)|(?:签约方|收款方|付款方|收款单位|付款单位|委托人|受托人|债权人|债务人|[甲乙丙丁]方)[为系是]|(?:被申请人|申请人|被上诉人|上诉人|原告|被告|第三人)[\u4e00-\u9fa5]{2,4}(?:被|与|及)|(?:被申请人|申请人|被上诉人|上诉人|原告|被告|第三人))/.exec(value);
-        if (boundary && value.length - boundary.index - boundary[0].length >= 6) {
+        const brokerage = value.startsWith("经") && /^(?:居间|介绍|撮合|调解|见证|担保|代理)/.test(text.slice(end));
+        const boundary = /(?:^(?:(?:双方|各方)?(?:同意|约定|决定|委托|指定)由)|^(?:[据由与及和向或]|根据)?(?:发包人|承包人|分包人|建设单位|施工单位)(?:为|系|是)?|^(?:栏|处)?(?:加盖了?|盖有|盖上|盖具)|(?:签约方|收款方|付款方|收款单位|付款单位|委托人|受托人|债权人|债务人|[甲乙丙丁]方)[为系是]|(?:被申请人|申请人|被上诉人|上诉人|原告|被告|第三人)[\u4e00-\u9fa5]{2,4}(?:被|与|及)|(?:被申请人|申请人|被上诉人|上诉人|原告|被告|第三人))/.exec(value);
+        if (brokerage && value.length >= 7) {
+          start++;
+        } else if (boundary && value.length - boundary.index - boundary[0].length >= 6) {
           start += boundary.index + boundary[0].length;
         } else {
           const person = options?.personSpans?.find(span => span.start >= start && span.end < end && /[被与及]/.test(text[span.end]) && end - span.end - 1 >= 6);

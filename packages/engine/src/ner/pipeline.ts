@@ -316,9 +316,15 @@ export async function runNerPipeline(
   // are dropped by the purity filter after the stitch (merged spans only ever
   // exist with a pure concatenation, and interior newlines are gate-allowed).
   const stitched = mergeContinuations(union, text, { seams: options.seams, regions });
-  const pure = stitched.spans.filter((span) =>
-    isPureEntity(span.type, text.slice(span.start, span.end)),
-  );
+  const pure = stitched.spans.filter((span) => {
+    const value = text.slice(span.start, span.end);
+    // A standalone field label followed by a colon is not its value.
+    // An explicit user mandate still takes precedence through the rules.
+    if (span.type === "PER" && /^(?:职务|职称|职位|身份|姓名|性别|职业|电话|住址)$/.test(value)
+        && (span.start === 0 || /[，,；;。\s]/.test(text[span.start - 1]!))
+        && /^[ \t]*[：:]/.test(text.slice(span.end))) return false;
+    return isPureEntity(span.type, value);
+  });
   const spans = dedupeLongest(pure);
 
   const meta: NerPipelineMeta = {
