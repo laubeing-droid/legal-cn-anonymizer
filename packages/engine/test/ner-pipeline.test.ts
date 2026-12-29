@@ -674,3 +674,15 @@ test("repeated matter uses only unchanged NER batches and never reuses review de
     assert.equal(first.receipt.nerMeta!.reusedBatches, 0);
   } finally { await restart.dispose(); }
 });
+
+test("avoid padding fifteen field headings to a long paragraph without losing either end", async () => {
+  const headings = Array.from({length:15}, (_,i) => "栏目" + i).join("\n");
+  const text = headings + "\n原告张三主张，" + "交付场地及清理相关费用，".repeat(18) + "由被告李四支付。";
+  const {spans, meta} = await runNerPipeline(text, await nerContext());
+  assert.equal(meta.pass1.segments, 16);
+  assert.equal(meta.pass1.batches, 2);
+  for (const name of ["张三", "李四"]) {
+    assert.ok(spans.some(s => s.type === "PER" && text.slice(s.start, s.end) === name));
+  }
+  await assert.rejects(runNerPipeline(text, await nerContext(), {batch:0}), /ner_batch_size/);
+});

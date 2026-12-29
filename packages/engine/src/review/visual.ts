@@ -250,7 +250,7 @@ export async function observe(image:Uint8Array,perception:Perception,verifiedMas
  const pixels=raw===undefined?null:{data:raw.data,width:raw.info.width,height:raw.info.height};
  const maskArtifact=(region:{x0:number;y0:number;x1:number;y1:number})=>pixels!==null&&isVisualMaskOrBlankRegion(pixels,region,verifiedMasks,16);
  if(raw!==undefined){const lines=result.lines.filter(line=>{const artifact=isVisualMaskOrBlankRegion(pixels!,line.box,verifiedMasks);if(artifact)suppressedNoInkOcrLines++;return!artifact;}),lineStarts:number[]=[];let cursor=0;for(const line of lines){lineStarts.push(cursor);cursor+=line.text.length+1;}result={...result,lines,lineStarts,text:lines.map(line=>line.text).join('\n')};}
- const detection=await engine.detectText(result.text);
+ const detection=await engine.detectText(result.text,{shareCpu:true});
  if(!detection.ner.available)throw new Error('visual_primary_ner_unavailable');
  const observations:Observation[]=[];
  const lowConfidenceLines=result.lines.filter(line=>line.score<.8);
@@ -407,7 +407,7 @@ export class VisualReviewSession {
        // OCR and also check positioned strings for partially read fields.
        const layer=page.supplement;
        if(layer && layer.width===page.width && layer.height===page.height){
-        const detected=await engine.detectText(layer.text);
+        const detected=await engine.detectText(layer.text,{shareCpu:true});
         if(!detected.ner.available)throw new Error('visual_primary_ner_unavailable');
         const observations=[...scanned.observations];
         for(const span of detected.spans){

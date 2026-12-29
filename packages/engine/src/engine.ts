@@ -328,6 +328,8 @@ export interface EngineOptions {
  *  rescan and stitching stay inside one range; text outside every range (the
  *  panel's locator headings) is not sent to the model. */
 export interface DetectTextOptions {
+  /** Hint at first model load only. Never reload to change thread count. */
+  shareCpu?: boolean;
   regions?: readonly { start: number; end: number }[];
 }
 
@@ -672,12 +674,13 @@ export function createEngine(options: EngineOptions = {}): Engine {
     text: string,
     regions: DetectTextOptions["regions"],
     reuseBatches: boolean,
+    shareCpu?: boolean,
   ): Promise<{ spans: NerSpan[]; receipt: NerReceipt; meta?: InferMeta }> => {
     if (nerClient === null) {
       return { spans: [], receipt: { available: false, reason: "disabled" } };
     }
     const result = await nerClient.infer(text, {
-      reuseBatches,
+      reuseBatches, shareCpu,
       ...(nerSeams !== undefined ? { seams: nerSeams } : {}),
       ...(regions !== undefined ? { regions } : {}),
       ...(nerOptions.secondPass !== undefined
@@ -713,10 +716,11 @@ export function createEngine(options: EngineOptions = {}): Engine {
     propagation?: PropagateWritingsOptions,
     regions?: DetectTextOptions["regions"],
     ledger = sharedLedger,
+    shareCpu?: boolean,
   ): Promise<DetectResult> => {
     // Ticket F3: the engine scan emits GB11643 checksum mismatches as named
     // keep-track candidates — never silently rejected, the review loop decides.
-    const ner = await runNer(text, regions, !!sharedLedger && sharedLedger === ledger);
+    const ner = await runNer(text, regions, !!sharedLedger && sharedLedger === ledger, shareCpu);
     let ruleSpans = runRules(text, rules, { retainOverlaps: true, checksumCandidates: true, personSpans: ner.spans.filter(span => span.type === "PER"), organizationSpans: ner.spans.filter(span => span.type === "ORG") });
     if (customRules !== undefined) {
       // Ticket 23: custom regex rules and blacklist literals join the
@@ -826,7 +830,7 @@ export function createEngine(options: EngineOptions = {}): Engine {
     // Ticket 29: the review loop sees every same-writing occurrence (length
     // >= 2; keep conflicts become adjudication candidates). actionForDetection
     // itself is untouched — this is a new candidate class beside it.
-    detectText: (text: string, options?: DetectTextOptions) => detect(text, { minWritingLength: 2, keepConflicts: true }, options?.regions),
+    detectText: (text: string, options?: DetectTextOptions) => detect(text, { minWritingLength: 2, keepConflicts: true }, options?.regions, sharedLedger, options?.shareCpu),
     async scrubText(text: string, options?: ScrubTextOptions): Promise<ScrubResult> {
       const ledger = options?.ledger ?? sharedLedger ?? new CodeLedger();
       const seams = options?.pageSeams ?? pageSeams ?? [];

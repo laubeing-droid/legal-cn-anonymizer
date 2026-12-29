@@ -14,6 +14,7 @@
 // The session is engine-free (unit-testable without a model): apply goes
 // through the server layer, which calls engine.scrubText(text, {plan}).
 
+import { ordinaryIdentity, adjustmentWindow } from "./adjust.ts";
 import { patchRanges } from "./patch-ranges.ts";
 import { sha } from "./edition.ts";
 import { actionFor, type Action, type Mode } from "../modes.ts";
@@ -52,6 +53,7 @@ interface DecisionState {
   drop: Set<number>;
   /** Per-span action overrides (annotate). */
   actions: Map<number, Action>;
+  bounds: Map<number, {start:number; end:number}>;
   /** Box-select patch additions (manual spans with an explicit action). */
   patches: PatchSpan[];
 }
@@ -59,6 +61,8 @@ interface DecisionState {
 export interface ReviewSpanView {
   /** Local panel only. Same renderer as apply, including folded fields. */
   preview?: string;
+  adjustable?: true;
+  adjustedFrom?: {start: number; end: number};
   sourceSpans?: DetectedSpan["sourceSpans"];
   reviewRequired?: boolean;
   score?: number;
@@ -151,6 +155,7 @@ function cloneState(state: DecisionState): DecisionState {
     whitelist: [...state.whitelist],
     drop: new Set(state.drop),
     actions: new Map(state.actions),
+    bounds: new Map(state.bounds),
     patches: state.patches.map((patch) => ({ ...patch })),
   };
 }
@@ -160,6 +165,7 @@ function serializeState(state: DecisionState): string {
     whitelist: state.whitelist,
     drop: [...state.drop],
     actions: [...state.actions],
+    bounds: [...state.bounds],
     patches: state.patches,
   });
 }
@@ -169,12 +175,14 @@ function parseState(raw: string): DecisionState {
     whitelist: string[];
     drop: number[];
     actions: [number, Action][];
+    bounds: [number, {start:number; end:number}][];
     patches: PatchSpan[];
   };
   return {
     whitelist: parsed.whitelist,
     drop: new Set(parsed.drop),
     actions: new Map(parsed.actions),
+    bounds: new Map(parsed.bounds),
     patches: parsed.patches,
   };
 }
@@ -240,6 +248,7 @@ export class ReviewSession {
       whitelist: [...this.archive.whitelistSurfaces()],
       drop: new Set(),
       actions: new Map(),
+      bounds: new Map(),
       patches: [],
     };
     this.archive.append(
@@ -355,17 +364,23 @@ export class ReviewSession {
   spansView(): ReviewSpanView[] {
     const views: ReviewSpanView[] = [];
     this.detected.forEach((span, i) => {
+      const bounds = this.state.bounds.get(i);
       const view = this.viewOf(
         i,
-        span.start,
-        span.end,
+        bounds?.start ?? span.start,
+        bounds?.end ?? span.end,
         span.type,
         span.codeLabel,
-        span.provenance,
-        span.ruleId,
+        bounds ? "manual" : span.provenance,
+        bounds ? undefined : span.ruleId,
         span.role,
         this.reviewDefaultActionFor(span),
       );
+      if (ordinaryIdentity(span)) view.adjustable = true;
+      if (bounds) {
+        views.push({ ...view, adjustedFrom: { start: span.start, end: span.end }, reviewRequired: true });
+        return;
+      }
       views.push({ ...view, ...(span.reason !== undefined ? { reason: span.reason } : {}), sourceSpans: span.sourceSpans, reviewRequired: span.reviewRequired, score: span.score, entropy: span.entropy });
     });
     this.state.patches.forEach((patch, j) => {
@@ -499,7 +514,7 @@ export class ReviewSession {
     if (!Number.isSafeInteger(index) || index < 0) throw new Error("review_bad_span_index");
     if (index < this.detected.length) {
       const span = this.detected[index]!;
-      return { start: span.start, end: span.end, type: span.type, typeLabel: span.codeLabel, role: span.role };
+      return { start: span.start, end: span.end, ...this.state.bounds.get(index), type: span.type, typeLabel: span.codeLabel, role: span.role };
     }
     const patch = this.state.patches[index - this.detected.length];
     if (patch === undefined) throw new Error(`review_bad_span_index: ${index}`);
@@ -739,6 +754,28 @@ export class ReviewSession {
     return actionFor(this.mode, span.track);
   }
 
+  /** One edit, one undo frame. Keep the original detection immutable. A
+   * correction never creates a release exemption, approval or reusable draft. */
+  adjust(index: number, start: number, end: number,
+         headings: readonly {start:number; end:number}[] = []) {
+    this.guardEditable();
+    const views = this.spansView();
+    const span = views[index];
+    const limits = Number.isSafeInteger(index) && span && adjustmentWindow(this.text, span, views, headings);
+    if (!limits || !span || !limits.cuts.includes(start) || !limits.cuts.includes(end) ||
+        start >= end || start >= limits.end || end <= limits.start ||
+        (span.start === start && span.end === end) || this.state.whitelist.includes(this.text.slice(start, end)))
+      throw Error("review_adjust_invalid");
+    this.archive.appendBatch(() => {
+      this.archive.append("annotate", {index, start, end, type:span.type},
+        {operation:"adjust", previousStart:span.start, previousEnd:span.end});
+    });
+    this.pushUndo();
+    if (start === limits.start && end === limits.end) this.state.bounds.delete(index);
+    else this.state.bounds.set(index, {start, end});
+    this.syncAllocations();
+  }
+
   /** Box-select patch (框选补标): a human-marked span with an explicit
    *  disposition. Must sit inside the text and must not overlap any rendered
    *  or exempt span (only removed annotations free the range; an exemption
@@ -800,7 +837,7 @@ export class ReviewSession {
     const masks: number[] = [], erasures: number[] = [];
     for (const [index, action] of this.state.actions) {
       const span = this.detected[index];
-      if (!span || this.statusOf(index, this.writing(index, span).surface) !== "active") continue;
+      if (!span || this.state.bounds.has(index) || this.statusOf(index, this.writing(index, span).surface) !== "active") continue;
       if (action === "fullMask") masks.push(index);
       if (action === "erase") erasures.push(index);
     }

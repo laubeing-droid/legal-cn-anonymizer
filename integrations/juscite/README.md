@@ -58,7 +58,7 @@ session.revoke()
 |runtime/src/cli/serve-entry.ts，delegate/pi/live-turn.ts|给模型、决策列和工具传入类型化回调，移除空闲回收日志中的真实会话号|由受信入口调用 startReviewedRuntime(delivery) 向 initDelegate 传两项绑定，以当前已登录身份、事项、工作区权限及使用目的选取本机资料。尚未配置回调时外发会暂停，不能直接拿此补丁替换日用版|
 |delegate/pi/models.ts、outbound.ts|streamFn 在占用模型并发名额前生成副本。SDK 完成原生搜索、结构化格式、历史及自定义 onPayload 处理后再次检查。API Key 由提供方添加，去掉用户头、额外元数据和会话遥测。校验目标来源及最终请求体，重试重新检查。保留流式响应|核对真正的服务商、完整端点、API、模型和账号。不要把 127.0.0.1 转发地址直接当成安全的本机模型。Codex OAuth 改用 SSE 的分支及其他供应商还需授权实测|
 |delegate/pi-delegate.ts、pi/projection-text.ts|Decision 单独检查 input 和全部题目、选项、描述，禁止变更目标和静默忽略出站拒绝。摘要和插件文本经 Pi 同一路径|摘要、后台、插件文本可能没有 sessionId，必须在任务发起时绑定本机上文，禁止挑选最近打开的案件|
-|delegate/pi/tool-wrapper.ts|原身份检查后把当前工具许可的参数映射到本机真实值。工具结果和报错随下轮模型请求再检查|绑定当前模型、会话和调用，按工具声明逐字段处理。仅 read.path 示例已接通，其他工具保留原有参数校验，严禁全局查找替换或将任意路径当作已授权引用|
+|delegate/pi/tool-wrapper.ts|原身份检查后把当前工具许可的参数映射到本机真实值。工具结果和报错随下轮模型请求再检查|绑定当前模型、会话和调用，按工具声明逐字段处理。read.path 示例及单份已核附件 read_document_attachment.attachmentId 已接通，其他工具保留原有参数校验，严禁全局查找替换或将任意路径当作已授权引用|
 |plugins/dsh-engine/knowledge/retrieval-plan.mjs|重排依旧先核准预览。预览与发送使用同一副本，复查正文、受众、时效和原访问权限|knowledge/index.js 将宿主的 resolveKnowledge 绑定到 reviewedRetrieval。保留用户现有预览确认，本地检索可继续|
 |workspace/materials-lib/mj-vision.js、ocr-runner.js 及 workspace/video/adapters.js|远程识图检查实际请求中的图和文字。OCR 在远程上传前选择核准 PNG，拒绝跳到未核验上传来源|在阅读器、OCR 上下文及影片上下文注入同一策略。已实测阅读器及媒体面板的静态图。createMaterialOcrService 传入 resolveOutbound。自定义 OCR 端点实测见下。跨域对象存储需另核收件方|
 |knowledge/ks-host.mjs 与 ks/outbound-gate.mjs|独立子进程通过 IPC 向宿主索取指定目标的副本|knowledge/index.js 创建 KsHost 时传入第三参 ctx.connection.resolveKnowledge。保留原 assertOutbound。已用真实数据库跑通空知识库的合成首件分析及建页，其他知识库模板、供应商和非 fetch 路径仍需接入验证|
@@ -136,3 +136,13 @@ node --test --test-force-exit --test-concurrency=1 --test-name-pattern='secret h
 [Ctrl+V、发送、重启和换图实测](../../docs/field-trials/host/README.md#在真实对话框按-ctrlv)补上前面的预加载试验缺口。[仅处理截图的候选接口](screenshot.mjs)复用宿主提供的 LCA OcrSession。调用 `await maskScreenshot(ocr, original, required, signal)` 返回候选 PNG、遮盖框和写回报告。未命中、取消或复验残留时不得发送原图。候选始终要经过独立核准，再在当前外发会话中绑定准确的原件与副本。实际试验的自动核准仅接受指定合成图，以独立的字形对照检查结果。
 
 对明确无需模型工具的任务，使用 `withoutModelTools(context)` 取得不含工具声明的副本，仍要逐项验证其余消息和最终请求体。该函数不能代替宿主的工具权限检查。试验拒绝回调工具。需要调用工具的任务继续使用正常的本地工具映射和授权。
+
+### 按模型请求读取一份已核附件
+
+[实际运行回执与命令](../../docs/field-trials/host/README.md#模型要求读取本机附件) · [适配代码](attachment-read.mjs) · [完整接线示例](tool-trial.mjs)
+
+对本次任务只需读取一份已核文书的情况，使用 `createAttachmentReadSession(scope, selection)`，将会话按当前线程、模型、接收方和实际 turnId 交给 `bindJuscite`，限定 `pi` 和 `pi-payload` 两条通道。必须同时提供 `resolveOutbound` 和 `resolveTool`。文件代号仅能用于 `read_document_attachment.attachmentId`。不能据此授权读取任意路径。
+
+- 由本机在原有权限下调用 `FileAttachmentStore.resolveContent` 和 `resolveTurnAttachments`。传入已核原件摘要、相符的完整提取文本、准许该接收方取得的副本及核准问句。模板函数和输出长度处理函数直接取自同一版 runtime。文件名、目录、附件 ID 和本机工具详情留在本机。
+- `isCurrent` 要同时确认授权、所选版本和原件仍有效。工具执行和最终请求都检查。真实版本更新或撤销时废止绑定，不能给下一事项复用。试验脚本串行控制授权，并且每次重读小夹具比对摘要。正式宿主应使用不可变版本和现有的失效通知，勿照搬试验用临时文件作为授权来源。
+- 这个会话只向模型声明上述读取工具。其他工具、无法证明完整的提取、无法匹配的结果或额外材料需按各自任务重新处理。常规任务仍用原有会话。不能将模型传回的文字或引用直接登记成可信常量。

@@ -27,6 +27,8 @@ import type { NerSpan } from "./continuation.ts";
 export interface WorkerModelOptions {
   /** Explicit model directory override (bypasses vault/master resolution). */
   modelDir?: string;
+  /** A visual review shares the two-core budget with image processing. */
+  shareCpu?: boolean;
   /** Vault root override (tests use temp vaults). */
   vaultRoot?: string;
 }
@@ -40,6 +42,7 @@ export type WorkerRequest =
       text: string;
       seams?: number[];
       secondPass?: boolean;
+      shareCpu?: boolean;
       reuseBatches?: boolean;
       regions?: { start: number; end: number }[];
       modelDir?: string;
@@ -109,7 +112,7 @@ async function loadContext(modelOptions: WorkerModelOptions): Promise<NerContext
     doLowerCase: true,
     tokenizeChineseChars: true,
   });
-  const session = await createNerSession(source.dir);
+  const session = await createNerSession(source.dir, modelOptions.shareCpu);
   return {
     session,
     tokenizer,

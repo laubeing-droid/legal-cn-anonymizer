@@ -37,7 +37,7 @@ function publicReviewError(error:unknown):string {
  // 票36: review_patch_overlap joins the named set — the overlapping-patch
  // refusal is a named, human-actionable interception (票30 contract), it was
  // the one patch error falling back to review_request_failed.
- return new Set(['review_phone_range_invalid','review_revision_stale','review_unknown_op','review_bad_action','review_unknown_type','review_bad_span_index','review_bad_patch_range','review_patch_overlap','review_unknown_group','review_confirmation_required','review_applied','review_already_exempt','review_not_exempt','review_already_dropped','review_undo_empty','review_redo_empty','review_apply_busy','review_already_applied','review_session_closed','review_body_too_large','review_semantic_findings_require_resolution','delivery_blocked','review_cross_part_span','review_document_parser_drift','review_document_part_verification_failed','review_document_writeback_failed','visual_page_invalid','visual_revision_stale','visual_preview_stale','visual_actual_preview_required','visual_box_invalid','visual_box_missing','visual_operation_invalid','visual_all_pages_must_be_confirmed','visual_perception_models_required','visual_perception_residual_requires_review','visual_ocr_legal_facts_changed','visual_pixel_dimensions_changed','visual_perception_already_ready','docx_image_review_empty','docx_image_encode_unsupported','docx_image_part_undecodable']).has(code)?code:'review_request_failed';
+ return new Set(['review_adjust_invalid','review_phone_range_invalid','review_revision_stale','review_unknown_op','review_bad_action','review_unknown_type','review_bad_span_index','review_bad_patch_range','review_patch_overlap','review_unknown_group','review_confirmation_required','review_applied','review_already_exempt','review_not_exempt','review_already_dropped','review_undo_empty','review_redo_empty','review_apply_busy','review_already_applied','review_session_closed','review_body_too_large','review_semantic_findings_require_resolution','delivery_blocked','review_cross_part_span','review_document_parser_drift','review_document_part_verification_failed','review_document_writeback_failed','visual_page_invalid','visual_revision_stale','visual_preview_stale','visual_actual_preview_required','visual_box_invalid','visual_box_missing','visual_operation_invalid','visual_all_pages_must_be_confirmed','visual_perception_models_required','visual_perception_residual_requires_review','visual_ocr_legal_facts_changed','visual_pixel_dimensions_changed','visual_perception_already_ready','docx_image_review_empty','docx_image_encode_unsupported','docx_image_part_undecodable']).has(code)?code:'review_request_failed';
 }
 
 // 票30 (拦截必须带可操作明细，文本半): the structured interception detail.
@@ -125,6 +125,7 @@ export interface ReviewServerHandle {
 
 interface DecodedBody {
   op?: string;
+  accepted?: boolean;
   count?: number;
   sheet?:number;
   column?:string;
@@ -208,6 +209,11 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
         return;
       case "unexempt":
         session.unexempt(Number(body.index));
+        return;
+      case "adjust":
+        if (body.accepted !== true || body.revisionId === undefined || typeof body.index !== "number" ||
+            typeof body.start !== "number" || typeof body.end !== "number") throw Error("review_adjust_invalid");
+        session.adjust(body.index, body.start, body.end, options.nonContent);
         return;
       case "drop":
         session.drop(Number(body.index));

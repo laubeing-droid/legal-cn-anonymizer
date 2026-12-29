@@ -14,6 +14,9 @@ const cues: readonly [string, string, RegExp][] = [
   ["phone", "phone.grouped", /(?<![\d０-９A-Za-z])([1１][3-9３-９][\d０-９][\p{Zs}\u200b-]{1,3}[\d０-９]{4}[\p{Zs}\u200b-]{1,3}[\d０-９]{4})(?![\d０-９A-Za-z])/dgu],
   // Continue four-digit groups only within a labelled field.
   ["bank_account", "bank.grouped", /[账帐][\p{Zs}]{0,3}号(?:码)?[\p{Zs}:：为是]*([\d０-９]{4}(?:(?:[\p{Zs}\u200b-]{1,3}|\r?\n[\p{Zs}]{0,4})[\d０-９]{4}){1,7}(?:[\p{Zs}\u200b-]{1,3}[\d０-９]{1,3})?)(?=$|[，。；、,;）)\r\n\t]|[\p{Zs}]+(?![\p{Zs}\d０-９元万亿年月日]))/dgu],
+  // A labelled business reference may follow 为/是. A free-standing 编号
+  // also occurs in court references and is deliberately not enough here.
+  ["generic_no", "business.reference", /(?:对[账帐]单|结算单|收货单|送货单|退货单|出库单|入库单|工单|订单|交易单|报修单)(?:编号|号码|号)[ \t　]*(?:为|是|[:：])?[ \t　]*((?=[A-Za-z0-9_-]{0,31}[0-9])[A-Za-z0-9][A-Za-z0-9_-]{4,30}[A-Za-z0-9])(?=[，。；、,;）)\s]|$)/dgu],
   // Explicit contract fields and hand-off verbs. Keep the role, case
   // narrative and following financial/date facts outside the candidate.
   ["name", "person.signature", /(?:签名|署名|签字|落款|姓名)(?:均|都)?(?:为|是|写作|[:：])[ \t]*[“「"]([\p{Script=Han}]{2,4})[”」"]/dgu],
@@ -51,6 +54,7 @@ export function contextualCandidates(text: string, canon: Canon): RuleSpan[] {
     for (const match of text.matchAll(re)) {
       const [start, end] = match.indices![1]!;
       const value = text.slice(start, end);
+      if (id === "business.reference" && (/^\d{4}[-_]\d{1,2}[-_]\d{1,2}$/.test(value))) continue;
       if (id === "phone.grouped") {
         const left = text.slice(Math.max(0, start - 20), start);
         const right = text.slice(end, end + 16);

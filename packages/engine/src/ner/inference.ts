@@ -64,13 +64,14 @@ export function verifyModelFiles(modelDir: string, manifest: NerManifest): void 
   }
 }
 
-export async function createNerSession(modelDir: string): Promise<OrtTypes.InferenceSession> {
+export async function createNerSession(modelDir: string, shareCpu = false): Promise<OrtTypes.InferenceSession> {
   const ort = await loadOrt();
+  const cores = availableParallelism();
   return ort.InferenceSession.create(join(modelDir, "model_int8pc.onnx"), {
     executionProviders: ["cpu"],
-    // A second intra-op thread improves document latency, especially on
-    // boundary rescans. Reserve headroom for OCR on CPU-limited runtimes.
-    intraOpNumThreads: availableParallelism() <= 2 ? 1 : 2,
+    // Page recognition already overlaps other CPU work. Leave room for it
+    // on dual-core PCs. Standalone text and Office reviews can use both.
+    intraOpNumThreads: cores === 1 || (cores === 2 && shareCpu) ? 1 : 2,
     interOpNumThreads: 1,
     // Wave-1 memory remediation: the CPU arena accumulates shape-specific
     // allocations across pass-1 (short sentences) and pass-2 (512-token

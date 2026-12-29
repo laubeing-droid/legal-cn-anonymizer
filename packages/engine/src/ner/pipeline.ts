@@ -167,8 +167,20 @@ async function runPass(
 
   let batches = 0;
   let inferMs = 0, reused = 0;
-  for (let i = 0; i < rows.length; i += batchSize) {
-    const batchRows = rows.slice(i, i + batchSize);
+  for (let i = 0; i < rows.length;) {
+    // One long paragraph among short labels can turn a few hundred
+    // tokens into thousands of padding positions. Only split a batch
+    // when that saves at least two full input sequences and 40% of it.
+    const end = Math.min(i + batchSize, rows.length);
+    const width = rows[end - 1]!.encoded.inputIds.length;
+    let stop = end;
+    let savings = Math.max(2 * (BUDGET_TOKENS + 2), 0.4 * (end - i) * width);
+    for (let j = i + 1; j < end; j++) {
+      const saved = (j - i) * (width - rows[j - 1]!.encoded.inputIds.length);
+      if (saved >= savings) { stop = j; savings = saved; }
+    }
+    const batchRows = rows.slice(i, stop);
+    i = stop;
     // Int8 quantization can depend on batch composition, including padding.
     // Never substitute an isolated row from a different inference geometry.
     const key = prior && createHash("sha256").update(JSON.stringify(batchRows.map(row => row.text))).digest("hex");
@@ -255,6 +267,7 @@ export async function runNerPipeline(
 ): Promise<NerPipelineResult> {
   const t0 = performance.now();
   const batchSize = options.batch ?? 16;
+  if (!Number.isSafeInteger(batchSize) || batchSize < 1) throw new RangeError("ner_batch_size");
   const secondPass = options.secondPass ?? true;
   const countTokens = (t: string): number => ctx.tokenizer.tokenizePieces(t).length;
 
@@ -333,6 +346,16 @@ export async function runNerPipeline(
     }
     return isPureEntity(span.type, value);
   });
+  // Postal descriptions can end one token beyond the predicted floor.
+  // Only extend within this physical field, through a complete unit noun.
+  for (const span of pure) {
+    if (span.type !== "address" || !/[层楼]$/.test(text.slice(span.start, span.end))) continue;
+    const tail = /^(?:装卸口|卸货口|装货口|出入口|商铺|店铺|门面房|储藏室|办公室|仓库|车位)(?=[，。；、,;）)\s]|于[0-9０-９]|$)/u.exec(text.slice(span.end, span.end + 10));
+    if (!tail) continue;
+    const end = span.end + tail[0].length;
+    if (!regions || regionIndexAt(regions, span.start) === regionIndexAt(regions, end - 1))
+      span.end = end;
+  }
   const spans = dedupeLongest(pure);
 
   // Keep the verb in “原告…诉…纠纷”. Require a second independent

@@ -1,0 +1,20 @@
+[
+  {
+    "chars": 20,
+    "adjustable": 1
+  },
+  {
+    "stage": "signed",
+    "steps": 10,
+    "ms": 7240
+  },
+  {
+    "sourceIntact": true,
+    "external": 0,
+    "required": 8,
+    "residual": 0,
+    "redownloadIdentical": true,
+    "retainedSalutation": true,
+    "sha256": "2ac534b0106c998a3ae2443d8bfc7a44d875adc5b171725a7b7547c84fba87ba"
+  }
+]

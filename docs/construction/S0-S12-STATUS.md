@@ -1,5 +1,7 @@
 # S0–S12 construction status
 
+[十份文书的首测、逐字复核与扫描耗时](../field-trials/desktop/identity/README.md) · [宿主读取一份已核附件](../field-trials/host/README.md) · 仅供内部验证。
+
 [52da20da Windows 实物、性能复验与 12 票状态](../field-trials/desktop/windows/README.md) · [Windows 产品验收](https://github.com/laubeing-droid/legal-cn-anonymizer/actions/runs/52591224772)通过。云端使用独立私有草稿通过 730/730。托管两端各有两项缺草稿。原票保留，限内部试用。
 
 [Office 接收方复验、接线包复跑及标签兼容修正](../field-trials/desktop/resume/README.md#交付前复跑)

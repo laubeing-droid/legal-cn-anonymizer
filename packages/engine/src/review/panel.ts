@@ -1,3 +1,4 @@
+import { adjustmentWindow } from "./adjust.ts";
 import { patchRanges } from "./patch-ranges.ts";
 import { imageLabelScript, familyStyle, familyScript, coordinateScript } from "./family.ts";
 // Review panel page (ticket 36): the standalone local review UI, landed from
@@ -353,7 +354,17 @@ dialog{padding:20px;border:1px solid var(--edge);border-radius:12px;color:var(--
 }
 ${familyStyle}
 #phoneReview{margin:auto;width:min(760px,94vw);max-height:92vh;overflow:auto;line-height:1.6}
-#phoneReview::backdrop{background:var(--scrim)}
+#adjustReview{margin:auto;width:min(510px,94vw);max-height:92vh;overflow:auto;line-height:1.65;overflow-wrap:anywhere}
+#adjustReview h2{font-size:18px;font-weight:600}
+#adjustReview p{margin:8px 0}
+#adjustExample{padding:12px;border:1px solid var(--border);border-radius:8px;font-size:18px}
+#adjustExample mark,.hit-active,.rangemark,.out-active{color:#171717;background:var(--find-highlight-active);text-decoration-color:currentColor}
+.out-active .code{color:var(--text)}
+#adjustExample mark{text-decoration:underline 2px;text-underline-offset:3px;border-radius:3px}
+#adjustReview .dialog-foot{flex-wrap:wrap}
+#adjustReview .endpoints{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;align-items:center}
+#adjustReview .endpoints .btn{min-height:34px}
+#adjustReview::backdrop,#phoneReview::backdrop{background:var(--scrim)}
 #phoneReview h2{font-size:18px}
 #phoneReview p{margin-block:10px}
 #phoneReview .phone-head,#phoneReview .phone-foot{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between}
@@ -391,6 +402,7 @@ ${familyStyle}
   <div id="statusSlot"></div>
 </div>
 <div id="layer"></div>
+<dialog id="adjustReview" aria-labelledby="adjustTitle"></dialog>
 <dialog id="phoneReview" aria-labelledby="phoneTitle"></dialog>
 
 <script>
@@ -615,6 +627,8 @@ function reviewCardHtml() {
   }
   const { e, occ, span } = cur;
   const off = span.status === "exempt" || span.status === "dropped";
+  const adjust = canAdjust(span)
+    ? '<button type="button" class="btn btn-outline" data-act="adjust">调整范围</button>' : "";
   const opts = ACTIONS.map(([id, label, desc], i) => {
     const d = id === "code" && span.code ? \`替换为 <span class="code">\${esc(span.code)}</span>，可还原\` : desc;
     return \`<button type="button" class="opt" role="radio" aria-checked="\${span.action === id}" data-action="\${id}"><span class="radio" aria-hidden="true"></span><span class="opt-label">\${label}</span><kbd aria-hidden="true">\${i + 1}</kbd><span class="opt-desc">\${d}</span></button>\`;
@@ -641,7 +655,7 @@ function reviewCardHtml() {
           <div class="group">\${left > 1 ? \`<button type="button" class="btn btn-ghost" data-act="confirmOne">只确认这一处</button>\` : ""}\${left ? \`<button type="button" class="btn btn-primary" data-act="confirm">\${left > 1 ? \`确认 \${left} 处并下一项\` : "确认并下一项"}</button>\` : \`<span class="small muted">已确认</span>\`}</div>
         </div>\`;
   return \`<section class="review-card" tabindex="-1" aria-label="复核当前项">
-    <div class="rc-head"><div><div class="rc-value">\${esc(span.surface)} \${stateTag}</div><div class="rc-meta"><span>\${esc(span.typeLabel)}</span><span>来源 \${esc(PROV[span.provenance] || span.provenance)}</span><span>\${where}</span></div></div>\${pager}</div>
+    <div class="rc-head"><div><div class="rc-value">\${esc(span.surface)} \${stateTag}</div><div class="rc-meta"><span>\${esc(span.typeLabel)}</span><span>来源 \${esc(PROV[span.provenance] || span.provenance)}</span><span>\${where}</span>\${adjust}</div></div>\${pager}</div>
     \${off ? "" : \`<div class="opts" role="radiogroup" aria-label="处置方式">\${opts}</div>\`}\${warn}\${footer}</section>\`;
 }
 function typeDefaultHtml() {
@@ -708,7 +722,7 @@ const eventLabels={session_open:"打开复核",confirm:"确认位置",confirm_gr
 function logHtml() {
   const events = data.events || [];
   return events.length
-    ? \`<ol class="log">\${events.slice().reverse().map((evt) => \`<li><time>\${esc(evt.ts.slice(11, 19))}</time><span>#\${evt.seq} \${esc(eventLabels[evt.kind]||"复核操作")}\${evt.actor === "engine" ? "（系统）" : ""}</span></li>\`).join("")}</ol>\`
+    ? \`<ol class="log">\${events.slice().reverse().map((evt) => \`<li><time>\${esc(evt.ts.slice(11, 19))}</time><span>#\${evt.seq} \${esc(evt.detail?.operation==="adjust"?"调整范围":eventLabels[evt.kind]||"复核操作")}\${evt.actor === "engine" ? "（系统）" : ""}</span></li>\`).join("")}</ol>\`
     : \`<p class="empty">还没有操作记录。</p>\`;
 }
 function sideHtml() {
@@ -892,7 +906,7 @@ function showBlock(detail) {
   } else if (detail.error === "review_confirmation_required") {
     title.textContent = "复核未完成：还有 " + (detail.candidates ? detail.candidates.length : 0) + " 处未确认";
   } else {
-    const hints={review_phone_range_invalid:"选定的范围或预览已失效，请重新选择工作表和行号再预览。",review_revision_stale:"材料已改变，请刷新并重新核对。",review_semantic_findings_require_resolution:"复扫仍发现敏感内容，请检查结果并在原件选中文字补标。",visual_all_pages_must_be_confirmed:"请先在图片页核对并确认每张图片。",review_document_part_verification_failed:"文档局部检查失败，请核对表格、页眉及页脚。"};
+    const hints={review_adjust_invalid:"范围涉及其他标记、保留内容或已失效。请核对当前标记，重新选择范围。",review_phone_range_invalid:"选定的范围或预览已失效，请重新选择工作表和行号再预览。",review_revision_stale:"材料已改变，请刷新并重新核对。",review_semantic_findings_require_resolution:"复扫仍发现敏感内容，请检查结果并在原件选中文字补标。",visual_all_pages_must_be_confirmed:"请先在图片页核对并确认每张图片。",review_document_part_verification_failed:"文档局部检查失败，请核对表格、页眉及页脚。"};
     title.textContent = hints[detail.error] || "导出未完成，请核对标注后重试。错误代码 " + (detail.error || "未知原因");
     if (detail.reasons && detail.reasons.length) title.textContent += "（" + detail.reasons.join("；") + "）";
   }
@@ -1098,6 +1112,54 @@ async function unexemptEntity() {
   const cur = current();
   if (!cur) return;
   if (await op({ op: "unexempt", index: cur.span.index })) render({ scroll: true, focusCard: true });
+}
+const rangeLimits = ${adjustmentWindow.toString()};
+function canAdjust(span) {
+  return !data.applied && rangeLimits(data.text,span,data.spans,data.headings);
+}
+function adjustRange() {
+  const span=current()?.span;
+  const bounds=span&&canAdjust(span);
+  if(!bounds||ui.saving)return;
+  const box=document.getElementById("adjustReview"), field=id=>box.querySelector("#"+id);
+  box.innerHTML='<h2 id="adjustTitle">调整这一处的遮盖范围</h2>'+
+    '<p>原标记　'+esc(span.surface)+'</p>'+
+    '<div id="adjustExample"><span></span><mark></mark><span></span></div>'+
+    '<p id="adjustSummary" role="status"></p>'+
+    '<div class="endpoints">左端 <button class="btn btn-outline" id="leftMore">左侧多遮一字</button><button class="btn btn-outline" id="leftLess">左侧少遮一字</button></div>'+
+    '<div class="endpoints">右端 <button class="btn btn-outline" id="rightLess">右侧少遮一字</button><button class="btn btn-outline" id="rightMore">右侧多遮一字</button></div>'+
+    '<p class="small muted">只改这一处，其他同名位置不变。调整后需重新确认各项。若签署前退出，重开时需重新调整。</p>'+
+    '<div class="dialog-foot"><button class="btn btn-secondary" id="adjustCancel">取消</button><button class="btn btn-primary" id="adjustApply">确认调整</button></div>';
+  const cuts=bounds.cuts, apply=field("adjustApply");
+  let left=cuts.indexOf(span.start),right=cuts.indexOf(span.end);
+  const [prefix,target,suffix]=field("adjustExample").children;
+  function preview(){
+    const start=cuts[left],end=cuts[right];
+    prefix.textContent=data.text.slice(cuts[0],start);
+    target.textContent=data.text.slice(start,end);
+    suffix.textContent=data.text.slice(end,cuts.at(-1));
+    const retained=[prefix.textContent,suffix.textContent].filter(Boolean);
+    const exempt=data.whitelist.includes(target.textContent);
+    field("adjustSummary").textContent="遮盖「"+target.textContent+"」"+
+      (retained.length?"，保留"+retained.map(t=>"「"+t+"」").join("和"):"")+
+      (exempt?"。此写法已设为保留，请先解除豁免。":"。");
+    field("leftMore").disabled=left===0;
+    field("rightMore").disabled=right===cuts.length-1;
+    field("leftLess").disabled=left+1>=right||cuts[left+1]>=bounds.end;
+    field("rightLess").disabled=right-1<=left||cuts[right-1]<=bounds.start;
+    apply.disabled=exempt||start===span.start&&end===span.end;
+  }
+  field("leftMore").onclick=()=>{left--;preview();};
+  field("leftLess").onclick=()=>{left++;preview();};
+  field("rightLess").onclick=()=>{right--;preview();};
+  field("rightMore").onclick=()=>{right++;preview();};
+  field("adjustCancel").onclick=()=>box.close();
+  apply.onclick=async()=>{
+    box.close();
+    if(await op({op:"adjust",index:span.index,start:cuts[left],end:cuts[right],accepted:true}))focusHit(span.index);
+  };
+  preview();
+  box.showModal();
 }
 async function dropEntity() {
   const cur = current();
@@ -1601,6 +1663,7 @@ document.addEventListener("click", (ev) => {
     case "confirmOne": confirmEntity(true); return;
     case "exempt": exemptEntity(); return;
     case "unexempt": unexemptEntity(); return;
+    case "adjust": adjustRange(); return;
     case "drop": dropEntity(); return;
     case "prev": step(-1); return;
     case "next": step(1); return;
@@ -1631,7 +1694,7 @@ document.addEventListener("change", (ev) => {
   if (ev.target.id === "patchMore") { ui.patch.type = ev.target.value; document.getElementById("layer").innerHTML = patchHtml(); placePatch(); }
 });
 document.addEventListener("keydown", (ev) => {
-  if (ev.target.closest("dialog")) return;
+  if (ev.target.closest("dialog") || ev.target.closest('[data-act="adjust"]')) return;
   if (ui.dialog==="sign" && ev.key==="Tab"){
     const buttons=[...document.querySelectorAll(".dialog button:not([disabled])")];
     ev.preventDefault();buttons[(buttons.indexOf(document.activeElement)+(ev.shiftKey?-1:1)+buttons.length)%buttons.length]?.focus();return;
@@ -1665,7 +1728,7 @@ document.addEventListener("selectionchange", () => {
   if (!data || ui.phase !== "review" || data.applied) return;
   clearTimeout(selectionTimer);
   selectionTimer = setTimeout(() => {
-    if (ui.patch || document.getElementById("phoneReview").open) return;
+    if (ui.patch || document.querySelector("dialog[open]")) return;
     const s = readSelection();
     if (!s) return;
     // 与已有标注（含豁免）重叠的选区不开补标条——服务端会具名拒绝

@@ -144,6 +144,7 @@ export class NerWorkerClient {
     options: {
       seams?: readonly number[];
       secondPass?: boolean;
+      shareCpu?: boolean;
       reuseBatches?: boolean;
       regions?: readonly { start: number; end: number }[];
     } = {},
@@ -151,6 +152,7 @@ export class NerWorkerClient {
     const response = await this.call({
       type: "infer",
       text,
+      ...(options.shareCpu ? { shareCpu: true } : {}),
       ...(options.reuseBatches ? { reuseBatches: true } : {}),
       ...(options.seams !== undefined ? { seams: [...options.seams] } : {}),
       ...(options.secondPass !== undefined ? { secondPass: options.secondPass } : {}),

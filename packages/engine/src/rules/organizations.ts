@@ -10,6 +10,8 @@ export function companyClauseStart(text: string, start: number, end: number, pro
   const prefix = text.slice(start, proposed);
   const before = text.slice(Math.max(0, start - 12), start);
   const after = text.slice(end, end + 10);
+  if (/^(?:此人|其|本人|该员工|该人员)?(?:受雇于|就职于|任职于|供职于)$/.test(prefix)) return proposed;
+  if (/^(?:(?:经营|营业|合作|租赁|合同)?期间)?(?:租用|购置|购入|采购|使用|保管)的[\p{Script=Han}]{1,10}(?:属|归属|属于|归属于)$/u.test(prefix)) return proposed;
   if (prefix === "对" && /^(?:要求|主张|提出|提交|申请|出具)/.test(after)) return proposed;
   if (prefix === "曾在" && /^(?:工作|任职|负责|就职|担任|从事)/.test(after)) return proposed;
   // The model can propose only the tail of the recipient. Remove the
