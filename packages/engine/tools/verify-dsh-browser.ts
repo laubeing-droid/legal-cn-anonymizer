@@ -133,6 +133,7 @@ try {
   const download=page.waitForEvent('download');
   await page.getByRole('button',{name:'保存签署稿'}).click();
   const copy=await download;
+  assert.ok(!copy.suggestedFilename().includes(jobId));
   assert.ok(readFileSync(await copy.path(),'utf8')===masked);
   const mapHandle=await page.locator('input').inputValue();
   assert.ok(mapHandle===jobId+'.map.json');

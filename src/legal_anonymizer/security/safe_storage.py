@@ -147,8 +147,8 @@ def verify_security(path: Path, *, file: bool = False) -> None:
 
 
 def _mkdir_safe(path: Path, harden: bool) -> None:
-    path.mkdir(parents=True, exist_ok=True)
-    info = path.stat()
+    path.mkdir(mode=0o777 if os.name == "nt" else 0o700, parents=True, exist_ok=True)
+    info = path.lstat()
     if not stat.S_ISDIR(info.st_mode) or is_reparse(info):
         _fail("STORAGE_LAYOUT", f"storage node has the wrong type: {path.name}")
     if harden and os.name == "nt":

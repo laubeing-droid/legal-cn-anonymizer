@@ -120,6 +120,19 @@ if(!worker) {
     assert.ok(history.length===1&&history[0].id===paused&&history[0].state==='paused');
     assert.equal((await request('/download/'+paused)).status,409);
     assert.equal((await request('/forget/'+paused)).status,200);
+    // Removal is reversible. Only the explicit, confirmed purge clears the private snapshot.
+    const hidden=await (await request('/list')).json();
+    assert.equal(hidden.filter((row:{hidden:boolean})=>!row.hidden).length,0);
+    assert.ok(hidden.length===1&&hidden[0].id===paused&&hidden[0].hidden);
+    assert.equal((await request('/retry/'+paused)).status,409);
+    assert.equal((await request('/download/'+paused)).status,409);
+    assert.equal((await request('/unhide/'+paused)).status,200);
+    assert.ok(!(await (await request('/list')).json())[0].hidden);
+    assert.equal((await request('/forget/'+paused)).status,200);
+    assert.equal((await request('/purge/'+paused)).status,409);
+    const purge=await fetch(origin+'/purge/'+paused,{method:'POST',
+      headers:{'x-lca-token':local[1],origin,'x-confirm-removal':paused}});
+    assert.equal(purge.status,200);
     assert.equal((await (await request('/list')).json()).length,0);
    }
    assert.equal((await request('/exit')).status,200);

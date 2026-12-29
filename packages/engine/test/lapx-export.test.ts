@@ -74,12 +74,16 @@ from legal_anonymizer.application.portable_service import import_portable, read_
 from legal_anonymizer.security.dpapi_vault import VaultError
 d = Path(sys.argv[2])
 source = d/'in.lapx'
+import os, stat
+os.umask(0o022)  # common desktop default must not create a readable vault
 try:
     import_portable(d/'vault', source, password='cross-pass')
 except VaultError as exc:
     assert exc.code == 'mapping_vault_unavailable'
 else:
     raise RuntimeError('must not persist a private vault without DPAPI')
+assert stat.S_IMODE((d/'vault').stat().st_mode) == 0o700
+assert stat.S_IMODE((d/'vault'/'compat-demo-0001').stat().st_mode) == 0o700
 assert not list((d/'vault').rglob('private.dpapi'))
 mid, snapshot = read_envelope(source, password='cross-pass')
 write_envelope(snapshot, mid, d/'out.lapx', password='back-pass')
