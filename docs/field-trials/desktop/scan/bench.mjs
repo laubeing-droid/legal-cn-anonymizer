@@ -20,6 +20,20 @@ try{
 
  // Same independent rectangles for both revisions. This measures the
  // review-to-delivery path, not detection accuracy or human labour.
+ if(process.argv.includes('--reopen')){
+  const draft=session.draft();
+  for(const page of draft.pages)page.boxes.reverse();
+  const continued=draft.pages[1].boxes.find(b=>b.category==='custom'&&b.y>220&&b.y<300);
+  continued.decision='keep';
+  session.restoreDraft(draft);
+  const bad=session.snapshot().pages[1];
+  const correct=bad.boxes.find(b=>b.y===continued.y&&b.x===continued.x);
+  if(bad.confirmed||bad.previewed||correct.id===continued.id||!bad.uncoveredIds?.includes(correct.id))
+    throw Error('restored_uncovered_not_located');
+  report('reopened',{priorId:continued.id,now:correct.id,uncovered:bad.uncoveredIds});
+  session.decision({op:'restore',page:1,id:correct.id,revision:bad.revision});
+  if(session.snapshot().pages[1].uncoveredIds.length)throw Error('restored_visibility');
+ }
  const paced=mode==='paced';
  const delay=6000;
  for(let i=0;i<pages.length;i++){

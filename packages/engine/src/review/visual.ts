@@ -405,14 +405,29 @@ export class VisualReviewSession {
  draft():VisualReviewDraft{if(this.#pages.some(page=>page.width===0))throw new Error('visual_page_not_ready');return{schemaVersion:'visual-review-draft-v1',inputSha256:this.inputSha256,format:this.format,pages:this.#pages.map((page,index)=>({page:index,sourcePageSha256:page.digest,width:page.width,height:page.height,revision:page.revision,boxes:page.boxes.map(box=>({...box}))}))};}
  /** A restored decision is not a restored observation or human confirmation. */
  restoreDraft(value:unknown):void{
-  this.#editable();if(this.#pages.some(page=>page.width===0))throw new Error('visual_page_not_ready');const invalid=()=>{throw new Error('visual_draft_invalid');},keys=(object:unknown,allowed:string[])=>{if(!object||typeof object!=='object'||Array.isArray(object)||Object.keys(object).some(key=>!allowed.includes(key)))invalid();};
+  this.#editable();if(this.#pages.some(page=>page.width===0))throw new Error('visual_page_not_ready');const invalid=():never=>{throw new Error('visual_draft_invalid');},keys=(object:unknown,allowed:string[])=>{if(!object||typeof object!=='object'||Array.isArray(object)||Object.keys(object).some(key=>!allowed.includes(key)))invalid();};
   keys(value,['schemaVersion','inputSha256','format','pages']);const draft=value as VisualReviewDraft;if(draft.schemaVersion!=='visual-review-draft-v1'||draft.inputSha256!==this.inputSha256||draft.format!==this.format||!Array.isArray(draft.pages)||draft.pages.length!==this.#pages.length)invalid();
   const ids=new Set<number>(),restored:VisualBox[][]=[];
   for(let i=0;i<this.#pages.length;i++){const saved=draft.pages[i]!,page=this.#pages[i]!;keys(saved,['page','sourcePageSha256','width','height','revision','boxes']);if(saved.page!==i||saved.sourcePageSha256!==page.digest||saved.width!==page.width||saved.height!==page.height||!Number.isSafeInteger(saved.revision)||saved.revision<0||!Array.isArray(saved.boxes))invalid();
    restored.push(saved.boxes.map(box=>{keys(box,['id','kind','category','decision','x','y','width','height','shape']);if(!Number.isSafeInteger(box.id)||box.id<1||ids.has(box.id)||!['ocr','face','seal','signature','barcode','manual'].includes(box.kind)||!['mask','keep'].includes(box.decision)||box.shape!=='rect'||![box.x,box.y,box.width,box.height].every(Number.isFinite)||box.x<0||box.y<0||box.width<=0||box.height<=0||box.x+box.width>page.width||box.y+box.height>page.height||box.category!==undefined&&(typeof box.category!=='string'||!/^[a-z0-9_]{1,80}$/i.test(box.category)))invalid();ids.add(box.id);return{...box};}));
   }
-  this.#preview=undefined;this.#rescans.clear();this.#required.clear();this.#history.clear();this.#nextId=1;
-  for(let i=0;i<this.#pages.length;i++){const page=this.#pages[i]!,boxes=restored[i]!;for(const fresh of page.boxes)if(!boxes.some(old=>old.kind===fresh.kind&&old.category===fresh.category&&old.x===fresh.x&&old.y===fresh.y&&old.width===fresh.width&&old.height===fresh.height))boxes.push({...fresh});page.boxes=boxes.map(box=>({...box,id:this.#nextId++}));page.revision=draft.pages[i]!.revision+1;page.confirmed=null;page.previewed=null;page.originalViewed=false;page.dispositions=[];}
+  this.#preview=undefined;this.#rescans.clear();this.#history.clear();this.#nextId=1;
+  for(let i=0;i<this.#pages.length;i++){
+   const page=this.#pages[i]!,boxes=restored[i]!;
+   // Only the new scan decides what is mandatory. Draft ordering and IDs
+   // may differ, so bind the fresh positions to the reissued IDs.
+   const idsByProposal=new Map<number,number>();
+   for(const fresh of page.boxes){
+    let at=boxes.findIndex(old=>old.kind===fresh.kind&&old.category===fresh.category&&
+      old.x===fresh.x&&old.y===fresh.y&&old.width===fresh.width&&old.height===fresh.height);
+    if(at===-1)at=boxes.push({...fresh})-1;
+    idsByProposal.set(fresh.id,this.#nextId+at);
+   }
+   for(const hit of this.#required.get(i)??[])hit.id=idsByProposal.get(hit.id)??invalid();
+   page.boxes=boxes.map(box=>({...box,id:this.#nextId++}));
+   page.revision=draft.pages[i]!.revision+1;
+   page.confirmed=null;page.previewed=null;page.originalViewed=false;page.dispositions=[];
+  }
  }
  #page(index:number):Page{if(!Number.isInteger(index)||!this.#pages[index])throw new Error('visual_page_invalid');return this.#pages[index]!;}
  #isClosed(){return this.#phase==='closed';}

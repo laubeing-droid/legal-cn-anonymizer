@@ -674,7 +674,10 @@ async function review(args: CliArgs): Promise<void> {
       // resolves only when every page is published — a detection failure
       // closes the panel fail-closed (no transcript chain, no deliverable).
       const detecting=session.detect(engine,{vaultRoot});
-      await session.panelReady();
+      // Observe both promises immediately. On first-page failure the gate
+      // and the full run reject together. The CLI must report only a stable
+      // error code, never a second unhandled rejection and a stack trace.
+      await Promise.race([session.panelReady(),detecting]);
       server=await startVisualReviewServer({studioOrigin,session,vaultRoot,matterId:matter,outPath,...(args.port!==undefined?{port:args.port}:{})});
       process.on('SIGINT',interrupted);process.on('SIGTERM',interrupted);
       if(studioOrigin) process.send!(server.url);
@@ -1393,7 +1396,9 @@ try {
     process.stderr.write(`portable failure: ${error.errorCode}\n`);
     process.exitCode = 1;
   } else {
-    process.stderr.write(`runtime failure: ${publicFailureCode(error)}\n`);
-    process.exitCode = publicFailureCode(error)==="visual_primary_ner_unavailable" ? 5 : 1;
+    const code=publicFailureCode(error);
+    process.stderr.write(`runtime failure: ${code}\n`);
+    process.exitCode = code==="visual_primary_ner_unavailable" ||
+      /^(?:ocr|face|signature|seal)_model_(?:unavailable|mismatch)$/.test(code) ? 5 : 1;
   }
 }

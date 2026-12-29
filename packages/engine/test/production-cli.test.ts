@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, rmSync } from 'node:fs';
+import { cpSync, symlinkSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import JSZip from 'jszip';
@@ -25,6 +25,30 @@ test('production CLI blocks before stdout, target file and ledger creation when 
   const clipboard=run(['clip','--text',material,'--model-dir',missing,'--print'],env);
   assert.equal(clipboard.status,5,clipboard.stderr);assert.equal(clipboard.stdout,'');assert.ok(clipboard.stderr.includes('model_unavailable'));
   assert.equal(readdirSync(dir).some(n=>n.endsWith('.tmp')),false);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test('a broken local OCR installation gives one stable error, no paths, no review or output',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'lca-incomplete-'));
+ try{
+  // Isolate the executable tree. Never move a real model or change its manifest.
+  const root=join(import.meta.dirname,'..');
+  for(const item of ['src','rules','package.json'])cpSync(join(root,item),join(dir,item),{recursive:true});
+  symlinkSync(join(root,'node_modules'),join(dir,'node_modules'),'junction');
+  mkdirSync(join(dir,'models'));
+  cpSync(join(root,'../../models/manifest.json'),join(dir,'models/manifest.json'));
+  const input=join(dir,'private-name.pdf'),out=join(dir,'copy.pdf');
+  const pdf=await PDFDocument.create();
+  pdf.addPage().drawText('Synthetic');
+  writeFileSync(input,await pdf.save());
+  const r=spawnSync(process.execPath,[join(dir,'src/cli/lca.ts'),'review','--in',input,'--out',out,'--matter','closed','--no-transcript'],{
+   cwd:dir,env:{...process.env,LCA_NO_BROWSER:'1',LCA_VAULT_ROOT:join(dir,'vault')},
+   encoding:'utf8',timeout:30000,
+  });
+  assert.equal(r.status,5);
+  assert.equal(r.stdout,'');
+  assert.equal(r.stderr.trim(),'runtime failure: ocr_model_unavailable');
+  assert.equal(existsSync(out),false);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
 
