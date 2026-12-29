@@ -7,6 +7,12 @@ import type { RuleSpan } from "./engine.ts";
 const person = String.raw`(?:(?:[A-Z]\.){1,4}|[A-Z][a-zA-Z'’-]{1,30})(?:[ \t]+(?:[A-Z]\.|[A-Z][a-zA-Z'’-]{1,30})){1,3}`;
 const proper = String.raw`[A-Z][a-zA-Z'’-]{1,30}(?:[ \t]+[A-Z][a-zA-Z'’-]{1,30}){0,4}`;
 const cues: readonly [string, string, RegExp][] = [
+  // Mail display name and address are separate fields.
+  ["name", "person.mailbox", new RegExp(String.raw`(?:^|[\s,;、，；：:“”"「（(])(${person})[”"」]?[ \t]*[<＜][^@\s<>＜＞]+@[^@\s<>＜＞]+[>＞]`, "dgu")],
+  // A labelled contact in 3-4-4 format, including narrow nonbreaking spaces.
+  ["phone", "phone.grouped", /(?:短信(?:接收|通知)?号码?|接收号码?|联系号码?|联系手机|联系方式|电话|手机)[\p{Zs}\t:：为是]*([1１][3-9３-９][\d０-９][\p{Zs}\u200b-]{1,3}[\d０-９]{4}[\p{Zs}\u200b-]{1,3}[\d０-９]{4})(?![\d０-９]|[\p{Zs}]*[元万亿])/dgu],
+  // Continue four-digit groups only within a labelled field.
+  ["bank_account", "bank.grouped", /[账帐][\p{Zs}]{0,3}号(?:码)?[\p{Zs}:：为是]*([\d０-９]{4}(?:(?:[\p{Zs}\u200b-]{1,3}|\r?\n[\p{Zs}]{0,4})[\d０-９]{4}){1,7}(?:[\p{Zs}\u200b-]{1,3}[\d０-９]{1,3})?)(?=$|[，。；、,;）)\r\n\t]|[\p{Zs}]+(?![\p{Zs}\d０-９元万亿年月日]))/dgu],
   // Explicit contract fields and hand-off verbs. Keep the role, case
   // narrative and following financial/date facts outside the candidate.
   ["name", "person.signature", /(?:签名|署名|签字|落款|姓名)(?:均|都)?(?:为|是|写作|[:：])[ \t]*[“「"]([\p{Script=Han}]{2,4})[”」"]/dgu],
@@ -44,6 +50,10 @@ export function contextualCandidates(text: string, canon: Canon): RuleSpan[] {
     for (const match of text.matchAll(re)) {
       const [start, end] = match.indices![1]!;
       const value = text.slice(start, end);
+      if (id === "bank.grouped") {
+        const digits = value.replace(/[^\d０-９]/gu, "").length;
+        if (digits < 9 || digits > 32 || value.indexOf("\n") !== value.lastIndexOf("\n")) continue;
+      }
       if (id === "org.short" && /^(?:人工|智能|信息|电子|办公|机械|相关|二手|其他|合同|采购|买卖|普通|原告|被告|公司|上述|该公司|境内|境外|对外|国际|通用|医疗|专用)/.test(value)) continue;
       if (id === "person.informal" && /^(?:老人|老师|老公|老婆|小孩|小区|小姐|阿姨)$/.test(value)) continue;
       if (type === "name" && /(?:公司|银行|律师|代理人|法院|不详|未知|待定|无姓名|负责人|当事人|某单位|自然人|有限公司|其他|签字|盖章|见附件|本人|同上|未填写|申请人|被告|原告|\b(?:Court|Law|Agreement|Contract|Company|Office|New|Order|Notice|United|Plaintiff|Defendant|Section|The|This|Party|Parties|Government|Judgment|State|Date)\b)/.test(value)) continue;
