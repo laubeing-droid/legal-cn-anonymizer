@@ -667,12 +667,14 @@ export function createEngine(options: EngineOptions = {}): Engine {
 
   const runNer = async (
     text: string,
-    regions?: DetectTextOptions["regions"],
+    regions: DetectTextOptions["regions"],
+    reuseBatches: boolean,
   ): Promise<{ spans: NerSpan[]; receipt: NerReceipt; meta?: InferMeta }> => {
     if (nerClient === null) {
       return { spans: [], receipt: { available: false, reason: "disabled" } };
     }
     const result = await nerClient.infer(text, {
+      reuseBatches,
       ...(nerSeams !== undefined ? { seams: nerSeams } : {}),
       ...(regions !== undefined ? { regions } : {}),
       ...(nerOptions.secondPass !== undefined
@@ -703,10 +705,15 @@ export function createEngine(options: EngineOptions = {}): Engine {
   // pass: the review loop propagates writings of length >= 2 (with keep
   // conflicts surfaced to the human), the non-review scrub path only length
   // >= 3 and never generates keep conflicts it cannot adjudicate.
-  const detect = async (text: string, propagation?: PropagateWritingsOptions, regions?: DetectTextOptions["regions"]): Promise<DetectResult> => {
+  const detect = async (
+    text: string,
+    propagation?: PropagateWritingsOptions,
+    regions?: DetectTextOptions["regions"],
+    ledger = sharedLedger,
+  ): Promise<DetectResult> => {
     // Ticket F3: the engine scan emits GB11643 checksum mismatches as named
     // keep-track candidates — never silently rejected, the review loop decides.
-    const ner = await runNer(text, regions);
+    const ner = await runNer(text, regions, !!sharedLedger && sharedLedger === ledger);
     let ruleSpans = runRules(text, rules, { retainOverlaps: true, checksumCandidates: true, personSpans: ner.spans.filter(span => span.type === "PER"), organizationSpans: ner.spans.filter(span => span.type === "ORG") });
     if (customRules !== undefined) {
       // Ticket 23: custom regex rules and blacklist literals join the
@@ -825,7 +832,7 @@ export function createEngine(options: EngineOptions = {}): Engine {
         // contract (先遮再发，不给代号): they take the action a defaultMasked
         // span would take, never a code. actionForDetection is unchanged.
         const detection = await detect(text, { minWritingLength: 3, keepConflicts: false },
-          options?.cell && text.length ? [{start: 0, end: text.length}] : undefined);
+          options?.cell && text.length ? [{start: 0, end: text.length}] : undefined, ledger);
         inputs = detection.spans.map((span) => ({
           start: span.start,
           end: span.end,

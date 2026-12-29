@@ -40,6 +40,7 @@ export type WorkerRequest =
       text: string;
       seams?: number[];
       secondPass?: boolean;
+      reuseBatches?: boolean;
       regions?: { start: number; end: number }[];
       modelDir?: string;
       vaultRoot?: string;
@@ -71,6 +72,7 @@ export type WorkerResponse =
         modelSha256?: string;
         pass1: { segments: number; batches: number; spans: number; inferMs: number };
         pass2: { windows: number; batches: number; spans: number; inferMs: number } | null;
+        reusedBatches?: number;
         purityRejected: number;
         continuationMerged: number;
         totalMs: number;
@@ -148,6 +150,7 @@ port.on("message", (request: WorkerRequest) => {
       const options: NerPipelineOptions = {
         seams: request.seams,
         secondPass: request.secondPass,
+        reuseBatches: request.reuseBatches,
         ...(request.regions !== undefined ? { regions: request.regions } : {}),
       };
       const result = await runNerPipeline(request.text, ctx, options);

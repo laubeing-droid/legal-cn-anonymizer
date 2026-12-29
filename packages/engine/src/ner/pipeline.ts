@@ -11,6 +11,7 @@
 // The pipeline returns document-offset spans for exactly the three model
 // classes PER/ORG/address — no class expansion (field-universe boundary).
 
+import { createHash } from "node:crypto";
 import type { InferenceSession } from "onnxruntime-node";
 import {
   classifyBatch,
@@ -47,6 +48,8 @@ export interface NerContext {
 }
 
 export interface NerPipelineOptions {
+  /** An engine bound to one live matter may reuse verified session results. */
+  reuseBatches?: boolean;
   /** Inference batch size (absorbed batch-16 mechanism). Default 16. */
   batch?: number;
   /** Page seam offsets for 跨页缝合. */
@@ -63,6 +66,7 @@ export interface NerPipelineMeta {
   modelSha256?: string;
   pass1: { segments: number; batches: number; spans: number; inferMs: number };
   pass2: { windows: number; batches: number; spans: number; inferMs: number } | null;
+  reusedBatches?: number;
   purityRejected: number;
   continuationMerged: number;
   totalMs: number;
@@ -75,7 +79,7 @@ export interface NerPipelineResult {
 
 interface PassOutcome {
   spans: NerSpan[];
-  units: number;
+  reused: number;
   batches: number;
   inferMs: number;
 }
@@ -119,6 +123,7 @@ async function runPass(
   ctx: NerContext,
   batchSize: number,
   memo: Map<string, OffsetSpan[]>,
+  prior?: Map<string, OffsetSpan[][]>,
 ): Promise<PassOutcome> {
   const padId = ctx.tokenizer.vocab.get("[PAD]") ?? 0;
   const spans: NerSpan[] = [];
@@ -160,30 +165,38 @@ async function runPass(
   rows.sort((a, b) => a.encoded.inputIds.length - b.encoded.inputIds.length);
 
   let batches = 0;
-  let inferMs = 0;
+  let inferMs = 0, reused = 0;
   for (let i = 0; i < rows.length; i += batchSize) {
     const batchRows = rows.slice(i, i + batchSize);
-    const result = await classifyBatch(
-      ctx.session,
-      batchRows.map((r) => r.encoded),
-      padId,
-      ctx.id2label,
-    );
-    batches += 1;
-    inferMs += result.runMs;
-    for (let b = 0; b < batchRows.length; b += 1) {
-      const row = batchRows[b]!;
-      const rel = decodeOffsetSpans(
-        row.encoded.tokens,
-        result.labels[b]!,
-        row.encoded.pieceOffsets,
+    // Int8 quantization can depend on batch composition, including padding.
+    // Never substitute an isolated row from a different inference geometry.
+    const key = prior && createHash("sha256").update(JSON.stringify(batchRows.map(row => row.text))).digest("hex");
+    let decoded = key && prior ? prior.get(key) : undefined;
+    if (decoded) {
+      reused++;
+    } else {
+      const result = await classifyBatch(ctx.session, batchRows.map(r => r.encoded), padId, ctx.id2label);
+      batches++;
+      inferMs += result.runMs;
+      decoded = batchRows.map((row,b) => decodeOffsetSpans(
+        row.encoded.tokens, result.labels[b]!, row.encoded.pieceOffsets,
         { margins: result.margins[b], entropies: result.entropies[b] },
-      );
+      ));
+    }
+    // Store positions and scores only, never tokens, user text or decisions.
+    if (prior && key && decoded.reduce((sum,row) => sum + row.length,0) <= 256) {
+      prior.delete(key);
+      if (prior.size >= 64) prior.delete(prior.keys().next().value!);
+      prior.set(key, decoded);
+    }
+    for (let b = 0; b < batchRows.length; b++) {
+      const row = batchRows[b]!;
+      const rel = decoded[b]!;
       memo.set(row.text, rel);
       for (const segStart of row.segStarts) emitRelative(spans, rel, segStart);
     }
   }
-  return { spans, units: rows.length, batches, inferMs };
+  return { spans, reused, batches, inferMs };
 }
 
 /** 票40: cut every segment at the region edges and drop the pieces outside
@@ -229,6 +242,11 @@ function clipSegmentsToRegions(
   return out;
 }
 
+// A worker owns exactly one verified model context and a fixed tokenizer.
+// Its bounded, memory-only memo dies with that context. One-off calls never
+// populate or consult it.
+const sessionBatches = new WeakMap<NerContext, Map<string, OffsetSpan[][]>>();
+
 export async function runNerPipeline(
   text: string,
   ctx: NerContext,
@@ -241,6 +259,11 @@ export async function runNerPipeline(
 
   // Per-call inference memo shared by both passes (dies with this call).
   const memo = new Map<string, OffsetSpan[]>();
+  let prior: Map<string, OffsetSpan[][]> | undefined;
+  if (options.reuseBatches) {
+    prior = sessionBatches.get(ctx);
+    if (!prior) sessionBatches.set(ctx, prior = new Map());
+  }
 
   // Pass 1 — 句切分（。！？；+换行）+ 512 超长前向切点回退.
   // 票40: with regions, a segment is cut at the physical field edges — a
@@ -251,7 +274,7 @@ export async function runNerPipeline(
     splitOverlong(segment, BUDGET_TOKENS, countTokens),
   );
   const segments = regions === undefined ? split : clipSegmentsToRegions(text, split, regions);
-  const pass1 = await runPass(segments, ctx, batchSize, memo);
+  const pass1 = await runPass(segments, ctx, batchSize, memo, prior);
 
   // Pass 2 — 边界邻域回扫 (A11): include the actual cuts created by packing
   // and hard-splitting overlong sentences, plus sentence boundaries and seams.
@@ -279,7 +302,7 @@ export async function runNerPipeline(
       regions,
     );
     windowCount = windows.length;
-    pass2 = await runPass(windows, ctx, batchSize, memo);
+    pass2 = await runPass(windows, ctx, batchSize, memo, prior);
   }
 
   // Union both passes, keep the longest non-overlapping set.
@@ -316,6 +339,7 @@ export async function runNerPipeline(
           inferMs: Math.round(pass2.inferMs * 1000) / 1000,
         }
       : null,
+    ...(prior ? { reusedBatches: pass1.reused + (pass2?.reused ?? 0) } : {}),
     purityRejected: stitched.spans.length - pure.length,
     continuationMerged: stitched.mergedCount,
     totalMs: Math.round((performance.now() - t0) * 1000) / 1000,

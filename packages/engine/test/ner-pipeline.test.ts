@@ -623,3 +623,33 @@ test("ner inference: decodeOffsetSpans reconstructs exact ranges", () => {
     ],
   );
 });
+
+test("repeated matter uses only unchanged NER batches and never reuses review decisions", async () => {
+  const ledger = new CodeLedger("cache-test");
+  const engine = createEngine({ ledger });
+  const text = "原告张三与被告李四签订合同，联系电话13812345678。";
+  try {
+    const first = await engine.scrubText(text);
+    assert.ok(first.receipt.nerMeta!.pass1.batches > 0);
+    const before = structuredClone(first.receipt.spans);
+    first.receipt.spans.length = 0;
+    const again = await engine.scrubText(text);
+    assert.deepEqual(again.receipt.spans, before);
+    assert.equal(again.text, first.text);
+    assert.equal(again.receipt.nerMeta!.pass1.batches, 0);
+    assert.ok(again.receipt.nerMeta!.reusedBatches! > 0);
+    assert.equal(assessDelivery(again.receipt).status, "review_required");
+    const edit = await engine.scrubText(text.replace("李四", "王五"));
+    assert.ok(edit.receipt.nerMeta!.pass1.batches > 0);
+    assert.ok(!edit.text.includes("王五"));
+    const outside = await engine.scrubText(text, { ledger: new CodeLedger("other") });
+    assert.ok(outside.receipt.nerMeta!.pass1.batches > 0);
+    assert.equal(outside.receipt.nerMeta!.reusedBatches, undefined);
+  } finally { await engine.dispose(); }
+  const restart = createEngine({ ledger });
+  try {
+    const first = await restart.scrubText(text);
+    assert.ok(first.receipt.nerMeta!.pass1.batches > 0);
+    assert.equal(first.receipt.nerMeta!.reusedBatches, 0);
+  } finally { await restart.dispose(); }
+});

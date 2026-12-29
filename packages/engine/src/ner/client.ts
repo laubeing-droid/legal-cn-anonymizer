@@ -33,6 +33,7 @@ export interface InferMeta {
   modelSha256?: string;
   pass1: { segments: number; batches: number; spans: number; inferMs: number };
   pass2: { windows: number; batches: number; spans: number; inferMs: number } | null;
+  reusedBatches?: number;
   purityRejected: number;
   continuationMerged: number;
   totalMs: number;
@@ -143,12 +144,14 @@ export class NerWorkerClient {
     options: {
       seams?: readonly number[];
       secondPass?: boolean;
+      reuseBatches?: boolean;
       regions?: readonly { start: number; end: number }[];
     } = {},
   ): Promise<InferResult> {
     const response = await this.call({
       type: "infer",
       text,
+      ...(options.reuseBatches ? { reuseBatches: true } : {}),
       ...(options.seams !== undefined ? { seams: [...options.seams] } : {}),
       ...(options.secondPass !== undefined ? { secondPass: options.secondPass } : {}),
       ...(options.regions !== undefined
