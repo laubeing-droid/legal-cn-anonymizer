@@ -322,7 +322,7 @@ interface FormulaPlan {
 
 interface EditStats {
   hyperlinksRemoved:number;
-  hiddenChecks: { kind: 'property'|'header'|'note'|'link'; field:string; sheetIndex:number; address:string; expected:string }[];
+  hiddenChecks: { kind: 'property'|'header'|'note'|'link'|'validation'; field:string; sheetIndex:number; address:string; expected:string }[];
   headerColumns: TableHeaderColumnReceipt[];
   headerHits: number;
   changesApplied: number;
@@ -511,6 +511,22 @@ async function editViaExcelModel(
     stats.changesApplied+=result.changes.length;
     return spliceChanges(value,result.changes);
   };
+  // An Excel string escapes embedded quotes by doubling them. The cell
+  // formula and the dropdown formula use the same literal syntax.
+  const formulaText = async (formula:string, locator:string) => {
+    let cursor=0, out="";
+    for (const literal of formula.matchAll(/"((?:[^"]|"")*)"/g)) {
+      const body=literal[1]!.replace(/""/g,'"');
+      if (!body) continue;
+      const edits=stats.changesApplied;
+      const changed=await hidden(body,`${locator} 公式常量 ${literal.index+1}`);
+      if (changed===body) continue;
+      stats.formulaLiteralsEdited+=stats.changesApplied-edits;
+      out+=formula.slice(cursor,literal.index+1)+changed.replace(/"/g,'""');
+      cursor=literal.index+literal[0].length-1;
+    }
+    return out+formula.slice(cursor);
+  };
   for(const field of ['creator','lastModifiedBy','title','subject','description','keywords','category','company','manager'] as const) {
     const original=wb[field];
     if(typeof original==='string' && original.length) {
@@ -526,6 +542,31 @@ async function editViaExcelModel(
       if(typeof value==='string' && value.length) {
         const expected=await hidden(value,`工作表 ${sheetIndex+1} ${field}`); ws.headerFooter[field]=expected;
         stats.hiddenChecks.push({kind:'header',field,sheetIndex,address:'',expected});
+      }
+    }
+    // Excel stores prompts and dropdowns separately from cells. Empty
+    // cells with a validation do not appear in eachRow. ExcelJS shares
+    // the same object over ranges, so edit each rule once.
+    const validations=(ws as ExcelJS.Worksheet & {
+      dataValidations:{model:Record<string,ExcelJS.DataValidation>}
+    }).dataValidations.model;
+    const seen=new Set<ExcelJS.DataValidation>();
+    for (const [address,rule] of Object.entries(validations)) {
+      if (!rule || seen.has(rule)) continue;
+      seen.add(rule);
+      const locator=`工作表 ${sheetIndex+1}!${address} 数据验证`;
+      for (const field of ['prompt','promptTitle','error','errorTitle'] as const) {
+        const value=rule[field];
+        if (!value) continue;
+        const expected=await hidden(value,locator);
+        rule[field]=expected;
+        stats.hiddenChecks.push({kind:'validation',field,sheetIndex,address,expected});
+      }
+      for (const [i,value] of (rule.formulae??[]).entries()) {
+        if (typeof value!=='string'||!value.includes('"')) continue;
+        const expected=await formulaText(value,locator);
+        rule.formulae[i]=expected;
+        stats.hiddenChecks.push({kind:'validation',field:String(i),sheetIndex,address,expected});
       }
     }
     const cells=new Set(noteCells.get(ws));
@@ -579,33 +620,7 @@ async function editViaExcelModel(
       formulas.push(fplan);
 
       if (!isShared && formula !== undefined) {
-        // String literals inside the formula: sanitize their contents.
-        const literals: Array<{ body: string; literalStart: number }> = [];
-        const re = /"((?:[^"\\]|\\.)*)"/g;
-        for (let m = re.exec(formula); m !== null; m = re.exec(formula)) {
-          literals.push({ body: m[1] ?? "", literalStart: m.index + 1 });
-        }
-        let out = "";
-        let cursor = 0;
-        for (const literal of literals) {
-          const literalChanges = await scrubCell(literal.body, `${locator} 公式常量 ${literal.literalStart}`);
-          if (literalChanges.changes.length === 0) continue;
-          out += formula.slice(cursor, literal.literalStart);
-          let local = 0;
-          for (const change of literalChanges.changes) {
-            const start = change.start;
-            const end = change.end;
-            if (start < local || end < start || end > literal.body.length) continue;
-            out += literal.body.slice(local, start) + change.replacement;
-            local = end;
-            stats.changesApplied += 1;
-            stats.formulaLiteralsEdited += 1;
-            stats.surfaces.push(literal.body.slice(change.start, change.end));
-          }
-          out += literal.body.slice(local);
-          cursor = literal.literalStart + literal.body.length;
-        }
-        out += formula.slice(cursor);
+        const out=await formulaText(formula,locator);
         if (out !== formula) {
           fplan.expectedFormula = out;
           cell.value = { formula: out, result: (value as FormulaValue).result } as CellValue;
@@ -846,6 +861,10 @@ async function verifyExcelModelOutput(
     let actual:unknown;
     if(record.kind==='property') actual=wbOut[record.field as keyof ExcelJS.Workbook];
     else if(record.kind==='header') actual=ws?.headerFooter?.[record.field as keyof ExcelJS.HeaderFooter];
+    else if(record.kind==='validation') {
+      const rule=cell?.dataValidation;
+      actual=/^\d+$/.test(record.field) ? rule?.formulae?.[Number(record.field)] : rule?.[record.field as keyof ExcelJS.DataValidation];
+    }
     else if(record.kind==='note') {
       const comments=await readXlsxPart(zipOut,'comment/comments',`xl/comments${ws!.id}.xml`);
       const note=comments.comments.find((comment:{ref:string})=>comment.ref===record.address)?.note;

@@ -227,7 +227,7 @@ export interface WritebackSpan {
 // options seam ({ledger}), the receipt carries the mode, and the result
 // carries the ledger used (header-hit rendering needs both).
 interface SpanSource {
-  scrubText(text: string, options?: { ledger?: CodeLedger }): Promise<{
+  scrubText(text: string, options?: { ledger?: CodeLedger; locator?: string }): Promise<{
     text: string;
     receipt: { spans: WritebackSpan[]; mode: Mode };
     ledger: CodeLedger;
@@ -467,7 +467,7 @@ export function cleanDocumentXml(
         const close = raw.indexOf("</w:del>", tagEnd + 1);
         if (close === -1) throw new Error("docx_clean_unclosed_del");
         const block = raw.slice(i, close + 8);
-        if (block.includes("<w:delText")) {
+        if (block.includes("<w:delText") || block.includes("<w:delInstrText")) {
           out += raw.slice(cursor, i);
           cursor = close + 8;
           removedDelTextBlocks += 1;
@@ -941,6 +941,10 @@ async function repackDocx(
   additionalWatermarksRemoved: number;
 }> {
   const zip = await JSZip.loadAsync(input);
+  // Central-directory annotations are independent of package XML and the
+  // document properties. A reader can inspect both even without opening Word.
+  (zip as JSZip & { comment?: string }).comment = "";
+  for (const entry of Object.values(zip.files)) entry.comment = "";
   const documentEntry = zip.file("word/document.xml");
   if (documentEntry === null) throw new Error("docx_missing_document_xml");
   zip.file("word/document.xml", docXml);
@@ -963,6 +967,7 @@ async function repackDocx(
       if (!removals.removeComments && part !== "word/people.xml") continue;
       if (zip.file(part) !== null) {
         zip.remove(part);
+        zip.remove("word/_rels/" + part.slice(5) + ".rels");
         removedCommentParts += 1;
       }
     }
@@ -1021,15 +1026,33 @@ async function repackDocx(
       revisionAuthorsMasked += 1;
     }
     const replacements: {start:number;end:number;replacement:string}[] = [];
-    for (const shape of xml.matchAll(/<(?:[\w.-]+:)?textpath\b[^>]*>/g)) {
-      const attr = /\bstring\s*=\s*(["'])([\s\S]*?)\1/.exec(shape[0]);
-      if (!attr) continue;
-      const value = attr[2]!.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&apos;/g, "'");
-      const scrub = await removals.engine.scrubText(value, { ledger: removals.ledger });
-      watermarkTargetsScanned += 1;
-      if (value !== scrub.text) watermarkTargetsChanged += 1;
-      const start = shape.index! + attr.index + attr[0].indexOf(attr[1]!) + 1;
-      replacements.push({start,end:start+attr[2]!.length,replacement:escapeXml(scrub.text)});
+    // XML attributes can carry real content, including the source path of
+    // a drawing, a field value, or text used by screen readers. Feed each
+    // value through the same location-aware review as visible paragraphs.
+    const fields: Record<string, readonly string[]> = {
+      textpath: ["string"], docPr: ["name", "descr", "title"], cNvPr: ["name", "descr", "title"],
+      fldSimple: ["w:instr"], hyperlink: ["w:tooltip"], docVar: ["w:name", "w:val"],
+      alias: ["w:val"], tag: ["w:val"],
+    };
+    for (const shape of xml.matchAll(/<(?:[\w.-]+:)?(docPr|cNvPr|fldSimple|hyperlink|docVar|alias|tag|textpath)(?=[\s/>])/g)) {
+      const end = findTagEnd(xml, shape.index);
+      if (end < 0) throw Error("docx_xml_tag_unclosed");
+      const element = shape[1]!;
+      const tag = xml.slice(shape.index, end+1);
+      for (const attr of tag.matchAll(/\s([\w:.-]+)\s*=\s*(["'])([\s\S]*?)\2/g)) {
+        if (!attr[3] || !fields[element]!.includes(attr[1]!)) continue;
+        const value = decodeXmlAttribute(attr[3]);
+        const locator = element==="textpath" ? "水印" : element==="docPr" || element==="cNvPr" ? "图形说明" : "字段及说明";
+        const scrub = await removals.engine.scrubText(value, { ledger: removals.ledger, locator });
+        const changed = value !== scrub.text;
+        if (element==="textpath") {
+          watermarkTargetsScanned++;
+          if (changed) watermarkTargetsChanged++;
+        }
+        if (!changed) continue;
+        const start = shape.index + attr.index + attr[0].indexOf(attr[2]!) + 1;
+        replacements.push({start,end:start+attr[3].length,replacement:escapeXmlAttribute(scrub.text)});
+      }
     }
     for (const replacement of replacements.reverse()) xml = xml.slice(0,replacement.start) + replacement.replacement + xml.slice(replacement.end);
     zip.file(name, xml);
@@ -1193,8 +1216,8 @@ export function normalizeXmlNames(raw: string, namespace=WORD_NAMESPACE, prefix=
   for (let start = raw.indexOf("<"); start >= 0; start = raw.indexOf("<", cursor)) {
     output += raw.slice(cursor, start);
     let end: number;
-    if (raw.startsWith("<!--", start)) { end = raw.indexOf("-->", start + 4); if (end < 0) throw new Error("docx_xml_comment_unclosed"); end += 2; }
-    else if (raw.startsWith("<![CDATA[", start)) { end = raw.indexOf("]]>", start + 9); if (end < 0) throw new Error("docx_xml_cdata_unclosed"); end += 2; }
+    if (raw.startsWith("<!--", start)) { end = raw.indexOf("-->", start + 4); if (end < 0) throw new Error("docx_xml_comment_unclosed"); cursor = end + 3; continue; }
+    else if (raw.startsWith("<![CDATA[", start)) { end = raw.indexOf("]]>", start + 9); if (end < 0) throw new Error("docx_xml_cdata_unclosed"); output += escapeXml(raw.slice(start + 9, end)); cursor = end + 3; continue; }
     else end = findTagEnd(raw, start);
     if (end < 0) throw new Error("docx_xml_tag_unclosed");
     let tag = raw.slice(start, end + 1);
