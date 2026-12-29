@@ -1,6 +1,6 @@
 # S0–S12 construction status
 
-本轮仅交付 Windows x64 内部候选 d37ee073，已保留旧网页及 Linux 发行物。[安装、原生窗口、签署下载、重开、卸载、MCP、DSH](https://github.com/laubeing-droid/legal-cn-anonymizer/actions/runs/52573528358)在 Windows 托管机通过。带业主草稿的云端 Linux 完整回归 717/717，托管两端仍各缺该文件两项。交付的交叉编译包已独立解出比对，仍需实体低配机验收。早期失败、实际副本、各票的限制和宿主接驳范围见[本轮记录](../field-trials/desktop/README.md)。
+本轮仅交付 Windows x64 内部候选 d37ee073，已保留旧网页及 Linux 发行物。[安装、原生窗口、签署下载、重开、卸载、MCP、DSH](https://github.com/laubeing-droid/legal-cn-anonymizer/actions/runs/52573528358)在 Windows 托管机通过。带业主草稿的云端 Linux 完整回归 717/717，托管两端仍各缺该文件两项。交付的交叉编译包已独立解出比对，[交付引擎两核同机对照](../field-trials/desktop/evidence/paired-final.json)有快有慢，仍需实体低配机验收。早期失败、实际副本、各票的限制和宿主接驳范围见[本轮记录](../field-trials/desktop/README.md)。
 
 [前次候选 ff0badd3](../field-trials/followup/README.md) · 新规则云端 Linux 完整回归 713/713。托管两端产品通过，托管回归各缺私有草稿两项。仅供内部人工复核，完整 Juscite、真实低配电脑和连续音视频未验。
 

@@ -651,5 +651,99 @@
     ],
     "status": "completed",
     "url": "https://github.com/laubeing-droid/legal-cn-anonymizer/actions/runs/52573528849"
+  },
+  "52575219592": {
+    "conclusion": "success",
+    "headSha": "5629afa9d86348e0bcfe49c4749b219fbcf2fc8e",
+    "jobs": [
+      {
+        "conclusion": "success",
+        "databaseId": 162677522388,
+        "name": "product (windows-latest, win32-x64)",
+        "status": "completed",
+        "steps": [
+          {
+            "conclusion": "success",
+            "name": "Run npm ci --ignore-scripts --include=optional --no-audit --no-fund"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run npm run build"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run node tools/build-dsh-bundle.ts"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run git diff --exit-code -- ../../dsh-bundle"
+          },
+          {
+            "conclusion": "success",
+            "name": "Use a short native build root"
+          },
+          {
+            "conclusion": "success",
+            "name": "Package locked runtime and model assets"
+          },
+          {
+            "conclusion": "success",
+            "name": "Extract and test offline inference, PDF and MCP"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run Windows launcher without system Node"
+          },
+          {
+            "conclusion": "success",
+            "name": "Sign, download and restore using Windows portable in Chrome"
+          },
+          {
+            "conclusion": "success",
+            "name": "Mount DSH plugin and exercise signed review in Chrome"
+          },
+          {
+            "conclusion": "success",
+            "name": "Compile WebView2 desktop host"
+          },
+          {
+            "conclusion": "success",
+            "name": "Build Windows installer"
+          },
+          {
+            "conclusion": "success",
+            "name": "Install, open the native window, upgrade, remove and check retention"
+          },
+          {
+            "conclusion": "success",
+            "name": "Keep the two synthetic WebView2 screenshots only"
+          },
+          {
+            "conclusion": "success",
+            "name": "Exercise the home measurement kit"
+          },
+          {
+            "conclusion": "success",
+            "name": "Test Windows clipboard on a separate window station"
+          }
+        ],
+        "diagnostics": [
+          {
+            "message": "新版 PDF　通过。可开始核对 21547 毫秒，签署写出累计 25878 毫秒，CPU 10968 毫秒，峰值 1077 MiB。 line=0",
+            "title": "Machine pdf"
+          },
+          {
+            "message": "新版 DOCX　通过。可开始核对 23169 毫秒，签署写出累计 23453 毫秒，CPU 8936 毫秒，峰值 333 MiB。 line=0",
+            "title": "Machine docx"
+          },
+          {
+            "message": "新版 TXT　通过。可开始核对 21888 毫秒，签署写出累计 22124 毫秒，CPU 7608 毫秒，峰值 316 MiB。 line=0",
+            "title": "Machine txt"
+          }
+        ]
+      }
+    ],
+    "status": "completed",
+    "url": "https://github.com/laubeing-droid/legal-cn-anonymizer/actions/runs/52575219592"
   }
 }

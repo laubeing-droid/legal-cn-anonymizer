@@ -1,0 +1,215 @@
+{
+  "order": [
+    "candidate",
+    "baseline"
+  ],
+  "selection": "only txt from machine/check.mjs",
+  "additionalRuns": [
+    {
+      "platform": "linux",
+      "arch": "x64",
+      "logicalCPUs": 2,
+      "memoryMiB": 34088,
+      "runs": [
+        {
+          "label": "新版",
+          "rows": [
+            {
+              "kind": "txt",
+              "inputHash": "167eff73abb8a971ccc863523b95fc9c361a8bf1d58652add59d65aefc0827ad",
+              "passed": true,
+              "stage": "重新启动并还原",
+              "firstReviewMs": 12574,
+              "allReadyMs": 12574,
+              "editMs": 69,
+              "confirmations": 11,
+              "spans": 121,
+              "reviewMs": 158,
+              "signAndExportMs": 108,
+              "signedMs": 12910,
+              "process": {
+                "cpuMs": 12999,
+                "peakMiB": 425,
+                "node": "v26.15.1"
+              },
+              "outputBytes": 5424,
+              "outputHash": "128b72f395f0f150f3c54a902fd239bb250b1f8be019a35ffeb8b7e20e9818e0",
+              "readbackMs": 1,
+              "restoreProcess": {
+                "cpuMs": 208,
+                "peakMiB": 75,
+                "node": "v26.15.1"
+              },
+              "restoreMs": 203,
+              "totalMs": 16214,
+              "sourceIntact": true
+            }
+          ],
+          "studio": {
+            "readyMs": 423,
+            "empty": true,
+            "process": {
+              "cpuMs": 397,
+              "peakMiB": 75,
+              "node": "v26.15.1"
+            }
+          },
+          "cliHash": "b2f086fb3e08a9f138d80ceb8803fc4b5e4d628ff75b1b85e2c94d37949d13b3",
+          "modelHash": "22182b3d3b7230ddd0a52eb4762a091466ca0493caa6e4547b465d43fde0546f"
+        },
+        {
+          "label": "旧版",
+          "rows": [
+            {
+              "kind": "txt",
+              "inputHash": "167eff73abb8a971ccc863523b95fc9c361a8bf1d58652add59d65aefc0827ad",
+              "passed": true,
+              "stage": "重新启动并还原",
+              "firstReviewMs": 11547,
+              "allReadyMs": 11547,
+              "editMs": 37,
+              "confirmations": 11,
+              "spans": 121,
+              "reviewMs": 87,
+              "signAndExportMs": 45,
+              "signedMs": 11716,
+              "process": {
+                "cpuMs": 12075,
+                "peakMiB": 419,
+                "node": "v26.15.1"
+              },
+              "outputBytes": 5424,
+              "outputHash": "128b72f395f0f150f3c54a902fd239bb250b1f8be019a35ffeb8b7e20e9818e0",
+              "readbackMs": 10,
+              "restoreProcess": {
+                "cpuMs": 635,
+                "peakMiB": 75,
+                "node": "v26.15.1"
+              },
+              "restoreMs": 626,
+              "totalMs": 15903,
+              "sourceIntact": true
+            }
+          ],
+          "revision": "ff0badd3790d3b225f65132107358cf317c5b8ac",
+          "studio": {
+            "readyMs": 151,
+            "empty": true,
+            "process": {
+              "cpuMs": 205,
+              "peakMiB": 75,
+              "node": "v26.15.1"
+            }
+          },
+          "cliHash": "b2f086fb3e08a9f138d80ceb8803fc4b5e4d628ff75b1b85e2c94d37949d13b3",
+          "modelHash": "22182b3d3b7230ddd0a52eb4762a091466ca0493caa6e4547b465d43fde0546f"
+        }
+      ],
+      "failures": 0,
+      "passed": 4
+    },
+    {
+      "platform": "linux",
+      "arch": "x64",
+      "logicalCPUs": 2,
+      "memoryMiB": 34088,
+      "runs": [
+        {
+          "label": "新版",
+          "rows": [
+            {
+              "kind": "txt",
+              "inputHash": "167eff73abb8a971ccc863523b95fc9c361a8bf1d58652add59d65aefc0827ad",
+              "passed": true,
+              "stage": "重新启动并还原",
+              "firstReviewMs": 11152,
+              "allReadyMs": 11152,
+              "editMs": 38,
+              "confirmations": 11,
+              "spans": 121,
+              "reviewMs": 455,
+              "signAndExportMs": 107,
+              "signedMs": 11756,
+              "process": {
+                "cpuMs": 11696,
+                "peakMiB": 424,
+                "node": "v26.15.1"
+              },
+              "outputBytes": 5424,
+              "outputHash": "128b72f395f0f150f3c54a902fd239bb250b1f8be019a35ffeb8b7e20e9818e0",
+              "readbackMs": 4,
+              "restoreProcess": {
+                "cpuMs": 535,
+                "peakMiB": 75,
+                "node": "v26.15.1"
+              },
+              "restoreMs": 479,
+              "totalMs": 15396,
+              "sourceIntact": true
+            }
+          ],
+          "studio": {
+            "readyMs": 262,
+            "empty": true,
+            "process": {
+              "cpuMs": 261,
+              "peakMiB": 76,
+              "node": "v26.15.1"
+            }
+          },
+          "cliHash": "b2f086fb3e08a9f138d80ceb8803fc4b5e4d628ff75b1b85e2c94d37949d13b3",
+          "modelHash": "22182b3d3b7230ddd0a52eb4762a091466ca0493caa6e4547b465d43fde0546f"
+        },
+        {
+          "label": "旧版",
+          "rows": [
+            {
+              "kind": "txt",
+              "inputHash": "167eff73abb8a971ccc863523b95fc9c361a8bf1d58652add59d65aefc0827ad",
+              "passed": true,
+              "stage": "重新启动并还原",
+              "firstReviewMs": 12263,
+              "allReadyMs": 12263,
+              "editMs": 43,
+              "confirmations": 11,
+              "spans": 121,
+              "reviewMs": 121,
+              "signAndExportMs": 56,
+              "signedMs": 12484,
+              "process": {
+                "cpuMs": 12633,
+                "peakMiB": 412,
+                "node": "v26.15.1"
+              },
+              "outputBytes": 5424,
+              "outputHash": "128b72f395f0f150f3c54a902fd239bb250b1f8be019a35ffeb8b7e20e9818e0",
+              "readbackMs": 6,
+              "restoreProcess": {
+                "cpuMs": 1068,
+                "peakMiB": 75,
+                "node": "v26.15.1"
+              },
+              "restoreMs": 1032,
+              "totalMs": 16678,
+              "sourceIntact": true
+            }
+          ],
+          "revision": "ff0badd3790d3b225f65132107358cf317c5b8ac",
+          "studio": {
+            "readyMs": 183,
+            "empty": true,
+            "process": {
+              "cpuMs": 230,
+              "peakMiB": 75,
+              "node": "v26.15.1"
+            }
+          },
+          "cliHash": "b2f086fb3e08a9f138d80ceb8803fc4b5e4d628ff75b1b85e2c94d37949d13b3",
+          "modelHash": "22182b3d3b7230ddd0a52eb4762a091466ca0493caa6e4547b465d43fde0546f"
+        }
+      ],
+      "failures": 0,
+      "passed": 4
+    }
+  ]
+}
