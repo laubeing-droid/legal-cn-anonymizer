@@ -39,7 +39,7 @@ export interface RuleSpan {
   provenance: "rule";
   ruleId: string;
   codeLabel: string; // label used to build alias codes, e.g. "电话号码"
-  /** Named low-confidence keep-track review candidate (identifier checksum or invalid birthday). */
+  /** Reason for an ambiguous rule match. The track still determines the proposed action. */
   reason?: string;
 }
 
@@ -147,10 +147,13 @@ export function scanCanon(
       if (rule.id === "money.arabic") {
         while (start < end && /\s/u.test(scanText[start]!)) start++;
       }
+      // A generic industry label by itself is a role. Named insurers,
+      // express mandates and independent model evidence stay active.
+      if (rule.id === "org.insurance" && text.slice(start, end) === "保险公司") continue;
       if (rule.id === "org.suffix.cn") {
         // Role/clause prefixes belong to the person/context, not the company.
         const value = text.slice(start, end);
-        const boundary = /(?:(?:签约方|收款方|付款方|收款单位|付款单位|委托人|受托人|债权人|债务人|[甲乙丙丁]方)[为系是]|(?:被申请人|申请人|被上诉人|上诉人|原告|被告|第三人)[\u4e00-\u9fa5]{2,4}(?:被|与|及)|(?:被申请人|申请人|被上诉人|上诉人|原告|被告|第三人))/.exec(value);
+        const boundary = /(?:^(?:[据由与及和向或]|根据)?(?:发包人|承包人|分包人|建设单位|施工单位)(?:为|系|是)?|^(?:栏|处)?(?:加盖了?|盖有|盖上|盖具)|(?:签约方|收款方|付款方|收款单位|付款单位|委托人|受托人|债权人|债务人|[甲乙丙丁]方)[为系是]|(?:被申请人|申请人|被上诉人|上诉人|原告|被告|第三人)[\u4e00-\u9fa5]{2,4}(?:被|与|及)|(?:被申请人|申请人|被上诉人|上诉人|原告|被告|第三人))/.exec(value);
         if (boundary && value.length - boundary.index - boundary[0].length >= 6) {
           start += boundary.index + boundary[0].length;
         } else {
@@ -168,6 +171,11 @@ export function scanCanon(
       if (rule.id === "court.actor.label") {
         const person = options?.personSpans?.find(span => span.start === start && span.end <= end);
         if (person) end = person.end;
+        // In transcripts this is a speaker label. The utterance can
+        // include names, even when they are inside Chinese quotation marks.
+        else if (/[“”「」‘’"？?！!]|^(?:请|现在|下面|双方|本庭|证人).{4}/.test(text.slice(start, end))) {
+          end = start;
+        }
       }
       if (rule.id === "addr.label.colon" || rule.id === "addr.label.zai") {
         if (!/[^\s\u200b]/.test(scanText.slice(start, end))) end = start;
@@ -248,6 +256,22 @@ export function scanCanon(
   for (const hit of namedProjects(text)) hits.push(hit);
   for (const hit of opposingPartyNames(text)) hits.push(hit);
   for (const hit of partyRecords(text, options?.personSpans ?? [], hits)) hits.push(hit);
+  // Nonstandard prefixes and broken rows in contact lists are review
+  // proposals only. Do not join arbitrary digits across fields.
+  const phone = canon.categories.get("phone");
+  if (phone?.enabled) {
+    const located = new Set(hits.filter(h => h.type === "phone").map(h => h.start));
+    for (const m of scanText.matchAll(/(?:手机(?:号码?)?|联系电话|电话号码|联系方式|电话)[ \t:：为是]*|[｜|\t]/gu)) {
+      const start = m.index + m[0].length;
+      if (scanText[start] !== "1" || located.has(start)) continue;
+      if (m[0].length === 1 && !/(?:联系方式|联系电话|手机号码?)/.test(scanText.slice(Math.max(0, start - 180), start))) continue;
+      const number = /^1(?:[ \u200b-]{0,2}(?:\r?\n[ ]{0,4})?\d){10}(?=$|[\r\n｜|，。；、,;）)]|[ \t]+(?![ \t\d元万亿]))/u.exec(scanText.slice(start, start + 90))?.[0];
+      if (!number || /^1[3-9]\d{9}$/.test(number) || (m[0].length === 1 && !/\s|-/.test(number))) continue;
+      const end = start + number.length;
+      hits.push({ start, end, type: "phone", track: phone.track, provenance: "rule",
+        ruleId: "context.phone.contact", codeLabel: phone.label, reason: "contact_number_uncertain" });
+    }
+  }
   for (const cue of contextualCandidates(text, canon)) {
     // Do not relabel the model as a rule when it already covers this name.
     if (cue.type === "name" && options?.personSpans?.some(p => p.start <= cue.start && cue.end <= p.end)) continue;

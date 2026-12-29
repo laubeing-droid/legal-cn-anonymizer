@@ -29,7 +29,7 @@ export function calibratedTier(type:string,entropy:number|undefined,calibration:
 // Complete identifier fields are protected as units. Contextual person/org/address rules are semantic.
 const SEMANTIC=new Set(['name','project','address_label','org_suffix','org_rep','gender','age','ethnicity','nationality','religion']);
 export function ruleSignal(rule:{type:string;track:Track;reason?:string}):PrioritySignal{
-  if(rule.reason==='id_checksum_mismatch'||rule.reason==='birth_date_invalid_calendar')return'review-candidate';
+  if(rule.reason==='contact_number_uncertain'||rule.reason==='id_checksum_mismatch'||rule.reason==='birth_date_invalid_calendar')return'review-candidate';
   if(rule.track==='keep')return'keep-rule';
   return SEMANTIC.has(rule.type)||rule.type.startsWith('org_')?'semantic-rule':'structured-rule';
 }

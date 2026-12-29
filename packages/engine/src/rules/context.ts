@@ -9,6 +9,7 @@ const proper = String.raw`[A-Z][a-zA-Z'’-]{1,30}(?:[ \t]+[A-Z][a-zA-Z'’-]{1,
 const cues: readonly [string, string, RegExp][] = [
   // Explicit contract fields and hand-off verbs. Keep the role, case
   // narrative and following financial/date facts outside the candidate.
+  ["name", "person.signature", /(?:签名|署名|签字|落款|姓名)(?:均|都)?(?:为|是|写作|[:：])[ \t]*[“「"]([\p{Script=Han}]{2,4})[”」"]/dgu],
   ["name", "person.compound", /(?:原告|被告|申请人|上诉人|姓名|证人|联系人|收件人|收款人|签收人)[ \t:：]*((?:欧阳|上官|司马|皇甫|尉迟|慕容|诸葛|澹台|司徒|令狐|公孙|宇文|夏侯|西门|南宫|闻人)[\p{Script=Han}]{1,2}?)(?=[，。；、,;（(\s]|与|于|出庭|签署|主张|提交|支付|收取|确认|诉称|辩称|$)/dgu],
   ["name", "person.transliterated", /(?:申请人|被告|原告|证人|代理人|代表|姓名|联系人|来自[\p{Script=Han}]{2,8}的)[ \t:：]*([\p{Script=Han}]{2,6}(?:[·•][\p{Script=Han}]{2,7}){1,3})(?=[，。；、,;（(）)\s]|$)/dgu],
   ["address_label", "location.origin", /来自([\p{Script=Han}]{2,8})(?=的[\p{Script=Han}]{2,6}[·•][\p{Script=Han}]{2,7})/dgu],
