@@ -1,0 +1,40 @@
+{
+  "docx": {
+    "sha256": "1acd324f917e94841d2732b88d3109ba690739ece58c6f97c67e888957e12600",
+    "bytes": 4423,
+    "parts": 10,
+    "printFacts": true
+  },
+  "xlsx": {
+    "sha256": "c6f3235dec69c83c74efe0440cdb4c887badbb4977e2d82d0452f1a7a23f4c8b",
+    "bytes": 25078,
+    "parts": 27,
+    "printFacts": true
+  },
+  "doc": {
+    "sha256": "2b13c311160228137f2b80a71f0dbd7690674c454470285205b454f2df678189",
+    "bytes": 4608,
+    "printFacts": true
+  },
+  "xls": {
+    "sha256": "68450a792a0c8eecb81065569bdf8fb90ac8bf16ba4fd688d622d611a728aea6",
+    "bytes": 2560,
+    "printFacts": true
+  },
+  "pdf": {
+    "sha256": "d7f77cdbc4f036ce6b941aa6e224213a7668484d15c945db4484be9cd5c012e5",
+    "bytes": 66284
+  },
+  "jpeg-copy.png": {
+    "sha256": "9b72ed16959a1c0efdeaa44fc3531a87edecb366842b2a9dcb1580de23292472",
+    "blocks": 1
+  },
+  "png-copy.png": {
+    "sha256": "4b803844d375faf766195f93732c51459cf34af3722f33fe327aa2af9b5f7132",
+    "blocks": 1
+  },
+  "chat-copy.png": {
+    "sha256": "bc7cef87bc3eb66759e68702fb06a2f0bbc11accd87b92f1b600e00431fca6a2",
+    "blocks": 8
+  }
+}

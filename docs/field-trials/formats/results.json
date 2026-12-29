@@ -1,0 +1,406 @@
+{
+  "environment": {
+    "runtime": "Node.js 26.15.1 Linux x64",
+    "cpu": "AMD EPYC 9V74",
+    "logicalAffinity": "0,1 for bench-visual, 2,3 for recipient-visual",
+    "hostCpuQuota": 4,
+    "containerMemoryGiB": 32,
+    "isolatedHost": false,
+    "forcedMemoryLimit": false
+  },
+  "recipient": {
+    "before_6bbc83d": [
+      {
+        "format": "xlsx",
+        "sourceUnchanged": true,
+        "cleanZipComments": true,
+        "cleanPartNames": true,
+        "cleanAllPayloads": false,
+        "facts": true,
+        "formula": true,
+        "hidden": true,
+        "validation": false
+      },
+      {
+        "format": "docx",
+        "sourceUnchanged": true,
+        "cleanZipComments": false,
+        "cleanPartNames": true,
+        "cleanAllPayloads": false,
+        "cleanImage": false,
+        "imagePreserved": true,
+        "cleanRevisions": false,
+        "cleanField": false,
+        "cleanDrawing": false,
+        "cleanXmlNotes": false,
+        "cleanDocVars": false,
+        "facts": true
+      }
+    ],
+    "after_fix": [
+      {
+        "format": "xlsx",
+        "sourceUnchanged": true,
+        "cleanZipComments": true,
+        "cleanPartNames": true,
+        "cleanAllPayloads": true,
+        "facts": true,
+        "formula": true,
+        "hidden": true,
+        "validation": true
+      },
+      {
+        "format": "docx",
+        "sourceUnchanged": true,
+        "cleanZipComments": true,
+        "cleanPartNames": true,
+        "cleanAllPayloads": true,
+        "cleanImage": true,
+        "imagePreserved": true,
+        "cleanRevisions": true,
+        "cleanField": true,
+        "cleanDrawing": true,
+        "cleanXmlNotes": true,
+        "cleanDocVars": true,
+        "facts": true
+      }
+    ],
+    "with_workbook_image_and_legacy": [
+      {
+        "format": "xlsx",
+        "sourceUnchanged": true,
+        "cleanZipComments": true,
+        "cleanPartNames": true,
+        "cleanAllPayloads": true,
+        "facts": true,
+        "formula": true,
+        "hidden": true,
+        "cleanPhoto": true,
+        "anchor": true,
+        "boxBlack": true,
+        "validation": true
+      },
+      {
+        "format": "docx",
+        "sourceUnchanged": true,
+        "cleanZipComments": true,
+        "cleanPartNames": true,
+        "cleanAllPayloads": true,
+        "cleanImage": true,
+        "imagePreserved": true,
+        "cleanRevisions": true,
+        "cleanField": true,
+        "cleanDrawing": true,
+        "cleanXmlNotes": true,
+        "cleanDocVars": true,
+        "facts": true
+      },
+      {
+        "format": "doc",
+        "sourceUnchanged": true,
+        "cleanText": true,
+        "cleanBinary": true,
+        "facts": true
+      },
+      {
+        "format": "xls",
+        "sourceUnchanged": true,
+        "cleanText": true,
+        "cleanBinary": true,
+        "facts": true
+      }
+    ],
+    "visual": [
+      {
+        "format": "pdf",
+        "passed": true,
+        "sourceUnchanged": true,
+        "cleanHidden": true,
+        "selectableChars": 0,
+        "pixels": [
+          {
+            "hasInk": true,
+            "uncovered": 0,
+            "roleChanged": 0,
+            "factsChanged": 0
+          },
+          {
+            "hasInk": true,
+            "uncovered": 0,
+            "roleChanged": 0,
+            "factsChanged": 0
+          }
+        ],
+        "detectMs": 29770,
+        "exportMs": 14993,
+        "boxes": [
+          1,
+          1
+        ],
+        "peakMiB": 1281
+      },
+      {
+        "format": "png",
+        "passed": true,
+        "sourceUnchanged": true,
+        "cleanHidden": true,
+        "selectableChars": 0,
+        "pixels": [
+          {
+            "hasInk": true,
+            "uncovered": 0,
+            "roleChanged": 0,
+            "factsChanged": 0
+          }
+        ],
+        "detectMs": 14055,
+        "exportMs": 6213,
+        "boxes": [
+          1
+        ],
+        "peakMiB": 1281
+      },
+      {
+        "format": "jpeg",
+        "passed": true,
+        "sourceUnchanged": true,
+        "cleanHidden": true,
+        "selectableChars": 0,
+        "pixels": [
+          {
+            "hasInk": true,
+            "uncovered": 0,
+            "roleChanged": 0,
+            "factsChanged": 0
+          }
+        ],
+        "detectMs": 9002,
+        "exportMs": 7804,
+        "boxes": [
+          1
+        ],
+        "peakMiB": 1309
+      },
+      {
+        "format": "chat",
+        "passed": true,
+        "sourceUnchanged": true,
+        "cleanHidden": true,
+        "selectableChars": 0,
+        "pixels": [
+          {
+            "hasInk": true,
+            "uncovered": 0,
+            "roleChanged": 0,
+            "factsChanged": 0
+          },
+          {
+            "hasInk": true,
+            "uncovered": 0,
+            "roleChanged": 0,
+            "factsChanged": 0
+          },
+          {
+            "hasInk": true,
+            "uncovered": 0,
+            "roleChanged": 0,
+            "factsChanged": 0
+          },
+          {
+            "hasInk": true,
+            "uncovered": 0,
+            "roleChanged": 0,
+            "factsChanged": 0
+          },
+          {
+            "hasInk": true,
+            "uncovered": 0,
+            "roleChanged": 0,
+            "factsChanged": 0
+          },
+          {
+            "hasInk": true,
+            "uncovered": 0,
+            "roleChanged": 0,
+            "factsChanged": 0
+          },
+          {
+            "hasInk": true,
+            "uncovered": 0,
+            "roleChanged": 0,
+            "factsChanged": 0
+          },
+          {
+            "hasInk": true,
+            "uncovered": 0,
+            "roleChanged": 0,
+            "factsChanged": 0
+          }
+        ],
+        "detectMs": 29108,
+        "exportMs": 17748,
+        "boxes": [
+          8
+        ],
+        "peakMiB": 1189
+      }
+    ]
+  },
+  "benchmark47": {
+    "baseline": {
+      "open": {
+        "pages": 47,
+        "wallMs": 990,
+        "cpuMs": 1134,
+        "peakMiB": 582
+      },
+      "panelReady": {
+        "pages": 47,
+        "wallMs": 17848,
+        "cpuMs": 27994,
+        "peakMiB": 1117
+      },
+      "preview": {
+        "pages": 47,
+        "wallMs": 23464,
+        "cpuMs": 35962,
+        "peakMiB": 1282,
+        "avgMs": 1872
+      },
+      "done": {
+        "pages": 47,
+        "wallMs": 193658,
+        "cpuMs": 252175,
+        "peakMiB": 1527,
+        "geometryHash": "0b89d25ffad2c20153dc78727d4abb140a2e8eb38d7fbc8919e6480e0e20dfac",
+        "totalBoxes": 188
+      }
+    },
+    "opt": {
+      "open": {
+        "pages": 47,
+        "wallMs": 1080,
+        "cpuMs": 1232,
+        "peakMiB": 607
+      },
+      "panelReady": {
+        "pages": 47,
+        "wallMs": 9329,
+        "cpuMs": 12454,
+        "peakMiB": 1137
+      },
+      "preview": {
+        "pages": 47,
+        "wallMs": 10852,
+        "cpuMs": 14350,
+        "peakMiB": 1262,
+        "avgMs": 506
+      },
+      "done": {
+        "pages": 47,
+        "wallMs": 128748,
+        "cpuMs": 169344,
+        "peakMiB": 1530,
+        "geometryHash": "0b89d25ffad2c20153dc78727d4abb140a2e8eb38d7fbc8919e6480e0e20dfac",
+        "totalBoxes": 188
+      }
+    },
+    "final": {
+      "open": {
+        "pages": 47,
+        "wallMs": 1076,
+        "cpuMs": 1095,
+        "peakMiB": 598
+      },
+      "panelReady": {
+        "pages": 47,
+        "wallMs": 9688,
+        "cpuMs": 13565,
+        "peakMiB": 1165
+      },
+      "preview": {
+        "pages": 47,
+        "wallMs": 11536,
+        "cpuMs": 15714,
+        "peakMiB": 1250,
+        "avgMs": 614
+      },
+      "done": {
+        "pages": 47,
+        "wallMs": 197083,
+        "cpuMs": 231796,
+        "peakMiB": 1500,
+        "geometryHash": "0b89d25ffad2c20153dc78727d4abb140a2e8eb38d7fbc8919e6480e0e20dfac",
+        "totalBoxes": 188
+      }
+    },
+    "pair-base": {
+      "open": {
+        "pages": 47,
+        "wallMs": 7402,
+        "cpuMs": 2250,
+        "peakMiB": 590
+      },
+      "panelReady": {
+        "pages": 47,
+        "wallMs": 32651,
+        "cpuMs": 17934,
+        "peakMiB": 1136
+      },
+      "preview": {
+        "pages": 47,
+        "wallMs": 59274,
+        "cpuMs": 27075,
+        "peakMiB": 1247,
+        "avgMs": 8874
+      },
+      "done": {
+        "pages": 47,
+        "wallMs": 516252,
+        "cpuMs": 333556,
+        "peakMiB": 1496,
+        "geometryHash": "0b89d25ffad2c20153dc78727d4abb140a2e8eb38d7fbc8919e6480e0e20dfac",
+        "totalBoxes": 188
+      }
+    },
+    "pair-candidate": {
+      "open": {
+        "pages": 47,
+        "wallMs": 3420,
+        "cpuMs": 1511,
+        "peakMiB": 602
+      },
+      "panelReady": {
+        "pages": 47,
+        "wallMs": 36022,
+        "cpuMs": 16728,
+        "peakMiB": 1127
+      },
+      "preview": {
+        "pages": 47,
+        "wallMs": 44522,
+        "cpuMs": 18631,
+        "peakMiB": 1217,
+        "avgMs": 2831
+      },
+      "done": {
+        "pages": 47,
+        "wallMs": 425583,
+        "cpuMs": 256522,
+        "peakMiB": 1451,
+        "geometryHash": "0b89d25ffad2c20153dc78727d4abb140a2e8eb38d7fbc8919e6480e0e20dfac",
+        "totalBoxes": 188
+      }
+    }
+  },
+  "historicPdfReplace": {
+    "base": "6bbc83d",
+    "test": "pdf-replace.test.ts:537",
+    "expectedExit": 0,
+    "actualExit": 5,
+    "reason": "ner_disabled",
+    "candidateExit": 5,
+    "candidateFileCreated": false,
+    "privateDraftTextLayerReadback": true
+  }
+}
