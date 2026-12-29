@@ -4,12 +4,15 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import hashlib, json, os, subprocess, sys, time
 
+word = "--word" in sys.argv
+if word:
+    import resume_embedded as image
 out=Path(sys.argv[1])
 out.mkdir(parents=True,exist_ok=True)
 with TemporaryDirectory() as d, sync_playwright() as driver:
     browser=driver.chromium.launch(executable_path=os.environ.get('LCA_CHROMIUM','/usr/bin/chromium'),args=['--no-sandbox'])
     page=browser.new_page(viewport={"width":1180,"height":748}, locale='zh-CN')
-    page.set_default_timeout(20000)
+    page.set_default_timeout(90000 if word else 20000)
     errors,external=[],[]
     page.on('pageerror',lambda exc:errors.append(str(exc)[:65]))
     page.on('request',lambda r:external.append(r.resource_type) if r.url.startswith('http') and not r.url.startswith('http://127.0.0.1:') else None)
@@ -59,7 +62,11 @@ with TemporaryDirectory() as d, sync_playwright() as driver:
     fact = "合同金额 38000 元，签订日为2026年4月9日。"
     src = Path(d)/"合成合同附记.txt"
     original = (f"附件一《{term}》。\n{fact}\n电话：{phone}。\n复印件《{term}》。\n另附《{term}》一式两份。").encode()
-    src.write_bytes(original)
+    if word:
+        src = src.with_suffix(".docx")
+        original = image.make(src, original)
+    else:
+        src.write_bytes(original)
     boot()
     try:
         start=time.monotonic()
@@ -77,6 +84,8 @@ with TemporaryDirectory() as d, sync_playwright() as driver:
         assert manual(decision("undo"))==0
         assert manual(decision("redo"))==3
         frame.locator("#q").fill("")
+        if word:
+            image.confirm(page, frame, True, out)
         for i in range(8):
             if frame.locator('[data-act="sign"]').is_enabled():break
             decision("confirm")
@@ -93,24 +102,28 @@ with TemporaryDirectory() as d, sync_playwright() as driver:
         boot()
         with page.expect_response(lambda r:r.url.endswith("/api/state")) as resp:
             page.get_by_text("恢复补遮并核对",exact=True).click()
-        frame.get_by_text("已恢复 3 处补遮",exact=False).first.wait_for()
+        frame.get_by_text("已恢复 4 处补遮" if word else "已恢复 3 处补遮",exact=False).first.wait_for()
         state = resp.value.json()
         assert manual(state)==3 and not frame.locator('[data-act="sign"]').is_enabled()
         assert not any(s["confirmed"] for s in state["spans"] if s["status"]=="active")
         resumed = round((time.monotonic()-start)*1000)
         shot("resume")
+        if word:
+            assert not state["images"][0]["confirmed"]
+            image.confirm(page, frame, False, out)
         copy = sign(src.name)
         assert not draft.exists()
-        (out/"已核副本.txt").write_bytes(copy)
+        target = out/("已核副本"+src.suffix)
+        target.write_bytes(copy)
         stop()
         boot()
         assert copy==download(src.name)
         stop()
-        reopened = (out/"已核副本.txt").read_text()
+        reopened = image.readback(src, target, [term,phone]) if word else target.read_text()
         assert term not in reopened and phone not in reopened and fact in reopened
         assert reopened.count("《")==3 and reopened.count("》")==3 and "一式两份" in reopened
         assert src.read_bytes()==original and not errors and not external
-        print(json.dumps(dict(bulk=3,undo=0,redo=3,restored=3,inheritedConfirmations=0,external=external,
+        print(json.dumps(dict(bulk=3,undo=0,redo=3,restored=4 if word else 3,inheritedConfirmations=0,external=external,
             firstMs=first,resumeMs=resumed,originalUnchanged=True,redownloadIdentical=True,
             factsIntact=True,draftRemoved=True,sha256=hashlib.sha256(copy).hexdigest())))
     except Exception:

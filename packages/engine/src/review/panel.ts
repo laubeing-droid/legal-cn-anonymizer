@@ -1,5 +1,5 @@
 import { patchRanges } from "./patch-ranges.ts";
-import { familyStyle, familyScript, coordinateScript } from "./family.ts";
+import { imageLabels, familyStyle, familyScript, coordinateScript } from "./family.ts";
 // Review panel page (ticket 36): the standalone local review UI, landed from
 // the audited 脱敏复核台 prototype (Juscite v3 tokens, entity-granular
 // review). Single self-contained HTML page (no external assets, offline) —
@@ -261,6 +261,15 @@ select.input{padding-right:var(--sp-inline)}
 .log time{color:var(--text-muted);font-variant-numeric:tabular-nums}
 
 /* ── 图片区（票32 嵌图复核，规则与逐页视觉轨一致） ── */
+.work.picture-review{grid-template-columns:minmax(0,1fr)}
+.work.picture-review>.pane{display:none}
+.work.picture-review>.side{grid-column:1;min-width:0}
+.picture-review .tabs{max-width:660px;width:100%}
+.image-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.image-pair figure{min-width:0;margin:0}
+.image-pair figcaption{font-weight:500;margin-bottom:6px}
+.image-pair .placeholder{display:grid;place-items:center;min-height:74px;color:var(--text-muted);background:var(--surface);border:1px dashed var(--border);border-radius:8px}
+@media(max-width:820px){.image-pair{grid-template-columns:minmax(0,1fr)}}
 #images-panel .imgblock{border:1px solid var(--border);border-radius:var(--radius-lg);padding:var(--sp-inline);margin-bottom:var(--sp-compact);background:var(--card)}
 #images-panel canvas{width:100%;height:auto;display:block;border:1px solid var(--border);background:#fff;touch-action:none;cursor:crosshair}
 #images-panel img.cand{width:100%;height:auto;display:block;border:1px solid var(--border);background:#fff;margin-top:var(--sp-unit)}
@@ -638,7 +647,7 @@ function reviewCardHtml() {
 function typeDefaultHtml() {
   const keys = data.types.map((t) => t.key);
   if (!keys.includes(ui.typeSel)) ui.typeSel = keys[0] || "";
-  const options = data.types.map((t) => \`<option value="\${esc(t.key)}"\${t.key === ui.typeSel ? " selected" : ""}>\${esc(t.label)}（\${esc(t.key)}）</option>\`).join("");
+  const options = data.types.map((t) => \`<option value="\${esc(t.key)}"\${t.key === ui.typeSel ? " selected" : ""}>\${esc(t.label)}</option>\`).join("");
   const actions = ACTIONS.filter(([id]) => id !== "keep").map(([id, label]) => \`<option value="\${id}"\${id === ui.typeAction ? " selected" : ""}>\${label}</option>\`).join("");
   return \`<div class="type-default" aria-label="按类型默认处置">
     <span class="lbl" style="margin-left:0">按类型默认处置</span>
@@ -695,10 +704,11 @@ function codesHtml() {
     </tr>\`).join("") +
     \`</tbody></table><p class="small muted mt12" style="margin-top:12px">代号表只保存在本机的事项库里，凭它可以把副本还原成原文。行内改代号会同步到本项目所有文件。</p>\`;
 }
+const eventLabels={session_open:"打开复核",confirm:"确认位置",confirm_group:"确认同组",patch_add:"手工补标",annotate:"修改处置",exempt:"保留同写法",unexempt:"取消保留",drop:"移除标记",rename_code:"修改代号",undo:"撤销",redo:"重做",apply:"签署导出"};
 function logHtml() {
   const events = data.events || [];
   return events.length
-    ? \`<ol class="log">\${events.slice().reverse().map((evt) => \`<li><time>\${esc(evt.ts.slice(11, 19))}</time><span>#\${evt.seq} \${esc(evt.kind)}\${evt.actor === "engine" ? "（系统）" : ""}</span></li>\`).join("")}</ol>\`
+    ? \`<ol class="log">\${events.slice().reverse().map((evt) => \`<li><time>\${esc(evt.ts.slice(11, 19))}</time><span>#\${evt.seq} \${esc(eventLabels[evt.kind]||"复核操作")}\${evt.actor === "engine" ? "（系统）" : ""}</span></li>\`).join("")}</ol>\`
     : \`<p class="empty">还没有操作记录。</p>\`;
 }
 function sideHtml() {
@@ -713,7 +723,7 @@ function sideHtml() {
   return \`<div class="tabs" role="tablist" aria-label="复核面板">\${tabs}</div><div class="side-body" data-tab="\${ui.tab}" role="tabpanel"><div class="scroll" id="sideScroll">\${body}</div></div>\`;
 }
 function workHtml() {
-  return \`<div class="work" data-view="\${ui.view}" id="work">
+  return \`<div class="work\${ui.tab==="images"?" picture-review":""}" data-view="\${ui.view}" id="work">
     <section class="pane pane-src" aria-labelledby="h-src"><div class="pane-head"><h2 id="h-src">原件</h2><span class="small muted">只读</span><span class="spacer"></span><span class="small muted">选中文字可补标</span></div><div class="pane-body" id="srcBody"><div class="scroll">\${docHtml("src")}</div></div></section>
     <section class="pane pane-out" aria-labelledby="h-out"><div class="pane-head"><h2 id="h-out">脱敏结果</h2><span class="small muted">随确认实时更新</span><span class="spacer"></span><span class="small muted">签署前仅供核对</span></div><div class="pane-body" id="outBody"><div class="scroll">\${docHtml("out")}</div></div></section>
     <aside class="side" aria-label="复核面板" id="images-panel-wrap">\${sideHtml()}</aside>
@@ -722,6 +732,13 @@ function workHtml() {
 
 // ── 图片区（票32：每张图都要看原图、看实际遮盖预览，才能确认） ──
 const blobs = new Map();
+const imageLabels = ${JSON.stringify(imageLabels)};
+function onDisplayed(canvas, img) {
+  const block=canvas.closest("[data-imgblock]");
+  if (!block || !canvas.isConnected) return;
+  const preview=block.querySelector("[data-imgcand]");
+  block.querySelector("[data-imgconfirm]").disabled=img.confirmed || !canvas.__image || preview.hidden;
+}
 function imgOp(body) {
   return post("/api/decision", body).then((next) => { data = next; invalidate(); }).catch((e) => alert("图片操作失败：" + e.message));
 }
@@ -739,7 +756,7 @@ function dropStaleBlobUrls() {
   for (const [key, u] of blobs) {
     const i = Number(key.split(":")[0]), rev = Number(key.split(":")[1]);
     const img = (data.images || []).find((x) => x.index === i);
-    if (!img || img.revision !== rev) { URL.revokeObjectURL(u); blobs.delete(key); }
+    if (!img || (!key.endsWith(":original") && img.revision !== rev)) { URL.revokeObjectURL(u); blobs.delete(key); }
   }
 }
 function paintImage(canvas, image, boxes, drag) {
@@ -758,9 +775,12 @@ function paintImage(canvas, image, boxes, drag) {
 }
 async function viewOriginal(img, canvas, quiet) {
   try {
-    const url = await blobUrl(img.index + ":" + img.revision + ":original", "/api/image?image=" + img.index + "&view=original");
+    const url = await blobUrl(img.index + ":0:original", "/api/image?image=" + img.index + "&view=original");
     const image = await new Promise((resolve, reject) => { const im = new Image(); im.onload = () => resolve(im); im.onerror = () => reject(new Error("image_load_failed")); im.src = url; });
     canvas.__image = image;
+    canvas.hidden = false;
+    canvas.previousElementSibling.hidden = true;
+    onDisplayed(canvas, img);
     paintImage(canvas, image, img.boxes, null);
   } catch (e) { if (!quiet) alert("原图加载失败：" + e.message); }
 }
@@ -768,6 +788,9 @@ async function viewPreview(img, cand, canvas, quiet) {
   try {
     const url = await blobUrl(img.index + ":" + img.revision + ":preview", "/api/image?image=" + img.index + "&revision=" + img.revision);
     await new Promise((resolve, reject) => { cand.onload = () => resolve(); cand.onerror = () => reject(new Error("preview_load_failed")); cand.src = url; });
+    cand.hidden = false;
+    cand.previousElementSibling.hidden = true;
+    onDisplayed(canvas, img);
     const cur = (data.images || []).find((x) => x.index === img.index);
     if (cur && canvas.__image) paintImage(canvas, canvas.__image, cur.boxes, null);
   } catch (e) { if (!quiet) alert("预览加载失败：" + e.message); }
@@ -798,20 +821,27 @@ function imagesHtml() {
   dropStaleBlobUrls();
   const blocks = images.map((img) => {
     const boxRows = img.boxes.map((box) => \`<div class="imgmeta">
-      <span>#\${box.id} \${esc(box.category === "ocr_low_confidence" ? "OCR识别不确定" : (box.category || box.kind))} · \${box.decision === "mask" ? "遮盖" : "明确保留"}</span>
+      <span>#\${box.id} \${esc(imageLabels[box.category] || imageLabels[box.kind] || "待核区域")} · \${box.decision === "mask" ? "遮盖" : "明确保留"}</span>
       <button type="button" class="btn btn-ghost" data-img="\${img.index}" data-rev="\${img.revision}" data-boxop="\${box.decision === "mask" ? "remove" : "restore"}" data-boxid="\${box.id}">\${box.decision === "mask" ? "移除框，保留区域" : "恢复遮盖"}</button>
     </div>\`).join("");
     return \`<div class="imgblock" data-imgblock="\${img.index}">
       <div class="imgmeta"><b>图 \${img.index + 1}</b><span>\${img.width}×\${img.height} · \${esc(img.part.split("/").pop())}</span><span class="tag\${img.confirmed ? "" : " tag-wait"}">\${img.confirmed ? "已确认" : "待确认"}</span></div>
-      <canvas data-imgcanvas="\${img.index}"></canvas>
-      <img class="cand" alt="遮盖候选预览" data-imgcand="\${img.index}">
+      <div class="image-pair">
+        <figure><figcaption>原图 · 可拖框补遮</figcaption>
+          <span class="placeholder">点「看原图」载入</span>
+          <canvas hidden aria-label="原图和遮盖位置" data-imgcanvas="\${img.index}"></canvas></figure>
+        <figure><figcaption>实际遮盖预览</figcaption>
+          <span class="placeholder">点「看预览」检查本次结果</span>
+          <img hidden class="cand" alt="实际遮盖预览" data-imgcand="\${img.index}"></figure>
+      </div>
       <div class="imgmeta">
+        <button type="button" class="btn btn-outline" data-imgview="both" data-img="\${img.index}">对照查看</button>
         <button type="button" class="btn btn-ghost" data-imgview="original" data-img="\${img.index}">看原图</button>
         <button type="button" class="btn btn-ghost" data-imgview="preview" data-img="\${img.index}">看预览</button>
         <button type="button" class="btn btn-outline" data-act="rectangle" data-img="\${img.index}">按坐标补框</button>
         <button class="btn" data-img="\${img.index}" data-rev="\${img.revision}" data-boxop="undo" \${img.canUndo?"":"disabled"}>撤销补改</button>
         <button class="btn" data-img="\${img.index}" data-rev="\${img.revision}" data-boxop="redo" \${img.canRedo?"":"disabled"}>重做补改</button>
-        <button type="button" class="btn btn-secondary" data-imgconfirm="\${img.index}" data-rev="\${img.revision}"\${img.confirmed ? " disabled" : ""}>确认本图</button>
+        <button type="button" class="btn btn-secondary" data-imgconfirm="\${img.index}" data-rev="\${img.revision}" disabled>确认本图</button>
       </div>
       \${boxRows}
     </div>\`;
@@ -825,7 +855,7 @@ async function mountImages() {
     const cand = document.querySelector(\`[data-imgcand="\${img.index}"]\`);
     if (!canvas || !cand) continue;
     attachImageDrag(canvas, img);
-    if (blobs.has(img.index + ":" + img.revision + ":original")) viewOriginal(img, canvas, true);
+    if (blobs.has(img.index + ":0:original")) viewOriginal(img, canvas, true);
     if (blobs.has(img.index + ":" + img.revision + ":preview")) viewPreview(img, cand, canvas, true);
   }
 }
@@ -1168,6 +1198,7 @@ function headHtml() {
 }
 function toolbarHtml() {
   if (ui.phase !== "review" && ui.phase !== "exporting") return "";
+  if (ui.tab === "images") return '<div class="toolbar"><button type="button" class="btn btn-outline" data-act="returnToItems">返回文字核对</button><span role="status">'+esc(data.draftNote||"请对照原图，预览后逐张确认。")+'</span></div>';
   const right = ui.phase === "done" ? "" : \`<div class="toolbar-right">
       <span class="lbl">未确认项的处置</span>
       <div class="seg" role="radiogroup" aria-label="未确认的身份信息统一采用的处置">\${[["code", "代号"], ["fullMask", "掩码"]].map(([v, label]) => \`<button type="button" role="radio" aria-checked="\${ui.bulk === v}" data-bulk="\${v}" title="\${v === "code" ? "未确认的身份信息统一替换为代号" : "未确认的身份信息统一替换为星号"}">\${label}</button>\`).join("")}</div>
@@ -1180,7 +1211,7 @@ function toolbarHtml() {
     <button class="btn" data-jump="images-panel-wrap">核对</button><button class="btn" data-jump="appHead">签署</button></nav></div>\`;
 }
 function statusHtml() {
-  if (ui.phase !== "review") return "";
+  if (ui.phase !== "review" || ui.tab === "images") return "";
   const list = entsOf();
   const i = list.findIndex((e) => e.gi === ui.sel);
   return \`<div class="statusbar"><div class="nav"><button type="button" class="icon-btn" aria-label="上一项" data-act="prev">\${icon("left")}</button><span>第 \${i >= 0 ? i + 1 : "–"} 项 · 共 \${list.length} 项</span><button type="button" class="icon-btn" aria-label="下一项" data-act="next">\${icon("right")}</button></div>
@@ -1284,7 +1315,7 @@ function applyCols() {
   const work = document.getElementById("work");
   if (!work) return;
   if (window.innerWidth <= 820) { work.style.gridTemplateColumns=""; return; }
-  if (!cols || ui.view === "result") { if (work) work.style.gridTemplateColumns = ""; return; }
+  if (!cols || ui.tab === "images" || ui.view === "result") { if (work) work.style.gridTemplateColumns = ""; return; }
   const style=getComputedStyle(work);
   const width=work.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
   const gap=parseFloat(style.columnGap);
@@ -1298,7 +1329,7 @@ function placeSplits() {
   const work = document.getElementById("work");
   if (!main || !work) return;
   main.querySelectorAll(".split").forEach((n) => n.remove());
-  if (ui.phase !== "review" || ui.view === "result" || window.innerWidth <= 820) return;
+  if (ui.phase !== "review" || ui.tab === "images" || ui.view === "result" || window.innerWidth <= 820) return;
   const src = work.querySelector(".pane-src");
   const out = work.querySelector(".pane-out");
   const side = work.querySelector(".side");
@@ -1493,7 +1524,7 @@ document.addEventListener("click", (ev) => {
   const d = el.dataset;
   if (d.view) { ui.view = d.view; render(); applyCols(); return; }
   if (d.bulk) { applyBulk(d.bulk); return; }
-  if (d.tab) { ui.tab = d.tab; render(); return; }
+  if (d.tab) { ui.tab = d.tab; render(); document.getElementById("sideScroll").scrollTop=0; return; }
   if (d.goto !== undefined) {
     if (!t.closest(".chev")) {
       ev.preventDefault(); // 选中不折叠展开态
@@ -1521,7 +1552,10 @@ document.addEventListener("click", (ev) => {
     const img = (data.images || []).find((x) => x.index === Number(d.img));
     const canvas = document.querySelector(\`[data-imgcanvas="\${d.img}"]\`);
     const cand = document.querySelector(\`[data-imgcand="\${d.img}"]\`);
-    if (img && canvas && cand) (d.imgview === "original" ? viewOriginal(img, canvas) : viewPreview(img, cand, canvas));
+    if (img && canvas && cand) {
+      if (d.imgview !== "preview") viewOriginal(img, canvas);
+      if (d.imgview !== "original") viewPreview(img, cand, canvas);
+    }
     return;
   }
   if (d.imgconfirm !== undefined) { imgOp({ op: "confirm", image: Number(d.imgconfirm), revision: Number(d.rev) }).then(render); return; }
@@ -1535,6 +1569,7 @@ document.addEventListener("click", (ev) => {
       ui.page+=d.act==="listPrev"?-1:1;
       document.getElementById("matches").innerHTML=matchesHtml();
       return;
+    case "returnToItems": ui.tab="items";render();return;
     case "markSearch": {
       const term=ui.query.trim();
       if(!term)return;
@@ -1602,6 +1637,15 @@ document.addEventListener("keydown", (ev) => {
     ev.preventDefault();buttons[(buttons.indexOf(document.activeElement)+(ev.shiftKey?-1:1)+buttons.length)%buttons.length]?.focus();return;
   }
   if (ev.isComposing || ev.repeat && ev.key === "Enter" || ev.key === "Enter" && ev.target.closest("button,summary") || ev.target.id === "renameInput") return; // 改名输入自己的键处理已挂在其上
+  if (ui.tab === "images" && !ui.dialog) {
+    if (ev.key === "Escape") { ui.tab="items"; render(); }
+    if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && ["y","z"].includes(ev.key.toLowerCase())) {
+      ev.preventDefault();
+      const block=ev.target.closest("[data-imgblock]") || document.querySelector("[data-imgblock]:only-of-type");
+      block?.querySelector(ev.shiftKey || ev.key.toLowerCase()==="y" ? "[data-boxop=redo]" : "[data-boxop=undo]")?.click();
+    }
+    return;
+  }
   if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && !ev.target.closest("input, select, textarea") && ev.key.toLowerCase() === "z") { ev.preventDefault(); op({ op: ev.shiftKey ? "redo" : "undo" }).then(() => render()); return; }
   if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && !ev.target.closest("input, select, textarea") && ev.key.toLowerCase() === "y") { ev.preventDefault(); op({ op: "redo" }).then(() => render()); return; }
   if (ui.dialog === "sign") {

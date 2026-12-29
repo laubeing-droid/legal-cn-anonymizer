@@ -1,5 +1,7 @@
 # S0–S12 construction status
 
+[Office 嵌图对照与 ZIP 备注复验](../field-trials/desktop/resume/README.md#office) · [a9ec5892 本地完整回归](../field-trials/desktop/resume/regression-a9ec5892.json)
+
 [工作台补遮恢复](../field-trials/desktop/resume/README.md) · [扫描件逐页恢复](../field-trials/desktop/resume-visual/README.md) · [隔离宿主编辑器实收](../field-trials/host/editor.json)
 
 [3205eaf4 Windows x64 交付与 12 票实测](../field-trials/desktop/follow-on/README.md) · [Windows 产品验收](https://github.com/laubeing-droid/legal-cn-anonymizer/actions/runs/52582391115)通过。私有草稿云端回归 725/725，未跳过。两端托管回归各缺草稿两项。冻结十篇的修后同集覆盖 75/75，多遮 0 字。已在本地 WebRTC 端点解码合成画面与声音，未接入日用桌面。仍供人工复核试用，原票保留。

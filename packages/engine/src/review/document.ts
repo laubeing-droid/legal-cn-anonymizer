@@ -130,9 +130,11 @@ async function replaceOfficeImages(bytes:Uint8Array,parts:readonly {part:string;
  }
  for(const [ordinal,item] of parts.entries()){
   if(zip.file(item.part)===null) throw writebackFailure(['writeback_image_part_missing'],{imagePartsExpected:parts.length,imagePartOrdinal:ordinal+1});
-  zip.file(item.part,item.bytes);
+  zip.file(item.part,item.bytes,{compression:"STORE"});
  }
- return await zip.generateAsync({type:'uint8array'});
+ // The writer has already packed the document. Preserve compressed XML
+ // when inserting reviewed images instead of inflating every package part.
+ return await zip.generateAsync({type:'uint8array',compression:'DEFLATE',compressionOptions:{level:1}});
 }
 
 /** Collect the same parser inputs that the native writer consumes. No output is

@@ -1,4 +1,4 @@
-import { familyStyle, familyScript, coordinateScript } from "./family.ts";
+import { imageLabels, familyStyle, familyScript, coordinateScript } from "./family.ts";
 // Served locally by the visual session. No external assets, OCR strings,
 // persistent browser storage or automatic page confirmations.
 export const VISUAL_PANEL_HTML=String.raw`<!doctype html>
@@ -118,7 +118,7 @@ header h1{font-size:18px}
 const $=id=>document.getElementById(id),base=location.pathname.replace(/\/$/,''),canvas=$('original'),ctx=canvas.getContext('2d');
 const studioToken=new URLSearchParams(location.hash.slice(1)).get('studio'), mobile=matchMedia('(max-width:780px)');
 const STATE_LABEL={blank:'可能空白',unsolved:'未识别',abnormal:'范围异常',overmask:'遮盖过多'},BLOCKING=['unsolved','abnormal','overmask'];
-const KIND_LABEL={ocr:'文本识别',seal:'印章',signature:'签名',face:'人脸',barcode:'二维码或条码',manual:'手工',name:'姓名',person:'姓名',org:'机构',organization:'机构',address:'地址',location:'地点',phone:'手机号',email:'邮箱',ocr_low_confidence:'识别不确定',id_card:'身份证号',case_no:'案号',bank_card:'银行卡号',bank_account:'银行账户',landline:'固定电话',passport:'护照号',uscc:'信用代码',plate:'车牌号',age:'年龄',gender:'性别',birth_date:'出生日期',date:'日期',money:'金额',weixin:'微信号',url:'网址'};
+const KIND_LABEL=${JSON.stringify(imageLabels)};
 const MESSAGES={
  visual_unresolved_page_requires_disposition:'本页需先手动补框或整页涂黑，再复核结果。',
  visual_delivery_gate_failed:'交付检查未通过，请重新核对本页。',

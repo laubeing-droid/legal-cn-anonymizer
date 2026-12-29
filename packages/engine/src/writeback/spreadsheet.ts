@@ -1397,8 +1397,11 @@ async function scrubViaZipPath(
   } catch {
     throw new Error("xlsx_unreadable_zip");
   }
+  // These bytes are outside worksheet XML and visible to ZIP readers.
+  (zip as JSZip & { comment?: string }).comment = "";
   const inNames: string[] = [];
   zip.forEach((path, entry) => {
+    entry.comment = "";
     if (!entry.dir) inNames.push(path);
   });
 

@@ -1,0 +1,4 @@
+{"boxes": [["manual", 656, 40, 112, 112]]}
+{"stage": "signed", "steps": 4, "ms": 15966}
+{"embedded": "JPEG", "targetPixels": 6888, "maxMeanError": 0.011788497583111374, "hiddenMarkerRecovered": false}
+{"bulk": 3, "undo": 0, "redo": 3, "restored": 4, "inheritedConfirmations": 0, "external": [], "firstMs": 12906, "resumeMs": 9527, "originalUnchanged": true, "redownloadIdentical": true, "factsIntact": true, "draftRemoved": true, "sha256": "06a5830f3b88ee7025a2a46f2fb14c2ab749a6e4802f038b224080356e10243b"}

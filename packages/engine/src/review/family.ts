@@ -92,3 +92,5 @@ function enterRectangle(width,height,add){
  d.showModal();
 }
 `;
+
+export const imageLabels={ocr:'文本识别',seal:'印章',signature:'签名',face:'人脸',barcode:'二维码或条码',manual:'手工',name:'姓名',person:'姓名',org:'机构',organization:'机构',address:'地址',location:'地点',phone:'手机号',email:'邮箱',ocr_low_confidence:'识别不确定',id_card:'身份证号',case_no:'案号',bank_card:'银行卡号',bank_account:'银行账户',landline:'固定电话',passport:'护照号',uscc:'信用代码',plate:'车牌号',age:'年龄',gender:'性别',birth_date:'出生日期',date:'日期',money:'金额',weixin:'微信号',url:'网址'};

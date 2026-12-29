@@ -1054,7 +1054,9 @@ async function repackDocx(
       }
     }
     for (const replacement of replacements.reverse()) xml = xml.slice(0,replacement.start) + replacement.replacement + xml.slice(replacement.end);
-    zip.file(name, xml);
+    // Compress freshly serialized XML, not opaque streams supplied by the
+    // sender. Large style sheets otherwise dwarf a short legal document.
+    zip.file(name, xml, {compression:"DEFLATE", compressionOptions:{level:1}});
   }
   const docx = await zip.generateAsync({ type: "uint8array" });
   return { docx, removedCommentParts, removedHeaderFooterParts, trackChangesFlagRemoved, metadataPartsRemoved: metadataParts.length, customXmlPartsRemoved: customXmlParts.length, watermarkTargetsScanned, watermarkTargetsChanged, revisionAuthorsMasked, additionalWatermarksRemoved };
