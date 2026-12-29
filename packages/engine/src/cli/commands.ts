@@ -1257,7 +1257,7 @@ async function lapxExport(args: CliArgs): Promise<void> {
   const vaultRoot = defaultVaultRoot();
   const path = matterPathOrUnauthorized(vaultRoot, args.matter);
   const password = await readPassword(args);
-  const lock = acquireMatterLock(vaultRoot, args.matter);
+  const lock = acquireMatterLock(vaultRoot, args.matter, "lapx-export");
   try {
     CodeLedger.load(path);
     const snapshot = join(dirname(path), "lapx-private.json");

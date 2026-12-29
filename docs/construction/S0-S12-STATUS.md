@@ -1,5 +1,7 @@
 # S0–S12 construction status
 
+[Office 图中定位](../field-trials/desktop/office-next/codes/locate.png) · 原图按码或编号定位，Word 和 Excel 均已操作、撤销、再预览、签署、重开，ZBar 逐处读取从 10 处降至 0 处。[项目导出](../field-trials/desktop/locking/first.json)仅在该 CLI 允许短暂等待，短写中 0/3 → 3/3，长写仍拒绝，重试可用。
+
 [单件等待定位](../field-trials/desktop/machine/README.md) · 用复验工具分别记录空库初次设置、重开、工作线程与首个可复核状态。云机对照两组均 4/4，TXT 与 PDF 字节一致，DOCX 解包各项相等。未更改产品或权限判断。
 
 [Windows 桌面 688b3466 验收与十二票](../field-trials/desktop/agency/README.md) · 托管 Windows 25 步和三批 15 件通过。云机带独立底稿 755/755。托管回归仍缺底稿，两端各 2 项失败。并发导出首轮失败未查明，实机低配及完整宿主待验。

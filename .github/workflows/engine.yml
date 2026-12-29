@@ -123,6 +123,16 @@ jobs:
             $r = Get-Content -Raw "$out/result.json" | ConvertFrom-Json
             Write-Output "::notice title=Windows $($job)::$($r.rows.Count) signed in $($r.elapsedMs) ms, decisions $(($r.rows | Measure-Object confirmations -Sum).Sum), grouped $(($r.rows.factPages | Measure-Object).Count), first $($r.rows[0].readyMs) ms, peak $($r.peakTreeMiB) MiB, sampled CPU $($r.sampledCpuMs) ms, restored $($r.restored.Count), unchanged $($r.originalsUnchanged), external $($r.externalHTTP), passed $($r.passed)"
           }
+      - name: Locate image codes by keyboard, undo, sign and reopen Word and Excel
+        if: ${{ !cancelled() }}
+        working-directory: .
+        run: |
+          $session = Get-Content -Raw (Join-Path $env:LCA_BUILD_ROOT "prod-windows-portable-session.json") | ConvertFrom-Json
+          $env:LCA_RELEASE_CHANNEL = Join-Path $session.portable "models"
+          $env:LCA_TEST_CLI = Join-Path $session.portable "app/dist/cli/lca.js"
+          $env:LCA_CHROMIUM = Join-Path $env:ProgramFiles "Google/Chrome/Application/chrome.exe"
+          $env:PYTHONUTF8 = "1"
+          & "$env:RUNNER_TEMP/scan-python/Scripts/python.exe" docs/field-trials/desktop/office-next/exercise.py (Join-Path $env:RUNNER_TEMP "embedded") --codes --node (Join-Path $session.portable "node.exe")
       - name: Compile WebView2 desktop host
         if: ${{ !cancelled() }}
         run: |

@@ -1,0 +1,2 @@
+{"name": "labels.docx", "specified": false, "stage": "embedded_picture", "readyMs": 12625, "suggestedImageRegions": 14, "keyboardAndLocate": true, "failure": "TimeoutError", "sourceUnchanged": true}
+{"name": "labels.xlsx", "specified": false, "stage": "embedded_picture", "readyMs": 14006, "suggestedImageRegions": 14, "keyboardAndLocate": true, "failure": "TimeoutError", "sourceUnchanged": true}

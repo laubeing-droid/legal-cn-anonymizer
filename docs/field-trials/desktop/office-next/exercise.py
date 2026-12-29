@@ -13,21 +13,26 @@ from playwright.sync_api import sync_playwright
 
 here = Path(__file__).resolve().parent
 repo = here.parents[3]
-fixtures = here / 'frozen'
-labels = json.loads((fixtures / 'labels.json').read_text('utf8'))
 parser = argparse.ArgumentParser()
 parser.add_argument('out', type=Path)
 parser.add_argument('--specified', action='store_true', help='separate run specifying the complete split company name')
-parser.add_argument('--only', choices=list(labels))
+parser.add_argument('--node', default='node')
+parser.add_argument('--only')
+parser.add_argument('--codes', action='store_true', help='exercise QR and linear barcodes in embedded images')
 args = parser.parse_args()
+fixtures = here / ('codes' if args.codes else 'frozen')
+labels = json.loads((fixtures / 'labels.json').read_text('utf8'))
+if args.only and args.only not in labels:
+    parser.error('unknown exercise')
 args.out.mkdir(parents=True, exist_ok=False)
 digest = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 @contextmanager
 def session(browser, scratch):
-    env = dict(os.environ, LCA_NO_BROWSER='1', LCA_VAULT_ROOT=str(Path(scratch) / 'vault'))
-    child = subprocess.Popen(['node', os.environ.get('LCA_TEST_CLI', 'packages/engine/src/cli/lca.ts'), 'studio'], env=env,
+    env = {k:v for k,v in os.environ.items() if k.upper() != 'PSMODULEPATH'}
+    env.update(LCA_NO_BROWSER='1', LCA_VAULT_ROOT=str(Path(scratch) / 'vault'))
+    child = subprocess.Popen([args.node, os.environ.get('LCA_TEST_CLI', 'packages/engine/src/cli/lca.ts'), 'studio'], env=env,
                              cwd=repo, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     page = browser.new_page(viewport={'width': 1430, 'height': 930})
     page.set_default_timeout(20000)
@@ -88,6 +93,44 @@ def run(browser, name, expected, scratch, result):
             assert got.value.ok
         frame.locator('[data-imgcand]').evaluate('(im) => im.decode()')
         result['suggestedImageRegions'] = frame.locator('[data-boxop=remove]').count()
+        if args.codes:
+            chooser = frame.get_by_role('combobox', name='图 1 原图标记')
+            original = frame.locator('[data-imgcanvas]')
+            preview = frame.locator('[data-imgcand]')
+            before = original.evaluate('el => el.toDataURL()')
+            fixed = preview.get_attribute('src')
+            chooser.focus()
+            chooser.press('Home')
+            chooser.press('ArrowDown')
+            assert chooser.input_value() == 'codes'
+            assert '5 处' in chooser.locator('option:checked').inner_text()
+            codes = original.evaluate('el => el.toDataURL()')
+            assert codes != before
+            page.screenshot(path=args.out / (name+'.png'))
+            (args.out / (name+'.ax.txt')).write_text(frame.locator('[data-imgblock]').aria_snapshot(), encoding='utf8')
+            button = frame.locator('[data-imgview=locate]').filter(has_text='二维码或条码').last
+            button.click()
+            assert chooser.input_value() == button.get_attribute('data-boxid')
+            assert original.evaluate('el => el.toDataURL()') not in (codes, before)
+            chooser.press('Home')
+            assert chooser.input_value() == '' and original.evaluate('el => el.toDataURL()') == before
+            assert fixed == preview.get_attribute('src')
+            result['keyboardAndLocate'] = True
+            initial = int(frame.locator('[data-imgconfirm]').get_attribute('data-rev'))
+            step(page, frame.locator('[data-boxop=remove]').last)
+            frame.locator('[data-boxop=restore]').wait_for()
+            assert frame.locator('[data-imgconfirm]').is_disabled()
+            step(page, frame.locator('[data-boxop=undo]'))
+            frame.locator('[data-boxop=restore]').wait_for(state='detached')
+            assert frame.locator('[data-imgconfirm]').is_disabled()
+            revision = frame.locator('[data-imgconfirm]').get_attribute('data-rev')
+            assert int(revision) == initial + 2
+            with page.expect_response(lambda response: response.url.endswith('/api/image?image=0&revision='+revision)) as got:
+                frame.locator('[data-imgview=preview]').click()
+            assert got.value.ok
+            frame.locator('[data-imgconfirm]:enabled').wait_for()
+            assert original.evaluate('el => el.toDataURL()') == before
+            result['undoAndFreshPreview'] = True
         step(page, frame.locator('[data-imgconfirm]'))
         frame.locator('[data-imgconfirm]:disabled').wait_for()
         frame.locator('button[data-tab=items]').click()
@@ -104,6 +147,16 @@ def run(browser, name, expected, scratch, result):
         result['stage'] = 'download'
         result['copySha256'] = download(page, name, args.out / name)
         result['signedMs'] = elapsed()
+        if args.codes:
+            from PIL import Image
+            from zipfile import ZipFile
+            with ZipFile(args.out / name) as received:
+                pictures = [f for f in received.infolist() if '/media/' in f.filename and not f.is_dir()]
+                assert len(pictures) == 1 and received.testzip() is None
+                with received.open(pictures[0]) as stream:
+                    pixels = Image.open(stream).convert('RGB')
+                assert pixels.size == (1060, 710)
+                result['rgbSha256'] = hashlib.sha256(pixels.tobytes()).hexdigest()
     result['stage'] = 'restart'
     with session(browser, scratch) as page:
         again = download(page, name, Path(scratch) / name)
@@ -126,4 +179,9 @@ with sync_playwright() as driver:
                 result['failure'] = str(exc) if type(exc) is RuntimeError and re.fullmatch('[a-z_0-9]{1,100}', str(exc)) else type(exc).__name__
             result['sourceUnchanged'] = digest(fixtures / name) == expected['sha256']
             print(json.dumps(result), flush=True)
+            if args.codes:
+                assert result.get('redownloadIdentical') and result['sourceUnchanged'] and result.get('undoAndFreshPreview')
+                if os.getenv('GITHUB_ACTIONS'):
+                    print('::notice title=Windows embedded ' + Path(name).suffix[1:] + '::' +
+                          'signed, restarted, identical download; RGB ' + result['rgbSha256'], flush=True)
     browser.close()

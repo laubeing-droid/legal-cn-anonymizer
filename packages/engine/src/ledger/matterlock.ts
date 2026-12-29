@@ -29,7 +29,7 @@ function readOwner(path: string): Partial<LockPayload> {
   try { return JSON.parse(readFileSync(path, "utf8")) as Partial<LockPayload>; }
   catch (error) { if (error instanceof SyntaxError || (error as NodeJS.ErrnoException).code === "ENOENT") return {}; throw error; }
 }
-export function acquireMatterLock(vaultRoot: string, matterId: string): string {
+export function acquireMatterLock(vaultRoot: string, matterId: string, operation?: "lapx-export"): string {
   const path = matterLockPath(vaultRoot, matterId);
   if (heldLocks.has(path)) throw new MatterBusyError(matterId, process.pid);
   ensurePrivateVault(vaultRoot);
@@ -37,7 +37,12 @@ export function acquireMatterLock(vaultRoot: string, matterId: string): string {
   mkdirSync(dirname(path), { recursive: true });
   const database = new DatabaseSync(`${path}.sqlite`);
   try {
-    database.exec("PRAGMA busy_timeout=0; BEGIN IMMEDIATE");
+    // A short concurrent save can finish before the CLI reads either half
+    // of an export. Wait only in that CLI process. Editors, imports and
+    // competing writers must still see busy immediately.
+    database.exec(operation === "lapx-export"
+      ? "PRAGMA busy_timeout=150; BEGIN IMMEDIATE"
+      : "PRAGMA busy_timeout=0; BEGIN IMMEDIATE");
     const legacyPath = join(dirname(matterLedgerPath(vaultRoot, matterId)), "lock.json");
     if (existsSync(legacyPath)) {
       const legacy = readOwner(legacyPath);

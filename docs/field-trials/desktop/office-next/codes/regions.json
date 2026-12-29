@@ -1,0 +1,52 @@
+[
+  {
+    "rect": [
+      54,
+      28,
+      286,
+      260
+    ],
+    "kind": "QR",
+    "originalReadable": true
+  },
+  {
+    "rect": [
+      390,
+      38,
+      535,
+      183
+    ],
+    "kind": "QR",
+    "originalReadable": true
+  },
+  {
+    "rect": [
+      785,
+      60,
+      923,
+      198
+    ],
+    "kind": "QR",
+    "originalReadable": true
+  },
+  {
+    "rect": [
+      55,
+      348,
+      362,
+      432
+    ],
+    "kind": "Code128",
+    "originalReadable": true
+  },
+  {
+    "rect": [
+      624,
+      335,
+      708,
+      642
+    ],
+    "kind": "Code128",
+    "originalReadable": true
+  }
+]

@@ -30,12 +30,21 @@ function phase(row, name) {
   row.stage = name;
   console.log(row.kind.toUpperCase() + "　" + name);
 }
-function launch(root, dir, command, args, repeat = false) {
+function launch(root, dir, command, args, repeat = false, systemPaths = false) {
   const metric = join(dir, command + (repeat ? "-repeat.json" : ".json"));
   const env = {HOME:dir, USERPROFILE:dir, LOCALAPPDATA:dir, APPDATA:dir, TEMP:dir, TMP:dir, TMPDIR:dir,
     LCA_VAULT_ROOT:join(dir, "vault"), LCA_RELEASE_CHANNEL:join(root, "models"), LCA_NO_BROWSER:"1",
     LCA_TRIAL_METRICS:metric};
   if (win) {
+    // Compare the restricted child with a normal system environment. Do
+    // not pass the real user profile, search path or any application keys.
+    if (systemPaths) {
+      for (const key of ["SystemDrive","ProgramFiles","ProgramFiles(x86)","ProgramW6432","ProgramData",
+        "CommonProgramFiles","CommonProgramFiles(x86)","CommonProgramW6432","ALLUSERSPROFILE",
+        "NUMBER_OF_PROCESSORS","PROCESSOR_ARCHITECTURE","OS","PATHEXT","PUBLIC"]) {
+        if (process.env[key]) env[key] = process.env[key];
+      }
+    }
     const system = join(process.env.SystemRoot, "System32");
     Object.assign(env, {SystemRoot:process.env.SystemRoot, WINDIR:process.env.SystemRoot,
       PATH:system + ";" + join(system, "WindowsPowerShell", "v1.0"), ComSpec:join(system,"cmd.exe")});
@@ -259,18 +268,18 @@ async function checkPdf(root, req, data, before) {
   } finally { await pdf.destroy(); }
 }
 
-async function checkStudio(root) {
+async function checkStudio(root, systemPaths = false) {
   const dir = mkdtempSync(join(tmpdir(),"lca-start-"));
   try {
-    const first = await emptyStudio(root,dir,false);
-    if (process.argv.includes("--compare-start")) first.reopened = await emptyStudio(root,dir,true);
+    const first = await emptyStudio(root,dir,false,systemPaths);
+    if (!systemPaths && process.argv.includes("--compare-start")) first.reopened = await emptyStudio(root,dir,true);
     return first;
   } finally {
     rmSync(dir,{recursive:true,force:true,maxRetries:4});
   }
 }
-async function emptyStudio(root,dir,repeat) {
-  const start = now(), job = launch(root,dir,"studio",[],repeat);
+async function emptyStudio(root,dir,repeat,systemPaths) {
+  const start = now(), job = launch(root,dir,"studio",[],repeat,systemPaths);
   try {
     const url = new URL(await job.endpoint());
     async function call(path) {
@@ -369,6 +378,13 @@ async function main() {
           build.studio.process.timing.powershellMs + " / " + metrics.timing.powershellMs + " 毫秒。";
         summary.push(details);
         if (process.env.GITHUB_ACTIONS) console.log("::notice title=Machine studio::"+line+details);
+        if (win) {
+          build.systemPaths = await checkStudio(env,true);
+          const comparison = "保留 Windows 系统目录变量，另建临时配置和空库 " +
+            build.systemPaths.readyMs + " 毫秒，权限进程等待 " + build.systemPaths.process.timing.powershellMs + " 毫秒。";
+          summary.push(comparison);
+          if (process.env.GITHUB_ACTIONS) console.log("::notice title=Machine system::"+comparison);
+        }
       }
     } catch {
       if (process.env.GITHUB_ACTIONS) console.log("::error title=Machine::studio startup");

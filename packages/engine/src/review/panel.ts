@@ -282,6 +282,8 @@ select.input{padding-right:var(--sp-inline)}
 #images-panel .imgblock{border:1px solid var(--border);border-radius:var(--radius-lg);padding:var(--sp-inline);margin-bottom:var(--sp-compact);background:var(--card)}
 #images-panel canvas{width:100%;height:auto;display:block;border:1px solid var(--border);background:#fff;touch-action:none;cursor:crosshair}
 #images-panel img.cand{width:100%;height:auto;display:block;border:1px solid var(--border);background:#fff;margin-top:var(--sp-unit)}
+#images-panel .imgmeta label{max-width:100%}
+#images-panel .imgfocus{max-width:100%;margin:0 6px;font:inherit;color:var(--text);background:var(--card);border:1px solid var(--border);border-radius:6px;padding:5px 8px}
 #images-panel .imgmeta{display:flex;gap:var(--sp-unit);align-items:center;flex-wrap:wrap;margin:var(--sp-unit) 0;font-size:var(--fs-sm);color:var(--text-muted)}
 
 /* ── 状态条 ── */
@@ -795,7 +797,9 @@ function paintImage(canvas, image, boxes, drag) {
   ctx.drawImage(image, 0, 0);
   ctx.lineWidth = Math.max(2, canvas.width / 400);
   ctx.font = Math.max(12, canvas.width / 70) + "px system-ui";
+  const focus = canvas.closest("[data-imgblock]").querySelector("[data-imgfocus]")?.value;
   for (const box of boxes) {
+    if (focus && (focus === "codes" ? box.kind !== "barcode" : String(box.id) !== focus)) continue;
     ctx.strokeStyle = box.decision === "mask" ? "#c45d0b" : "#148245";
     ctx.strokeRect(box.x, box.y, box.width, box.height);
     ctx.fillStyle = ctx.strokeStyle;
@@ -825,6 +829,17 @@ async function viewPreview(img, cand, canvas, quiet) {
     if (cur && canvas.__image) paintImage(canvas, canvas.__image, cur.boxes, null);
   } catch (e) { if (!quiet) alert("预览加载失败：" + e.message); }
 }
+async function focusImage(img, canvas) {
+  if (!canvas.__image) await viewOriginal(img, canvas);
+  if (!canvas.isConnected || !canvas.__image) return;
+  paintImage(canvas, canvas.__image, img.boxes, null);
+  const selected = canvas.closest("[data-imgblock]").querySelector("[data-imgfocus]")?.value;
+  const box = img.boxes.find(b => String(b.id) === selected);
+  const scroll = canvas.closest(".scroll");
+  const rect = canvas.getBoundingClientRect(), view = scroll.getBoundingClientRect();
+  const y = rect.top + (box ? (box.y + box.height / 2) / img.height : 0) * rect.height;
+  if (y < view.top || y > view.bottom) scroll.scrollTop += y - view.top - (box ? view.height / 2 : 60);
+}
 function attachImageDrag(canvas, img) {
   let drag = null;
   const point = (event) => {
@@ -850,12 +865,21 @@ function imagesHtml() {
   if (!images.length) return \`<p class="empty">这份文书没有嵌入图片。</p>\`;
   dropStaleBlobUrls();
   const blocks = images.map((img) => {
+    const title = box => "#" + box.id + " " + (KIND_LABEL[box.category] || KIND_LABEL[box.kind] || "待核区域") + " · " + (box.decision === "mask" ? "遮盖" : "已移除");
+    const codes = img.boxes.filter(box => box.kind === "barcode").length;
+    const picker = img.boxes.length > 1 ? \`<label>原图定位
+      <select class="imgfocus" aria-label="图 \${img.index + 1} 原图标记" data-imgfocus="\${img.index}">
+        <option value="">全部 \${img.boxes.length} 处\${codes ? "（含 " + codes + " 处码）" : ""}</option>
+        \${codes ? '<option value="codes">二维码或条码 ' + codes + ' 处</option>' : ""}
+        \${img.boxes.map(box => '<option value="' + box.id + '">' + esc(title(box)) + '</option>').join("")}
+      </select></label><span>仅切换标记，遮盖效果以预览为准</span>\` : "";
     const boxRows = img.boxes.map((box) => \`<div class="imgmeta">
-      <span>#\${box.id} \${esc(KIND_LABEL[box.category] || KIND_LABEL[box.kind] || "待核区域")} · \${box.decision === "mask" ? "遮盖" : "明确保留"}</span>
-      <button type="button" class="btn btn-ghost" data-img="\${img.index}" data-rev="\${img.revision}" data-boxop="\${box.decision === "mask" ? "remove" : "restore"}" data-boxid="\${box.id}">\${box.decision === "mask" ? "移除框，保留区域" : "恢复遮盖"}</button>
+      <button type="button" class="btn btn-ghost" data-imgview="locate" data-img="\${img.index}" data-boxid="\${box.id}">定位 \${esc(title(box))}</button>
+      <button type="button" class="btn btn-ghost" data-img="\${img.index}" data-rev="\${img.revision}" data-boxop="\${box.decision === "mask" ? "remove" : "restore"}" data-boxid="\${box.id}" aria-label="图 \${img.index+1} 第 \${box.id} 处\${box.decision === "mask" ? "移除此框" : "恢复遮盖"}">\${box.decision === "mask" ? "移除此框" : "恢复遮盖"}</button>
     </div>\`).join("");
     return \`<div class="imgblock" data-imgblock="\${img.index}">
       <div class="imgmeta"><b>图 \${img.index + 1}</b><span>\${img.width}×\${img.height} · \${esc(img.part.split("/").pop())}</span><span class="tag\${img.confirmed ? "" : " tag-wait"}">\${img.confirmed ? "已确认" : "待确认"}</span></div>
+      \${picker ? '<div class="imgmeta">' + picker + '</div>' : ""}
       <div class="image-pair">
         <figure><figcaption>原图 · 可拖框补遮</figcaption>
           <span class="placeholder">点「看原图」载入</span>
@@ -1631,6 +1655,12 @@ document.addEventListener("click", (ev) => {
     const canvas = document.querySelector(\`[data-imgcanvas="\${d.img}"]\`);
     const cand = document.querySelector(\`[data-imgcand="\${d.img}"]\`);
     if (img && canvas && cand) {
+      if (d.imgview === "locate") {
+        const picker = canvas.closest("[data-imgblock]").querySelector("[data-imgfocus]");
+        if (picker) { picker.value = d.boxid; picker.focus({preventScroll:true}); }
+        focusImage(img, canvas);
+        return;
+      }
       if (d.imgview !== "preview") viewOriginal(img, canvas);
       if (d.imgview !== "original") viewPreview(img, cand, canvas);
     }
@@ -1710,6 +1740,10 @@ document.addEventListener("input", (ev) => {
   }
 });
 document.addEventListener("change", (ev) => {
+  if (ev.target.matches("[data-imgfocus]")) {
+    const img = data.images.find(i => i.index === Number(ev.target.dataset.imgfocus));
+    if (img) focusImage(img, ev.target.closest("[data-imgblock]").querySelector("canvas"));
+  }
   if (ev.target.id === "patchMore") { ui.patch.type = ev.target.value; document.getElementById("layer").innerHTML = patchHtml(); placePatch(); }
 });
 document.addEventListener("keydown", (ev) => {
@@ -1720,6 +1754,7 @@ document.addEventListener("keydown", (ev) => {
   }
   if (ev.isComposing || ev.repeat && ev.key === "Enter" || ev.key === "Enter" && ev.target.closest("button,summary") || ev.target.id === "renameInput") return; // 改名输入自己的键处理已挂在其上
   if (ui.tab === "images" && !ui.dialog) {
+    if (ev.target.matches("[data-imgfocus]")) return;
     if (ev.key === "Escape") { ui.tab="items"; render(); }
     if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && ["y","z"].includes(ev.key.toLowerCase())) {
       ev.preventDefault();
