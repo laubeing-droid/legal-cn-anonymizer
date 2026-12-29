@@ -370,26 +370,63 @@ index 8557bd1..0f7eb45 100644
 -  const ctx = { root, vision, authorizeExternal, fetchExternal, renderImage, localOcr, localOcrAvailable, imageProcessable, timeoutMs, inFlight: new Map() }
 +  const ctx = { root, vision, resolveOutbound, authorizeExternal, fetchExternal, renderImage, localOcr, localOcrAvailable, imageProcessable, timeoutMs, inFlight: new Map() }
    return {
+diff --git a/plugins/dsh-engine/workspace/material-ocr.js b/plugins/dsh-engine/workspace/material-ocr.js
+index 9be6006..1f3e584 100644
+--- a/plugins/dsh-engine/workspace/material-ocr.js
++++ b/plugins/dsh-engine/workspace/material-ocr.js
+@@ -14,6 +14,6 @@ export {
+
+-export function createMaterialOcrService({ dataDir, keychain, authorizeExternal, fetchExternal, media, vision, readWorkspacePath, resolveInside }) {
++export function createMaterialOcrService({ dataDir, keychain, resolveOutbound, authorizeExternal, fetchExternal, media, vision, readWorkspacePath, resolveInside }) {
+   const root = ensureDirSync(join(dataDir, 'workspace-data', 'material-jobs', 'ocr'))
+   const ctx = {
+-    root, keychain, authorizeExternal, fetchExternal, media, vision, readWorkspacePath, resolveInside,
++    root, keychain, resolveOutbound, authorizeExternal, fetchExternal, media, vision, readWorkspacePath, resolveInside,
+     config: existsSync(join(root, 'settings.json')) ? JSON.parse(JSON.stringify(ocrLoad({ root }, 'settings'))) : { defaultEngine: 'local', version: 'initial', endpoint: '' },
 diff --git a/plugins/dsh-engine/workspace/materials-lib/ocr-runner.js b/plugins/dsh-engine/workspace/materials-lib/ocr-runner.js
-index 65dfb30..8ac3689 100644
+index 65dfb30..f00c552 100644
 --- a/plugins/dsh-engine/workspace/materials-lib/ocr-runner.js
 +++ b/plugins/dsh-engine/workspace/materials-lib/ocr-runner.js
-@@ -200,2 +200,3 @@ async function endpointExternalPage(ctx, send, token, page, image, options, env,
-   if (poll.origin !== submit.origin) fail('ocr_poll_origin_invalid')
-+  if (secureUrl(uploadUrl).origin !== submit.origin) fail('ocr_upload_origin_requires_review')
-   await send(uploadUrl, { method: 'PUT', headers: { 'content-type': 'image/png' }, body: Buffer.from(image, 'base64') })
-@@ -235,4 +236,9 @@ async function externalPage(ctx, page, image, options, env, signal) {
+@@ -220,3 +220,3 @@ async function endpointExternalPage(ctx, send, token, page, image, options, env,
+
+-async function externalPage(ctx, page, image, options, env, signal) {
++async function externalPage(ctx, job, page, image, options, env, signal) {
+   const google = !isRemoteEngine(options.engine)
+@@ -226,6 +226,22 @@ async function externalPage(ctx, page, image, options, env, signal) {
+   if (!token) fail(google ? 'ocr_google_unavailable' : 'ocr_endpoint_unavailable')
++  const baseUrl = google ? 'https://vision.googleapis.com/v1/images:annotate' : secureUrl(ctx.config.endpoint).href
++  const prepare = ctx.resolveOutbound({
++    baseUrl, provider: google ? 'google' : 'ocr', api: 'ocr', model: options.engine,
++    caseId: job.caseId, revision: job.revision, page,
++  })
++  const reviewed = async () => {
++    const copy = await prepare({
++      channel: 'vision', request: { type: 'image', mimeType: 'image/png', data: image }, signal,
++    })
++    if (!copy?.data || copy.mimeType !== 'image/png' || copy.data === image) fail('ocr_review_required')
++    return copy.data
++  }
++  const copy = await reviewed()
+   const send = async (url, init = {}) => {
+     const target = secureUrl(url)
++    if (target.origin !== new URL(baseUrl).origin) fail('ocr_endpoint_changed')
+     signal.throwIfAborted()
+     await ctx.authorizeExternal({ provider: target.hostname })
++    // The user can revoke permission while the provider prepares the upload.
++    if (await reviewed() !== copy) fail('ocr_review_changed')
+     signal.throwIfAborted()
+@@ -235,4 +251,4 @@ async function externalPage(ctx, page, image, options, env, signal) {
    }
 -  return google ? googleExternalPage(send, token, image, options.crop)
 -    : endpointExternalPage(ctx, send, token, page, image, options, env, signal)
-+  const baseUrl = google ? 'https://vision.googleapis.com/v1/images:annotate' : secureUrl(ctx.config.endpoint).href
-+  const copy = await ctx.resolveOutbound({ baseUrl, provider: google ? 'google' : 'ocr', api: 'ocr', model: options.engine, page })({
-+    channel: 'vision', request: { type: 'image', mimeType: 'image/png', data: image }, signal,
-+  })
-+  if (!copy?.data || copy.mimeType !== 'image/png') fail('ocr_review_required')
-+  return google ? googleExternalPage(send, token, copy.data, options.crop)
-+    : endpointExternalPage(ctx, send, token, page, copy.data, options, env, signal)
++  return google ? googleExternalPage(send, token, copy, options.crop)
++    : endpointExternalPage(ctx, send, token, page, copy, options, env, signal)
  }
+@@ -264,3 +280,3 @@ export async function runOcrPages(ctx, job, { signal, update }) {
+           if (!image) fail('ocr_render_failed')
+-          const result = await externalPage(ctx, page, image, options, env, AbortSignal.any([signal, AbortSignal.timeout(90000)]))
++          const result = await externalPage(ctx, job, page, image, options, env, AbortSignal.any([signal, AbortSignal.timeout(90000)]))
+           if (typeof result.text !== 'string' || !result.text.trim() || result.text.length > 100000) fail('ocr_provider_text_invalid')
 diff --git a/plugins/dsh-engine/workspace/video/adapters.js b/plugins/dsh-engine/workspace/video/adapters.js
 index 1be3e72..00a25b5 100644
 --- a/plugins/dsh-engine/workspace/video/adapters.js

@@ -17,8 +17,13 @@ paths=(
   plugins/dsh-engine/docs/upstream/ooxml-redline/vendor/docxodus-14.3.0.tgz
   plugins/dsh-engine/knowledge/{materials-owner.mjs,retrieval-plan.mjs}
   plugins/dsh-engine/knowledge/upstream/knowledge-store-ref/main/knowledge/retrieval/rerankService.js
-  plugins/dsh-engine/workspace/materials-lib/{mj-vision.js,mat-common.js,ocr-runner.js}
-  plugins/dsh-engine/workspace/lib/shared.js
+  plugins/dsh-engine/workspace/materials-lib
+  plugins/dsh-engine/workspace/{material-{ocr,jobs},admission,browser/registry,lib/shared,intake-document,review-context,research-record,video/shared/admissionLimits}.js
+  plugins/dsh-engine/workspace/{extract.mjs,pdf-text-order.mjs,tabular-digest.js}
+  plugins/dsh-engine/workspace/{intake-document-worker,chronicle-intake}.py
+  plugins/dsh-engine/workspace/research/{pi-adapter,rec-extras,core-transport,core-utils}.js
+  plugins/dsh-engine/workspace/upstream/quote-locator/extraction-quality.js
+  plugins/dsh-engine/workspace/upstream/opencontracts/parsers/{llamaparse_parser,docling_parser_rest,docxodus_parser,shared,warp_ingest_parser}.mjs
   plugins/dsh-engine/workspace/video/{adapters.js,context.js,worker-client.js,xfyun-standard.js,layout.lock.json}
   plugins/dsh-engine/workspace/video/main/services/transcription
 )
@@ -57,5 +62,9 @@ elif [[ -n "${2:-}" ]]; then
 fi
 npm ci --ignore-scripts --no-fund --no-audit >&2
 npm run build >&2
+if [[ -n "${JUSCITE_OFFICE_PYTHON:-}" ]]; then
+  node "$here/ocr-trial.mjs" "$work" > "$work/ocr-trial.json"
+  export LCA_OCR_TRIAL="$work/ocr-trial.json"
+fi
 node "$here/ks-trial.mjs" "$work" > "$work/ks-trial.json"
 LCA_KS_TRIAL="$work/ks-trial.json" node "$here/replay.mjs" "$work"

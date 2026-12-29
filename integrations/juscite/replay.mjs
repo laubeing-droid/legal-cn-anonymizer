@@ -446,6 +446,7 @@ try {
   assert.throws(()=>bound.resolveOutbound(route),/outbound_binding/);
   report.stopped.push("unmounted-route");
   for(const s of active.values())s.revoke();
+  if(process.env.LCA_OCR_TRIAL) report.ocr=JSON.parse(await readFile(process.env.LCA_OCR_TRIAL,"utf8"));
   if (process.env.LCA_KS_TRIAL) report.ks=JSON.parse(await readFile(process.env.LCA_KS_TRIAL,"utf8"));
   report.received=post.map(({url,wire,status},i)=>({step:i+1,url,status,bytes:Buffer.byteLength(wire)}));
   report.calls=traces;

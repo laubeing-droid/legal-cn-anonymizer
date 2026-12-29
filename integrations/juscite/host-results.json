@@ -150,6 +150,33 @@
     "mediaStill": true,
     "connectionRetry": true
   },
+  "ocr": {
+    "sourceUnchanged": true,
+    "exactCopy": true,
+    "remoteProvider": false,
+    "results": {
+      "approved": {
+        "status": "completed",
+        "received": 4,
+        "uploads": 1
+      },
+      "wrongCase": {
+        "status": "failed",
+        "received": 0,
+        "uploads": 0
+      },
+      "redirect": {
+        "status": "failed",
+        "received": 1,
+        "uploads": 0
+      },
+      "withdraw": {
+        "status": "failed",
+        "received": 1,
+        "uploads": 0
+      }
+    }
+  },
   "ks": {
     "ksHost": true,
     "childIPC": true,
@@ -167,11 +194,11 @@
   "calls": [
     {
       "channel": "pi",
-      "ms": 124.9
+      "ms": 126.2
     },
     {
       "channel": "pi-payload",
-      "ms": 0.6
+      "ms": 1.9
     },
     {
       "channel": "pi-payload",
@@ -179,11 +206,11 @@
     },
     {
       "channel": "pi",
-      "ms": 0.4
+      "ms": 0.1
     },
     {
       "channel": "pi-payload",
-      "ms": 2.1
+      "ms": 2.9
     },
     {
       "channel": "pi",
@@ -191,23 +218,7 @@
     },
     {
       "channel": "pi-payload",
-      "ms": 0.3
-    },
-    {
-      "channel": "pi",
-      "ms": 0.2
-    },
-    {
-      "channel": "pi-payload",
       "ms": 0.1
-    },
-    {
-      "channel": "pi",
-      "ms": 0.1
-    },
-    {
-      "channel": "pi-payload",
-      "ms": 0.3
     },
     {
       "channel": "pi",
@@ -216,6 +227,22 @@
     {
       "channel": "pi-payload",
       "ms": 0.2
+    },
+    {
+      "channel": "pi",
+      "ms": 0.1
+    },
+    {
+      "channel": "pi-payload",
+      "ms": 0.2
+    },
+    {
+      "channel": "pi",
+      "ms": 0.1
+    },
+    {
+      "channel": "pi-payload",
+      "ms": 1.2
     },
     {
       "channel": "decision",
@@ -223,11 +250,11 @@
     },
     {
       "channel": "rerank",
-      "ms": 0.4
+      "ms": 0.1
     },
     {
       "channel": "rerank",
-      "ms": 0.1
+      "ms": 0
     },
     {
       "channel": "rerank",
@@ -235,11 +262,11 @@
     },
     {
       "channel": "vision",
-      "ms": 37.5
+      "ms": 93.7
     },
     {
       "channel": "vision",
-      "ms": 6.2
+      "ms": 5.7
     },
     {
       "channel": "pi",
@@ -251,20 +278,20 @@
     },
     {
       "channel": "pi-payload",
-      "ms": 3.8
+      "ms": 0.1
     },
     {
       "channel": "pi",
-      "ms": 0.2
+      "ms": 1.3
     },
     {
       "channel": "pi",
-      "ms": 0.3
+      "ms": 0.1
     },
     {
       "channel": "pi-payload",
-      "ms": 0.2
+      "ms": 0.1
     }
   ],
-  "peakMiB": 232
+  "peakMiB": 229
 }
