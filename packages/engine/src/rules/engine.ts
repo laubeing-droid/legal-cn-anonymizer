@@ -15,6 +15,8 @@
 // Default scans stay confirmed-only, so the delivery-check rescan, the
 // fixture suite and the header preconditions keep their exact pre-F3 power.
 
+import { namedProjects } from "./projects.ts";
+import { contextualCandidates, opposingPartyNames, partyRecords } from "./context.ts";
 import type { Track } from "../modes.ts";
 import {
   idCardChecksumValid,
@@ -107,7 +109,7 @@ export interface ScanCanonOptions {
    *  Other checksum families retain their existing confirmed-only behavior. */
   checksumCandidates?: boolean;
   /** Existing NER PER candidates: evidence for an unlabelled person/clause boundary. */
-  personSpans?: readonly { start: number; end: number }[];
+  personSpans?: readonly { start: number; end: number; reviewRequired?: boolean }[];
   /** Real ORG boundaries allow a KEEP institutional suffix to identify its full name. */
   organizationSpans?: readonly { start: number; end: number }[];
 }
@@ -131,11 +133,18 @@ export function scanCanon(
       let end = fullEnd;
       if (rule.group > 0 && m[rule.group] !== undefined) {
         const value = m[rule.group] as string;
-        const offset = m[0].indexOf(value);
+        const offset = m.indices?.[rule.group] ? m.indices[rule.group]![0] - fullStart : m[0].indexOf(value);
         if (offset >= 0 && value.length > 0) {
           start = fullStart + offset;
           end = start + value.length;
         }
+      }
+      // The optional currency prefix also allows leading whitespace. In a
+      // workbook the newline immediately before the first digit belongs to
+      // the locator, not the amount. Retaining it forced full-workbook NER
+      // fallback and made a reviewed amount impossible to write back.
+      if (rule.id === "money.arabic") {
+        while (start < end && /\s/u.test(scanText[start]!)) start++;
       }
       if (rule.id === "org.suffix.cn") {
         // Role/clause prefixes belong to the person/context, not the company.
@@ -234,6 +243,14 @@ export function scanCanon(
     const category = canon.categories.get("court_actor");
     if ((judicial || lawyer) && category?.enabled && category.track === "keep") hits.push({start:person.start,end:person.end,type:"court_actor",track:"keep",provenance:"rule",ruleId:"court.actor.ner-role",codeLabel:category.label});
   }
+  for (const hit of namedProjects(text)) hits.push(hit);
+  for (const hit of opposingPartyNames(text)) hits.push(hit);
+  for (const hit of partyRecords(text, options?.personSpans ?? [], hits)) hits.push(hit);
+  for (const cue of contextualCandidates(text, canon)) {
+    // Do not relabel the model as a rule when it already covers this name.
+    if (cue.type === "name" && options?.personSpans?.some(p => p.start <= cue.start && cue.end <= p.end)) continue;
+    hits.push(cue);
+  }
   return options?.retainOverlaps ? hits : dedupeConfirmedFirst(hits, isChecksumCandidate);
 }
 
@@ -270,7 +287,7 @@ export function scanCategoryStructural(
       let end = fullEnd;
       if (rule.group > 0 && m[rule.group] !== undefined) {
         const value = m[rule.group] as string;
-        const offset = m[0].indexOf(value);
+        const offset = m.indices?.[rule.group] ? m.indices[rule.group]![0] - fullStart : m[0].indexOf(value);
         if (offset >= 0 && value.length > 0) {
           start = fullStart + offset;
           end = start + value.length;

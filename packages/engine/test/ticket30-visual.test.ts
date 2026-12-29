@@ -10,7 +10,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createCanvas, GlobalFonts } from "@napi-rs/canvas";
 import sharp from "sharp";
@@ -32,7 +32,7 @@ const FONT_PATH = fileURLToPath(
 );
 GlobalFonts.registerFromPath(FONT_PATH, "NotoSansSC");
 
-const root = mkdtempSync(join(resolve(import.meta.dirname, "../../../../施工门禁"), "ticket30-visual-"));
+const root = mkdtempSync(join(tmpdir(), "ticket30-visual-"));
 
 // Invented entities and facts only (same synthetic family as ticket 35).
 const NAME_A = "陈静怡";

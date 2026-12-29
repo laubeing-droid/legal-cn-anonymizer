@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mkdtempSync,existsSync,writeFileSync} from 'node:fs';
+import {mkdirSync,mkdtempSync,existsSync,writeFileSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {createEngine} from '../src/engine.ts';
 import {CodeLedger} from '../src/ledger/ledger.ts';
@@ -8,6 +8,7 @@ import {ReviewSession} from '../src/review/session.ts';
 import {startReviewServer} from '../src/review/server.ts';
 
 export async function verifyReviewErrorBoundary(diagnostic=false){
+ mkdirSync(resolve('施工门禁'),{recursive:true});
  const root=mkdtempSync(resolve('施工门禁/review-error-boundary-')),ledger=new CodeLedger('synthetic-errors'),engine=createEngine({ner:false,ledger,mode:'full'}),text='合成电话13812345678。';
  let server:Awaited<ReturnType<typeof startReviewServer>>|undefined;
  try{

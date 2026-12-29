@@ -17,7 +17,9 @@
 import { actionFor, type Action, type Mode } from "../modes.ts";
 import { loadCanon, type Canon } from "../rules/canon.ts";
 import { roleTagFor, WRITING_PROPAGATION_CONFLICT_REASON, type DetectResult, type DetectedSpan, type RenderPlan, type RenderPlanSpan, type SpanProvenance } from "../engine.ts";
-import { CodeLedger, type SurfaceKey } from "../ledger/ledger.ts";
+import { renderMask } from "../writeback/text.ts";
+import { pieceCode, renderCode } from "../writeback/gaps.ts";
+import { CodeLedger, surfaceKeyId, type SurfaceKey } from "../ledger/ledger.ts";
 import { ReviewArchive } from "./archive.ts";
 import { REVIEW_STATE_SCHEMA } from "./types.ts";
 
@@ -52,6 +54,8 @@ interface DecisionState {
 }
 
 export interface ReviewSpanView {
+  /** Local panel only. Same renderer as apply, including folded fields. */
+  preview?: string;
   sourceSpans?: DetectedSpan["sourceSpans"];
   reviewRequired?: boolean;
   score?: number;
@@ -112,6 +116,8 @@ export interface ReviewSnapshot {
   matterId: string;
   mode: Mode;
   applied: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
   /** The reviewed original — served to the local panel only, never leaves
    *  the anonymizer process / vault boundary. */
   text: string;
@@ -176,6 +182,7 @@ const NAME_TYPE_OPTION: TypeOption = { key: "name", label: "姓名", track: "rep
 
 const NER_TYPE_FALLBACK_LABELS: Record<string, string> = {
   name: "姓名",
+  project: "项目",
   org_suffix: "机构名",
   address_label: "住址",
 };
@@ -188,6 +195,7 @@ export class ReviewSession {
 
   private readonly detection: DetectResult;
   private readonly detected: DetectedSpan[];
+  private readonly frameMembers = new Map<number, number[]>();
   private state: DecisionState;
   private readonly undoStack: string[] = [];
   private readonly redoStack: string[] = [];
@@ -214,6 +222,13 @@ export class ReviewSession {
     this.canon = loadCanon();
     this.detection = options.detection;
     this.detected = [...options.detection.spans];
+    this.detected.forEach((span, i) => {
+      if (!span.frame) return;
+      const start = span.start - span.frame.offset;
+      const members = this.frameMembers.get(start) ?? [];
+      members.push(i);
+      this.frameMembers.set(start, members);
+    });
     this.undoLimit = options.undoLimit ?? 100;
     this.matterId = options.archive.matterId;
     // Inherited whitelist: surfaces exempted in earlier sessions of this
@@ -255,9 +270,11 @@ export class ReviewSession {
     // that is neither a confirm nor a group marker; any annotate/exempt/
     // drop/patch/undo after a batch still invalidates its confirms.
     const changed = events.findLast(event => event.kind !== "confirm" && event.kind !== "confirm_group")?.seq ?? 0;
+    const confirmed = new Set(events.filter(event => event.seq > changed && event.actor === "human" && event.kind === "confirm")
+      .map(event => JSON.stringify([event.target?.index, event.target?.start, event.target?.end])));
     return this.spansView()
       .filter(view => view.status === "active")
-      .filter(view => !events.some(event => event.seq > changed && event.actor === "human" && event.kind === "confirm" && event.target?.index === view.index && event.target.start === view.start && event.target.end === view.end))
+      .filter(view => !confirmed.has(JSON.stringify([view.index, view.start, view.end])))
       .map(view => ({ index: view.index, start: view.start, end: view.end }));
   }
 
@@ -266,6 +283,19 @@ export class ReviewSession {
     if (pending.length > 0) {
       throw new Error(`review_confirmation_required: ${pending[0]!.index}`);
     }
+  }
+
+  private writing(index: number, span: {start: number; end: number}) {
+    const frame = this.detected[index]?.frame;
+    const start = span.start - (frame?.offset ?? 0);
+    const end = frame ? start + frame.length : span.end;
+    return { start, end, surface: this.text.slice(start, end) };
+  }
+
+  private members(index: number): number[] {
+    const span = this.detected[index];
+    if (!span?.frame) return [index];
+    return this.frameMembers.get(span.start - span.frame.offset)!;
   }
 
   private statusOf(index: number, surface: string): SpanStatus {
@@ -286,12 +316,15 @@ export class ReviewSession {
     defaultAction: Action,
   ): ReviewSpanView {
     const surface = this.text.slice(start, end);
-    const status = this.statusOf(index, surface);
+    const writing = this.writing(index, { start, end });
+    const status = this.statusOf(index, writing.surface);
     const action = this.state.actions.get(index) ?? defaultAction;
-    const code =
-      status === "active" && action === "code"
-        ? this.ledger.fwd({ surface, splitTag: role })
-        : null;
+    const display = status === "active" && action === "code"
+      ? this.ledger.fwd({ surface: writing.surface, splitTag: role }) : null;
+    const frame = this.detected[index]?.frame;
+    const code = display === null ? null : frame ? pieceCode(display, frame.part) : renderCode(surface, display);
+    const preview = status !== "active" ? surface : action === "code" ? code ?? "" :
+      renderMask(frame && action === "partialMask" ? "fullMask" : action, type, surface);
     return {
       index,
       start,
@@ -304,6 +337,7 @@ export class ReviewSession {
       action,
       status,
       code,
+      preview,
       role,
     };
   }
@@ -351,13 +385,14 @@ export class ReviewSession {
     const groups = new Map<string, ReviewGroup>();
     for (const view of views) {
       if (view.status === "dropped") continue;
-      const key = `${view.surface}\u0000${view.role ?? ""}`;
+      const {surface} = this.writing(view.index, view);
+      const key = surfaceKeyId({surface,splitTag:view.role});
       const group = groups.get(key) ?? {
         type: view.type,
-        label: view.role !== null ? `${view.role}·${view.surface}` : view.surface,
+        label: view.role !== null ? `${view.role}·${surface}` : surface,
         count: 0,
         indices: [],
-        surface: view.surface,
+        surface,
         role: view.role,
       };
       group.count += 1;
@@ -368,14 +403,19 @@ export class ReviewSession {
   }
 
   private codeTableView(views: readonly ReviewSpanView[]): CodeTableRow[] {
+    const firstOffsets = new Map<string, number>();
+    for (const view of views) {
+      const writing = this.writing(view.index, view);
+      const key = surfaceKeyId({ surface: writing.surface, splitTag: view.role });
+      firstOffsets.set(key, Math.min(writing.start, firstOffsets.get(key) ?? Infinity));
+    }
     return this.ledger.entriesView().map((entry) => {
-      const first = views.find((view) => view.surface === entry.surface);
       return {
         code: entry.display,
         surface: entry.surface,
         prefix: entry.prefix,
         occurrences: { ...entry.occurrences },
-        firstOffset: first !== undefined ? first.start : null,
+        firstOffset: firstOffsets.get(surfaceKeyId(entry)) ?? null,
       };
     });
   }
@@ -386,9 +426,11 @@ export class ReviewSession {
       if (!category.enabled) continue;
       out.push({ key, label: category.label, track: category.track });
     }
-    out.push(NAME_TYPE_OPTION);
+    out.push(NAME_TYPE_OPTION, { key: "project", label: "项目", track: "replace" });
     return out;
   }
+
+  archiveRevision(): number { return this.archive.eventsCount(); }
 
   snapshot(): ReviewSnapshot {
     // 票36: decorate each span with its confirmation state so the
@@ -403,6 +445,8 @@ export class ReviewSession {
       matterId: this.matterId,
       mode: this.mode,
       applied: this.applied,
+      canUndo: this.undoStack.length > 0,
+      canRedo: this.redoStack.length > 0,
       text: this.text,
       spans,
       groups: this.groupViews(spans),
@@ -427,6 +471,7 @@ export class ReviewSession {
   }
 
   private spanAt(index: number): { start: number; end: number; type: string; typeLabel: string; role: string | null } {
+    if (!Number.isSafeInteger(index) || index < 0) throw new Error("review_bad_span_index");
     if (index < this.detected.length) {
       const span = this.detected[index]!;
       return { start: span.start, end: span.end, type: span.type, typeLabel: span.codeLabel, role: span.role };
@@ -458,7 +503,7 @@ export class ReviewSession {
   confirmGroup(surface: string, role: string | null): void {
     this.guardEditable();
     const members = this.spansView().filter(
-      (view) => view.status === "active" && view.surface === surface && view.role === role,
+      (view) => view.status === "active" && this.writing(view.index, view).surface === surface && view.role === role,
     );
     if (members.length === 0) {
       // No surfaces in the message (the writing never enters logs/errors).
@@ -486,7 +531,7 @@ export class ReviewSession {
   exempt(index: number): void {
     this.guardEditable();
     const span = this.spanAt(index);
-    const surface = this.text.slice(span.start, span.end);
+    const {surface} = this.writing(index, span);
     if (this.state.whitelist.includes(surface)) throw new Error("review_already_exempt");
     this.pushUndo();
     this.state.whitelist.push(surface);
@@ -499,7 +544,7 @@ export class ReviewSession {
   unexempt(index: number): void {
     this.guardEditable();
     const span = this.spanAt(index);
-    const surface = this.text.slice(span.start, span.end);
+    const {surface} = this.writing(index, span);
     if (!this.state.whitelist.includes(surface)) throw new Error("review_not_exempt");
     this.pushUndo();
     this.state.whitelist = this.state.whitelist.filter((s) => s !== surface);
@@ -515,7 +560,7 @@ export class ReviewSession {
     const span = this.spanAt(index);
     if (this.state.drop.has(index)) throw new Error("review_already_dropped");
     this.pushUndo();
-    this.state.drop.add(index);
+    for (const member of this.members(index)) this.state.drop.add(member);
     this.archive.append("drop", {
       index,
       start: span.start,
@@ -528,18 +573,28 @@ export class ReviewSession {
 
   /** Change the disposition of one span (标注可改): code / masks / erase / keep. */
   annotate(index: number, action: Action): void {
+    this.annotateMany([index], action);
+  }
+
+  /** A bulk change edits proposals only. Validate the entire selection before
+   * touching state, keep a single undo step and archive every changed frame. */
+  annotateMany(indices: number[], action: Action): void {
     this.guardEditable();
-    if (!REVIEW_ACTIONS.includes(action)) throw new Error(`review_bad_action: ${action}`);
-    const span = this.spanAt(index);
-    const previous = this.state.actions.get(index) ?? this.defaultActionFor(index);
+    if (!REVIEW_ACTIONS.includes(action)) throw new Error("review_bad_action");
+    if (!Array.isArray(indices) || !indices.length ||
+        indices.some(i => !Number.isSafeInteger(i) || i < 0 || i >= this.detected.length + this.state.patches.length)) {
+      throw new Error("review_bad_span_index");
+    }
+    const members = new Set(indices.flatMap(i => this.members(i)));
     this.pushUndo();
-    this.state.actions.set(index, action);
-    this.archive.append("annotate", {
-      index,
-      surface: this.text.slice(span.start, span.end),
-      from: previous,
-      to: action,
-    });
+    for (const index of members) {
+      const {start, end} = this.spanAt(index);
+      const previous = this.state.actions.get(index) ?? this.defaultActionFor(index);
+      this.state.actions.set(index, action);
+      this.archive.append("annotate", {
+        index, surface: this.text.slice(start, end), from: previous, to: action,
+      });
+    }
     this.archive.save();
     this.syncAllocations();
   }
@@ -643,7 +698,7 @@ export class ReviewSession {
   private syncAllocations(): void {
     for (const view of this.spansView()) {
       if (view.status !== "active" || view.action !== "code") continue;
-      const key: SurfaceKey = { surface: view.surface, splitTag: view.role };
+      const key: SurfaceKey = { surface: this.writing(view.index, view).surface, splitTag: view.role };
       if (this.ledger.fwd(key) === null) {
         this.ledger.allocateFor(key, view.role ?? view.typeLabel, this.file, false);
       }
@@ -673,7 +728,10 @@ export class ReviewSession {
   }
 
   buildPlan(): RenderPlan {
-    const views = this.spansView().filter((view) => view.status === "active");
+    // A folded field is one decision and one ledger occurrence. Keep every
+    // physical frame in the confirmation gate; emit the complete range once.
+    const views = this.spansView().filter(view => view.status === "active" && !this.detected[view.index]?.frame?.part)
+      .map(view => ({ ...view, ...this.writing(view.index, view) }));
     const spans: RenderPlanSpan[] = views.map((view) => ({
       start: view.start,
       end: view.end,

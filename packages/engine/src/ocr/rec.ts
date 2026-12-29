@@ -11,7 +11,7 @@
 // (ocr_correction{candidates,evidence,geometry}).
 
 import { readFileSync } from "node:fs";
-import sharp from "sharp";
+import type { LineCrop } from "./crop.ts";
 import type * as OrtTypes from "onnxruntime-node";
 import { loadOrt } from "../ner/inference.ts";
 
@@ -55,7 +55,7 @@ interface Step {
 
 export async function runRec(
   session: OrtTypes.InferenceSession,
-  crops: Uint8Array[],
+  crops: LineCrop[],
   charset: Charset,
 ): Promise<RecResult[]> {
   const results: RecResult[] = [];
@@ -68,29 +68,18 @@ export async function runRec(
 
 async function runRecBatch(
   session: OrtTypes.InferenceSession,
-  crops: Uint8Array[],
+  crops: LineCrop[],
   charset: Charset,
 ): Promise<RecResult[]> {
-  const metas = await Promise.all(
-    crops.map(async (crop) => {
-      const meta = await sharp(crop).metadata();
-      if (meta.width === undefined || meta.height === undefined) {
-        throw new Error("ocr_image_unreadable");
-      }
-      return meta;
-    }),
+  const widths = crops.map(({ width, height }) =>
+    Math.max(8, Math.min(4096, Math.round((REC_HEIGHT * width) / height))),
   );
-  const widths = crops.map((_, i) => {
-    const m = metas[i]!;
-    return Math.max(8, Math.min(4096, Math.round((REC_HEIGHT * m.width!) / m.height!)));
-  });
   const maxWidth = Math.max(...widths);
   const inputs = new Float32Array(3 * REC_HEIGHT * maxWidth * crops.length);
   for (let b = 0; b < crops.length; b += 1) {
     const crop = crops[b]!;
     const tw = widths[b]!;
-    const resized = await sharp(crop)
-      .ensureAlpha()
+    const resized = await crop.image
       .resize(tw, REC_HEIGHT, { fit: "fill" })
       .raw()
       .toBuffer();

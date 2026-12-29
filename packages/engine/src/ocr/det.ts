@@ -76,6 +76,9 @@ export async function runDet(
   if (width === undefined || height === undefined) {
     throw new Error("ocr_image_unreadable");
   }
+  if (!Number.isSafeInteger(opts.maxCandidates) || opts.maxCandidates < 1) {
+    throw new Error("ocr_candidate_limit_invalid");
+  }
   if(!Number.isFinite(opts.maxSideLen)||opts.maxSideLen<32)throw new Error('ocr_det_size_options_invalid');
   // Large strips must not shrink readable text into a few pixels. Follow the
   // public PaddleOCR slice mechanism; ordinary page geometry keeps its old path.
@@ -100,7 +103,8 @@ export async function runDet(
    // Union preserves both detections' coverage; never prefer a high-score seam fragment.
    if(match){const a=match.box,b=candidate.box;match.box={x0:Math.min(a.x0,b.x0),y0:Math.min(a.y0,b.y0),x1:Math.max(a.x1,b.x1),y1:Math.max(a.y1,b.y1),score:Math.max(a.score,b.score)};match.xCut&&=candidate.xCut;match.yCut&&=candidate.yCut;}else merged.push(candidate);
   }
-  return{boxes:merged.map(item=>item.box).sort((a,b)=>a.y0-b.y0||a.x0-b.x0).slice(0,opts.maxCandidates),width,height,tiles};
+  if (merged.length > opts.maxCandidates) throw new Error("ocr_candidate_limit_exceeded");
+  return{boxes:merged.map(item=>item.box).sort((a,b)=>a.y0-b.y0||a.x0-b.x0),width,height,tiles};
 }
 
 async function runDetSingle(session:OrtTypes.InferenceSession,input:Uint8Array,opts:DetOptions,width:number,height:number):Promise<DetResult>{
@@ -202,7 +206,6 @@ async function runDetSingle(session:OrtTypes.InferenceSession,input:Uint8Array,o
   const sx = width / rw;
   const sy = height / rh;
   const boxes: DetBox[] = [];
-  const candidates: Array<{ box: DetBox; area: number }> = [];
   for (const c of comps.values()) {
     const w = c.maxX - c.minX + 1;
     const h = c.maxY - c.minY + 1;
@@ -216,12 +219,10 @@ async function runDetSingle(session:OrtTypes.InferenceSession,input:Uint8Array,o
     const x1 = Math.min(width, Math.round((c.maxX + 1 + d) * sx));
     const y1 = Math.min(height, Math.round((c.maxY + 1 + d) * sy));
     if (x1 - x0 < 3 || y1 - y0 < 3) continue;
-    candidates.push({ box: { x0, y0, x1, y1, score }, area: (x1 - x0) * (y1 - y0) });
+    // A truncated OCR page cannot be passed to a reviewer as a full scan.
+    if (boxes.length >= opts.maxCandidates) throw new Error("ocr_candidate_limit_exceeded");
+    boxes.push({ x0, y0, x1, y1, score });
   }
-  candidates.sort((a, b) => a.box.y0 - b.box.y0 || a.box.x0 - b.box.x0);
-  for (const c of candidates) {
-    if (boxes.length >= opts.maxCandidates) break;
-    boxes.push(c.box);
-  }
+  boxes.sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);
   return { boxes, width, height, tiles:1 };
 }

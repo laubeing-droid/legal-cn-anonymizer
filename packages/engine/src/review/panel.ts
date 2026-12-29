@@ -317,6 +317,29 @@ select.input{padding-right:var(--sp-inline)}
   .statusbar .keys{display:none}
   .split{display:none}
 }
+:root[data-theme="light"]{--primary:#116759;--background:#f5f7f8;--text:#182e38;--border:#dce4e5;--text-muted:#506570}
+.doc{overflow-wrap:anywhere;line-height:2;font-size:16px}
+.pane,.side,.head-main,.rc-value{min-width:0;overflow-wrap:anywhere}
+.pane-head,.rc-actions,.rc-actions .group{flex-wrap:wrap}
+.side .review-card{border-color:var(--border);border-radius:10px}
+.scroll{overscroll-behavior:contain}
+@media(max-width:1050px){.status,.pane-head .muted:last-child{display:none}.toolbar,.app-head{padding-inline:12px}.work{padding-inline:10px;gap:8px}}
+@media(max-width:820px){.work .pane,.work .side{height:60vh;min-height:330px}.dialog,.patch{max-width:96vw;overflow:auto}.patch-foot{flex-wrap:wrap}.head-actions{gap:4px}}
+[hidden]{display:none!important}
+#block-banner{max-height:40vh;overflow:auto}
+@media(max-width:820px){.toolbar-right{margin:0!important}.app-head{gap:10px}.statusbar{padding:8px}.pane-head{padding:10px}}
+.doc .locator{display:inline;color:var(--primary);font-size:12px;font-weight:600;background:var(--surface)}
+.doc{tab-size:4}
+.jump{display:none}
+@media(max-width:820px){
+  .app{overflow:visible;display:block;padding-bottom:52px}
+  .work>.pane,.work>.side{height:68vh}
+  .work .scroll{overscroll-behavior:auto}
+  .jump{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:space-evenly;padding:6px;background:var(--card);border-top:1px solid var(--border);z-index:5}
+  .jump button{font-size:14px;min-height:38px}
+  .work,.toolbar,.statusbar{max-width:100%}
+  .rc-actions,.rc-actions .group{gap:5px}
+}
 </style>
 </head>
 <body>
@@ -379,13 +402,19 @@ const ui = {
   errText: "",
 };
 
+const studioToken = new URLSearchParams(location.hash.slice(1)).get("studio");
+function request(path, init = {}) {
+  if (studioToken) init.headers = { ...init.headers, "x-lca-token": studioToken };
+  return fetch(path, init);
+}
 function post(path, body) {
-  return fetch(path, {
+  return request(path, {
     method: "POST",
     headers: { "content-type": "application/json", "x-lca-review": "1" },
-    body: JSON.stringify(body),
+    body: JSON.stringify({...body, revisionId:data.eventCount}),
   }).then(async (res) => {
     const out = await res.json().catch(() => ({}));
+    if(res.status===409 && out.error==="review_revision_stale"){ alert("其他窗口已修改这份文书。请核对更新后的决定再操作。"); location.reload(); }
     if (!res.ok) throw Object.assign(new Error(out.error || ("HTTP " + res.status)), { detail: out });
     return out;
   });
@@ -431,10 +460,10 @@ const counts = () => {
   const by = { code: 0, fullMask: 0, partialMask: 0, erase: 0, keep: 0 };
   for (const e of list) for (const s of e.spans) {
     occ++;
-    if (isPending(s)) { pending++; occPending++; }
+    if (isPending(s)) occPending++;
     if (s.status === "active" && by[s.action] !== undefined) by[s.action]++;
   }
-  return { total: list.length, pending, occ, occPending, by };
+  return { total: list.length, pending: list.filter(e => e.pendCount > 0).length, occ, occPending, by };
 };
 function statLine() {
   const by = counts().by;
@@ -445,16 +474,11 @@ function statLine() {
   if (by.keep) parts.push(\`保留 \${by.keep} 处\`);
   return parts.join(" · ") || "没有需要处理的内容";
 }
-function partial(surface, type) {
-  if (type === "phone" || type === "landline") return surface.slice(0, 3) + "****" + surface.slice(-4);
-  const n = Math.ceil(surface.length / 4);
-  return surface.slice(0, n) + "****" + surface.slice(-n);
-}
 const modeLabel = (m) => ({ alias: "代号模式", partial: "部分遮模式", full: "完全遮模式" })[m] || (m ? m + " 模式" : "");
 
 // ── 渲染：窗格 ──
-function segHtml(pane, s) {
-  const cur = current();
+function segHtml(pane, s, activeSelection) {
+  const cur = activeSelection;
   const isActive = cur !== null && cur.span.index === s.index && ui.phase !== "done";
   const on = \` data-i="\${s.index}"\`;
   if (pane === "src") {
@@ -464,29 +488,61 @@ function segHtml(pane, s) {
   }
   if (s.status === "exempt" || s.status === "dropped") return \`<span class="hit hit-plain"\${on}>\${esc(s.surface)}</span>\`;
   const open = \`<span class="out \${isPending(s) && s.action !== "keep" ? "out-pending" : ""}\${s.action === "keep" ? " out-keep" : ""}\${isActive ? " out-active" : ""}"\${on}>\`;
-  if (s.action === "code") return \`\${open}<span class="code">\${esc(s.code || "")}</span></span>\`;
-  if (s.action === "fullMask") return \`\${open}<span class="masked">\${"*".repeat(s.surface.length)}</span></span>\`;
-  if (s.action === "partialMask") return \`\${open}<span class="masked">\${esc(partial(s.surface, s.type))}</span></span>\`;
+  if (s.action === "code") return \`\${open}<span class="code">\${esc(s.preview ?? s.code ?? "")}</span></span>\`;
+  if (s.action === "fullMask") return \`\${open}<span class="masked">\${esc(s.preview)}</span></span>\`;
+  if (s.action === "partialMask") return \`\${open}<span class="masked">\${esc(s.preview)}</span></span>\`;
   if (s.action === "erase") return "";
   return \`\${open}\${esc(s.surface)}</span>\`;
 }
+// Page by the actual parser boundaries, never by text that happens to
+// resemble a locator. This keeps selection offsets absolute in huge sheets.
+const pageSize=120;
+let part=0;
+function pageBounds(){
+  const headings=data.headings||[];
+  return [headings[part*pageSize]?.start||0, headings[(part+1)*pageSize]?.start??data.text.length];
+}
+function reveal(offset){
+  if(!data.headings)return;
+  const index=data.headings.findLastIndex(h=>h.start<=offset);
+  part=Math.max(0, Math.floor(index/pageSize));
+}
+function pageControls(){
+  const count=Math.ceil((data.headings?.length||0)/pageSize);
+  if(count<=1)return "";
+  return '<div class="toolbar-right"><button class="btn btn-outline" data-page="-1" '+(part?"":"disabled")+'>上段</button>第 '+(part+1)+' / '+count+' 段<button class="btn btn-outline" data-page="1" '+(part+1<count?"":"disabled")+'>下段</button></div>';
+}
 function docHtml(pane) {
-  const active = data.spans.filter((s) => s.status !== "dropped").sort((a, b) => a.start - b.start);
+  const [from,to]=pageBounds();
+  const headings=(data.headings||[]).slice(part*pageSize,(part+1)*pageSize);
+  function plain(start,end){
+    if(!headings.length)return esc(data.text.slice(start,end));
+    let text="";
+    for(const h of headings){
+      if(h.end<=start||h.start>=end)continue;
+      if(start<h.start)text+=esc(data.text.slice(start,h.start));
+      text+='<span class="locator">'+esc(data.text.slice(Math.max(start,h.start),Math.min(end,h.end)))+'</span>';
+      start=Math.min(end,h.end);
+    }
+    return text+esc(data.text.slice(start,end));
+  }
+  const active = data.spans.filter((s) => s.status !== "dropped" && s.start>=from && s.end<=to).sort((a, b) => a.start - b.start);
   const mark = window.__rangeMark;
   const items = active.slice();
-  if (mark && pane === "src" && !active.some((s) => s.start < mark.end && mark.start < s.end)) {
+  if (mark && mark.start>=from && mark.end<=to && pane === "src" && !active.some((s) => s.start < mark.end && mark.start < s.end)) {
     items.push({ mark: true, start: mark.start, end: mark.end });
     items.sort((a, b) => a.start - b.start);
   }
-  let html = "", cursor = 0;
+  let html = "", cursor = from;
+  const activeSelection = current();
   for (const s of items) {
     if (!s.mark && s.start < cursor) continue; // 与保留框重叠的候选不重复渲染（显示边界：以卡片与偏移为准）
-    if (s.start > cursor) html += esc(data.text.slice(cursor, s.start));
+    if (s.start > cursor) html += plain(cursor,s.start);
     if (s.mark) html += \`<mark class="rangemark" id="rangemark">\${esc(data.text.slice(s.start, s.end))}</mark>\`;
-    else html += segHtml(pane, s);
+    else html += segHtml(pane, s, activeSelection);
     cursor = s.end;
   }
-  html += esc(data.text.slice(cursor));
+  html += plain(cursor,to);
   return \`<div class="doc" id="\${pane === "src" ? "srcDoc" : "outDoc"}">\${html}</div>\`;
 }
 
@@ -503,13 +559,16 @@ function rowHtml(e) {
   const first = e.spans.find((s) => isPending(s)) || e.spans[0];
   const codeChip = first.status === "active" && first.action === "code" && first.code ? \`<span class="code">\${esc(first.code)}</span>\` : "";
   const sub = \`\${esc(first.typeLabel)} · 来源 \${esc(PROV[first.provenance] || first.provenance)}\`;
-  const occRows = e.spans.map((s, j) => {
+  const offset = cur ? Math.floor(ui.selOcc / 40) * 40 : 0;
+  const slice = e.spans.slice(offset, offset+40);
+  const occRows = (offset ? '<button class="btn btn-ghost" data-occ="'+(offset-1)+'">上一组位置</button>' : '') + slice.map((s, idx) => {
+    const j=offset+idx;
     const st = s.status === "exempt" ? "已豁免" : s.status === "dropped" ? "已移除" : isPending(s) ? "等待确认" : "已确认";
     const act = s.status === "active"
       ? (s.action === "code" && s.code ? \`<span class="code">\${esc(s.code)}</span>\` : esc(ACTION_LABEL[s.action] || s.action))
       : "—";
     return \`<button type="button" class="occ" data-occ="\${j}"><span>第 \${j + 1} 处 · [\${s.start},\${s.end})</span><span>\${st}</span><span>\${act}</span></button>\`;
-  }).join("");
+  }).join("") + (offset+40<e.spans.length ? '<button class="btn btn-ghost" data-occ="'+(offset+40)+'">下一组位置</button>' : '');
   return \`<details class="entity\${pend === 0 ? " is-done" : ""}" data-e="\${e.gi}"\${cur ? " open" : ""}>
     <summary data-goto="\${e.gi}" aria-current="\${cur}">
       <span class="row-text"><span class="v">\${esc(e.surface)}</span>\${e.spans.length > 1 ? \`<span class="x">×\${e.spans.length}</span>\` : ""}</span>
@@ -538,7 +597,7 @@ function reviewCardHtml() {
     : e.track === "keep" && span.action !== "keep" && !off
       ? \`<p class="rc-note">金额和日期默认保留。改动后，交付检查会拦截导出。</p>\`
       : "";
-  const where = \`第 \${occ + 1} 处，共 \${e.spans.length} 处 · [\${span.start},\${span.end})\`;
+  const where = \`第 \${occ + 1} 处，共 \${e.spans.length} 处\`;
   const pager = e.spans.length > 1
     ? \`<div class="rc-pager"><button type="button" class="icon-btn" aria-label="上一处" data-act="occPrev">\${icon("left")}</button><span>\${occ + 1}/\${e.spans.length}</span><button type="button" class="icon-btn" aria-label="下一处" data-act="occNext">\${icon("right")}</button></div>\`
     : "";
@@ -551,7 +610,7 @@ function reviewCardHtml() {
     : span.status === "dropped"
       ? \`<div class="rc-actions"><span class="small muted">标注已移除；恢复请用撤销</span><span></span></div>\`
       : \`<div class="rc-actions">
-          <div class="group"><button type="button" class="btn btn-ghost" data-act="exempt">不是敏感信息</button><button type="button" class="btn btn-ghost btn-danger" data-act="drop">移除标注</button></div>
+          <div class="group"><button type="button" class="btn btn-ghost" data-act="exempt">不是敏感信息</button><button type="button" class="btn btn-ghost btn-danger" data-act="drop">移除此处</button></div>
           <div class="group">\${left > 1 ? \`<button type="button" class="btn btn-ghost" data-act="confirmOne">只确认这一处</button>\` : ""}\${left ? \`<button type="button" class="btn btn-primary" data-act="confirm">\${left > 1 ? \`确认 \${left} 处并下一项\` : "确认并下一项"}</button>\` : \`<span class="small muted">已确认</span>\`}</div>
         </div>\`;
   return \`<section class="review-card" tabindex="-1" aria-label="复核当前项">
@@ -578,20 +637,30 @@ function itemsHtml() {
   <div class="search">\${icon("search")}<input class="input" id="q" type="search" aria-label="搜索脱敏项" placeholder="搜索原文、类型或代号" value="\${esc(ui.query)}" autocomplete="off"></div>\`;
   html += reviewCardHtml();
   html += typeDefaultHtml();
-  const q = ui.query.trim().toLowerCase();
-  const match = (e) => !q || (e.surface + (e.spans[0].typeLabel || "") + (e.spans[0].code || "")).toLowerCase().includes(q);
-  const groups = [
-    ["identity", "身份信息", (e) => !e.manual && e.track !== "keep"],
-    ["fact", "保留的事实", (e) => !e.manual && e.track === "keep"],
-    ["manual", "人工补标", (e) => e.manual],
-  ];
-  if (!entsOf().length) html += \`<p class="empty">这份文书没有识别到需要脱敏的内容。</p>\`;
-  for (const [key, label, pick] of groups) {
-    const list = entsOf().filter((e) => pick(e) && match(e));
-    if (!list.length) continue;
-    html += \`<details class="group" open><summary>\${icon("right")}\${label}<span class="count">\${list.length}</span></summary>\${list.map(rowHtml).join("")}</details>\`;
+  return html+'<div id="matches">'+matchesHtml()+'</div>';
+}
+function matchesHtml() {
+  const q=ui.query.trim().toLowerCase();
+  const all=entsOf().filter(e=>!q||(e.surface+" "+e.spans[0].typeLabel+" "+(e.spans[0].code||"")).toLowerCase().includes(q));
+  const limit=60;
+  const max=Math.max(1,Math.ceil(all.length/limit));
+  ui.page=Math.max(0,Math.min(ui.page||0,max-1));
+  const visible=all.slice(ui.page*limit,(ui.page+1)*limit);
+  let html="";
+  if(q){
+    const pos=data.text.indexOf(ui.query.trim());
+    if(pos>=0)html+='<button type="button" class="btn btn-outline" data-act="findText">在原件中查找下一处</button>';
   }
-  if (entsOf().length && !entsOf().some((e) => match(e))) html += \`<p class="empty">没有匹配的脱敏项。</p>\`;
+  if(!all.length)return html+'<p class="empty">'+(q?"没有匹配的脱敏项":"尚未识别到脱敏项，请检查原件。")+'</p>';
+  if(max>1)html+='<div class="rc-actions"><button class="btn" data-act="listPrev" '+(ui.page?"":"disabled")+'>上一组</button>'+(ui.page+1)+' / '+max+'<button class="btn" data-act="listNext" '+(ui.page+1<max?"":"disabled")+'>下一组</button></div>';
+  for (const [label,pick] of [
+    ["身份信息",e=> !e.manual && e.track!=="keep"],
+    ["保留的事实",e=> !e.manual && e.track==="keep"],
+    ["人工补标",e=>e.manual],
+  ]) {
+    const rows=visible.filter(pick);
+    if(rows.length)html+='<details class="group" open><summary>'+icon("right")+label+' · '+rows.length+'</summary>'+rows.map(rowHtml).join("")+'</details>';
+  }
   return html;
 }
 function codesHtml() {
@@ -626,8 +695,8 @@ function sideHtml() {
 }
 function workHtml() {
   return \`<div class="work" data-view="\${ui.view}" id="work">
-    <section class="pane pane-src" aria-labelledby="h-src"><div class="pane-head"><h2 id="h-src">原件</h2><span class="small muted">只读</span><span class="spacer"></span><button type="button" class="btn btn-ghost" data-copy="src">\${icon("copy")}复制</button></div><div class="pane-body" id="srcBody"><div class="scroll">\${docHtml("src")}</div></div></section>
-    <section class="pane pane-out" aria-labelledby="h-out"><div class="pane-head"><h2 id="h-out">脱敏结果</h2><span class="small muted">随确认实时更新</span><span class="spacer"></span><button type="button" class="btn btn-ghost" data-copy="out">\${icon("copy")}复制结果</button></div><div class="pane-body" id="outBody"><div class="scroll">\${docHtml("out")}</div></div></section>
+    <section class="pane pane-src" aria-labelledby="h-src"><div class="pane-head"><h2 id="h-src">原件</h2><span class="small muted">只读</span><span class="spacer"></span><span class="small muted">选中文字可补标</span></div><div class="pane-body" id="srcBody"><div class="scroll">\${docHtml("src")}</div></div></section>
+    <section class="pane pane-out" aria-labelledby="h-out"><div class="pane-head"><h2 id="h-out">脱敏结果</h2><span class="small muted">随确认实时更新</span><span class="spacer"></span><span class="small muted">签署前仅供核对</span></div><div class="pane-body" id="outBody"><div class="scroll">\${docHtml("out")}</div></div></section>
     <aside class="side" aria-label="复核面板" id="images-panel-wrap">\${sideHtml()}</aside>
   </div>\`;
 }
@@ -640,7 +709,7 @@ function imgOp(body) {
 async function blobUrl(key, path) {
   let u = blobs.get(key);
   if (!u) {
-    const r = await fetch(path);
+    const r = await request(path);
     if (!r.ok) { const out = await r.json().catch(() => ({})); throw new Error(out.error || ("HTTP " + r.status)); }
     u = URL.createObjectURL(await r.blob());
     blobs.set(key, u);
@@ -771,7 +840,8 @@ function showBlock(detail) {
   } else if (detail.error === "review_confirmation_required") {
     title.textContent = "复核未完成：还有 " + (detail.candidates ? detail.candidates.length : 0) + " 处未确认";
   } else {
-    title.textContent = "拦截：" + (detail.error || "未知原因");
+    const hints={review_semantic_findings_require_resolution:"复扫仍发现敏感内容，请检查结果并在原件选中文字补标。",visual_all_pages_must_be_confirmed:"请先在图片页核对并确认每张图片。",review_document_part_verification_failed:"文档局部检查失败，请核对表格、页眉及页脚。"};
+    title.textContent = hints[detail.error] || "导出未完成，请核对标注后重试。错误代码 " + (detail.error || "未知原因");
     if (detail.reasons && detail.reasons.length) title.textContent += "（" + detail.reasons.join("；") + "）";
   }
   const close = document.createElement("button");
@@ -802,6 +872,7 @@ function showBlock(detail) {
 // 票30：跳到无框残留位置——交付检查报的是输出文本里的漏处，没有命中行可
 // 定位，就在原文原位高亮区间。
 function focusRange(start, end) {
+  reveal(start); ui.view="both";
   window.__rangeMark = { start, end };
   render();
   const mark = document.getElementById("rangemark");
@@ -816,19 +887,23 @@ function select(gi, occ) {
   ui.sel = gi;
   ui.selOcc = Math.max(0, occ || 0);
   ui.tab = "items";
+  const hit=current();if(hit)reveal(hit.span.start);
   render({ scroll: true, focusCard: true });
 }
 
 // ── 操作 ──
 async function op(body) {
+  if (body.op==="undo"&&!data.canUndo || body.op==="redo"&&!data.canRedo || ui.saving) return false;
+  ui.saving=true;
   try {
     const next = await post("/api/decision", body);
     data = next; invalidate();
     return true;
   } catch (e) {
-    alert("操作失败：" + e.message);
+    ui.blockDetail={error:e.message};
+    render();
     return false;
-  }
+  } finally {ui.saving=false;}
 }
 function firstPending(e) { const i = e.spans.findIndex(isPending); return i < 0 ? 0 : i; }
 function step(dir) {
@@ -839,7 +914,7 @@ function step(dir) {
     const cand = list[(i + dir * k + list.length * 2) % list.length];
     if (cand.pendCount > 0) { select(cand.gi, firstPending(cand)); return; }
   }
-  render({ focusCard: true });
+  ui.sel = null; render({ focusCard: true });
 }
 async function confirmEntity(oneOcc) {
   const cur = current();
@@ -847,12 +922,12 @@ async function confirmEntity(oneOcc) {
   const { e, span } = cur;
   if (oneOcc) {
     if (!isPending(span)) return;
-    if (await op({ op: "confirm", index: span.index })) { step(1); render(); }
+    if (await op({ op: "confirm", index: span.index })) { step(1); }
     return;
   }
   if (e.pendCount === 0) return;
   // 票29 按实体确认：一次请求，组内每个有效框各记一条人工确认事件
-  if (await op({ op: "confirm_group", surface: e.surface, role: e.role })) { step(1); render(); }
+  if (await op({ op: "confirm_group", surface: e.surface, role: e.role })) { step(1); }
 }
 async function setAction(action) {
   const cur = current();
@@ -872,37 +947,22 @@ async function unexemptEntity() {
 async function dropEntity() {
   const cur = current();
   if (!cur) return;
-  for (const s of cur.e.spans) {
-    if (s.status !== "active") continue;
-    if (!(await op({ op: "drop", index: s.index }))) return;
-  }
+  if (!await op({op:"drop",index:cur.span.index})) return;
   render({ scroll: true, focusCard: true });
 }
 async function applyBulk(v) {
   ui.bulk = v;
-  let n = 0;
-  for (const e of entsOf()) {
-    if (e.manual || e.track === "keep") continue;
-    for (const s of e.spans) {
-      if (!isPending(s) || s.action === v) continue;
-      if (!(await op({ op: "annotate", index: s.index, action: v }))) { render(); return; }
-      n++;
-    }
-  }
-  render({ scroll: true });
+  const indices = entsOf().filter(e=>!e.manual && e.track!=="keep")
+    .flatMap(e=>e.spans.filter(s=>isPending(s)&&s.action!==v).map(s=>s.index));
+  if (indices.length) await op({op:"annotate_many",indices,action:v});
+  render({ scroll:true });
 }
 async function applyTypeDefault() {
-  const type = ui.typeSel, action = ui.typeAction;
+  const type=ui.typeSel, action=ui.typeAction;
   if (!type) return;
-  let n = 0;
-  for (const e of entsOf()) {
-    for (const s of e.spans) {
-      if (s.type !== type || !isPending(s) || s.action === action) continue;
-      if (!(await op({ op: "annotate", index: s.index, action }))) { ui.typeMsg = "中途失败，已改 " + n + " 处。"; render(); return; }
-      n++;
-    }
-  }
-  ui.typeMsg = n ? \`已把该类型 \${n} 处未确认项改为\${ACTION_LABEL[action]}；都还要逐实体确认。\` : "该类型没有未确认的处。";
+  const indices=data.spans.filter(s=>s.type===type&&isPending(s)&&s.action!==action).map(s=>s.index);
+  if (indices.length && !await op({op:"annotate_many",indices,action})) return;
+  ui.typeMsg=indices.length ? "已改 "+indices.length+" 处，请重新核对后签署。" : "没有需要修改的项。";
   render();
 }
 function shiftOcc(dir) {
@@ -936,21 +996,6 @@ async function finishRename(next, cancel) {
 }
 
 // ── 复制 ──
-function plainText(pane) {
-  const active = data.spans.slice().sort((a, b) => a.start - b.start);
-  let out = "", cursor = 0;
-  for (const s of active) {
-    if (s.start < cursor) continue; // 与保留框重叠的候选（票29冲突）不重复计文
-    if (s.start > cursor) out += data.text.slice(cursor, s.start);
-    if (pane === "src" || s.status === "exempt" || s.status === "dropped" || s.action === "keep") out += s.surface;
-    else if (s.action === "code") out += s.code || "";
-    else if (s.action === "fullMask") out += "*".repeat(s.surface.length);
-    else if (s.action === "partialMask") out += partial(s.surface, s.type);
-    cursor = s.end;
-  }
-  out += data.text.slice(cursor);
-  return out;
-}
 async function writeClipboard(text) {
   try { await navigator.clipboard.writeText(text); return true; } catch (err) { /* 回退到下面的选区复制 */ }
   const ta = document.createElement("textarea");
@@ -962,7 +1007,8 @@ async function writeClipboard(text) {
   return ok;
 }
 async function copyText(kind, btn) {
-  const text = kind === "path" ? data.outPath : plainText(kind === "src" ? "src" : "out");
+  if (ui.phase !== "done" || !ui.applyInfo) return;
+  const text = kind === "path" ? data.outPath : ui.applyInfo.text;
   const ok = await writeClipboard(text);
   if (btn && btn.isConnected) {
     const old = btn.innerHTML;
@@ -976,21 +1022,22 @@ function headHtml() {
   const status = \`<span class="status"><span class="dot" aria-hidden="true"></span>本地处理 · 未联网</span>\`;
   if (ui.phase === "loading") return \`<div class="head-main">\${icon("file")}<div><h1>材料脱敏 · 复核台</h1><p class="meta">正在载入复核状态…</p></div></div><div class="head-actions">\${status}</div>\`;
   if (ui.phase === "error") return \`<div class="head-main">\${icon("file")}<div><h1>材料脱敏 · 复核台</h1><p class="meta err">\${esc(ui.errText || "复核服务不可用。")}</p></div></div>\`;
-  if (ui.phase === "stopped") return \`<div class="head-main">\${icon("file")}<div><h1>材料脱敏 · 复核台</h1><p class="meta">事项 \${esc(data.matterId)} · \${esc(modeLabel(data.mode))} · 已停止</p></div></div><div class="head-actions">\${status}</div>\`;
+  if (ui.phase === "stopped") return \`<div class="head-main">\${icon("file")}<div><h1>材料脱敏 · 复核台</h1><p class="meta">事项 \${esc(studioToken ? data.matterId.slice(0,8) : data.matterId)} · \${esc(modeLabel(data.mode))} · 已停止</p></div></div><div class="head-actions">\${status}</div>\`;
   if (ui.phase === "done") {
     const out = ui.applyInfo ? ui.applyInfo.output : (data.outPath || "");
-    return \`<div class="head-main">\${icon("file")}<div><div class="title-row"><h1>\${esc(out.split(/[\\\\/]/).pop())}</h1><span class="tag">脱敏副本</span><span class="tag">已签署</span></div><p class="meta">事项 \${esc(data.matterId)} · \${esc(modeLabel(data.mode))} · \${statLine()}</p></div></div><div class="head-actions">\${status}</div>\`;
+    return \`<div class="head-main">\${icon("file")}<div><div class="title-row"><h1>\${esc(out.split(/[\\\\/]/).pop())}</h1><span class="tag">脱敏副本</span><span class="tag">已签署</span></div><p class="meta">事项 \${esc(studioToken ? data.matterId.slice(0,8) : data.matterId)} · \${esc(modeLabel(data.mode))} · \${statLine()}</p></div></div><div class="head-actions">\${status}</div>\`;
   }
   const c = counts();
   const tag = ui.phase === "exporting" ? \`<span class="tag tag-wait">正在导出</span>\` : \`<span class="tag">原件</span><span class="tag tag-wait">等待人工复核</span>\`;
-  const hint = data.applied ? "已定稿" : c.pending ? \`还有 \${c.pending} 项未确认\` : "全部已确认，可以导出";
+  const imagesLeft=data.images?.filter(i=>!i.confirmed).length||0;
+  const hint = imagesLeft ? "还有 "+imagesLeft+" 张图片待核对" : data.applied ? "已定稿" : c.pending ? \`还有 \${c.pending} 项未确认\` : "全部已确认，可以导出";
   const primary = ui.phase === "exporting"
     ? \`<span class="btn btn-primary btn-lg" aria-live="polite"><span class="spin" aria-hidden="true"></span>正在导出</span>\`
-    : \`<button type="button" class="btn btn-primary btn-lg" data-act="sign" \${c.pending || data.applied ? "disabled" : ""}>\${icon("check")}签署并导出</button>\`;
-  return \`<div class="head-main">\${icon("file")}<div><div class="title-row"><h1>材料脱敏 · 复核台</h1>\${tag}</div><p class="meta">事项 \${esc(data.matterId)} · \${esc(modeLabel(data.mode))} · \${statLine()}</p></div></div>
+    : \`<button type="button" class="btn btn-primary btn-lg" data-act="sign" \${c.pending || imagesLeft || data.applied ? "disabled" : ""}>\${icon("check")}签署并导出</button>\`;
+  return \`<div class="head-main">\${icon("file")}<div><div class="title-row"><h1>材料脱敏 · 复核台</h1>\${tag}</div><p class="meta">事项 \${esc(studioToken ? data.matterId.slice(0,8) : data.matterId)} · \${esc(modeLabel(data.mode))} · \${statLine()}</p></div></div>
     <div class="head-actions">\${status}
-      <button type="button" class="icon-btn" aria-label="撤销" title="撤销" data-act="undo" \${data.applied ? "disabled" : ""}>\${icon("undo")}</button>
-      <button type="button" class="icon-btn" aria-label="重做" title="重做" data-act="redo" \${data.applied ? "disabled" : ""}>\${icon("redo")}</button>
+      <button type="button" class="icon-btn" aria-label="撤销" title="撤销最近的标注修改" data-act="undo" \${data.applied || !data.canUndo ? "disabled" : ""}>\${icon("undo")}</button>
+      <button type="button" class="icon-btn" aria-label="重做" title="重做标注修改" data-act="redo" \${data.applied || !data.canRedo ? "disabled" : ""}>\${icon("redo")}</button>
       <div class="primary-wrap">\${primary}<span class="hint" id="signHint">\${hint}</span></div>
     </div>\`;
 }
@@ -1003,7 +1050,9 @@ function toolbarHtml() {
   return \`<div class="toolbar"><div class="toolbar-right" style="margin-left:0">
       <span class="lbl" style="margin-left:0">显示</span>
       <div class="seg" role="radiogroup" aria-label="显示哪些窗格">\${[["both", "原件和结果"], ["result", "只看结果"]].map(([v, label]) => \`<button type="button" role="radio" aria-checked="\${ui.view === v}" data-view="\${v}">\${label}</button>\`).join("")}</div>
-    </div>\${right}</div>\`;
+    </div>\${pageControls()}\${right}<nav class="jump" aria-label="快速定位">
+    <button class="btn" data-jump="srcBody">原件</button><button class="btn" data-jump="outBody">结果</button>
+    <button class="btn" data-jump="images-panel-wrap">核对</button><button class="btn" data-jump="appHead">签署</button></nav></div>\`;
 }
 function statusHtml() {
   if (ui.phase !== "review") return "";
@@ -1019,10 +1068,10 @@ function signDialogHtml() {
     <p>将为当前文书生成脱敏副本，并签署这份复核记录。</p>
     <dl>
       <dt>处理情况</dt><dd>\${statLine()}</dd>
-      <dt>输出位置</dt><dd><span class="mono">\${esc(data.outPath || "")}</span><br>同名文件已存在时不会覆盖</dd>
+      <dt>输出位置</dt><dd><span class="mono">\${esc(studioToken ? "本机私有库，签署后返回列表下载副本" : data.outPath || "")}</span><br>同名文件已存在时不会覆盖</dd>
       <dt>原件</dt><dd>不会被修改</dd>
       <dt>交付检查</dt><dd>导出前核对隐私残留、金额与日期是否原样、文档能否打开。未通过时不导出，并给出页码或框序号明细。</dd>
-      <dt>事项</dt><dd>\${esc(data.matterId)} · \${esc(modeLabel(data.mode))}</dd>
+      <dt>事项</dt><dd>\${esc(studioToken ? data.matterId.slice(0,8) : data.matterId)} · \${esc(modeLabel(data.mode))}</dd>
     </dl>
     <div class="dialog-foot"><button type="button" class="btn btn-secondary" data-dialog-close>返回修改</button><button type="button" class="btn btn-primary btn-lg" data-act="doExport">\${icon("check")}确认签署并导出</button></div>
   </section></div>\`;
@@ -1047,7 +1096,7 @@ function doneHtml() {
         <dt>位置</dt><dd><span class="mono">\${esc(info.output || "")}</span></dd>
         <dt>处理</dt><dd>\${statLine()}\${nums ? \`<br>\${esc(nums)}\` : ""}</dd>
         <dt>交付检查</dt><dd>\${gates.length ? gates.map(([k, v]) => \`\${esc(k)}=\${esc(String(v))}\`).join("；") : esc(info.verify && info.verify.status ? info.verify.status : "pass")}</dd>
-        <dt>记录</dt><dd>复核决定与代号表已存入本机事项库（\${esc(data.matterId)}）</dd>
+        <dt>记录</dt><dd>复核决定与代号表已存入本机事项库（\${esc(studioToken ? data.matterId.slice(0,8) : data.matterId)}）</dd>
       </dl>
       <div class="rc-actions"><button type="button" class="btn btn-secondary" data-copy="path">\${icon("copy")}复制路径</button></div>
       <p class="small muted">可以关闭本页；复核服务随命令行退出。</p>
@@ -1087,6 +1136,7 @@ function render(opts) {
   SCROLLS.forEach((s, i) => { const e = document.querySelector(s); if (e && kept[i] != null) e.scrollTop = kept[i]; });
   document.getElementById("layer").innerHTML = ui.phase === "exporting" ? exportDialogHtml() : ui.dialog === "sign" ? signDialogHtml() : ui.patch ? patchHtml() : "";
   mountBanner();
+
   if (opts && opts.keepSearch) { const q = document.getElementById("q"); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
   if (opts && opts.scroll) scrollActive();
   if (opts && opts.focusCard) { const c = document.querySelector(".review-card"); if (c) c.focus({ preventScroll: true }); }
@@ -1098,7 +1148,7 @@ function scrollActive() {
   for (const id of ["srcBody", "outBody"]) {
     const host = document.getElementById(id);
     const el = host && host.querySelector(".hit-active, .out-active");
-    if (el) el.scrollIntoView({ block: "center", behavior: "instant" });
+    if (el) host.scrollTop += el.getBoundingClientRect().top-host.getBoundingClientRect().top-host.clientHeight/2;
   }
 }
 
@@ -1107,13 +1157,15 @@ let cols = null;
 try { cols = JSON.parse(localStorage.getItem("lca-review-cols") || "null"); } catch (e) { cols = null; }
 function applyCols() {
   const work = document.getElementById("work");
-  if (!work || window.innerWidth <= 820) return;
+  if (!work) return;
+  if (window.innerWidth <= 820) { work.style.gridTemplateColumns=""; return; }
   if (!cols || ui.view === "result") { if (work) work.style.gridTemplateColumns = ""; return; }
-  const width = work.clientWidth;
-  const gap = 16;
+  const style=getComputedStyle(work);
+  const width=work.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
+  const gap=parseFloat(style.columnGap);
   const side = Math.max(280, Math.min(Math.round(cols.w3), Math.round(width * 0.45)));
   const rest = width - gap * 2 - side;
-  const w1 = Math.max(200, Math.round(rest * cols.f1));
+  const w1 = Math.min(rest-180, Math.max(180, Math.round(rest * cols.f1)));
   work.style.gridTemplateColumns = \`\${w1}px \${rest - w1}px \${side}px\`;
 }
 function placeSplits() {
@@ -1172,7 +1224,7 @@ const PATCH_CHIPS = ["name", "org_suffix", "address_label", "phone", "landline",
 function absOffset(node, offset) {
   const host = document.getElementById("srcDoc");
   const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
-  let acc = 0;
+  let acc = pageBounds()[0];
   while (walker.nextNode()) {
     const n = walker.currentNode;
     if (n === node) return acc + offset;
@@ -1189,7 +1241,7 @@ function readSelection() {
   if (range.startContainer.nodeType !== 3 || range.endContainer.nodeType !== 3) return null;
   const start = absOffset(range.startContainer, range.startOffset);
   const end = absOffset(range.endContainer, range.endOffset);
-  if (start === null || end === null || start >= end) return null;
+  if (start === null || end === null || start >= end || data.headings?.some(h=>start<h.end&&end>h.start)) return null;
   const rect = range.getBoundingClientRect();
   return { start, end, text: data.text.slice(start, end), rect: { left: rect.left, top: rect.top, bottom: rect.bottom, width: rect.width } };
 }
@@ -1269,7 +1321,7 @@ async function stopExport() {
   ui.stopped = true;
   render();
   try {
-    const res = await fetch("/api/shutdown", { method: "POST", headers: { "content-type": "application/json", "x-lca-review": "1" }, body: "{}" });
+    const res = await request("/api/shutdown", { method: "POST", headers: { "content-type": "application/json", "x-lca-review": "1" }, body: "{}" });
     const out = await res.json().catch(() => ({}));
     if (!res.ok || !out.ok) ui.stopped = false;
   } catch (e) { /* 服务可能已随停止关闭；导出请求的落点（done/stopped）会如实显示 */ }
@@ -1279,9 +1331,33 @@ async function stopExport() {
 // ── 事件 ──
 document.addEventListener("click", (ev) => {
   const t = ev.target;
+  const jump=t.closest("[data-jump]")?.dataset.jump;
+  if(jump){
+    if(jump==="srcBody" && ui.view!=="both"){ui.view="both";render()}
+    const host=document.getElementById(jump);
+    (host?.closest(".pane")||host)?.scrollIntoView({block:"start"});
+    return;
+  }
+  if (t.closest("[data-page]")) {
+    part+=Number(t.closest("[data-page]").dataset.page);
+    ui.sel=null;ui.patch=null;window.__rangeMark=null;
+    const [from,to]=pageBounds();
+    const target=data.spans.find(s=>isPending(s)&&s.start>=from&&s.end<=to);
+    if(target) {focusHit(target.index);return;}
+    render();
+    for(const host of document.querySelectorAll(".pane-body .scroll")) host.scrollTop=0;
+    return;
+  }
+  if (t.closest("[data-patch-close]")) { closePatch(); return; }
+  const hit=t.closest("[data-i]");
+  if (hit && ui.phase==="review" && !window.getSelection()?.toString()) {
+    window.__rangeMark=null; focusHit(Number(hit.dataset.i));
+    if(window.innerWidth<=820)document.querySelector(".review-card")?.scrollIntoView({block:"center"});
+    return;
+  }
   if (ui.patch && !t.closest(".patch")) { closePatch(); }
   if (t.classList && t.classList.contains("scrim")) { ui.dialog = null; render(); return; }
-  const el = t.closest("[data-view],[data-bulk],[data-tab],[data-goto],[data-chev],[data-occ],[data-action],[data-act],[data-copy],[data-rename],[data-dialog-close],[data-ptype],[data-pact],[data-locate],[data-imgview],[data-imgconfirm],[data-boxop],[data-block-close]");
+  const el = t.closest("[data-view],[data-bulk],button[data-tab],[data-goto],[data-chev],[data-occ],[data-action],[data-act],[data-copy],[data-rename],[data-dialog-close],[data-ptype],[data-pact],[data-locate],[data-imgview],[data-imgconfirm],[data-boxop],[data-block-close]");
   if (!el) return;
   const d = el.dataset;
   if (d.view) { ui.view = d.view; render(); applyCols(); return; }
@@ -1291,7 +1367,7 @@ document.addEventListener("click", (ev) => {
     if (!t.closest(".chev")) {
       ev.preventDefault(); // 选中不折叠展开态
       const det = el.closest(".entity");
-      select(Number(d.goto), firstPending(entsOf()[Number(d.goto)]));
+      select(Number(d.goto), firstPending(entsOf().find(e=>e.gi===Number(d.goto))));
       if (det) det.open = true;
     }
     return;
@@ -1302,7 +1378,11 @@ document.addEventListener("click", (ev) => {
   if (d.action) { setAction(d.action); return; }
   if (d.copy) { copyText(d.copy, el); return; }
   if (d.rename) { startRename(d.rename); return; }
-  if (d.locate !== undefined) { focusRange(Number(d.locate), Number(d.locate) + 1); return; }
+  if (d.locate !== undefined) {
+    const s=data.spans.find(s=>s.start===Number(d.locate)&&s.status!=="dropped");
+    if (s) focusHit(s.index); else focusRange(Number(d.locate),Number(d.locate)+1);
+    return;
+  }
   if (d.dialogClose) { ui.dialog = null; render(); return; }
   if (d.ptype) { ui.patch.type = d.ptype; document.getElementById("layer").innerHTML = patchHtml(); placePatch(); return; }
   if (d.pact) { ui.patch.action = d.pact; document.getElementById("layer").innerHTML = patchHtml(); placePatch(); return; }
@@ -1316,6 +1396,20 @@ document.addEventListener("click", (ev) => {
   if (d.imgconfirm !== undefined) { imgOp({ op: "confirm", image: Number(d.imgconfirm), revision: Number(d.rev) }).then(render); return; }
   if (d.boxop) { imgOp({ op: d.boxop, image: Number(d.img), revision: Number(d.rev), id: Number(d.boxid) }).then(render); return; }
   switch (d.act) {
+    case "listPrev": case "listNext":
+      ui.page+=d.act==="listPrev"?-1:1;
+      document.getElementById("matches").innerHTML=matchesHtml();
+      return;
+    case "findText": {
+      const term=ui.query.trim();
+      let pos=data.text.indexOf(term,ui.findFrom||0);
+      if(pos<0)pos=data.text.indexOf(term);
+      if(pos<0)return;
+      ui.findFrom=pos+term.length;
+      const hit=data.spans.find(s=>s.start<ui.findFrom&&s.end>pos&&s.status!=="dropped");
+      if(hit)focusHit(hit.index); else focusRange(pos,ui.findFrom);
+      return;
+    }
     case "sign": if (!counts().pending && !data.applied) { ui.dialog = "sign"; render(); const b = document.querySelector('[data-act="doExport"]'); if (b) b.focus(); } return;
     case "doExport": doExport(); return;
     case "stopExport": stopExport(); return;
@@ -1341,13 +1435,16 @@ document.addEventListener("click", (ev) => {
   }
 });
 document.addEventListener("input", (ev) => {
-  if (ev.target.id === "q") { ui.query = ev.target.value; render({ keepSearch: true }); }
+  if (ev.target.id === "q") {
+    ui.query=ev.target.value;ui.page=0;ui.findFrom=0;
+    document.getElementById("matches").innerHTML=matchesHtml();
+  }
 });
 document.addEventListener("change", (ev) => {
   if (ev.target.id === "patchMore") { ui.patch.type = ev.target.value; document.getElementById("layer").innerHTML = patchHtml(); placePatch(); }
 });
 document.addEventListener("keydown", (ev) => {
-  if (ev.target.id === "renameInput") return; // 改名输入自己的键处理已挂在其上
+  if (ev.isComposing || ev.repeat && ev.key === "Enter" || ev.key === "Enter" && ev.target.closest("button,summary") || ev.target.id === "renameInput") return; // 改名输入自己的键处理已挂在其上
   if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && !ev.target.closest("input, select, textarea") && ev.key.toLowerCase() === "z") { ev.preventDefault(); op({ op: ev.shiftKey ? "redo" : "undo" }).then(() => render()); return; }
   if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && !ev.target.closest("input, select, textarea") && ev.key.toLowerCase() === "y") { ev.preventDefault(); op({ op: "redo" }).then(() => render()); return; }
   if (ui.dialog === "sign") {
@@ -1381,14 +1478,14 @@ if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").match
   document.documentElement.dataset.theme = "dark";
 }
 
-fetch("/api/state").then((res) => { if (!res.ok) throw new Error("HTTP " + res.status); return res.json(); }).then((snapshot) => {
+request("/api/state").then((res) => { if (!res.ok) throw new Error("HTTP " + res.status); return res.json(); }).then((snapshot) => {
   data = snapshot;
   ui.phase = "review";
   const list = buildEnts();
   const first = list.find((e) => e.pendCount > 0);
-  if (first) { ui.sel = first.gi; ui.selOcc = firstPending(first); }
+  if (first) { reveal(first.firstStart); ui.sel = first.gi; ui.selOcc = firstPending(first); }
   if (data.applied) ui.phase = "done";
-  render();
+  render({scroll:true});
 }).catch((e) => {
   ui.phase = "error";
   ui.errText = "载入失败：" + (e.message || "review_unreachable");

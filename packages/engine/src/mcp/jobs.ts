@@ -12,7 +12,7 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 import type { Action, Mode } from "../modes.ts";
 import { CodeLedger } from "../ledger/ledger.ts";
 import type { VerifyReport } from "../verify/verify.ts";
@@ -106,8 +106,8 @@ export function jobRecordPath(vaultRoot: string, matterId: string, jobId: string
 }
 
 function vaultRelative(vaultRoot: string, absolute: string): string {
-  const prefix = vaultRoot.endsWith("\\") || vaultRoot.endsWith("/") ? vaultRoot : vaultRoot + "\\";
-  return absolute.startsWith(prefix) ? absolute.slice(prefix.length).split("\\").join("/") : absolute;
+  assertVaultPath(vaultRoot, absolute);
+  return relative(vaultRoot, absolute).split(sep).join("/");
 }
 
 // ── workspace: content-hash handles, never names/paths ──────────────────────

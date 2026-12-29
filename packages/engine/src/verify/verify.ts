@@ -168,10 +168,8 @@ export function scanSurfaceResiduals(
 ): { ruleResidual: number; ledgerSurfaceResidual: number; whitelistResidual: number; ledgerSurfaceResidualSpans: { start: number; end: number }[] } {
   let ruleResidual = 0;
   let whitelistResidual = 0;
-  const keepSurfaces = new Set<string>();
   const maskedRenderings: string[] = [];
-  for (const record of ledger.recordsView()) {
-    if (record.track === "keep") keepSurfaces.add(record.surface);
+  if (ledger.stats().maskRecords > 0) for (const record of ledger.recordsView()) {
     if (record.track === "mask") maskedRenderings.push(record.masked);
   }
   // Only star-carrying renderings may enter the exemption (an empty erase
@@ -187,10 +185,9 @@ export function scanSurfaceResiduals(
   // 票45: a stable code is program-made (<label or role><letter>), so a rule
   // hit inside one matches the code's own label, not document content. A
   // renamed display is author-chosen text and keeps the whole-alias rule only.
-  const stableCodes = new Set(ledger.entriesView().map((entry) => entry.code));
   const stableAliasRanges: { start: number; end: number }[] = [];
-  for (const match of scanText.matchAll(/<[^<>\r\n]+>/g)) {
-    if (stableCodes.has(match[0])) stableAliasRanges.push({ start: match.index!, end: match.index! + match[0].length });
+  for (const match of scanText.matchAll(/<[^<>\r\n]+>(?:〔[1-9][0-9]*〕)?/g)) {
+    if (ledger.isStableCode(match[0])) stableAliasRanges.push({ start: match.index!, end: match.index! + match[0].length });
   }
   for (const hit of scanCanon(scanText, canon)) {
     const category = canon.categories.get(hit.type);
@@ -200,7 +197,7 @@ export function scanSurfaceResiduals(
       whitelistResidual += 1;
       continue;
     }
-    if (keepSurfaces.has(hitSurface)) continue; // booked keep
+    if (ledger.isKept(hitSurface)) continue; // booked keep
     // A label can match a whole generated alias as its value. Exempt only a
     // booked, bounded alias with no sensitive hit of its own, never a substring.
     if (/^<[^<>\r\n]+>$/.test(hitSurface) && ledger.bwd(hitSurface) !== null &&
@@ -236,17 +233,10 @@ export function scanSurfaceResiduals(
     }
     return found;
   };
-  for (const entry of ledger.entriesView()) {
-    // A single character is not a writing: it names no one and recurs inside
-    // unrelated words (the same floor the writing propagation applies).
-    if (entry.surface.length >= 2 && unreviewedOccurrence(entry.surface)) {
-      ledgerSurfaceResidual += 1;
-    }
-  }
-  for (const record of ledger.recordsView()) {
-    if (record.track === "mask" && record.surface.length >= 2 && unreviewedOccurrence(record.surface)) {
-      ledgerSurfaceResidual += 1;
-    }
+  // The ledger indexes every replace/mask writing of length >= 2; single
+  // characters recur in unrelated text and have never been writings here.
+  for (const surface of ledger.protectedWritingsIn(outputText)) {
+    if (unreviewedOccurrence(surface)) ledgerSurfaceResidual++;
   }
   return { ruleResidual, ledgerSurfaceResidual, whitelistResidual, ledgerSurfaceResidualSpans };
 }

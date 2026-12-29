@@ -10,6 +10,7 @@
 // the writeback as final replacement strings. The receipt never carries the
 // original surface — offsets and actions only.
 
+import { hasGap } from "./gaps.ts";
 import type { Action } from "../modes.ts";
 
 export interface RenderedSpan {
@@ -26,16 +27,24 @@ const PARTIAL_STYLES: Record<string, (surface: string) => string> = {
 };
 
 function partialMask(type: string, surface: string): string {
+  // Never reveal the whole value through overlapping visible ends.
+  const length = Array.from(surface).length;
+  if (length <= (type === "phone" ? 7 : type === "id_card" ? 10 : 2)) return "*".repeat(surface.length);
   const style = PARTIAL_STYLES[type];
   // Unknown classes fall back to keeping both end quarters.
   return style
     ? style(surface)
-    : `${surface.slice(0, Math.ceil(surface.length / 4))}****${surface.slice(-Math.ceil(surface.length / 4))}`;
+    : `${Array.from(surface).slice(0, Math.ceil(length / 4)).join("")}****${Array.from(surface).slice(-Math.ceil(length / 4)).join("")}`;
 }
 
 // Pure mask rendering. "keep" passes the surface through; "erase" removes
 // it; "code" never renders here — alias codes come from the ledger seam.
 export function renderMask(action: Action, type: string, surface: string): string {
+  if (action !== "code" && action !== "keep" && hasGap(surface)) {
+    // Partial masks on tiny pieces can disclose every character on either
+    // side of a break. Conservatively cover all pieces as one writing.
+    return surface.replace(/[^\t\n\r\x0b\x0c]+/g, s => action === "erase" ? "" : "*".repeat(s.length));
+  }
   switch (action) {
     case "keep":
       return surface;

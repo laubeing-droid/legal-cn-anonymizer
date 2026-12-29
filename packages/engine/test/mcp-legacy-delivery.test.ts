@@ -11,6 +11,7 @@ import type {VerifyReport} from '../src/verify/verify.ts';
 const sha=(text:string)=>createHash('sha256').update(text).digest('hex');
 
 test('MCP legacy delivery: actual cached old wrong-pass reports cannot bypass current utility or receive',async()=>{
+ mkdirSync(resolve('施工门禁'),{recursive:true});
  const root=mkdtempSync(resolve('施工门禁/mcp-legacy-delivery-')),vault=join(root,'vault'),core=createMcpCore({vaultRoot:vault,ner:false}),fixtures=JSON.parse(readFileSync(new URL('./fixtures/legacy-utility-approvals.json',import.meta.url),'utf8')).fixtures;
  const store=(index:number,input:string,output:string,verify:VerifyReport)=>{
   const matterId='synthetic-legacy',jobId=`job_legacy_${index}`,sanitizedFile=`matters/${matterId}/jobs/${jobId}.sanitized.txt`;mkdirSync(join(vault,'mcp/workspace'),{recursive:true});writeFileSync(join(vault,`mcp/workspace/input-${index}.txt`),input);mkdirSync(join(vault,'matters',matterId,'jobs'),{recursive:true});writeFileSync(join(vault,...sanitizedFile.split('/')),output);

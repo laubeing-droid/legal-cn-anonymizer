@@ -1,6 +1,6 @@
 import {createCanvas,GlobalFonts} from '@napi-rs/canvas';
 import {PDFDocument} from '@cantoo/pdf-lib';
-import {writeBarcode} from 'zxing-wasm/writer';
+import {writeBarcode} from './local-barcode-writer.ts';
 import sharp from 'sharp';
 import {mkdtempSync,writeFileSync} from 'node:fs';
 import {join,resolve} from 'node:path';

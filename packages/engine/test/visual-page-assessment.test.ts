@@ -1,3 +1,4 @@
+import { tmpdir } from "node:os";
 // Ticket 34 acceptance: scan pages with ink but zero OCR lines must be blocked
 // as 未解, full-page/oversized boxes as 异常, ≥50% auto-box coverage as 过遮,
 // pure white pages must pass (blank), and verification.status must be derived
@@ -9,13 +10,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync} from 'node:fs';
-import {join,resolve} from 'node:path';
+import {join} from 'node:path';
 import sharp from 'sharp';
 import {assessPage,measureInkRatio,DEFAULT_VISUAL_PAGE_THRESHOLDS,prepareVisualReview,renderVisualPage} from '../src/review/visual.ts';
 import {VISUAL_PANEL_HTML} from '../src/review/visual-panel.ts';
 import {createEngine} from '../src/engine.ts';
 
-const root=mkdtempSync(join(resolve(import.meta.dirname,'../../../../施工门禁'),'visual-page-'));
+const root=mkdtempSync(join(tmpdir(),'visual-page-'));
 const box=(x:number,y:number,width:number,height:number)=>({x,y,width,height});
 const page=(overrides:Partial<Parameters<typeof assessPage>[0]>={})=>({width:1000,height:1000,inkRatio:0.02,ocrLineCount:3,lineBoxes:[box(100,100,300,30)],autoBoxes:[box(100,100,300,30)],...overrides});
 

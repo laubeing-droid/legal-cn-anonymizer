@@ -4,7 +4,7 @@
 // 192, right-padded white), normalize (x/255 - 0.5) / 0.5; output [N,2] with
 // index 1 = 180°. Flip decision at the PP-OCR default threshold 0.9.
 
-import sharp from "sharp";
+import type { LineCrop } from "./crop.ts";
 import type * as OrtTypes from "onnxruntime-node";
 import { loadOrt } from "../ner/inference.ts";
 
@@ -21,15 +21,11 @@ export interface ClsResult {
 
 export async function runCls(
   session: OrtTypes.InferenceSession,
-  input: Uint8Array,
+  input: LineCrop,
 ): Promise<ClsResult> {
-  const meta = await sharp(input).metadata();
-  const w = meta.width;
-  const h = meta.height;
-  if (w === undefined || h === undefined) throw new Error("ocr_image_unreadable");
+  const { width: w, height: h } = input;
   const tw = Math.max(1, Math.min(CLS_WIDTH, Math.round((w * CLS_HEIGHT) / h)));
-  const resized = await sharp(input)
-    .ensureAlpha()
+  const resized = await input.image.clone()
     .resize(tw, CLS_HEIGHT, { fit: "fill" })
     .raw()
     .toBuffer();
@@ -49,9 +45,4 @@ export async function runCls(
   const out = await session.run({ x: new ort.Tensor("float32", chw, [1, 3, CLS_HEIGHT, CLS_WIDTH]) });
   const probs = out[session.outputNames[0]!]!.data as Float32Array;
   return { flip: probs[1]! > CLS_FLIP_THRESHOLD, score: probs[1]! };
-}
-
-/** 180° pixel rotation (used when the classifier says flip). */
-export async function rotate180(input: Uint8Array): Promise<Uint8Array> {
-  return sharp(input).rotate(180).png().toBuffer();
 }

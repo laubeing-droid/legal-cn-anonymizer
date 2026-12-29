@@ -11,7 +11,7 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import sharp from "sharp";
-import { writeBarcode } from "zxing-wasm/writer";
+import { writeBarcode } from "../tools/local-barcode-writer.ts";
 import { readBarcodes } from "zxing-wasm/reader";
 import { detectBarcodes } from "../src/barcode/detect.ts";
 import { scrubImageBarcodes } from "../src/barcode/redact.ts";

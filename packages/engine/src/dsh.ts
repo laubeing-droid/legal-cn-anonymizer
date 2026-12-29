@@ -18,6 +18,17 @@ import { join } from "node:path";
 import { createLocalAnonymizerService, type DshService, type DshServiceConfig } from "./compat/dsh-service.ts";
 import { PACKAGE_NAME, identityTriple } from "./identity.ts";
 
+// The DSH SDK requires an output schema and a model-facing renderer.
+// The local viewer tokens belong solely to the client cards.
+const localOutput = {
+  schema: { type: 'object', additionalProperties: true },
+  render(_args: unknown, value: unknown) {
+    const text = JSON.stringify(value, ['status', 'exitCode', 'jobId', 'deliveryAvailable', 'sanitizedText',
+      'mapHandle', 'reportHandle', 'restoredChars', 'leftoverCount', 'notice', 'error']);
+    return [{ type: 'text', text }];
+  },
+};
+
 /** Stable Cordis plugin name (matches the patch row id). */
 export const name = PACKAGE_NAME;
 
@@ -72,13 +83,14 @@ export async function apply(
 
   ctx.tools.register(
     dshTools.defineTool({
+      output: localOutput,
       name: "pii_scrub_text",
       description:
         "提交文本，取得本地复核链接；完成逐项复核并签署后，用同一工具传 jobId 领取脱敏稿。" +
         "未复核或验证失败时不交付文本。映射只保存在本机。",
       parameters: {
-        text: { type: "string", required: false, description: "首次提交的文本（上限 200000 字符）" },
-        jobId: { type: "string", required: false, description: "复核任务标识，用于继续复核或领取签署稿" },
+        text: { type: "string", description: "首次提交的文本（上限 200000 字符）" },
+        jobId: { type: "string", description: "复核任务标识，用于继续复核或领取签署稿" },
       },
       execute(args: Record<string, unknown>) {
         return service.scrub({ text: args?.text, jobId: args?.jobId });
@@ -88,6 +100,7 @@ export async function apply(
 
   ctx.tools.register(
     dshTools.defineTool({
+      output: localOutput,
       name: "pii_rehydrate_text",
       description:
         "用本机映射还原代号，返回只在本机打开的还原稿链接与计数；原值不进入工具返回。",

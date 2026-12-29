@@ -3,7 +3,7 @@ import{mkdtempSync,writeFileSync}from'node:fs';
 import{resolve,join}from'node:path';
 import{createCanvas,GlobalFonts}from'@napi-rs/canvas';
 import sharp from'sharp';
-import{writeBarcode}from'zxing-wasm/writer';
+import{writeBarcode}from'./local-barcode-writer.ts';
 import{createMcpCore}from'../src/mcp/tools.ts';
 import{OcrSession}from'../src/ocr/pipeline.ts';
 const root=mkdtempSync(resolve('施工门禁/mcp-image-low-confidence-')),vault=join(root,'vault');

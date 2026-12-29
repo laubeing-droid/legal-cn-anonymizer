@@ -135,6 +135,8 @@ describe("ticket 16: OCR pipeline (det/cls/rec ONNX)", () => {
       assert.ok(boxes[0]!.y0 >= phoneLine.y0 - 2 && boxes[0]!.y1 <= phoneLine.y1 + 2);
       assert.ok(boxes[0]!.x0 >= phoneLine.x0 && boxes[0]!.x1 <= phoneLine.x1 + 2);
       assert.ok(result.timings.detMs > 0 && result.timings.recMs > 0);
+      await assert.rejects(session.ocrImage(png, { det: { maxCandidates: 3 } }),
+        /ocr_candidate_limit_exceeded/);
     } finally {
       await session.dispose();
     }

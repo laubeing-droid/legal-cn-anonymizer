@@ -8,6 +8,7 @@ import {CompatReceiptIdentity} from '../src/compat/receipt-v1.ts';
 import {saveReviewApproval,verifyReviewApproval} from '../src/review/approval.ts';
 
 test('actual private review filesystem: late junctions and signing/approval leaf links refuse; legitimate synthetic signatures remain usable',()=>{
+ mkdirSync(resolve('施工门禁'),{recursive:true});
  const root=mkdtempSync(resolve('施工门禁/review-vault-path-')),outside=join(root,'outside');mkdirSync(outside);
  const ledgerPath=join(root,'ledger','table.json'),ledger=new CodeLedger('synthetic-path');ledger.save(ledgerPath);const original=readFileSync(ledgerPath);renameSync(join(root,'ledger'),join(root,'ledger-original'));symlinkSync(outside,join(root,'ledger'),'junction');
  assert.throws(()=>ledger.save(ledgerPath),/vault_reparsepoint_not_supported/);assert.deepEqual(readdirSync(outside),[]);assert.deepEqual(readFileSync(join(root,'ledger-original','table.json')),original);

@@ -26,6 +26,9 @@ const WIN_READ =
 function runTool(argv: readonly string[], input?: string): string {
   const result = spawnSync(argv[0]!, argv.slice(1), {
     input: input ?? "",
+    // X11 selection owners stay alive after xclip forks. Inheriting our
+    // capture pipes would hold spawnSync until its timeout.
+    stdio: input === undefined ? "pipe" : ["pipe","ignore","ignore"],
     encoding: "utf8",
     timeout: 15_000,
     windowsHide: true,
@@ -34,7 +37,7 @@ function runTool(argv: readonly string[], input?: string): string {
     const detail = result.error instanceof Error ? result.error.message : `exit ${result.status}`;
     throw new ClipboardError(`clipboard_tool_failed: ${detail}`);
   }
-  return result.stdout;
+  return result.stdout ?? "";
 }
 
 export function readClipboard(): string {

@@ -215,7 +215,12 @@ function clipSegmentsToRegions(
       }
       const end = Math.min(segment.end, regions[index]!.end);
       const piece = text.slice(at, end);
-      if (piece.trim().length > 0 && /\p{L}/u.test(piece)) {
+      // A complete numeric RMB amount, calendar value or docket is a protected
+      // fact, not a person, institution or street. Only whole cells qualify.
+      // Deterministic and custom rules still scan all fields (e.g. birthdays).
+      const fact = at === regions[index]!.start && end === regions[index]!.end &&
+        /^\s*(?:(?:人民币)?[0-9０-９]+(?:[,，][0-9０-９]{3})*(?:\.[0-9０-９]{1,2})?(?:万|亿)?元(?:整)?|[0-9]{4}年[0-9]{1,2}月[0-9]{1,2}日|(?:案号[：:]?)?[（(][0-9]{4}[）)][\u4e00-\u9fff][0-9]{0,5}(?:民初|民终|民申|刑初|刑终|行初|行终|执|执恢|执异)[0-9]{1,9}号)\s*$/.test(piece);
+      if (!fact && piece.trim().length > 0 && /\p{L}/u.test(piece)) {
         out.push({ start: at, end, text: piece });
       }
       at = end;
@@ -287,7 +292,7 @@ export async function runNerPipeline(
   // what the both-fragments-impure merge condition needs. Unmerged fragments
   // are dropped by the purity filter after the stitch (merged spans only ever
   // exist with a pure concatenation, and interior newlines are gate-allowed).
-  const stitched = mergeContinuations(union, text, { seams: options.seams });
+  const stitched = mergeContinuations(union, text, { seams: options.seams, regions });
   const pure = stitched.spans.filter((span) =>
     isPureEntity(span.type, text.slice(span.start, span.end)),
   );

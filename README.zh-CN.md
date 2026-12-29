@@ -1,4 +1,14 @@
-# vault-engine
+# Legal-CN-Anonymizer · 法律文书脱敏
+
+[离线工作台使用说明](docs/LOCAL-WORKBENCH.md) · [DSH 插件](dsh-bundle/README.md) · [云端交接基线](docs/CLOUD-HANDOFF.md)
+
+本分支的产品入口位于 `packages/engine`。完整解压便携包后，Windows 双击 `lca.cmd`，Linux 运行 `./lca`。先试用合成文书，核对并签署后再下载。候选版仍需人工检查，不能保证全部识别。
+
+下方是早期 Python 项目资料。安装和使用当前版本请以上方工作台说明为准。
+
+---
+
+## vault-engine
 
 [English](README.md) · **简体中文**
 

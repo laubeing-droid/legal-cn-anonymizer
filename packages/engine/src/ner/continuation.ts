@@ -30,6 +30,7 @@
 // validation: recalibrate against real-case corpora (语料验证后再校准)
 // before final sign-off.
 
+import { regionIndexAt, type Region } from "./segment.ts";
 import { isPureEntity } from "./purity.ts";
 
 export interface NerSpan {
@@ -46,6 +47,7 @@ export interface NerSpan {
 }
 
 export interface ContinuationOptions {
+  regions?: readonly Region[];
   /** Document offsets where a page ends (PDF/docx extraction page seams). */
   seams?: readonly number[];
 }
@@ -73,6 +75,7 @@ export function mergeContinuations(
       last !== undefined &&
       last.end <= span.start &&
       last.type === span.type &&
+      (!options.regions || regionIndexAt(options.regions, last.start) === regionIndexAt(options.regions, span.start)) &&
       stitchableGap(text, last, span, seamSet)
     ) {
       const firstSurface = text.slice(last.start, last.end);

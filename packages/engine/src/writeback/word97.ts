@@ -30,6 +30,7 @@
 import { Buffer } from "node:buffer";
 
 import { parseCfb, rootStream, writeCfb, type CfbNode } from "./cfb.ts";
+import { physicalEdits } from "./gaps.ts";
 import { countSurfaceResiduals, outputEditsFromSpans, renderMask, spliceChanges, type OutputEdit, type TextChange } from "./text.ts";
 import { CodeLedger } from "../ledger/ledger.ts";
 import type { WritebackSpan } from "./docx.ts";
@@ -370,7 +371,7 @@ export async function scrubDoc97Buffer(
     fragmentOfStory.push(fragmentOfStory.filter((ordinal)=>ordinal>=0).length);
     const original=doc.text.slice(start,start+length),result=await engine.scrubText(original,{ledger});
     newStoryLengths.push(result.text.length);sanitizedStories.push(result.text);
-    for(const span of result.receipt.spans){if(span.action==="keep")continue;const surface=original.slice(span.start,span.end);let replacement:string;if(span.action==="code"){if(span.code===undefined)throw new Error("doc97_span_missing_code");replacement=span.code;}else replacement=renderMask(span.action,span.type,surface);changes.push({start:start+span.start,end:start+span.end,replacement});}
+    for(const span of result.receipt.spans){if(span.action==="keep")continue;const surface=original.slice(span.start,span.end);let replacement:string;if(span.action==="code"){if(span.code===undefined)throw new Error("doc97_span_missing_code");replacement=span.code;}else replacement=renderMask(span.action,span.type,surface);changes.push(...physicalEdits(start+span.start,surface,replacement));}
     // 票44: every dispositioned range of the story joins the edit map (kept
     // homographs included), so the leftover count is per occurrence.
     for(const edit of outputEditsFromSpans(original,result.receipt.spans))edits.push({...edit,start:start+edit.start,end:start+edit.end});

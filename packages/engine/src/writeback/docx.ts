@@ -40,6 +40,7 @@ import type { Action, Mode } from "../modes.ts";
 import type { CodeLedger } from "../ledger/ledger.ts";
 import { loadCanon, type Canon } from "../rules/canon.ts";
 import { CHECKSUM_CANDIDATE_REASON } from "../rules/engine.ts";
+import { physicalEdits } from "./gaps.ts";
 import { countSurfaceResiduals, outputEditsFromSpans, renderMask, spliceChanges } from "./text.ts";
 import {
   headerColumnSemantics,
@@ -756,7 +757,7 @@ export function spansToChanges(
     } else {
       replacement = renderMask(span.action, span.type, surface);
     }
-    changes.push({ start: span.start, end: span.end, replacement });
+    changes.push(...physicalEdits(span.start, surface, replacement));
   }
   return changes;
 }

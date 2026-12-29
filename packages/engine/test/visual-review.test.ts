@@ -1,7 +1,8 @@
+import { tmpdir } from "node:os";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,existsSync,readFileSync,writeFileSync} from 'node:fs';
-import {join,resolve} from 'node:path';
+import {join} from 'node:path';
 import sharp from 'sharp';
 import {PDFDocument,PDFName,PDFString,degrees,rgb} from '@cantoo/pdf-lib';
 import {createEngine} from '../src/engine.ts';
@@ -9,7 +10,7 @@ import {prepareVisualReview,renderVisualPage,rebuildVisualPdf,startVisualReviewS
 import {openPdf} from '../src/writeback/pdf-read.ts';
 import {inspectPdfHidden} from '../src/writeback/pdf.ts';
 
-const root=mkdtempSync(join(resolve(import.meta.dirname,'../../../../施工门禁'),'visual-mechanism-'));
+const root=mkdtempSync(join(tmpdir(),'visual-mechanism-'));
 const fixture=()=>sharp({create:{width:40,height:30,channels:3,background:'#a43010'}}).png().toBuffer();
 
 test('visual: actual PNG mask burns pixels, preserves every outside byte, strips metadata and leaves input unchanged',async()=>{
@@ -48,4 +49,31 @@ test('visual HTTP: loopback/same-origin guards, actual preview/edit/confirm, and
  const sandbox=mkdtempSync(join(root,'http-')),session=await prepareVisualReview(await fixture(),{format:'image'}),output=join(sandbox,'output.png'),vault=join(sandbox,'vault'),server=await startVisualReviewServer({session,vaultRoot:vault,matterId:'synthetic-visual',outPath:output}),origin=new URL(server.url).origin,base=server.url.replace(/\/$/,'');
  const post=(path:string,body:unknown,headers:Record<string,string>={origin,'x-lca-review':'1','content-type':'application/json'})=>fetch(`${base}/api/${path}`,{method:'POST',headers,body:JSON.stringify(body)});
  try{assert.equal((await fetch(base+'/api/state',{headers:{origin:'https://example.invalid'}})).status,403);assert.equal((await post('decision',{op:'confirm',page:0,revision:0},{origin})).status,403);assert.equal((await fetch(origin+'/wrong/api/state')).status,404);assert.equal((await post('decision',{op:'confirm',page:0,revision:0})).status,409);await fetch(base+'/api/page?page=0&view=original');await fetch(base+'/api/page?page=0&view=candidate&revision=0');assert.equal((await post('decision',{op:'confirm',page:0,revision:0})).status,200);assert.equal((await post('decision',{op:'add',page:0,revision:0,box:{x:1,y:1,width:5,height:5,shape:'rect'}})).status,200);const state=await(await fetch(base+'/api/state')).json();assert.equal(state.pages[0].confirmed,false);assert.equal((await post('apply',{})).status,409);assert.equal(existsSync(output),false);assert.equal(existsSync(join(vault,'review','approvals')),false);const cancelled=await post('cancel',{});assert.equal(cancelled.status,200);await server.closed;assert.equal(existsSync(output),false);}finally{server.close();await server.closed;}
+});
+
+test('visual: undo restores only this page’s decisions, never stale confirmations',async()=>{
+ const session=await prepareVisualReview(await fixture(),{format:'image'});
+ const box={x:1,y:2,width:8,height:6,shape:'rect'} as const;
+ const read=()=>session.snapshot().pages[0]!;
+ const edit=(op:string)=>session.decision({op,page:0,revision:read().revision});
+ try {
+  session.decision({op:'add',page:0,revision:0,box});
+  session.decision({op:'add',page:0,revision:1,box:{...box,x:11}});
+  session.decision({op:'keep_category',page:0,revision:2,category:'manual'});
+  assert.deepEqual(read().boxes.map(b=>b.decision),['keep','keep']);
+  await session.original(0);
+  await session.preview(0,3);
+  edit('confirm');
+  assert.equal(read().confirmed,true);
+  edit('undo');
+  assert.deepEqual(read().boxes.map(b=>b.decision),['mask','mask']);
+  assert.equal(read().confirmed,false);
+  assert.throws(()=>edit('confirm'),/actual_preview_required/);
+  assert.throws(()=>session.decision({page:0,revision:3,op:'undo'}),/revision_stale/);
+  edit('undo');
+  assert.equal(read().boxes[0]!.x,1);
+  edit('undo');
+  assert.equal(read().boxes.length,0);
+  assert.throws(()=>edit('undo'),/visual_undo_empty/);
+ } finally { await session.dispose(); }
 });

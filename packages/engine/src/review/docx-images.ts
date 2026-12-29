@@ -43,12 +43,36 @@ export interface DocxImagePlanImage {
 export interface DocxImagePlan { schemaVersion: 'docx-image-plan-v1'; images: DocxImagePlanImage[] }
 export interface DocxImagePartOutput { part: string; bytes: Uint8Array }
 
+/** A JPEG transform block crossing a black edge can turn a white neighbour
+ * into a grey pixel, or a masked pixel into a non-black one. Use 4:4:4 and
+ * cover whole 8x8 blocks. Show the actual extent before confirmation, never
+ * enlarge it on export. Other formats retain their exact coordinates. */
+function maskExtent(page: DocxImagePage, box: ImageMaskBox): ImageMaskBox {
+ if (page.format !== 'jpeg') return box;
+ const x = Math.floor(box.x / 8) * 8, y = Math.floor(box.y / 8) * 8;
+ const right = Math.min(page.width, Math.ceil((box.x + box.width) / 8) * 8);
+ const bottom = Math.min(page.height, Math.ceil((box.y + box.height) / 8) * 8);
+ return { shape: 'rect', x, y, width: right - x, height: bottom - y };
+}
+
 /** Lossy containers re-encode at quality 100 so the delivered pixels stay as
  * close as possible to the reviewed/masked ones the rescan must accept. */
-async function encodeForFormat(png: Uint8Array, format: string): Promise<Uint8Array> {
+async function encodeForFormat(png: Uint8Array, format: string, masks: readonly ImageMaskBox[]): Promise<Uint8Array> {
  const pipeline = sharp(png);
  switch (format) {
-  case 'jpeg': return await pipeline.jpeg({ quality: 100 }).toBuffer();
+  case 'jpeg': {
+   const jpeg = await pipeline.jpeg({ quality: 100, chromaSubsampling: '4:4:4' }).toBuffer();
+   // renderVisualPage verifies the lossless intermediate. Check the decoded
+   // JPEG too, even if no model detects anything in the finished image.
+   const { data, info } = await sharp(jpeg).raw().toBuffer({ resolveWithObject: true });
+   for (const box of masks) for (let y = box.y; y < box.y + box.height; y++) {
+    const start = (y * info.width + box.x) * info.channels;
+    for (let i = start; i < start + box.width * info.channels; i++) {
+     if (data[i] !== 0) throw new Error('visual_mask_pixel_verification_failed');
+    }
+   }
+   return jpeg;
+  }
   case 'png': return await pipeline.png().toBuffer();
   case 'webp': return await pipeline.webp({ quality: 100 }).toBuffer();
   case 'tiff': return await pipeline.tiff({ quality: 100 }).toBuffer();
@@ -97,7 +121,7 @@ export class DocxImageReview {
    this.#perception = perception; this.#analyses = analyses;
    for (let i = 0; i < this.#pages.length; i++) {
     const page = this.#pages[i]!;
-    page.boxes = analyses[i]!.observations.map(item => ({ ...item.box, id: this.#nextId++, kind: item.kind, ...(item.category ? { category: item.category } : {}), decision: 'mask' as const }));
+    page.boxes = analyses[i]!.observations.map(item => ({ ...maskExtent(page, item.box), id: this.#nextId++, kind: item.kind, ...(item.category ? { category: item.category } : {}), decision: 'mask' as const }));
     page.revision++;
    }
   }
@@ -124,7 +148,11 @@ export class DocxImageReview {
  async preview(index: number, revision: number): Promise<{ image: Uint8Array; report: Awaited<ReturnType<typeof renderVisualPage>>['report'] }> {
   const page = this.#image(index);
   if (revision !== page.revision) throw new Error('visual_preview_stale');
-  const result = await renderVisualPage(this.#reviewPixels[index]!, page.boxes.filter(box => box.decision === 'mask'));
+  const masks = page.boxes.filter(box => box.decision === 'mask');
+  const result = await renderVisualPage(this.#reviewPixels[index]!, masks);
+  // The report covers the lossless mask operation. Present the decoded JPEG
+  // for review, including any compression around the approved regions.
+  if (masks.length && page.format === 'jpeg') result.image = await normalized(await encodeForFormat(result.image, page.format, masks));
   if (revision !== page.revision) throw new Error('visual_preview_stale');
   page.previewed = revision;
   return result;
@@ -143,12 +171,17 @@ export class DocxImageReview {
   if (body.op === 'add') {
    const box = body.box;
    if (!box || box.shape !== 'rect' || ![box.x, box.y, box.width, box.height].every(Number.isFinite) || box.x < 0 || box.y < 0 || box.width <= 0 || box.height <= 0 || box.x + box.width > page.width || box.y + box.height > page.height) throw new Error('visual_box_invalid');
-   page.boxes.push({ x: box.x, y: box.y, width: box.width, height: box.height, shape: 'rect', id: this.#nextId++, kind: 'manual', decision: 'mask' });
+   page.boxes.push({ ...maskExtent(page, { x: box.x, y: box.y, width: box.width, height: box.height, shape: 'rect' }), id: this.#nextId++, kind: 'manual', decision: 'mask' });
   }
   else if (body.op === 'remove' || body.op === 'restore') {
-   const box = page.boxes.find(box => box.id === body.id);
+   const index = page.boxes.findIndex(box => box.id === body.id);
+   const box = page.boxes[index];
    if (!box) throw new Error('visual_box_missing');
    box.decision = body.op === 'remove' ? 'keep' : 'mask';
+   // Keep authorizations cover only the original detection, never the JPEG
+   // padding. Manual boxes are appended after all machine observations.
+   const detection = this.#analyses[body.image]?.observations[index];
+   if (detection) Object.assign(box, box.decision === 'keep' ? detection.box : maskExtent(page, detection.box));
   }
   else throw new Error('visual_operation_invalid');
   page.revision++; page.confirmed = null; page.previewed = null;
@@ -174,7 +207,7 @@ export class DocxImageReview {
     masked = true;
     const rendered = await renderVisualPage(this.#reviewPixels[i]!, masks);
     maskedPixels = rendered.report.maskedPixels;
-    delivered = await encodeForFormat(rendered.image, page.format);
+    delivered = await encodeForFormat(rendered.image, page.format, masks);
     rescanDomain = delivered; // the delivered bytes are what the rescan must accept
    } else {
     delivered = this.#sourceBytes[i]!; // 原样保留

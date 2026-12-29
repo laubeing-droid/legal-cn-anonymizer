@@ -3,6 +3,17 @@ import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
+// The DSH SDK requires an output schema and a model-facing renderer.
+// The local viewer tokens belong solely to the client cards.
+const localOutput = {
+  schema: { type: 'object', additionalProperties: true },
+  render(_args: unknown, value: unknown) {
+    const text = JSON.stringify(value, ['status', 'exitCode', 'jobId', 'deliveryAvailable', 'sanitizedText',
+      'mapHandle', 'reportHandle', 'restoredChars', 'leftoverCount', 'notice', 'error']);
+    return [{ type: 'text', text }];
+  },
+};
+
 export const name='legal-cn-anonymizer';
 export const inject=['tools','connection'];
 const NOTICE='提交后在本机复核并签署，再用 jobId 领取；还原稿只在本机查看，原值不进入工具返回。';
@@ -14,7 +25,7 @@ interface HostContext {
  connection?:{fetch?:{register(route:unknown):unknown}};
 }
 class BundleError extends Error {constructor(code:string,readonly anonymizerStatus=400){super(code);this.name='AnonymizerBundleError';}}
-const PUBLIC_ERRORS=new Set(['text_required','text_too_long','job_id_invalid','job_scope_invalid','job_not_ready','job_not_found','job_record_corrupt','job_record_schema_unsupported','delivery_blocked','signed_plan_required','signed_mapping_mismatch','signed_output_mismatch','map_handle_invalid','map_unavailable','policy_invalid','vault_not_configured','service_closed','model_unavailable','ner_disabled']);
+const PUBLIC_ERRORS=new Set(['text_required','text_too_long','job_id_invalid','job_scope_invalid','job_not_ready','job_already_received','job_not_found','job_record_corrupt','job_record_schema_unsupported','delivery_blocked','signed_plan_required','signed_mapping_mismatch','signed_output_mismatch','map_handle_invalid','map_unavailable','policy_invalid','vault_not_configured','service_closed','model_unavailable','ner_disabled']);
 function publicError(error:unknown):BundleError{
  if(error instanceof BundleError)return error;
  if(error instanceof Error){const known=error as Error&{code?:unknown;anonymizerStatus?:unknown},code=typeof known.code==='string'?known.code:error.message;if(PUBLIC_ERRORS.has(code))return new BundleError(code,typeof known.anonymizerStatus==='number'&&[400,404,409,503].includes(known.anonymizerStatus)?known.anonymizerStatus:code==='job_not_found'?404:503);}
@@ -29,7 +40,9 @@ const jobIdValid=(value:unknown):value is string=>typeof value==='string'&&/^job
 /** Lazy configured-repository loading. No alternate engine or subprocess path. */
 export function createAnonymizerService(config:Config={}){
  const root=String(config.anonymizerRoot??process.env.JUSCITE_ANONYMIZER_ROOT??'').trim();
- const entry=root?join(root,'packages','engine','dist','index.js'):'';
+ const entry = !root ? '' : existsSync(join(root, 'PORTABLE.json'))
+   ? join(root, 'app', 'dist', 'index.js')
+   : join(root, 'packages', 'engine', 'dist', 'index.js');
  let pending:Promise<LocalService>|undefined,closed=false,loadFailure:string|undefined;
  const load=async()=>{
   if(closed)throw new BundleError('service_closed',503);
@@ -74,8 +87,8 @@ export async function apply(ctx:HostContext,config:Config={}){
  const connection=ctx.connection;if(!connection||typeof connection.fetch?.register!=='function')throw new BundleError('dsh_connection_absent',503);
  const service=createAnonymizerService(config);
  ctx.effect(()=>()=>service.close());
- ctx.tools.register(defineTool({name:'pii_scrub_text',description:'提交文本取得本地复核链接；逐项复核并签署后，用同一工具传 jobId 领取脱敏稿。text 与 jobId 二选一。',parameters:{text:{type:'string',required:false,description:'首次提交的文本'},jobId:{type:'string',required:false,description:'继续复核或领取签署稿的任务标识'}},execute(args){return service.scrub({text:args?.text,jobId:args?.jobId});}}));
- ctx.tools.register(defineTool({name:'pii_rehydrate_text',description:'用本机映射还原代号，返回本地还原稿链接和计数；原值不进入工具返回。',parameters:{text:{type:'string',required:true,description:'含代号的文本'},mapHandle:{type:'string',required:true,description:'此前领取的映射句柄'}},execute(args){return service.rehydrate({text:args?.text,mapHandle:args?.mapHandle});}}));
+ ctx.tools.register(defineTool({output:localOutput,name:'pii_scrub_text',description:'提交文本取得本地复核链接；逐项复核并签署后，用同一工具传 jobId 领取脱敏稿。text 与 jobId 二选一。',parameters:{text:{type:'string',description:'首次提交的文本'},jobId:{type:'string',description:'继续复核或领取签署稿的任务标识'}},execute(args){return service.scrub({text:args?.text,jobId:args?.jobId});}}));
+ ctx.tools.register(defineTool({output:localOutput,name:'pii_rehydrate_text',description:'用本机映射还原代号，返回本地还原稿链接和计数；原值不进入工具返回。',parameters:{text:{type:'string',required:true,description:'含代号的文本'},mapHandle:{type:'string',required:true,description:'此前领取的映射句柄'}},execute(args){return service.rehydrate({text:args?.text,mapHandle:args?.mapHandle});}}));
  {
   const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store'}});
   const route=(path:string,methods:string[],handler:(request:Request)=>Promise<unknown>)=>ctx.effect(()=>connection.fetch!.register({path:`/api/legal-cn-anonymizer/${path}`,methods,requestBody:'buffered',fetch:async(request:Request)=>{try{const origin=request.headers.get('origin');if(origin&&origin!==new URL(request.url).origin)throw new BundleError('anonymizer_origin_rejected',403);return json({ok:true,...await handler(request) as object});}catch(error){const failure=publicError(error);return json({ok:false,error:failure.message},failure.anonymizerStatus);}}}),`legal-cn-anonymizer:${path}`);

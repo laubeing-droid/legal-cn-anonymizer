@@ -71,7 +71,7 @@ export class SignatureSession {
   static async create(options: { modelsDir?: string } = {}): Promise<SignatureSession> {
     const source = await resolveSignatureModel(options);
     const ort = await loadOrt();
-    const session = await ort.InferenceSession.create(source.files.model);
+    const session = await ort.InferenceSession.create(source.files.model, { intraOpNumThreads: 1, interOpNumThreads: 1 });
     return new SignatureSession(source, session);
   }
 

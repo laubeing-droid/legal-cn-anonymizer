@@ -91,7 +91,7 @@ export class SealSession {
   static async create(options: { modelsDir?: string } = {}): Promise<SealSession> {
     const source = await resolveSealModel(options);
     const ort = await loadOrt();
-    const session = await ort.InferenceSession.create(source.files.model);
+    const session = await ort.InferenceSession.create(source.files.model, { intraOpNumThreads: 1, interOpNumThreads: 1 });
     return new SealSession(source, session);
   }
 

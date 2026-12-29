@@ -2,7 +2,7 @@ import {spawnSync} from 'node:child_process';
 import {existsSync,readFileSync,writeFileSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 
-const workspace=resolve(import.meta.dirname,'../../../..'),evidence=join(workspace,'施工门禁');
+const workspace=resolve(import.meta.dirname,'../../../..'),evidence=resolve(process.env.LCA_BUILD_ROOT??join(workspace,'施工门禁'));
 const session=JSON.parse(readFileSync(join(evidence,'prod-windows-portable-session.json'),'utf8'));
 const launcher=join(session.portable,'lca.cmd'),system32=join(process.env.SystemRoot!,'System32');
 const missingModel=join(session.root,'launcher-missing-model');

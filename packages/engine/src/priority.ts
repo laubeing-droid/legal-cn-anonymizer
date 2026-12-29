@@ -20,14 +20,14 @@ export interface EntropyCalibration {
 /** Entropy is a ranking statistic, not a probability of entity correctness. */
 export function calibratedTier(type:string,entropy:number|undefined,calibration:EntropyCalibration|undefined,identity:{modelSha256:string;rulesSha256:string}):'modelConfirmed'|'defaultMasked'{
   if(!/^[a-f0-9]{64}$/i.test(identity.modelSha256)||!/^[a-f0-9]{64}$/i.test(identity.rulesSha256))return'defaultMasked';
-  if(!calibration?.qualified||calibration.modelSha256!==identity.modelSha256||calibration.rulesSha256!==identity.rulesSha256)return'defaultMasked';
-  const row=calibration.thresholds[type];
-  if(!row||row.heldoutConfirmed<299||row.heldoutErrors!==0||row.precisionLower95<.99)return'defaultMasked';
+  if(calibration?.schema!=="ner-entropy-calibration-v1"||calibration.qualified!==true||calibration.modelSha256!==identity.modelSha256||calibration.rulesSha256!==identity.rulesSha256)return'defaultMasked';
+  const row=calibration.thresholds?.[type];
+  if(!row||!Number.isSafeInteger(row.heldoutConfirmed)||row.heldoutConfirmed<299||row.heldoutErrors!==0||!(row.precisionLower95>=.99&&row.precisionLower95<=1)||!(row.maxEntropy>0&&row.maxEntropy<=1))return'defaultMasked';
   return entropy!==undefined&&Number.isFinite(entropy)&&entropy>=0&&entropy<row.maxEntropy?'modelConfirmed':'defaultMasked';
 }
 
 // Complete identifier fields are protected as units. Contextual person/org/address rules are semantic.
-const SEMANTIC=new Set(['name','address_label','org_suffix','org_rep','gender','age','ethnicity','nationality','religion']);
+const SEMANTIC=new Set(['name','project','address_label','org_suffix','org_rep','gender','age','ethnicity','nationality','religion']);
 export function ruleSignal(rule:{type:string;track:Track;reason?:string}):PrioritySignal{
   if(rule.reason==='id_checksum_mismatch'||rule.reason==='birth_date_invalid_calendar')return'review-candidate';
   if(rule.track==='keep')return'keep-rule';
@@ -53,13 +53,24 @@ export function arbitratePrioritySpans(input:readonly PrioritySpan[],strictRevie
       prev.end=Math.max(prev.end,span.end);prev.sources.push(reference(span));prev.mustReview||=crossing;
     }else locks.push({...span,sources:[reference(span)],mustReview:false,key:locks.length});
   }
-  const candidates:Candidate[]=[...locks,...input.filter(s=>s.signal!=='structured-rule').map((s,i)=>({...s,sources:[reference(s)],mustReview:strictReview&&s.signal==='model-hesitant'||s.signal==='review-candidate',key:locks.length+i}))];
+  const candidates:Candidate[]=[...locks,...input.filter(s=>s.signal!=='structured-rule').map((s,i)=>({...s,sources:[reference(s)],mustReview:strictReview&&s.signal==='model-hesitant'||s.signal==='review-candidate'||s.ruleId?.startsWith("context.")===true,key:locks.length+i}))];
   const cuts=[...new Set(candidates.flatMap(s=>[s.start,s.end]))].sort((a,b)=>a-b);
   const result:Array<PriorityResult&{key:number}>=[];
+  // At a cut only the currently open intervals can compete. Sorting once
+  // avoids rescanning every cell of a large workbook at each boundary.
+  candidates.sort((a,b)=>a.start-b.start);
+  const active=new Set<Candidate>();
+  let next=0;
+  const compare=(a:Candidate,b:Candidate)=>rank[a.signal]-rank[b.signal]||(b.end-b.start)-(a.end-a.start)||a.key-b.key;
   for(let i=0;i<cuts.length-1;i++){
     const start=cuts[i],end=cuts[i+1];
-    const covering=candidates.filter(s=>s.start<=start&&s.end>=end).sort((a,b)=>rank[a.signal]-rank[b.signal]||(b.end-b.start)-(a.end-a.start)||a.key-b.key);
-    const winner=covering[0];if(!winner)continue;
+    while(next<candidates.length&&candidates[next]!.start<=start)active.add(candidates[next++]!);
+    let winner: Candidate | undefined;
+    for(const span of active){
+      if(span.end<=start){active.delete(span);continue;}
+      if(!winner||compare(span,winner)<0)winner=span;
+    }
+    if(!winner)continue;
     const prev=result.at(-1);
     if(prev&&prev.key===winner.key&&prev.end===start){prev.end=end;continue;}
     const {sources,mustReview,key,...span}=winner;

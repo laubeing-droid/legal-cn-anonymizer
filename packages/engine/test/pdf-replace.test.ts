@@ -75,9 +75,38 @@ const LINE1 = `原告${NAME}，联系电话${PHONE}，请查收。`;
 const LINE2 = `证件号${ID}，邮箱${EMAIL}。`;
 const LINE1_BENIGN = "无敏感内容的段落，只是普通文字。";
 
+// For the pinned static CJK face, advanceWidth is the hmtx advance. The
+// general fontkit getter also draws every CFF outline for its *other* metrics.
+// pdf-lib needs only the glyph id, Unicode and horizontal advance to emit W
+// and ToUnicode. Keep all glyphs, actual font bytes and original text layout.
+const fullFontkit = {
+  create(bytes: Uint8Array) {
+    const face = fontkit.create(bytes);
+    if (!("glyphForCodePoint" in face) || "HVAR" in face) throw Error("expected static fixture font");
+    const { metrics } = (face as typeof face & {
+      hmtx: { metrics: { length: number; get(index: number): { advance: number } } };
+    }).hmtx;
+    const glyphForCodePoint = (cp: number) => {
+      const glyph = face.glyphForCodePoint(cp);
+      if (!glyph) return null;
+      const { id, codePoints } = glyph;
+      return { id, codePoints, advanceWidth: metrics.get(Math.min(id, metrics.length - 1)).advance };
+    };
+    return Object.assign(Object.create(face), { layout: face.layout.bind(face), glyphForCodePoint });
+  },
+};
+
+// Share immutable fixture bytes only. Every test parses its own copy.
+let fullFixture: Promise<Uint8Array> | undefined;
 async function buildFixture(subset = false): Promise<Uint8Array> {
+  if (subset) return createFixture(true);
+  fullFixture ??= createFixture(false);
+  return (await fullFixture).slice();
+}
+
+async function createFixture(subset: boolean): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
-  doc.registerFontkit(fontkit);
+  doc.registerFontkit(subset ? fontkit : fullFontkit);
   const font = await doc.embedFont(FONT_BYTES(), { subset });
   const page1 = doc.addPage([595, 842]);
   page1.drawText(LINE1, { x: 60, y: 760, size: 14, font });
@@ -85,16 +114,16 @@ async function buildFixture(subset = false): Promise<Uint8Array> {
   page2.drawText(LINE2, { x: 60, y: 760, size: 14, font });
   // page 3: benign control page (版面对照 needs a page the rewriter never touches)
   const page3 = doc.addPage([595, 842]);
-  page3.drawText("无敏感内容的段落，只是普通文字。", { x: 60, y: 760, size: 14, font });
+  page3.drawText(LINE1_BENIGN, { x: 60, y: 760, size: 14, font });
   return doc.save({ useObjectStreams: false });
 }
 
 async function buildBenignFixture(): Promise<Uint8Array> {
+  // Copy the control page, not the sensitive pages or their streams.
+  const source = await PDFDocument.load(await buildFixture());
   const doc = await PDFDocument.create();
-  doc.registerFontkit(fontkit);
-  const font = await doc.embedFont(FONT_BYTES(), { subset: false });
-  const page = doc.addPage([595, 842]);
-  page.drawText(LINE1_BENIGN, { x: 60, y: 760, size: 14, font });
+  const [control] = await doc.copyPages(source, [2]);
+  doc.addPage(control!);
   return doc.save({ useObjectStreams: false });
 }
 
@@ -142,13 +171,10 @@ function literalOf(reverse: Map<string, { code: number; len: number }>, text: st
  *  stream text and the escaped `mail:` element (stream-level asserts match
  *  the escaped literal bytes, not ASCII). */
 async function buildTjFixture(): Promise<{ bytes: Uint8Array; content: string; mailLiteral: string; idTailLiteral: string }> {
+  // Page 1 gets its content replaced below. Page 2 remains a plain line.
+  const source = await PDFDocument.load(await buildFixture());
   const doc = await PDFDocument.create();
-  doc.registerFontkit(fontkit);
-  const font = await doc.embedFont(FONT_BYTES(), { subset: false });
-  const page1 = doc.addPage([595, 842]);
-  page1.drawText("锚", { x: 60, y: 760, size: 12, font });
-  const page2 = doc.addPage([595, 842]);
-  page2.drawText(LINE2, { x: 60, y: 760, size: 14, font });
+  for (const page of await doc.copyPages(source, [0, 1])) doc.addPage(page);
   const saved = await doc.save({ useObjectStreams: false });
   const surface = await fontSurfaceOf(saved);
   const mailLiteral = literalOf(surface.reverse, "mail:");
@@ -200,14 +226,15 @@ async function samplePixels(
   const canvas = createCanvas(image.width, image.height);
   const ctx = canvas.getContext("2d");
   ctx.drawImage(image, 0, 0);
+  // One readback per raster. Reading one pixel in a loop makes some
+  // canvas backends repeatedly materialize the full bitmap.
+  const data = ctx.getImageData(0, 0, image.width, image.height).data;
   return pointsPdfSpace.map(([x, y]) => {
-    const data = ctx.getImageData(
-      Math.round(x * SAMPLE_SCALE),
-      Math.round((pageHeight - y) * SAMPLE_SCALE),
-      1,
-      1,
-    ).data;
-    return (data[0]! + data[1]! + data[2]!) / 3;
+    const col = Math.round(x * SAMPLE_SCALE);
+    const row = Math.round((pageHeight - y) * SAMPLE_SCALE);
+    assert.ok(col >= 0 && col < image.width && row >= 0 && row < image.height);
+    const index = (row * image.width + col) * 4;
+    return (data[index]! + data[index + 1]! + data[index + 2]!) / 3;
   });
 }
 

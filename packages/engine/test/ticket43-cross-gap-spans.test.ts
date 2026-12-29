@@ -109,6 +109,10 @@ test("43-2 · docx export keeps the paragraph break and stays in place", async (
     const out = extractDocxText(await zip.file("word/document.xml")!.async("string")).text;
     assert.ok(out.includes("\n"), "the paragraph break survives");
     assert.ok(!out.includes("林川") && !out.includes("舟诉"), "both pieces are replaced");
+    assert.equal(ledger.codeEntryCount, 1);
+    assert.equal(ledger.entriesView()[0]!.surface, "林川\n舟");
+    const original = await JSZip.loadAsync(input);
+    assert.equal(ledger.restore(out).text, extractDocxText(await original.file("word/document.xml")!.async("string")).text);
   } finally {
     await engine.dispose();
   }

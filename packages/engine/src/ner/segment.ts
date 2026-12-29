@@ -77,7 +77,9 @@ export function splitOverlong(
   countTokens: CountTokens,
 ): Segment[] {
   const { text, start: offset } = segment;
-  if (countTokens(text) <= budget) return [segment];
+  // NFD can expand Hangul syllables into multiple letters. Only skip
+  // token counting for ranges known to produce at most one piece per unit.
+  if ((text.length <= budget && /^[\x00-\x7f\u3000-\u303f\u3400-\u9fff\uff00-\uffef]*$/.test(text)) || countTokens(text) <= budget) return [segment];
 
   // Work in sentence-local offsets until each chunk has been sliced.
   const atomics: Array<{ start: number; end: number }> = [];

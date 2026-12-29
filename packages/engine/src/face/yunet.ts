@@ -178,9 +178,10 @@ export class FaceSession {
     const variant = options.variant ?? "dynamic";
     const source = await resolveFaceModels(options);
     const ort = await loadOrt();
+    const cpu = { intraOpNumThreads: 1, interOpNumThreads: 1 };
     if (variant !== "int8bq") {
       const session = await ort.InferenceSession.create(
-        variant === "dynamic" ? source.files.dynamic : source.files.fixed640,
+        variant === "dynamic" ? source.files.dynamic : source.files.fixed640, cpu,
       );
       return new FaceSession(source, variant, session, "native", null);
     }
@@ -191,7 +192,7 @@ export class FaceSession {
     let native: OrtTypes.InferenceSession | null = null;
     let nativeFailure = "";
     try {
-      native = await ort.InferenceSession.create(source.files.int8bq);
+      native = await ort.InferenceSession.create(source.files.int8bq, cpu);
       await canaryRun(native, ort);
       return new FaceSession(source, variant, native, "native", null);
     } catch (err) {
@@ -204,7 +205,7 @@ export class FaceSession {
       );
     }
     const folded = ensureFoldedModel(source.dir, source.files.int8bq, source.folded.pin);
-    const session = await ort.InferenceSession.create(folded.path);
+    const session = await ort.InferenceSession.create(folded.path, cpu);
     return new FaceSession(source, variant, session, "folded", nativeFailure);
   }
 

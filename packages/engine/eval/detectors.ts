@@ -332,7 +332,8 @@ export function engineCategoryBucket(type: string): ScoredCategory | null {
   if (ENGINE_LOCATION_TYPES.has(type)) return "location";
   if (ENGINE_CONTACT_TYPES.has(type)) return "contact";
   if (ENGINE_ID_TYPES.has(type)) return "id";
-  return null; // project has no TS producer (NER守三类), keep-track facts excluded
+  if (type === "project") return "project";
+  return null; // keep-track facts excluded
 }
 
 export type NerReceiptInfo =

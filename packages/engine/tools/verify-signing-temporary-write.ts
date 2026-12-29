@@ -4,6 +4,7 @@ import {join,resolve} from 'node:path';
 import {CompatReceiptIdentity} from '../src/compat/receipt-v1.ts';
 
 export function verifySigningTemporaryWrite(diagnostic=false){
+ mkdirSync(resolve('施工门禁'),{recursive:true});
  const root=mkdtempSync(resolve('施工门禁/signing-temporary-')),dir=join(root,'synthetic-signing'),target=join(root,'synthetic-existing.txt');mkdirSync(dir);
  const original=Buffer.from('synthetic existing file must remain unchanged');writeFileSync(target,original);const privatePath=join(dir,'receipt-signing-private.pem');symlinkSync(target,privatePath+'.tmp','file');
  const identity=CompatReceiptIdentity.ensure(dir),body={syntheticTestSignature:true},signature=identity.sign(body);identity.verify(body,signature);

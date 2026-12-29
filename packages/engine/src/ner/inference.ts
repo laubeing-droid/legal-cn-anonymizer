@@ -5,6 +5,7 @@
 // Ticket 3 adds batch classification (batch 16, dynamic padding to the longest
 // row in each batch) and offset-based span decoding.
 
+import { availableParallelism } from "node:os";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { closeSync, openSync, readSync } from "node:fs";
@@ -67,7 +68,9 @@ export async function createNerSession(modelDir: string): Promise<OrtTypes.Infer
   const ort = await loadOrt();
   return ort.InferenceSession.create(join(modelDir, "model_int8pc.onnx"), {
     executionProviders: ["cpu"],
-    intraOpNumThreads: 2,
+    // A second intra-op thread improves document latency, especially on
+    // boundary rescans. Reserve headroom for OCR on CPU-limited runtimes.
+    intraOpNumThreads: availableParallelism() <= 2 ? 1 : 2,
     interOpNumThreads: 1,
     // Wave-1 memory remediation: the CPU arena accumulates shape-specific
     // allocations across pass-1 (short sentences) and pass-2 (512-token

@@ -10,14 +10,12 @@
 // dynamic padding, purity gate, second pass, continuation/page-seam stitch).
 // Failure is fail-closed with a named code — never a silent pass.
 
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parentPort } from "node:worker_threads";
 import { BertWordPieceTokenizer } from "./tokenizer.ts";
 import {
   RuntimeDependencyError,
   createNerSession,
-  type NerManifest,
 } from "./inference.ts";
 import {
   ModelUnavailableError,
@@ -80,23 +78,37 @@ export type WorkerResponse =
     }
   | { id: number; ok: false; code: WorkerFailureCode; message: string };
 
-let context: NerContext | null = null;
+// Concurrent first calls must share both verification and native session
+// construction. A failed load is retriable, never a cached success.
+let loading: Promise<NerContext> | null = null;
+let activeSource: string | undefined;
+function ensureContext(options: WorkerModelOptions): Promise<NerContext> {
+  const requestedSource = JSON.stringify([options.modelDir, options.vaultRoot]);
+  if (loading && activeSource !== requestedSource) {
+    // A warmed worker belongs to its selected source. A subsequent explicit
+    // model choice cannot silently reuse an unrelated cached session.
+    throw new ModelUnavailableError("model_unavailable: NER worker source changed");
+  }
+  activeSource = requestedSource;
+  return loading ??= loadContext(options).catch(error => {
+    loading = null;
+    activeSource = undefined;
+    throw error;
+  });
+}
 
-async function ensureContext(modelOptions: WorkerModelOptions): Promise<NerContext> {
-  if (context !== null) return context;
+async function loadContext(modelOptions: WorkerModelOptions): Promise<NerContext> {
   const source = await resolveNerModelSource({
     vaultRoot: modelOptions.vaultRoot,
     masterDir: modelOptions.modelDir,
   });
-  const manifest = JSON.parse(
-    readFileSync(join(source.dir, "manifest.json"), "utf8"),
-  ) as NerManifest;
+  const { manifest } = source;
   const tokenizer = new BertWordPieceTokenizer(join(source.dir, "vocab.txt"), {
     doLowerCase: true,
     tokenizeChineseChars: true,
   });
   const session = await createNerSession(source.dir);
-  context = {
+  return {
     session,
     tokenizer,
     id2label: manifest.labels.id2label,
@@ -104,7 +116,6 @@ async function ensureContext(modelOptions: WorkerModelOptions): Promise<NerConte
     modelReleaseTag: source.modelReleaseTag,
     modelSha256: manifest.files["model_int8pc.onnx"].sha256,
   };
-  return context;
 }
 
 const port = parentPort;

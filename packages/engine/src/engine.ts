@@ -36,11 +36,11 @@
 // residual counts) embedded, page markers via declared page seams, and the
 // output hash binding.
 
+import { hasGap, pieces, renderCode } from "./writeback/gaps.ts";
 import { createHash } from "node:crypto";
 import { arbitratePrioritySpans, calibratedTier, ruleSignal, type EntropyCalibration, type PriorityResult, type PrioritySpan } from "./priority.ts";
 import { actionFor, type Action, type Mode, type Track } from "./modes.ts";
 import {
-  dedupeConfirmedFirst,
   isChecksumCandidate,
   runRules,
   type RuleSpan,
@@ -220,6 +220,9 @@ export interface NerEngineOptions {
 // so the reviewed view and the rendered output always agree) and the honest
 // three-tier provenance of the station-3 arbitration.
 export interface DetectedSpan {
+  /** Physical review pieces of one logical writing. Relative geometry also
+   * survives workbook occurrence remapping without retaining raw surfaces. */
+  frame?: { offset: number; length: number; part: number };
   sourceSpans?: PriorityResult["sourceSpans"];
   reviewRequired?: boolean;
   start: number;
@@ -272,6 +275,8 @@ export interface RenderPlan {
 }
 
 export interface ScrubTextOptions {
+  /** A single isolated spreadsheet field, never a document paragraph. */
+  cell?: boolean;
   /** Render exactly this reviewed plan instead of detecting again (review
    *  loop apply step: the human decided on these very spans). */
   plan?: RenderPlan;
@@ -397,9 +402,8 @@ function scanRoleTag(words: readonly string[], text: string, start: number): str
   let head = start;
   while (head > 0 && ROLE_CONNECTORS.includes(text[head - 1]!)) head -= 1;
   if (head === 0) return null;
-  const before = text.slice(0, head);
   for (const word of words) {
-    if (before.endsWith(word)) return word;
+    if (text.endsWith(word, head)) return word;
   }
   return null;
 }
@@ -479,10 +483,29 @@ export function propagateWritings(
     if (bucket !== undefined) bucket.push(span);
     else sources.set(surface, [span]);
   }
+  // Interval union with monotone prefix maxima. Both nested and crossing
+  // input spans can occur even when a caller supplies unsorted evidence.
+  const overlapIndex = (keep: boolean) => {
+    const sorted = spans.filter(s => (s.track === "keep") === keep).sort((a,b) => a.start - b.start);
+    let last = 0;
+    const ends = sorted.map(s => last = Math.max(last, s.end));
+    return (start: number, end: number): boolean => {
+      let lo = 0, hi = sorted.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (sorted[mid]!.start < end) lo = mid + 1;
+        else hi = mid;
+      }
+      return lo > 0 && ends[lo - 1]! > start;
+    };
+  };
+  const overlapsActive = overlapIndex(false), overlapsKeep = overlapIndex(true);
   const candidates: DetectedSpan[] = [];
   for (const [surface, group] of sources) {
     const ordered = [...group].sort((a, b) => a.start - b.start);
-    const distinctRoles = [...new Set(ordered.map((span) => span.role))];
+    // Occurrences and role sources are both in ascending offset order.
+    // Advance one pointer instead of allocating a filtered list per match.
+    let sourceIndex = 0;
     for (
       let start = text.indexOf(surface);
       start >= 0;
@@ -494,27 +517,13 @@ export function propagateWritings(
         const region = regionIndexAt(options.regions, start);
         if (region < 0 || region !== regionIndexAt(options.regions, end - 1)) continue;
       }
-      // Fully covered by an existing non-keep span: already framed.
-      if (spans.some((span) => span.track !== "keep" && span.start <= start && end <= span.end)) {
-        continue;
-      }
-      // Crossing an existing non-keep span (a model frame straddles the
-      // writing): the standing frame wins and the machine never overrides it.
-      // The frame's replacement already breaks the exact writing, so the
-      // delivery check stays the fail-closed backstop; the reviewer can
-      // repair the frame by hand (drop + box-select patch).
-      if (spans.some((span) => span.track !== "keep" && span.start < end && start < span.end)) {
-        continue;
-      }
-      const conflicts = spans.some((span) => span.track === "keep" && span.start < end && start < span.end);
+      // Already covered or crossing: never carve an active frame.
+      if (overlapsActive(start,end)) continue;
+      const conflicts = overlapsKeep(start,end);
       if (conflicts && !options.keepConflicts) continue;
-      const source =
-        ordered.length === 1
-          ? ordered[0]!
-          : (ordered.filter((span) => span.start <= start).at(-1) ?? ordered[0]!);
-      const scanned = scanRoleTag(roleWords, text, start);
-      const role =
-        scanned ?? (distinctRoles.length === 1 ? distinctRoles[0]! : source.role);
+      while (sourceIndex + 1 < ordered.length && ordered[sourceIndex + 1]!.start <= start) sourceIndex++;
+      const source = ordered[sourceIndex]!;
+      const role = scanRoleTag(roleWords, text, start) ?? source.role;
       candidates.push({
         start,
         end,
@@ -537,10 +546,10 @@ export function propagateWritings(
   const ranked = candidates.sort((a, b) => a.start - b.start || (b.end - b.start) - (a.end - a.start));
   const kept: DetectedSpan[] = [];
   for (const candidate of ranked) {
-    if (kept.some((frame) => frame.start < candidate.end && candidate.start < frame.end)) continue;
+    if (kept.length && kept.at(-1)!.end > candidate.start) continue;
     kept.push(candidate);
   }
-  return kept.sort((a, b) => a.start - b.start);
+  return kept;
 }
 
 // Ticket 29 role attribution for the whole text (the owner ruling 正文每处
@@ -573,7 +582,8 @@ function unifyNameRoles(text: string, spans: readonly DetectedSpan[]): DetectedS
 // Ticket F3: checksum candidates are the low-confidence tail — provenance
 // checksumCandidate, rank 2, they lose overlap arbitration to both rule hits
 // and model spans (they only ever fill untouched ground).
-// Greedy over (start, longer first, rule before model).
+// Resolve each disputed interval by signal tier, length and input order.
+// Winning over a checksum candidate does not confer model calibration.
 export function mergeRuleAndNerSpans(
   ruleSpans: readonly RuleSpan[],
   nerSpans: readonly NerSpan[],
@@ -622,6 +632,7 @@ export function mergeRuleAndNerSpans(
 }
 
 export function actionForDetection(mode: Mode, span: { provenance: SpanProvenance; track: Track }): Action {
+  if (span.track === "keep") return "keep";
   return span.provenance === "defaultMasked" && mode === "alias" ? "fullMask" : actionFor(mode, span.track);
 }
 
@@ -727,21 +738,6 @@ export function createEngine(options: EngineOptions = {}): Engine {
       codeLabel: span.codeLabel,
       role: span.type === "name" ? scanRoleTag(roleWords, text, span.start) : null,
     }));
-    // A replaced or masked range never contains a line/tab gap: no DOCX text
-    // node covers one (the in-place writer would fall back to a rebuild the
-    // review path refuses) and a text output would lose the break. A frame
-    // that straddles a gap (continuation stitch, orphan I-run, cross-line
-    // rule) is split at the gap; each piece keeps the frame's evidence and role.
-    // \x0b / \x0c are the line and page breaks of the legacy .doc text model.
-    spans = spans.flatMap((span) => {
-      const surface = text.slice(span.start, span.end);
-      if (span.track === "keep" || !/[\t\n\r\x0b\x0c]/.test(surface)) return [span];
-      return [...surface.matchAll(/[^\t\n\r\x0b\x0c]+/g)].map((piece) => ({
-        ...span,
-        start: span.start + piece.index!,
-        end: span.start + piece.index! + piece[0].length,
-      }));
-    });
     // Ticket 29: bare-written occurrences of a roled writing inherit the
     // nearest preceding explicit role (看不出的就近归) before propagation,
     // so one person lands in one entity group with one code.
@@ -760,6 +756,24 @@ export function createEngine(options: EngineOptions = {}): Engine {
       spans = customRules !== undefined
         ? filterWhitelist([...spans, ...candidates], text, customRules)
         : [...spans, ...candidates];
+    }
+    // All semantic decisions are taken on the complete writing. Only
+    // interactive hit geometry needs one frame per writable piece (ticket 43).
+    // Splitting before propagation used to mark unrelated occurrences of a
+    // partial surname or a legal suffix as the same entity.
+    if (propagation?.keepConflicts) {
+      spans = spans.flatMap(span => {
+        const surface = text.slice(span.start, span.end);
+        if (span.track === "keep" || !hasGap(surface)) return [span];
+        return pieces(surface).map(({ start, end }, part) => ({
+          ...span,
+          start: span.start + start,
+          end: span.start + end,
+          frame: { offset: start, length: surface.length, part },
+        }));
+      });
+    } else {
+      spans.sort((a, b) => a.start - b.start);
     }
     return {
       spans,
@@ -801,7 +815,8 @@ export function createEngine(options: EngineOptions = {}): Engine {
         // so the keep decision stands. Propagated spans keep the mask-first
         // contract (先遮再发，不给代号): they take the action a defaultMasked
         // span would take, never a code. actionForDetection is unchanged.
-        const detection = await detect(text, { minWritingLength: 3, keepConflicts: false });
+        const detection = await detect(text, { minWritingLength: 3, keepConflicts: false },
+          options?.cell && text.length ? [{start: 0, end: text.length}] : undefined);
         inputs = detection.spans.map((span) => ({
           start: span.start,
           end: span.end,
@@ -835,14 +850,11 @@ export function createEngine(options: EngineOptions = {}): Engine {
             role !== null ? { surface, splitTag: role } : baseKey;
           const prefix = role ?? span.codeLabel;
           const alloc = ledger.allocateFor(key, prefix, fileLabel);
+          const code = renderCode(surface, alloc.code);
           const out: RenderedSpan = {
-            start: span.start,
-            end: span.end,
-            type: span.type,
-            action,
-            replacement: alloc.code,
+            start: span.start, end: span.end, type: span.type, action, replacement: code,
           };
-          return { span, action, out, code: alloc.code, reversible: true };
+          return { span, action, out, code, reversible: true };
         }
         if (action === "keep") {
           ledger.recordKeep(baseKey, fileLabel);
@@ -896,7 +908,17 @@ export function createEngine(options: EngineOptions = {}): Engine {
         rendered.map((r) => r.out),
       );
       const reviewedRanges = [...(options?.plan?.exemptions ?? []), ...receiptSpans.filter(span => span.action === "keep")];
-      const outputOffset = (offset: number) => offset + rendered.filter(item => item.out.end <= offset).reduce((shift, item) => shift + item.out.replacement.length - (item.out.end - item.out.start), 0);
+      let delta = 0;
+      const shifts = rendered.map(({out}) => delta += out.replacement.length - (out.end - out.start));
+      const outputOffset = (offset: number) => {
+        let lo = 0, hi = rendered.length;
+        while (lo < hi) {
+          const mid = (lo + hi) >>> 1;
+          if (rendered[mid]!.out.end <= offset) lo = mid + 1;
+          else hi = mid;
+        }
+        return offset + (shifts[lo - 1] ?? 0);
+      };
 
       // Delivery check (ticket 7): independent pass over the sanitized output
       // — the receipt carries the report; the CLI blocks a blocked delivery.

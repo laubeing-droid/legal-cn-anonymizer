@@ -8,6 +8,7 @@
 // source runs under node type stripping (.ts) and from the compiled dist
 // (.js); tsc only rewrites import specifiers, not string paths.
 
+import { createRequire } from "node:module";
 import { Worker } from "node:worker_threads";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -72,6 +73,14 @@ export class NerWorkerClient {
       here,
       import.meta.url.endsWith(".ts") ? "worker.ts" : "worker.js",
     );
+    // Keep the native addon loaded for the lifetime of this process. On
+    // Linux, unloading ORT with the first worker can leave the next worker
+    // unable to register the addon. No session or model lives on this side.
+    // The worker remains responsible for reporting missing optional ORT.
+    if (process.platform === "linux") {
+      try { createRequire(import.meta.url)("onnxruntime-node"); }
+      catch { /* named runtime_dependency_absent is returned by the worker */ }
+    }
     const worker = new Worker(pathToFileURL(workerFile));
     worker.on("message", (response: WorkerResponse) => {
       const settle = this.pending.get(response.id);
@@ -93,6 +102,7 @@ export class NerWorkerClient {
     };
     worker.on("error", failAll);
     worker.on("exit", (code) => {
+      if (this.worker !== worker) return;
       this.worker = null;
       failAll(new Error(`worker exited before response: ${code}`));
     });
@@ -161,7 +171,6 @@ export class NerWorkerClient {
 
   async dispose(): Promise<void> {
     const worker = this.worker;
-    this.worker = null;
     if (worker !== null) await worker.terminate();
   }
 }

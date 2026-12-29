@@ -19,7 +19,7 @@ import { test } from "node:test";
 import { createCanvas, GlobalFonts } from "@napi-rs/canvas";
 import sharp from "sharp";
 import { readBarcodes } from "zxing-wasm/reader";
-import { writeBarcode } from "zxing-wasm/writer";
+import { writeBarcode } from "../tools/local-barcode-writer.ts";
 import { OcrSession } from "../src/ocr/pipeline.ts";
 import { createMcpCore, imageHandleFor, resolveWorkspaceImage, type McpCore } from "../src/index.ts";
 import {findJobRecord} from '../src/mcp/jobs.ts';

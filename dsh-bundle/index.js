@@ -2,6 +2,16 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+// The DSH SDK requires an output schema and a model-facing renderer.
+// The local viewer tokens belong solely to the client cards.
+const localOutput = {
+    schema: { type: 'object', additionalProperties: true },
+    render(_args, value) {
+        const text = JSON.stringify(value, ['status', 'exitCode', 'jobId', 'deliveryAvailable', 'sanitizedText',
+            'mapHandle', 'reportHandle', 'restoredChars', 'leftoverCount', 'notice', 'error']);
+        return [{ type: 'text', text }];
+    },
+};
 export const name = 'legal-cn-anonymizer';
 export const inject = ['tools', 'connection'];
 const NOTICE = '提交后在本机复核并签署，再用 jobId 领取；还原稿只在本机查看，原值不进入工具返回。';
@@ -13,7 +23,7 @@ class BundleError extends Error {
         this.name = 'AnonymizerBundleError';
     }
 }
-const PUBLIC_ERRORS = new Set(['text_required', 'text_too_long', 'job_id_invalid', 'job_scope_invalid', 'job_not_ready', 'job_not_found', 'job_record_corrupt', 'job_record_schema_unsupported', 'delivery_blocked', 'signed_plan_required', 'signed_mapping_mismatch', 'signed_output_mismatch', 'map_handle_invalid', 'map_unavailable', 'policy_invalid', 'vault_not_configured', 'service_closed', 'model_unavailable', 'ner_disabled']);
+const PUBLIC_ERRORS = new Set(['text_required', 'text_too_long', 'job_id_invalid', 'job_scope_invalid', 'job_not_ready', 'job_already_received', 'job_not_found', 'job_record_corrupt', 'job_record_schema_unsupported', 'delivery_blocked', 'signed_plan_required', 'signed_mapping_mismatch', 'signed_output_mismatch', 'map_handle_invalid', 'map_unavailable', 'policy_invalid', 'vault_not_configured', 'service_closed', 'model_unavailable', 'ner_disabled']);
 function publicError(error) {
     if (error instanceof BundleError)
         return error;
@@ -39,7 +49,9 @@ const jobIdValid = (value) => typeof value === 'string' && /^job_[A-Za-z0-9_-]{1
 /** Lazy configured-repository loading. No alternate engine or subprocess path. */
 export function createAnonymizerService(config = {}) {
     const root = String(config.anonymizerRoot ?? process.env.JUSCITE_ANONYMIZER_ROOT ?? '').trim();
-    const entry = root ? join(root, 'packages', 'engine', 'dist', 'index.js') : '';
+    const entry = !root ? '' : existsSync(join(root, 'PORTABLE.json'))
+        ? join(root, 'app', 'dist', 'index.js')
+        : join(root, 'packages', 'engine', 'dist', 'index.js');
     let pending, closed = false, loadFailure;
     const load = async () => {
         if (closed)
@@ -120,8 +132,8 @@ export async function apply(ctx, config = {}) {
         throw new BundleError('dsh_connection_absent', 503);
     const service = createAnonymizerService(config);
     ctx.effect(() => () => service.close());
-    ctx.tools.register(defineTool({ name: 'pii_scrub_text', description: '提交文本取得本地复核链接；逐项复核并签署后，用同一工具传 jobId 领取脱敏稿。text 与 jobId 二选一。', parameters: { text: { type: 'string', required: false, description: '首次提交的文本' }, jobId: { type: 'string', required: false, description: '继续复核或领取签署稿的任务标识' } }, execute(args) { return service.scrub({ text: args?.text, jobId: args?.jobId }); } }));
-    ctx.tools.register(defineTool({ name: 'pii_rehydrate_text', description: '用本机映射还原代号，返回本地还原稿链接和计数；原值不进入工具返回。', parameters: { text: { type: 'string', required: true, description: '含代号的文本' }, mapHandle: { type: 'string', required: true, description: '此前领取的映射句柄' } }, execute(args) { return service.rehydrate({ text: args?.text, mapHandle: args?.mapHandle }); } }));
+    ctx.tools.register(defineTool({ output: localOutput, name: 'pii_scrub_text', description: '提交文本取得本地复核链接；逐项复核并签署后，用同一工具传 jobId 领取脱敏稿。text 与 jobId 二选一。', parameters: { text: { type: 'string', description: '首次提交的文本' }, jobId: { type: 'string', description: '继续复核或领取签署稿的任务标识' } }, execute(args) { return service.scrub({ text: args?.text, jobId: args?.jobId }); } }));
+    ctx.tools.register(defineTool({ output: localOutput, name: 'pii_rehydrate_text', description: '用本机映射还原代号，返回本地还原稿链接和计数；原值不进入工具返回。', parameters: { text: { type: 'string', required: true, description: '含代号的文本' }, mapHandle: { type: 'string', required: true, description: '此前领取的映射句柄' } }, execute(args) { return service.rehydrate({ text: args?.text, mapHandle: args?.mapHandle }); } }));
     {
         const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
         const route = (path, methods, handler) => ctx.effect(() => connection.fetch.register({ path: `/api/legal-cn-anonymizer/${path}`, methods, requestBody: 'buffered', fetch: async (request) => { try {

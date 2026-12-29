@@ -108,6 +108,7 @@ export interface ReviewServerOptions {
   ledgerPath?: string;
   port?: number;
   host?: string;
+  studioOrigin?: string;
 }
 
 export interface ReviewServerHandle {
@@ -122,6 +123,8 @@ export interface ReviewServerHandle {
 interface DecodedBody {
   op?: string;
   index?: unknown;
+  indices?: number[];
+  revisionId?: number;
   action?: unknown;
   start?: unknown;
   end?: unknown;
@@ -160,6 +163,8 @@ async function readBody(req: IncomingMessage): Promise<string> {
 }
 
 export async function startReviewServer(options: ReviewServerOptions): Promise<ReviewServerHandle> {
+  const studio=options.studioOrigin;
+  if (studio!==undefined && (!/^http:\/\/127\.0\.0\.1:\d+$/.test(studio)||!process.env.LCA_STUDIO_TOKEN)) throw new Error("studio_origin");
   const host = options.host ?? "127.0.0.1";
   if (!["127.0.0.1", "localhost", "::1"].includes(host)) throw new Error("review_loopback_required");
   const { session, engine } = options;
@@ -191,10 +196,16 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
       case "drop":
         session.drop(Number(body.index));
         return;
+      case "annotate_many":
+        session.annotateMany(body.indices ?? [], String(body.action) as Action);
+        return;
       case "annotate":
         session.annotate(Number(body.index), String(body.action) as Action);
         return;
       case "patch_add":
+        if (options.nonContent?.some(h=>Number(body.start)<h.end && Number(body.end)>h.start)) {
+          throw new Error("review_bad_patch_range");
+        }
         session.patchAdd({
           start: Number(body.start),
           end: Number(body.end),
@@ -225,11 +236,13 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
   const stateView = (): ReviewSnapshot & {
     images?: ReturnType<DocxImageReview["snapshot"]>["images"];
     outPath: string;
+    headings?: ReviewServerOptions["nonContent"];
   } => {
     const snapshot = session.snapshot();
     return {
       ...snapshot,
       outPath: options.outPath,
+      headings: options.nonContent,
       ...(options.images === undefined ? {} : { images: options.images.snapshot().images }),
     };
   };
@@ -311,8 +324,8 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const requestHost = req.headers.host ?? "";
-    const name = new URL(`http://${requestHost}`).hostname;
-    if (!["127.0.0.1", "localhost", "[::1]"].includes(name) || (req.headers.origin !== undefined && req.headers.origin !== `http://${requestHost}`)) {
+    const name = requestHost.replace(/:\d+$/, "");
+    if (req.headers["sec-fetch-site"] === "cross-site" || !["127.0.0.1", "localhost", "[::1]"].includes(name) || (req.headers.origin !== undefined && req.headers.origin !== `http://${requestHost}`)) {
       sendJson(res, 403, { error: "review_origin_rejected" });
       return;
     }
@@ -320,9 +333,15 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
     if (req.method === "GET" && (url === "/" || url === "/index.html")) {
       res.writeHead(200, {
         "content-type": "text/html; charset=utf-8",
+        "referrer-policy":"no-referrer",
+        "content-security-policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src blob: 'self'; base-uri 'none'; frame-ancestors " + (studio ?? "'none'"),
         "cache-control": "no-store",
       });
       res.end(PANEL_HTML);
+      return;
+    }
+    if (studio && req.headers["x-lca-token"]!==process.env.LCA_STUDIO_TOKEN) {
+      sendJson(res,403,{error:"review_origin_rejected"});
       return;
     }
     if (req.method === "GET" && url === "/api/state") {
@@ -362,6 +381,11 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
       }
       try {
         const body = JSON.parse(await readBody(req)) as DecodedBody;
+        if (sessionClosed) throw new Error("review_session_closed");
+        if (body.revisionId !== undefined && body.revisionId !== session.archiveRevision()) {
+          sendJson(res,409,{error:"review_revision_stale"});
+          return;
+        }
         if (url === "/api/apply") {
           sendJson(res, 200, await apply());
         } else if (body.image !== undefined) {

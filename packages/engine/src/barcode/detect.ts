@@ -18,8 +18,18 @@
 // never runs implicitly; no pass-through gate.
 
 import sharp from "sharp";
-import { readBarcodes } from "zxing-wasm/reader";
+import { localWasm } from "./local-wasm.ts";
+import { prepareZXingModule, readBarcodes, ZXING_WASM_SHA256 } from "zxing-wasm/reader";
 import type { ReadInputBarcodeFormat } from "zxing-wasm/reader";
+
+// Give the reader its verified npm payload directly. Its default loader may
+// try fetch(file://...) or a CDN when run inside an embedding host.
+let prepared = false;
+function prepareLocalReader(): void {
+  if (prepared) return;
+  prepareZXingModule({ overrides: { wasmBinary: localWasm("reader", ZXING_WASM_SHA256) } });
+  prepared = true;
+}
 
 export interface BarcodePoint {
   x: number;
@@ -111,6 +121,7 @@ export async function detectBarcodes(
     throw new Error("barcode_image_unreadable");
   }
 
+  prepareLocalReader();
   const found = await readBarcodes(input, {
     ...(opts.formats !== undefined ? { formats: [...opts.formats] } : {}),
     tryHarder: opts.tryHarder,

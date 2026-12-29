@@ -60,11 +60,17 @@ if(process.platform==='win32'){
   const station=JSON.parse(stationProbe.stdout).station;
   clipboardIsolated=typeof station==='string'&&station.toLowerCase()!=='winsta0'&&station===process.env.LCA_ISOLATED_TEST_STATION;
 }
+if(process.platform==="linux" && process.env.LCA_TEST_XVFB==="1") {
+  const {startPrivateDisplay}=await import("../tools/isolated-clipboard.ts");
+  const close=await startPrivateDisplay();
+  clipboardIsolated=true;
+  after(close);
+}
 const clipboardBeforeTests=clipboardIsolated?readClipboard():undefined;
 function clipboardTest(name:string,run:()=>Promise<void>){test(name,async()=>{assert.equal(clipboardIsolated,true,'clipboard_tests_require_verified_isolated_window_station');await run()})}
 after(() => {
   try{for (const dir of tempRoots) rmSync(dir, { recursive: true, force: true });}
-  finally{if(clipboardBeforeTests!==undefined)writeClipboard(clipboardBeforeTests)}
+  finally{if(process.platform==="win32"&&clipboardBeforeTests!==undefined)writeClipboard(clipboardBeforeTests)}
 });
 
 function freshRoot(prefix: string): string {
@@ -91,7 +97,7 @@ function runCli(args: readonly string[], input?: string, env?: Record<string, st
 
 async function reviewedText(dir:string,matter:string,text:string,rules?:string,mode='alias'){
  const input=join(dir,'synthetic-input.txt'),output=join(dir,'synthetic-approved.txt');writeFileSync(input,text);
- const child=spawn(process.execPath,[cliPath,'review','--matter',matter,'--in',input,'--out',output,'--mode',mode,...(rules?['--rules',rules]:[])],{env:{...process.env,LCA_VAULT_ROOT:dir},stdio:['ignore','pipe','pipe'],windowsHide:true});
+ const child=spawn(process.execPath,[cliPath,'review','--matter',matter,'--in',input,'--out',output,'--mode',mode,...(rules?['--rules',rules]:[])],{env:{...process.env,LCA_VAULT_ROOT:join(dir,'vault')},stdio:['ignore','pipe','pipe'],windowsHide:true});
  const exited=once(child,'close');child.stderr!.resume();let url:string|undefined,phase='startup';
  try{
   url=await new Promise<string>((resolve,reject)=>{let stdout='';const timer=setTimeout(()=>reject(new Error('real_cli_review_start_timeout')),30000);child.stdout!.on('data',chunk=>{stdout+=String(chunk);const match=/review panel: (http:\/\/127\.0\.0\.1:\d+)/.exec(stdout);if(match){clearTimeout(timer);resolve(match[1]!)}});child.once('error',error=>{clearTimeout(timer);reject(error)});child.once('exit',code=>{clearTimeout(timer);reject(new Error('real_cli_review_early_exit:'+code))})});
@@ -479,7 +485,7 @@ clipboardTest("cli clip: actual CLI review signs the exact input and approved by
   });
   const approved=await reviewedText(dir,'clip-approved',RAW_TEXT+'\n'+'正文合成条款依法办理。'.repeat(3000),rulesPath);
   assert.ok(Buffer.byteLength(approved.text)>30000,'actual signed long document exceeds old command-line cap');
-  const run = runCli(["clip",'--matter','clip-approved','--in',approved.input,'--reviewed',approved.output], "",{LCA_VAULT_ROOT:dir});
+  const run = runCli(["clip",'--matter','clip-approved','--in',approved.input,'--reviewed',approved.output], "",{LCA_VAULT_ROOT:join(dir,'vault')});
   assert.equal(run.status, 0, `stderr: ${run.stderr}`);
   const summary = JSON.parse(run.stdout.trim().split("\n").at(-1)!) as {
     schemaVersion: string;
@@ -506,11 +512,11 @@ clipboardTest("cli clip: signed reviewed bytes mirror stdout with --print and re
     whitelist: [],
   });
   const approved=await reviewedText(dir,'clip-print',RAW_TEXT,rulesPath);
-  const run = runCli(["clip", "--print",'--matter','clip-print','--in',approved.input,'--reviewed',approved.output], "",{LCA_VAULT_ROOT:dir});
+  const run = runCli(["clip", "--print",'--matter','clip-print','--in',approved.input,'--reviewed',approved.output], "",{LCA_VAULT_ROOT:join(dir,'vault')});
   assert.equal(run.status, 0, `stderr: ${run.stderr}`);
   assert.equal(run.stdout===approved.text+'\n',true);assert.equal(readClipboard()===approved.text,true);
   const heldClipboard=readClipboard();
-  const approvalPath=join(dir,'review','approvals',readdirSync(join(dir,'review','approvals'))[0]!),approvalBytes=readFileSync(approvalPath);
+  const approvalPath=join(dir,'vault','review','approvals',readdirSync(join(dir,'vault','review','approvals'))[0]!),approvalBytes=readFileSync(approvalPath);
   for(const changed of ['input','output','matter','plan','signature','missing-plan']){
     writeFileSync(approved.input,changed==='input'?RAW_TEXT+'changed':RAW_TEXT);writeFileSync(approved.output,changed==='output'?approved.text+'changed':approved.text);
     const approval=JSON.parse(approvalBytes.toString());
@@ -518,14 +524,14 @@ clipboardTest("cli clip: signed reviewed bytes mirror stdout with --print and re
     if(changed==='signature')approval.signature.signature=Buffer.alloc(64).toString('base64');
     if(changed==='missing-plan')delete approval.body.plan;
     writeFileSync(approvalPath,JSON.stringify(approval));
-    const rejected=runCli(['clip','--matter',changed==='matter'?'different-matter':'clip-print','--in',approved.input,'--reviewed',approved.output],undefined,{LCA_VAULT_ROOT:dir});
+    const rejected=runCli(['clip','--matter',changed==='matter'?'different-matter':'clip-print','--in',approved.input,'--reviewed',approved.output],undefined,{LCA_VAULT_ROOT:join(dir,'vault')});
     assert.notEqual(rejected.status,0);assert.equal(rejected.stdout,'');assert.equal(readClipboard()===heldClipboard,true);
   }
 });
 
 clipboardTest("cli clip: --restore reverses a mapping produced by actual signed CLI review", async () => {
   const dir = freshRoot("lca-cli23-d3-");
-  const env = { LCA_VAULT_ROOT: dir };
+  const env = { LCA_VAULT_ROOT: join(dir,'vault') };
   const plain = `联系电话${PHONE}。`;
   const approved=await reviewedText(dir,'m-clip',plain);
   const sanitized=approved.text;assert.equal(sanitized.includes(PHONE),false);
@@ -546,7 +552,7 @@ clipboardTest("cli clip: --restore reverses a mapping produced by actual signed 
 
 clipboardTest("cli clip: disabled NER and unsigned real-NER delivery hit the gate under an actual OS clipboard lock", async () => {
   const dir = freshRoot("lca-cli23-d4-");
-  const env = { LCA_VAULT_ROOT: dir };
+  const env = { LCA_VAULT_ROOT: join(dir,'vault') };
   writeClipboard('synthetic unchanged clipboard');const firstClipboard=readClipboard();
   let osLock:{close():Promise<void>}|undefined;
   if(process.platform==='win32'){
@@ -584,7 +590,7 @@ clipboardTest("cli clip: actual signed output still fails closed when the OS cli
   // PATH-stripped env: node spawns fine (absolute execPath), powershell/pbcopy
   // are not found -> ClipboardError -> named runtime failure, exit 1.
   const dir=freshRoot('lca-cli23-tool-fault-'),approved=await reviewedText(dir,'tool-fault',`联系电话${PHONE}。`),unchanged=readClipboard();
-  const run = runCli(['clip','--matter','tool-fault','--in',approved.input,'--reviewed',approved.output], "", {LCA_VAULT_ROOT:dir, PATH: "" });
+  const run = runCli(['clip','--matter','tool-fault','--in',approved.input,'--reviewed',approved.output], "", {LCA_VAULT_ROOT:join(dir,'vault'), PATH: "" });
   assert.equal(run.status, 1, `stderr: ${run.stderr}`);
   assert.ok(run.stderr.includes("clipboard_tool_failed"), run.stderr);
   assert.equal(run.stdout,'');assert.equal(readClipboard()===unchanged,true);

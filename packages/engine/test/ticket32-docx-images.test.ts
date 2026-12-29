@@ -11,7 +11,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import sharp from 'sharp';
 import JSZip from 'jszip';
@@ -24,7 +24,7 @@ import { startReviewServer } from '../src/review/server.ts';
 import { PANEL_HTML } from '../src/review/panel.ts';
 
 const W = 480, H = 160;
-const scratch = (): string => mkdtempSync(join(resolve(import.meta.dirname, '../../../../施工门禁'), 'ticket32-'));
+const scratch = (): string => mkdtempSync(join(tmpdir(), 'ticket32-'));
 
 async function textImage(text: string, format: 'png' | 'jpeg' = 'png'): Promise<Uint8Array> {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><rect width="100%" height="100%" fill="#ffffff"/><text x="20" y="${H / 2 + 14}" font-size="44" font-family="sans-serif" fill="#111111">${text}</text></svg>`;

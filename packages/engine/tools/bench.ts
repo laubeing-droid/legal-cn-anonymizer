@@ -219,13 +219,30 @@ function sampleRssMb(): number {
   return process.memoryUsage().rss / (1024 * 1024);
 }
 
+// Each phase owns a fresh worker. On a native runtime loader regression
+// later phases could time only rules and still publish a "model" benchmark.
+const modelChecks = { calls: 0, releases: new Set<string>() };
+function measuredEngine() {
+  const engine = createEngine({ mode: "partial" });
+  const run = engine.scrubText;
+  const checked: typeof run = async (text, options) => {
+    const result = await run(text, options);
+    const ner = result.receipt.ner;
+    if (!ner.available) throw new Error("bench_requires_ner:" + ner.reason);
+    modelChecks.calls++;
+    modelChecks.releases.add(ner.modelReleaseTag);
+    return result;
+  };
+  return { ...engine, scrubText: checked };
+}
+
 // ── 1+2: docx single file + memory ───────────────────────────────────────────
 
 const DOCX_WARMUP = 2;
 const DOCX_RUNS = 5;
 
 const fixture = await buildFixtureDocx();
-const engineDocx = createEngine({ mode: "partial" });
+const engineDocx = measuredEngine();
 const docxSeconds: number[] = [];
 const rssSamples: number[] = [];
 let docxSpans = 0;
@@ -248,7 +265,7 @@ try {
 
 const KILO_WARMUP = 3;
 const KILO_RUNS = 12;
-const engineKilo = createEngine({ mode: "partial" });
+const engineKilo = measuredEngine();
 const kiloRuns: number[] = [];
 let kiloSpans = 0;
 try {
@@ -271,7 +288,7 @@ const PDF_BURN_RUNS = 3;
 
 const fixturePdf = await buildFixturePdf();
 const pdfChars = PDF_PAGES * PDF_LINES_PER_PAGE * PDF_PAGE_LINES.join("").length;
-const enginePdf = createEngine({ mode: "partial" });
+const enginePdf = measuredEngine();
 const pdfDualRunsMs: number[] = [];
 const pdfBurnRunsMs: number[] = [];
 const pdfRssSamples: number[] = [];
@@ -304,7 +321,7 @@ const XLSX_WARMUP = 1;
 const XLSX_RUNS = 5;
 
 const fixtureXlsx = await buildFixtureXlsx();
-const engineXlsx = createEngine({ mode: "partial" });
+const engineXlsx = measuredEngine();
 const xlsxRunsMs: number[] = [];
 const xlsxRssSamples: number[] = [];
 let xlsxCells = 0;
@@ -403,6 +420,7 @@ if (!gatesPinned) {
 
 const report = {
   ticket: "7+15",
+  ner: { verifiedCalls: modelChecks.calls, releases: [...modelChecks.releases] },
   date: new Date().toISOString().slice(0, 10),
   scope: "性能五数字实测留数（四性能阻断门超门即 exit 1；内存按业主裁决只留数比较）",
   document: {

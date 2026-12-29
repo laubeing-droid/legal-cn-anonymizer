@@ -66,7 +66,7 @@ import {
 export interface SpreadsheetSpanSource {
   scrubText(
     text: string,
-    options?: { ledger?: CodeLedger; locator?: string },
+    options?: { ledger?: CodeLedger; locator?: string; cell?: boolean },
   ): Promise<{
     text: string;
     receipt: { spans: WritebackSpan[]; mode: string };
@@ -492,7 +492,7 @@ async function editViaExcelModel(
   ): Promise<{ changes: DocxChange[]; spans: WritebackSpan[] }> => {
     const cached = options.occurrenceReview ? undefined : textCache.get(text);
     if (cached !== undefined) return cached;
-    const result = await engine.scrubText(text, { ledger, locator });
+    const result = await engine.scrubText(text, { ledger, locator, cell: true });
     mode = result.receipt.mode as Mode;
     const spans = result.receipt.spans as WritebackSpan[];
     const entry = { changes: spansToChanges(text, spans), spans };
@@ -1217,7 +1217,7 @@ async function scrubZipItem(
 ): Promise<ZipTextCacheEntry> {
   const hit = cache.get(text);
   if (hit !== undefined) return hit;
-  const result = await engine.scrubText(text, { ledger });
+  const result = await engine.scrubText(text, { ledger, cell: true });
   const spans = result.receipt.spans as WritebackSpan[];
   const changes = spansToChanges(text, spans);
   const entry: ZipTextCacheEntry = {

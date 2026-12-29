@@ -1,14 +1,15 @@
+import { tmpdir } from "node:os";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,existsSync,readFileSync,writeFileSync,mkdirSync} from 'node:fs';
-import {join,resolve} from 'node:path';
+import {join} from 'node:path';
 import sharp from 'sharp';
 import {prepareVisualReview,startVisualReviewServer,isVisualMaskOrBlankRegion,rebuildVisualPdf} from '../src/review/visual.ts';
 import {openPdf} from '../src/writeback/pdf-read.ts';
 import {createMcpCore} from '../src/mcp/tools.ts';
 import {saveJobRecord,findJobRecord,MCP_JOB_SCHEMA,type McpJobRecord} from '../src/mcp/jobs.ts';
 
-const root=mkdtempSync(join(resolve(import.meta.dirname,'../../../../施工门禁'),'mcp-visual-mechanism-'));
+const root=mkdtempSync(join(tmpdir(),'mcp-visual-mechanism-'));
 const fixture=()=>sharp({create:{width:40,height:30,channels:3,background:'#a43010'}}).png().toBuffer();
 test('MCP visual: persisted real frame decisions survive while viewed, previewed and confirmed reset',async()=>{
  const bytes=await fixture(),session=await prepareVisualReview(bytes,{format:'image'}),reopened=await prepareVisualReview(bytes,{format:'image'});

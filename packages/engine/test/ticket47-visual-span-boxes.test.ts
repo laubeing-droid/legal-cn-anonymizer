@@ -169,3 +169,15 @@ test("47-2 · a real seal remnant is still reported with its box; masking the wh
     await session.dispose();
   }
 });
+
+test("180° OCR corrections map a split span back to the original line orientation", () => {
+  const line = (y: number, flipped: boolean) => ({
+    text: "原告甲方", score: 1, box: { x0: 100, y0: y, x1: 500, y1: y + 40 },
+    angleFlipped: flipped, alternatives: [],
+  });
+  const result = { lines: [line(0, true), line(60, false)], lineStarts: [0, 5] };
+  assert.deepEqual(ocrSpanBoxes(result, 2, 7), [
+    { x0: 100, x1: 300, y0: 0, y1: 40 },
+    { x0: 100, x1: 300, y0: 60, y1: 100 },
+  ]);
+});

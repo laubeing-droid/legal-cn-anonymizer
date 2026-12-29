@@ -1,3 +1,4 @@
+import { regionIndexAt } from '../ner/segment.ts';
 import JSZip from 'jszip';
 import sharp from 'sharp';
 import type { DetectResult, DetectTextOptions, Engine, RenderPlan } from '../engine.ts';
@@ -187,18 +188,18 @@ export async function prepareDocumentReview(input: Uint8Array, engine: Engine, l
   }
   // 票40: the model sees the physical cell ranges only — the locator
   // headings between them are not inferred and no span crosses a cell edge.
-  const regions=[...repByText.values()].map(entry=>({start:entry.repStart,end:entry.repEnd}));
+  const representatives=[...repByText.values()];
+  const regions=representatives.map(entry=>({start:entry.repStart,end:entry.repEnd}));
   detect=async(runDetect)=>{
    const result=await runDetect(rep,{regions});
    const spans:DetectResult['spans']=[];
    for(const span of result.spans){
-    let target:{repStart:number;repEnd:number;occurrences:{start:number;end:number}[]}|undefined;
-    for(const entry of repByText.values()){
-     if(entry.repStart<=span.start&&span.end<=entry.repEnd){target=entry;break;}
-    }
-    if(target===undefined) return await runDetect(text);
+    const target=representatives[regionIndexAt(regions,span.start)];
+    if(!target || span.end>target.repEnd) return await runDetect(text);
     for(const occurrence of target.occurrences){
-     spans.push({...span,start:occurrence.start+(span.start-target.repStart),end:occurrence.start+(span.end-target.repStart)});
+     const delta=occurrence.start-target.repStart;
+     const sourceSpans=span.sourceSpans?.map(source=>({...source,start:source.start+delta,end:source.end+delta}));
+     spans.push({...span,start:span.start+delta,end:span.end+delta,...(sourceSpans?{sourceSpans}:{})});
     }
    }
    spans.sort((a,b)=>a.start-b.start);
@@ -206,12 +207,28 @@ export async function prepareDocumentReview(input: Uint8Array, engine: Engine, l
   };
  }
  return {text,...(images!==undefined?{images}:{}),...(detect!==undefined?{detect}:{}),...{headings:fragments.map(fragment=>({start:fragment.start-fragment.heading.length,end:fragment.start}))},async render(plan:RenderPlan){
-  for(const span of plan.spans) if(!fragments.some(fragment=>span.start>=fragment.start&&span.end<=fragment.end)) throw new Error('review_cross_part_span');
+  // Index approved edits once; each native cell/part still renders and
+  // verifies independently. A heading can be exempted, never written.
+  const partition=<T extends {start:number;end:number}>(items:readonly T[],strict:boolean)=>{
+   const buckets=new Map<number,T[]>();
+   for(const item of items){
+    const i=regionIndexAt(fragments,item.start), fragment=fragments[i];
+    if(!fragment||item.end>fragment.end){
+     if(strict) throw new Error('review_cross_part_span');
+     continue;
+    }
+    const bucket=buckets.get(i)??[];
+    bucket.push({...item,start:item.start-fragment.start,end:item.end-fragment.start});
+    buckets.set(i,bucket);
+   }
+   return buckets;
+  };
+  const edits=partition(plan.spans,true),exemptions=partition(plan.exemptions??[],false);
   let index=0;
   const result=await write({scrubText:async(value)=>{
    const fragment=fragments[index++];
    if(!fragment||fragment.text!==value) throw new Error('review_document_parser_drift');
-   const local:RenderPlan={...plan,spans:plan.spans.filter(span=>span.start>=fragment.start&&span.end<=fragment.end).map(span=>({...span,start:span.start-fragment.start,end:span.end-fragment.start})),exemptions:(plan.exemptions??[]).filter(span=>span.start>=fragment.start&&span.end<=fragment.end).map(span=>({start:span.start-fragment.start,end:span.end-fragment.start}))};
+   const local:RenderPlan={...plan,spans:edits.get(index-1)??[],exemptions:exemptions.get(index-1)??[]};
    const rendered=await engine.scrubText(value,{plan:local,ledger});
    if(rendered.receipt.verify.status!=='pass') throw new Error('review_document_part_verification_failed');
    return rendered;

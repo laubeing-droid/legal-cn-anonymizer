@@ -9,12 +9,12 @@
 // alignment with proportional char mapping within a line box, honestly
 // declared).
 
-import sharp from "sharp";
+import { lineSource } from "./crop.ts";
 import type * as OrtTypes from "onnxruntime-node";
 import { loadOrt } from "../ner/inference.ts";
 import { resolveOcrModels, type OcrModelSource } from "./models.ts";
 import { runDet, DET_DEFAULTS, type DetOptions, type PixelBox } from "./det.ts";
-import { runCls, rotate180 } from "./cls.ts";
+import { runCls } from "./cls.ts";
 import { runRec, loadCharset, type Charset, type RecAlternative } from "./rec.ts";
 
 export type { PixelBox } from "./det.ts";
@@ -70,11 +70,20 @@ export class OcrSession {
   static async create(options: { modelsDir?: string } = {}): Promise<OcrSession> {
     const source = await resolveOcrModels(options);
     const ort = await loadOrt();
-    const detSession = await ort.InferenceSession.create(source.files.det);
-    const clsSession = await ort.InferenceSession.create(source.files.cls);
-    const recSession = await ort.InferenceSession.create(source.files.rec);
+    // Two pages are already processed concurrently. Letting six different
+    // ORT sessions spin a pool each starves the UI and the NER worker.
+    const cpu = { intraOpNumThreads: 1, interOpNumThreads: 1 };
     const charset = loadCharset(source.files.dict);
-    return new OcrSession(source, detSession, clsSession, recSession, charset);
+    const sessions: OrtTypes.InferenceSession[] = [];
+    try {
+      for (const path of [source.files.det, source.files.cls, source.files.rec]) {
+        sessions.push(await ort.InferenceSession.create(path, cpu));
+      }
+      return new OcrSession(source, sessions[0]!, sessions[1]!, sessions[2]!, charset);
+    } catch (error) {
+      await Promise.allSettled(sessions.map(session => session.release()));
+      throw error;
+    }
   }
 
   get modelOrigin(): OcrModelSource["origin"] {
@@ -96,29 +105,21 @@ export class OcrSession {
     let clsMs = 0;
     let recMs = 0;
     const lines: OcrLine[] = [];
+    const crop = det.boxes.length ? await lineSource(input) : null;
     for (const box of det.boxes) {
-      const cropBuffer = await sharp(input)
-        .extract({
-          left: box.x0,
-          top: box.y0,
-          width: box.x1 - box.x0,
-          height: box.y1 - box.y0,
-        })
-        .png()
-        .toBuffer();
-      let recInput: Uint8Array = cropBuffer;
+      const line = crop!(box);
       let angleFlipped = false;
       if (this.clsSession !== null && options.enableCls !== false) {
         const clsStart = performance.now();
-        const cls = await runCls(this.clsSession, cropBuffer);
+        const cls = await runCls(this.clsSession, line);
         clsMs += performance.now() - clsStart;
         if (cls.flip) {
-          recInput = await rotate180(cropBuffer);
+          line.image.rotate(180);
           angleFlipped = true;
         }
       }
       const recStart = performance.now();
-      const [rec] = await runRec(this.recSession, [recInput], this.charset);
+      const [rec] = await runRec(this.recSession, [line], this.charset);
       recMs += performance.now() - recStart;
       lines.push({
         text: rec.text,
@@ -148,9 +149,7 @@ export class OcrSession {
   }
 
   async dispose(): Promise<void> {
-    await this.detSession.release();
-    await this.recSession.release();
-    if (this.clsSession !== null) await this.clsSession.release();
+    await Promise.all([this.detSession.release(), this.recSession.release(), this.clsSession?.release()]);
   }
 }
 
@@ -187,7 +186,7 @@ export function ocrSpanBoxes(
     const text = result.lines[i]!.text;
     const lineStart = result.lineStarts[i]!;
     const lineEnd = lineStart + text.length;
-    if (end <= lineStart || start >= lineEnd) continue;
+    if (!text.length || end <= lineStart || start >= lineEnd) continue;
     const from = Math.max(0, start - lineStart);
     const to = Math.min(text.length, end - lineStart);
     const advances: number[] = [0];
@@ -195,10 +194,16 @@ export function ocrSpanBoxes(
       const next = advances[advances.length - 1]! + charAdvance(ch.codePointAt(0)!);
       for (let unit = 0; unit < ch.length; unit += 1) advances.push(next);
     }
-    const box = result.lines[i]!.box;
+    const { box, angleFlipped } = result.lines[i]!;
     const width = box.x1 - box.x0;
-    const x0 = Math.round(box.x0 + (advances[from]! / advances[text.length]!) * width);
-    const x1 = Math.round(box.x0 + (advances[to]! / advances[text.length]!) * width);
+    // OCR saw a 180° rotation of this crop; the exported pixels are still
+    // in the original orientation. Mirror both horizontal endpoints back.
+    const xAt = (offset: number) => {
+      const advance = (advances[offset]! / advances[text.length]!) * width;
+      return Math.round(angleFlipped ? box.x1 - advance : box.x0 + advance);
+    };
+    const x0 = xAt(from);
+    const x1 = xAt(to);
     boxes.push({ x0: Math.min(x0, x1), y0: box.y0, x1: Math.max(x0, x1), y1: box.y1 });
   }
   return boxes;

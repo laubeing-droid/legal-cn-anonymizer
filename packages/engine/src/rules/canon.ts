@@ -523,7 +523,7 @@ function parseCanon(raw: RawCanon, sourcePath: string, options: CanonLoadOptions
     assertFixedLookbehind(r.pattern, r.id);
     let re: RegExp;
     try {
-      re = new RegExp(r.pattern, "gu");
+      re = new RegExp(r.pattern, r.group ? "dgu" : "gu");
     } catch (error) {
       throw new Error(
         `rules canon: rule ${r.id} failed to compile: ${error instanceof Error ? error.message : String(error)}`,

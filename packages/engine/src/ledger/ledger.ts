@@ -18,6 +18,7 @@
 // Safe boundary: the mapping lives in this instance or under a matter record
 // inside the vault directory and never leaves the anonymizer process.
 
+import { hasGap, pieceCode, pieces, renderCode } from "../writeback/gaps.ts";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { creatorTag } from "../identity.ts";
@@ -127,13 +128,60 @@ interface SerializedRecord {
 export class CodeLedger {
   private readonly entries = new Map<string, CodeEntry>();
   private readonly byCode = new Map<string, CodeEntry>();
+  // Retain every historical display in the reverse index. Reusing an old
+  // display for another writing would silently corrupt older documents.
   private readonly byDisplay = new Map<string, CodeEntry>();
   /** Prefix -> last sequence number handed out (interval bookkeeping:
    *  allocation always continues, a handed-out number is never reused). */
   private readonly counters = new Map<string, number>();
+  private maskCount = 0;
   private readonly records = new Map<string, LedgerRecord>();
   /** Every registered writing; allocation refuses codes colliding with it. */
   private readonly surfaces = new Set<string>();
+  private readonly kept = new Set<string>();
+  private readonly protectedByLength = new Map<number, Map<string, number>>();
+
+  private indexProtected(surface: string): void {
+    const length = surface.length;
+    if (length < 2) return;
+    const index = this.protectedByLength.get(length) ?? new Map<string, number>();
+    index.set(surface, (index.get(surface) ?? 0) + 1);
+    this.protectedByLength.set(length, index);
+  }
+
+  /** Exact prefilter for per-cell re-verification. Every registered code and
+   * mask writing that occurs in the supplied text is returned, including
+   * homonyms. The verifier decides what qualifies as a residual. */
+  *protectedWritingsIn(text: string): Iterable<string> {
+    for (const [length, bucket] of this.protectedByLength) {
+      if (length > text.length) continue;
+      if (text.length <= 256 && bucket.size > text.length) {
+        const seen = new Set<string>();
+        for (let i = 0; i <= text.length - length; i++) {
+          const part = text.slice(i, i + length);
+          if (seen.has(part)) continue;
+          const count = bucket.get(part);
+          if (count === undefined) continue;
+          seen.add(part);
+          for (let j = 0; j < count; j++) yield part;
+        }
+      } else {
+        for (const [surface, count] of bucket) {
+          for (let j = 0; j < count; j++) yield surface;
+        }
+      }
+    }
+  }
+
+  isKept(surface: string): boolean { return this.kept.has(surface); }
+  isStableCode(value: string): boolean {
+    if (this.byCode.has(value)) return true;
+    const piece = /^(<[^<>]+>)〔([1-9][0-9]*)〕$/.exec(value);
+    if (!piece) return false;
+    const holder = this.byCode.get(piece[1]!);
+    return !!holder && hasGap(holder.surface) && Number(piece[2]) <= pieces(holder.surface).length;
+  }
+
 
   readonly matterId: string;
 
@@ -146,13 +194,7 @@ export class CodeLedger {
   }
 
   stats(): LedgerStats {
-    let maskRecords = 0;
-    let keepRecords = 0;
-    for (const record of this.records.values()) {
-      if (record.track === "mask") maskRecords += 1;
-      else keepRecords += 1;
-    }
-    return { codeEntries: this.entries.size, maskRecords, keepRecords };
+    return { codeEntries: this.entries.size, maskRecords: this.maskCount, keepRecords: this.records.size - this.maskCount };
   }
 
   // ── replace track ────────────────────────────────────────────────────────
@@ -188,7 +230,7 @@ export class CodeLedger {
     do {
       seq += 1;
       code = `<${prefix}${letterSequence(seq)}>`;
-    } while (this.isCodeTaken(code));
+    } while (this.isCodeTaken(code) || code === key.surface);
     this.counters.set(prefix, seq);
     const entry: CodeEntry = {
       surface: key.surface,
@@ -205,6 +247,7 @@ export class CodeLedger {
     this.byCode.set(code, entry);
     this.byDisplay.set(code, entry);
     this.surfaces.add(key.surface);
+    this.indexProtected(key.surface);
     return { code, fresh: true };
   }
 
@@ -221,22 +264,18 @@ export class CodeLedger {
    *  later renders embed the new display. The candidate must be free across
    *  all codes, displays, histories and registered writings (UNIQUE). */
   rename(current: string, newDisplay: string): string {
-    if (typeof newDisplay !== "string" || newDisplay.length === 0) {
+    if (typeof newDisplay !== "string" || newDisplay.length === 0 || hasGap(newDisplay) || /〔[0-9]+〕/.test(newDisplay)) {
       throw new Error("ledger_bad_display");
     }
-    const entry =
-      this.byCode.get(current) ??
-      this.byDisplay.get(current) ??
-      [...this.entries.values()].find((e) => e.displayHistory.includes(current));
-    if (entry === undefined) throw new Error(`ledger_unknown_code: ${current}`);
+    const entry = this.byDisplay.get(current);
+    if (entry === undefined) throw new Error("ledger_unknown_code");
     if (newDisplay === entry.display) return entry.display;
     if (this.isDisplayTaken(newDisplay, entry)) {
-      throw new Error(`ledger_display_taken: ${newDisplay}`);
+      throw new Error("ledger_display_taken");
     }
     if (!entry.displayHistory.includes(newDisplay)) {
       entry.displayHistory.push(newDisplay);
     }
-    this.byDisplay.delete(entry.display);
     entry.display = newDisplay;
     this.byDisplay.set(newDisplay, entry);
     return entry.display;
@@ -244,17 +283,8 @@ export class CodeLedger {
 
   private isDisplayTaken(candidate: string, except: CodeEntry): boolean {
     if (this.surfaces.has(candidate)) return true;
-    for (const other of this.entries.values()) {
-      if (other === except) continue;
-      if (
-        other.code === candidate ||
-        other.display === candidate ||
-        other.displayHistory.includes(candidate)
-      ) {
-        return true;
-      }
-    }
-    return false;
+    const holder = this.byDisplay.get(candidate);
+    return holder !== undefined && holder !== except;
   }
 
   /** Pinned forward view: writing -> current code (null when unregistered). */
@@ -265,10 +295,12 @@ export class CodeLedger {
   /** Pinned backward view: any alias (stable code, current display or
    *  historical display) -> the writing. */
   bwd(alias: string): SurfaceKey | null {
-    const entry =
-      this.byDisplay.get(alias) ??
-      this.byCode.get(alias) ??
-      [...this.entries.values()].find((e) => e.displayHistory.includes(alias));
+    let entry = this.byDisplay.get(alias);
+    if (!entry && alias.includes("〔1〕")) {
+      const base = alias.slice(0, alias.indexOf("〔1〕")).replace(/^[\t\n\r\x0b\x0c]+/, "");
+      const candidate = this.byDisplay.get(base);
+      if (candidate && renderCode(candidate.surface, base) === alias) entry = candidate;
+    }
     return entry === undefined
       ? null
       : { surface: entry.surface, splitTag: entry.splitTag };
@@ -296,38 +328,59 @@ export class CodeLedger {
    *  tracks are not touched: mask/erase classes are irreversible at type
    *  level and stay exactly as the sanitizer left them. */
   restore(text: string): RestoreResult {
-    const aliasToEntry = new Map<string, CodeEntry>();
-    for (const entry of this.entries.values()) {
-      for (const alias of [entry.code, ...entry.displayHistory]) {
-        if (!aliasToEntry.has(alias)) aliasToEntry.set(alias, entry);
+    // All generated aliases share a prefix. Walk a trie for maximal-munch
+    // restoration instead of trying every code at each '<' in a large sheet.
+    type Node = { next?: Map<string, Node>; surface?: string };
+    const root: Node = {};
+    const add = (alias: string, surface: string) => {
+      let node = root;
+      for (let i = 0; i < alias.length; i++) {
+        const next = node.next ??= new Map<string, Node>();
+        const child = next.get(alias[i]!) ?? {};
+        next.set(alias[i]!, child);
+        node = child;
       }
+      if (!alias || (node.surface !== undefined && node.surface !== surface)) {
+        throw new Error("ledger_corrupt_duplicate_identity");
+      }
+      node.surface = surface;
+    };
+    for (const [alias, entry] of this.byDisplay) {
+      add(alias, entry.surface);
+      if (!hasGap(entry.surface)) continue;
+      const fragments = pieces(entry.surface);
+      if (fragments.length > 0) add(renderCode(entry.surface, alias), entry.surface);
+      fragments.forEach(({ start, end }, i) => add(pieceCode(alias, i), entry.surface.slice(start, end)));
     }
-    const aliases = [...aliasToEntry.keys()].sort((a, b) => b.length - a.length);
     let out = "";
     let restored = 0;
-    let i = 0;
-    while (i < text.length) {
-      let matched: string | null = null;
-      for (const alias of aliases) {
-        if (text.startsWith(alias, i)) {
-          matched = alias;
-          break;
+    let cursor = 0;
+    for (let i = 0; i < text.length;) {
+      let node: Node | undefined = root;
+      let end = i;
+      let surface: string | undefined;
+      for (let j = i; j < text.length; j++) {
+        node = node.next?.get(text[j]!);
+        if (!node) break;
+        if (node.surface !== undefined) {
+          end = j + 1;
+          surface = node.surface;
         }
       }
-      if (matched === null) {
-        out += text[i];
-        i += 1;
-      } else {
-        out += aliasToEntry.get(matched)!.surface;
-        restored += 1;
-        i += matched.length;
+      if (surface === undefined) {
+        i++;
+        continue;
       }
+      out += text.slice(cursor, i) + surface;
+      restored++;
+      i = cursor = end;
     }
-    const leftover: string[] = [];
+    out += text.slice(cursor);
+    const leftover = new Set<string>();
     for (const match of out.matchAll(/<[^<>]{1,80}>/g)) {
-      if (!leftover.includes(match[0])) leftover.push(match[0]);
+      leftover.add(match[0]);
     }
-    return { text: out, restored, leftover };
+    return { text: out, restored, leftover: [...leftover] };
   }
 
   // ── mask / keep tracks (booked, never restored) ──────────────────────────
@@ -353,6 +406,8 @@ export class CodeLedger {
       occurrences: {},
     };
     bumpOccurrences(record.occurrences, file);
+    this.maskCount++;
+    this.indexProtected(key.surface);
     this.records.set(id, record);
   }
 
@@ -363,6 +418,7 @@ export class CodeLedger {
       bumpOccurrences(existing.occurrences, file);
       return;
     }
+    this.kept.add(key.surface);
     const record: KeepRecord = {
       track: "keep",
       surface: key.surface,
@@ -457,7 +513,9 @@ export class CodeLedger {
       ) {
         throw new Error("ledger_corrupt_entry_shape");
       }
-      ledger.entries.set(surfaceKeyId({ surface: entry.surface, splitTag: entry.splitTag ?? null }), {
+      const id = surfaceKeyId({ surface: entry.surface, splitTag: entry.splitTag ?? null });
+      if (!entry.surface || ledger.entries.has(id)) throw new Error("ledger_corrupt_duplicate_identity");
+      ledger.entries.set(id, {
         surface: entry.surface,
         splitTag: entry.splitTag ?? null,
         prefix: entry.prefix,
@@ -467,12 +525,17 @@ export class CodeLedger {
         displayHistory: [...entry.displayHistory],
         occurrences: { ...entry.occurrences },
       });
-      ledger.byCode.set(entry.code, ledger.entries.get(surfaceKeyId({ surface: entry.surface, splitTag: entry.splitTag ?? null }))!);
-      ledger.byDisplay.set(entry.display, ledger.entries.get(surfaceKeyId({ surface: entry.surface, splitTag: entry.splitTag ?? null }))!);
+      const loaded = ledger.entries.get(id)!;
+      ledger.byCode.set(entry.code, loaded);
+      for (const alias of new Set([entry.code, entry.display, ...entry.displayHistory])) {
+        if (typeof alias !== "string" || !alias || ledger.byDisplay.has(alias)) throw new Error("ledger_corrupt_duplicate_identity");
+        ledger.byDisplay.set(alias, loaded);
+      }
       ledger.surfaces.add(entry.surface);
+      ledger.indexProtected(entry.surface);
     }
     // UNIQUE re-check over the loaded table (fail-closed on a corrupt file).
-    if (ledger.byCode.size !== ledger.entries.size || ledger.byDisplay.size !== ledger.entries.size) {
+    if (ledger.byCode.size !== ledger.entries.size) {
       throw new Error("ledger_corrupt_duplicate_identity");
     }
     // Continuation counters derive from the loaded sequences; numbers skipped
@@ -496,7 +559,12 @@ export class CodeLedger {
       if (record.track === "mask" && (typeof record.action !== "string" || typeof record.masked !== "string")) {
         throw new Error("ledger_corrupt_record_shape");
       }
-      const key = `${surfaceKeyId({ surface: record.surface, splitTag: record.splitTag ?? null })}|${record.track}`;
+      const key = `${surfaceKeyId({ surface: record.surface, splitTag: record.splitTag ?? null })}|${record.track}${record.track === "mask" ? "|" + record.action : ""}`;
+      if (record.track === "mask" && !ledger.records.has(key)) {
+        ledger.maskCount++;
+        ledger.indexProtected(record.surface);
+      }
+      if (record.track === "keep") ledger.kept.add(record.surface);
       ledger.records.set(
         key,
         record.track === "mask"
