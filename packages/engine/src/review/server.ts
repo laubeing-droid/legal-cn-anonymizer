@@ -10,6 +10,7 @@
 // server never answers one — so a third-party page open in the same browser
 // cannot drive decisions. No CORS headers are sent anywhere.
 
+import { textDraft } from "./text-draft.ts";
 import { randomUUID } from "node:crypto";
 import { reviewColumns } from "./phone-column.ts";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
@@ -124,6 +125,7 @@ export interface ReviewServerHandle {
 
 interface DecodedBody {
   op?: string;
+  count?: number;
   sheet?:number;
   column?:string;
   from?:number;
@@ -176,6 +178,8 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
   const host = options.host ?? "127.0.0.1";
   if (!["127.0.0.1", "localhost", "::1"].includes(host)) throw new Error("review_loopback_required");
   const { session, engine } = options;
+  const draft = studio && process.send ? textDraft(options.vaultRoot ?? defaultVaultRoot(),
+    process.env.LCA_STUDIO_EDITION, session, options.nonContent, options.images) : undefined;
   const columns=options.inputBytes&&options.renderDocument&&options.nonContent?
     reviewColumns(session.text,options.nonContent):[];
   const columnChoices=columns.map(({cells,...value})=>value);
@@ -214,6 +218,7 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
       case "annotate":
         session.annotate(Number(body.index), String(body.action) as Action);
         return;
+      case "patch_all":
       case "patch_add":
         if (options.nonContent?.some(h=>Number(body.start)<h.end && Number(body.end)>h.start)) {
           throw new Error("review_bad_patch_range");
@@ -223,7 +228,7 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
           end: Number(body.end),
           type: String(body.type),
           action: String(body.action) as Action,
-        });
+        }, body.op === "patch_all" ? { headings: options.nonContent, count: Number(body.count) } : undefined);
         return;
       case "rename_code":
         session.renameCode(String(body.code), String(body.display));
@@ -253,6 +258,7 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
     const snapshot = session.snapshot();
     return {
       ...snapshot,
+      ...(draft?.note ? { draftNote: draft.note } : {}),
       outPath: options.outPath,
       headings: options.nonContent,
       ...(columns.length?{reviewColumns:columnChoices}:{}),
@@ -419,6 +425,7 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
           if (body.id !== undefined) decision.id = Number(body.id);
           if (body.box !== undefined && body.box !== null && typeof body.box === "object") decision.box = body.box as ImageMaskBox;
           options.images.decision(decision);
+          if (decision.op !== "confirm") draft?.save();
           sendJson(res, 200, stateView());
         } else {
           if (applying) throw new Error("review_apply_busy");
@@ -446,9 +453,10 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
             pendingColumn=undefined;
             dispatchDecision(body);
           }
+          if (!["confirm", "confirm_group", "rename_code"].includes(body.op ?? "")) draft?.save();
           if(body.compact===true&&body.revisionId!==undefined&&
              ['confirm_group','confirm','confirm_phone_column','confirm_fact_column'].includes(body.op??'')){
-            sendJson(res,200,session.confirmationDelta(body.revisionId));
+            sendJson(res,200,{...session.confirmationDelta(body.revisionId), draftNote:draft?.note});
             return;
           }
           sendJson(res, 200, stateView());

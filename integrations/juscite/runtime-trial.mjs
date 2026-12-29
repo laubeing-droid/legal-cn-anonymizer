@@ -10,9 +10,10 @@ import { resolve } from 'node:path';
 import assert from 'node:assert/strict';
 import { createOutboundSession } from '../../packages/engine/src/outbound.ts';
 import { bindJuscite } from './binding.mjs';
+const editor = process.env.LCA_EDITOR_TRIAL === '1';
 const name = '松涛试验公司',
   prompt = name + ' 应付 880 元。',
-  copy = '企业甲 应付 880 元。',
+  copy = editor ? '2026-12-28 收款 880.00 元。' : '企业甲 应付 880 元。',
   model = 'gpt-4o-mini';
 const hash = (text) => createHash('sha256').update(text).digest('hex');
 const host = resolve(process.env.LCA_HOST || process.cwd());
@@ -20,7 +21,7 @@ const run = (file) => import(pathToFileURL(host + '/runtime/dist/' + file + '.js
 const fail = () => {
   throw Error('scope_not_current');
 };
-const screenshots = process.env.LCA_SCREENSHOT_TRIAL === '1';
+const screenshots = process.env.LCA_SCREENSHOT_TRIAL === '1' || editor;
 const questions = ['按日期梳理', '继续'];
 if (process.env.LCA_TRIAL_MODE === 'child') {
   const { startReviewedRuntime } = await run('cli/serve-entry');
@@ -28,6 +29,7 @@ if (process.env.LCA_TRIAL_MODE === 'child') {
   const { LEGAL_RESEARCH_WORKFLOW_GUIDANCE: guide } = await run('mcp/research-workflow');
   const baseUrl = process.env.JUSCITE_BASE_URL;
   const sys = projectThreadMessagesImpl(undefined, undefined, 'juscite-pi', [guide], 'demo')[0].content;
+  const { editorSession } = editor ? await import('./editor-trial.mjs') : {};
   const file = process.env.HOME + '/active';
   const mark = (items) => appendFileSync(file + '.events', JSON.stringify(items) + '\n');
   const active = () => (existsSync(file) ? readFileSync(file, 'utf8') : null);
@@ -45,19 +47,21 @@ if (process.env.LCA_TRIAL_MODE === 'child') {
       isCurrent: () => threadId === active(),
     };
     const route = { threadId, provider: 'juscite-pi', api: 'openai-completions', model, baseUrl };
-    const session = createOutboundSession({
+    const config = {
       ...scope,
       recipient: baseUrl,
       task: 'chat',
       constants: [sys, model, 'juscite-pi', 'openai-completions', ...questions, copy],
-      reviewed: [{ original: prompt, copy }],
-      images: screenshots
-        ? [0, 1].map((i) => ({
-            original: readFileSync(file + i + '.original.png'),
-            copy: readFileSync(file + i + '.copy.png'),
-          }))
-        : [],
-    });
+      reviewed: editor ? [] : [{ original: prompt, copy }],
+      images:
+        screenshots && !editor
+          ? [0, 1].map((i) => ({
+              original: readFileSync(file + i + '.original.png'),
+              copy: readFileSync(file + i + '.copy.png'),
+            }))
+          : [],
+    };
+    const session = editor ? editorSession(config, mark) : createOutboundSession(config);
     const ksRoute = { provider: 'ks', baseUrl: baseUrl + '/chat/completions', model, api: 'openai' };
     const ks = {
       async prepareOutbound(input) {
@@ -137,6 +141,16 @@ async function runDesktop() {
   const receiver = createServer(async (req, res) => {
     let wire = '';
     for await (const c of req) wire += c;
+    if (editor && req.method === 'GET' && req.url === '/v1/models' && !wire) {
+      result.probes = (result.probes ?? 0) + 1;
+      res.writeHead(200, { 'content-type': 'application/json' });
+      return res.end(JSON.stringify({ data: [{ id: model }] }));
+    }
+    if (editor && (req.method !== 'POST' || req.url !== '/v1/chat/completions' || !wire)) {
+      result.unexpected = (result.unexpected ?? 0) + 1;
+      res.writeHead(400);
+      return res.end();
+    }
     const body = JSON.parse(wire),
       ks =
         typeof body.messages.at(-1).content === 'string' &&
@@ -203,12 +217,14 @@ async function runDesktop() {
       symlinkSync(host + '/shell-source/' + file, stage + '/' + file, 'dir');
     const boot = {
       LCA_TRIAL_MODE: 'child',
+      LCA_EDITOR_TRIAL: editor ? '1' : '0',
       LCA_SCREENSHOT_TRIAL: screenshots ? '1' : '0',
       JUSCITE_IMAGE_INPUT: screenshots ? '1' : '0',
       LCA_HOST: host,
       JUSCITE_API_KEY: 'inert-test',
       JUSCITE_BASE_URL: baseUrl,
       JUSCITE_MODEL: model,
+      ...(editor ? { JUSCITE_MODEL_PROFILE_ID: 'ollama', JUSCITE_MODEL_PROFILE_MODELS: model } : {}),
       JUSCITE_ENDPOINT_FORMAT: 'chat_completions',
       JUSCITE_SUBAGENTS: 'off',
       JUSCITE_MEMORY: 'off',
@@ -223,6 +239,13 @@ async function runDesktop() {
     );
     const env = {
       HOME: dir,
+      ...(editor
+        ? {
+            DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS,
+            XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR,
+            GNOME_KEYRING_CONTROL: process.env.GNOME_KEYRING_CONTROL,
+          }
+        : {}),
       USER: 'demo',
       PATH: process.env.PATH,
       DISPLAY: process.env.DISPLAY,
@@ -243,6 +266,7 @@ async function runDesktop() {
         executablePath: host + '/electron/electron',
         args: [
           '--no-sandbox',
+          ...(editor ? ['--password-store=gnome-libsecret'] : []),
           '--disable-gpu',
           '--disable-dev-shm-usage',
           '--disable-background-networking',
@@ -283,6 +307,28 @@ async function runDesktop() {
         .trim()
         .split('\n')
         .map((x) => JSON.parse(x));
+    if (editor) {
+      const { testComposer } = await import('./editor-trial.mjs');
+      await testComposer({
+        restart,
+        getPage: () => page,
+        call,
+        events,
+        dir,
+        prompt,
+        copy,
+        questions,
+        name,
+        model,
+        arrived,
+        result,
+        baseUrl,
+        app,
+      });
+      result.elapsedMs = Date.now() - start;
+      console.log(JSON.stringify(result, null, 2));
+      return;
+    }
     const t = await call('threads', { model, title: name, workspace: dir });
     writeFileSync(dir + '/active', t.id);
     const turn = async (p, thread = t.id, attachmentIds) => {

@@ -48,3 +48,12 @@ export function bindJuscite(entries) {
   }
   return { resolveOutbound, resolveTool, revoke };
 }
+
+// Only for explicitly tool-free work, e.g. reading an attached receipt.
+// Pi declares tools both in context and in system history deltas. Do not
+// remove user messages, tool results or local declarations in the agent.
+export function withoutModelTools(context) {
+  const messages = context.messages.map(({ toolsAdded, toolsRemoved, ...message }) => message);
+  const { tools, ...rest } = context;
+  return { ...rest, messages };
+}

@@ -130,3 +130,9 @@ node --test --test-force-exit --test-concurrency=1 --test-name-pattern='secret h
 
 
 [桌面截图与重启复验](../../docs/field-trials/host/README.md#剪贴板截图同时附图与重启追问)进一步走通真实剪贴板 IPC、附件上传和线程入口。模型支持图片且所有附件均对应图片时，Pi 不再把本机文件信息重复拼入用户问题。两张核准图、文字追问、再次主动附图、应用重启共四次请求由本机接收方实收。新图未经核对时没有发送。正式授权、用户按键、自动识别和混合附件仍需另验。
+
+### 从实际聊天框粘贴
+
+[Ctrl+V、发送、重启和换图实测](../../docs/field-trials/host/README.md#在真实对话框按-ctrlv)补上前面的预加载试验缺口。[仅处理截图的候选接口](screenshot.mjs)复用宿主提供的 LCA OcrSession。调用 `await maskScreenshot(ocr, original, required, signal)` 返回候选 PNG、遮盖框和写回报告。未命中、取消或复验残留时不得发送原图。候选始终要经过独立核准，再在当前外发会话中绑定准确的原件与副本。实际试验的自动核准仅接受指定合成图，以独立的字形对照检查结果。
+
+对明确无需模型工具的任务，使用 `withoutModelTools(context)` 取得不含工具声明的副本，仍要逐项验证其余消息和最终请求体。该函数不能代替宿主的工具权限检查。试验拒绝回调工具。需要调用工具的任务继续使用正常的本地工具映射和授权。

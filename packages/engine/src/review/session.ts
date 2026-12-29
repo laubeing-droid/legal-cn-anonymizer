@@ -14,6 +14,8 @@
 // The session is engine-free (unit-testable without a model): apply goes
 // through the server layer, which calls engine.scrubText(text, {plan}).
 
+import { patchRanges } from "./patch-ranges.ts";
+import { sha } from "./edition.ts";
 import { actionFor, type Action, type Mode } from "../modes.ts";
 import { loadCanon, type Canon } from "../rules/canon.ts";
 import { roleTagFor, WRITING_PROPAGATION_CONFLICT_REASON, type DetectResult, type DetectedSpan, type RenderPlan, type RenderPlanSpan, type SpanProvenance } from "../engine.ts";
@@ -741,29 +743,120 @@ export class ReviewSession {
    *  disposition. Must sit inside the text and must not overlap any rendered
    *  or exempt span (only removed annotations free the range; an exemption
    *  must be lifted first — fail-closed named error). */
-  patchAdd(input: { start: number; end: number; type: string; action: Action }): void {
+  patchAdd(input: Pick<PatchSpan, "start" | "end" | "type" | "action">,
+           all?: { headings?: readonly { start: number; end: number }[]; count: number }): void {
     this.guardEditable();
     const { start, end, type, action } = input;
+    const first = this.checkedPatch(input);
+    const views = this.spansView();
+    for (const view of views) {
+      if (view.status !== "dropped" && start < view.end && view.start < end) {
+        throw Error(`review_patch_overlap: [${start},${end}) overlaps [${view.start},${view.end})`);
+      }
+    }
+    let patches = [first];
+    if (all) {
+      const term = this.text.slice(start, end);
+      const ranges = patchRanges(this.text, term, views, all.headings);
+      if (all.count !== ranges.length || !ranges.some(r => r.start === start) ||
+          !term.trim() || /[\r\n\t]/.test(term) || !["code","fullMask","erase"].includes(action)) {
+        throw Error("review_bad_patch_range");
+      }
+      patches = ranges.map(range => this.checkedPatch({ ...range, type, action }));
+    }
+    this.commitPatches(patches, "human");
+  }
+
+  private checkedPatch({ start, end, type, action }: Pick<PatchSpan, "start" | "end" | "type" | "action">): PatchSpan {
     if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end <= start || end > this.text.length) {
       throw new Error(`review_bad_patch_range: [${start},${end})`);
     }
     if (!REVIEW_ACTIONS.includes(action)) throw new Error(`review_bad_action: ${action}`);
     const label = this.labelForType(type);
     if (label === null) throw new Error(`review_unknown_type: ${type}`);
-    for (const view of this.spansView()) {
-      if (view.status === "dropped") continue;
-      if (start < view.end && view.start < end) {
-        throw new Error(
-          `review_patch_overlap: [${start},${end}) overlaps [${view.start},${view.end})`,
-        );
+    const role = type === "name" ? roleTagFor(this.canon, this.text, start) : null;
+    return { start, end, type, label, action, role };
+  }
+
+  private commitPatches(patches: PatchSpan[], actor: "engine" | "human") {
+    this.archive.appendBatch(() => {
+      for (const {start, end, type, action} of patches)
+        this.archive.append("patch_add", {start, end, type, action}, undefined, actor);
+    });
+    this.pushUndo();
+    for (const patch of patches) this.state.patches.push(patch);
+    this.syncAllocations();
+  }
+
+  // No surfaces, aliases, release decisions, drops or exemptions in the draft.
+  private structureDigest?: string;
+  private structure() {
+    return this.structureDigest ??= sha(JSON.stringify([sha(this.text), this.mode, this.detected.map(s =>
+      [s.start, s.end, s.type, s.track, s.frame, s.role, s.reason, s.ruleId, s.counselMask])]));
+  }
+
+  protectionDraft() {
+    const edits: Pick<PatchSpan, "start" | "end" | "type" | "action">[] = [];
+    const masks: number[] = [], erasures: number[] = [];
+    for (const [index, action] of this.state.actions) {
+      const span = this.detected[index];
+      if (!span || this.statusOf(index, this.writing(index, span).surface) !== "active") continue;
+      if (action === "fullMask") masks.push(index);
+      if (action === "erase") erasures.push(index);
+    }
+    this.state.patches.forEach(({start, end, type, action}, i) => {
+      const index = this.detected.length + i;
+      const disposition = this.state.actions.get(index) ?? action;
+      if (this.statusOf(index, this.text.slice(start, end)) === "active" &&
+          ["fullMask", "erase", "code"].includes(disposition))
+        edits.push({start, end, type, action: disposition});
+    });
+    return { structure: this.structure(), edits, masks, erasures };
+  }
+
+  recoverProtection(draft: ReturnType<ReviewSession["protectionDraft"]>,
+                    headings: readonly {start: number; end: number}[] = []) {
+    this.guardEditable();
+    if (draft.structure !== this.structure()) throw Error("draft_structure");
+    const views = this.spansView();
+    const occupied: (ReviewSpanView | {start:number;end:number})[] =
+      [...views, ...headings].sort((a,b) => a.start - b.start);
+    const patches: PatchSpan[] = [];
+    let skipped = 0, i = 0, last = 0;
+    const actions = new Map<number, Action>();
+    for (const [indices, action] of [[draft.masks, "fullMask"], [draft.erasures, "erase"]] as const) {
+      for (const index of indices) {
+        if (!this.detected[index] || views[index]?.status !== "active") { skipped++; continue; }
+        for (const member of this.members(index)) actions.set(member, action);
       }
     }
-    const role = type === "name" ? roleTagFor(this.canon, this.text, start) : null;
-    this.pushUndo();
-    this.state.patches.push({ start, end, type, label, action, role });
-    this.archive.append("patch_add", { start, end, type, action });
-    this.archive.save();
-    this.syncAllocations();
+    for (const edit of draft.edits.sort((a,b) => a.start - b.start)) {
+      const patch = this.checkedPatch(edit);
+      if (!["fullMask","erase","code"].includes(patch.action)) throw Error("draft_action");
+      while (occupied[i] && occupied[i]!.end <= patch.start) i++;
+      const existing = occupied[i];
+      if ((existing && existing.start < patch.end) || patch.start < last ||
+          this.state.whitelist.includes(this.text.slice(patch.start,patch.end))) {
+        if (existing && "index" in existing && existing.provenance === "manual" &&
+            existing.status === "active" && existing.start === patch.start && existing.end === patch.end &&
+            existing.type === patch.type) actions.set(existing.index, patch.action);
+        else skipped++;
+        continue;
+      }
+      patches.push(patch);
+      last = patch.end;
+    }
+    if (patches.length) this.commitPatches(patches, "engine");
+    if (actions.size) {
+      this.archive.appendBatch(() => {
+        for (const [index,to] of actions)
+          this.archive.append("annotate", {index, from: views[index]!.action, to}, undefined, "engine");
+      });
+      this.pushUndo();
+      for (const [index,to] of actions) this.state.actions.set(index, to);
+      this.syncAllocations();
+    }
+    return { restored: patches.length + actions.size, skipped };
   }
 
   private labelForType(type: string): string | null {

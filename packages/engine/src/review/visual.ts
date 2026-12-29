@@ -25,9 +25,12 @@ import {CodeLedger} from '../ledger/ledger.ts';
 import {verifyDelivery} from '../verify/verify.ts';
 import {saveReviewApproval,verifyReviewApproval} from './approval.ts';
 import {VisualHistory} from './visual-history.ts';
+import {openStudioDraft} from './draft.ts';
+import {VisualDraft,validManualBox} from './visual-draft.ts';
 import {VISUAL_PANEL_HTML} from './visual-panel.ts';
 
 const hash=(bytes:Uint8Array)=>createHash('sha256').update(bytes).digest('hex');
+type VisualDecision={op:string;page:number;revision:number;id?:number;box?:ImageMaskBox;ids?:number[];category?:string};
 type Kind='ocr'|'face'|'seal'|'signature'|'barcode'|'manual';
 export interface VisualBox extends ImageMaskBox {id:number;kind:Kind;category?:string;decision:'mask'|'keep';}
 export interface VisualReviewDraft {schemaVersion:'visual-review-draft-v1';inputSha256:string;format:'image'|'pdf';pages:{page:number;sourcePageSha256:string;width:number;height:number;revision:number;boxes:VisualBox[]}[];}
@@ -307,7 +310,19 @@ export class VisualReviewSession {
   session.#raster=(async()=>{let next=1;try{for(;next<pages.length;next+=1){if(session.#phase==='closed')break;await raster(next);}}catch(error){for(const pending of settle)pending.reject(error);}finally{for(const pending of settle.slice(next))pending.reject(new Error('visual_session_closed'));await source.destroy();}})();
   return session;
  }
- snapshot(){return{schemaVersion:'visual-review-state-v1',format:this.format,inputSha256:this.inputSha256,phase:this.#phase,verifiedPages:this.#verifiedPages,perceptionReady:this.#perception!==null,productionQualification:false,pages:this.#pages.map((page,index)=>({index,width:page.width,height:page.height,pdfWidth:page.pdfWidth,pdfHeight:page.pdfHeight,revision:page.revision,confirmed:page.confirmed===page.revision,canUndo:this.#history.get(page)?.canUndo??false,canRedo:this.#history.get(page)?.canRedo??false,previewed:page.previewed===page.revision,boxes:page.boxes.map(box=>({...box})),assessment:page.assessment,dispositions:page.dispositions.map(item=>({...item}))}))};}
+ #manualDraft?:VisualDraft;
+ attachManualDraft(store:NonNullable<ReturnType<typeof openStudioDraft>>){
+  this.#manualDraft=new VisualDraft(store,this.inputSha256,this.#pages.length);
+  this.#pages.forEach((page,index)=>{if(page.assessment)this.#resumePage(index,page);});
+ }
+ #resumePage(index:number,page:Page){
+  const boxes=this.#manualDraft?.restore(index,page);
+  if(!boxes?.length)return;
+  page.originalViewed=false;
+  // Keep normal validation, undo and audit, without republishing a partial draft.
+  for(const box of boxes)this.#applyDecision({op:'add',page:index,revision:page.revision,box});
+ }
+ snapshot(){return{schemaVersion:'visual-review-state-v1',...(this.#manualDraft?{manualDraft:this.#manualDraft.status()}:{}),format:this.format,inputSha256:this.inputSha256,phase:this.#phase,verifiedPages:this.#verifiedPages,perceptionReady:this.#perception!==null,productionQualification:false,pages:this.#pages.map((page,index)=>({index,width:page.width,height:page.height,pdfWidth:page.pdfWidth,pdfHeight:page.pdfHeight,revision:page.revision,confirmed:page.confirmed===page.revision,canUndo:this.#history.get(page)?.canUndo??false,canRedo:this.#history.get(page)?.canRedo??false,previewed:page.previewed===page.revision,boxes:page.boxes.map(box=>({...box})),assessment:page.assessment,dispositions:page.dispositions.map(item=>({...item}))}))};}
  /** Ticket 35: the transcript source — the FIRST scan's OCR text per page with
   * the ticket-34 verdict. Rescan passes never overwrite #analyses, so this is
   * the initial recognition the ticket names. Fails closed without perception. */
@@ -370,7 +385,7 @@ export class VisualReviewSession {
       if(this.#perception===null)this.#perception=perception;
       page.assessment=assessPage({width:page.width,height:page.height,inkRatio:page.inkRatio,ocrLineCount:analysis.ocr.lines.length,lineBoxes:analysis.ocr.lines.map(line=>rectangle(line.box,page.width,page.height)),autoBoxes:analysis.observations.map(item=>item.box)});
       page.boxes=analysis.observations.map(item=>({...item.box,id:this.#nextId++,kind:item.kind,...(item.category?{category:item.category}:{}),decision:'mask'}));
-      this.#history.delete(page);page.revision++;page.confirmed=null;page.previewed=null;page.dispositions=[];}
+      this.#history.delete(page);page.revision++;page.confirmed=null;page.previewed=null;page.dispositions=[];this.#resumePage(index,page);}
       if(!opened&&published>0){opened=true;openGate();}};
      // Pixel-identical pages within this initial pass share perception
      // only. Each has independent boxes, revisions and confirmation.
@@ -426,7 +441,7 @@ export class VisualReviewSession {
       let added=false;
       for(const hit of hits){
        const box=rectangle(hit,page.width,page.height);
-       if(page.boxes.some(item=>item.decision==='mask'&&contains(item,box,0)))continue;
+       if(page.boxes.some(item=>item.kind!=='manual'&&item.decision==='mask'&&contains(item,box,0)))continue;
        page.boxes.push({...box,id:this.#nextId++,kind:'ocr',category:'custom',decision:'mask'});
        added=true;
       }
@@ -467,7 +482,11 @@ export class VisualReviewSession {
   assertCurrent();page.previewed=revision;
   return {image:Uint8Array.from(result.image),report:{...result.report}};
  }
- decision(body:{op:string;page:number;revision:number;id?:number;box?:ImageMaskBox;ids?:number[];category?:string}):void{
+ decision(body:VisualDecision):void{
+  this.#applyDecision(body);
+  if(body.op!=='confirm')this.#manualDraft?.save(body.page,this.#page(body.page));
+ }
+ #applyDecision(body:VisualDecision):void{
   const page=this.#page(body.page);
   // 票41: while later pages are still being recognized, the pages already
   // published are actionable (the reviewer reads page 1 meanwhile); a page
@@ -483,7 +502,7 @@ export class VisualReviewSession {
   else if(body.op==='redo')history.redo();
   else if(body.op==='add'){
    const box=body.box;
-   if(!box||box.shape!=='rect'||![box.x,box.y,box.width,box.height].every(Number.isFinite)||box.x<0||box.y<0||box.width<=0||box.height<=0||box.x+box.width>page.width||box.y+box.height>page.height)throw new Error('visual_box_invalid');
+   if(!box||!validManualBox(box,page.width,page.height))throw new Error('visual_box_invalid');
    const manual:VisualBox={x:box.x,y:box.y,width:box.width,height:box.height,shape:'rect',id:this.#nextId++,kind:'manual',decision:'mask'};
    const count=page.dispositions.length;
    history.change(()=>{
@@ -599,7 +618,9 @@ export async function startVisualReviewServer(options:{session:VisualReviewSessi
  const studio=options.studioOrigin,studioToken=process.env.LCA_STUDIO_TOKEN;
  if(studio!==undefined&&(!/^http:\/\/127\.0\.0\.1:\d+$/.test(studio)||!studioToken))throw new Error('studio_origin');
  if(extname(options.outPath).toLowerCase()!==(options.session.format==='pdf'?'.pdf':'.png'))throw new Error('visual_output_extension_required');
+ const draft=studio&&process.send?openStudioDraft(options.vaultRoot,options.matterId,process.env.LCA_STUDIO_EDITION,'visual'):undefined;
  const lock=acquireMatterLock(options.vaultRoot,options.matterId),token=randomBytes(32).toString('hex'),base=`/${token}`,session=options.session;
+ try{if(draft)session.attachManualDraft(draft);}catch(error){releaseMatterLock(lock);throw error;}
  let origin='',cancelled=false;const pending=new Set<Promise<void>>();let finish!:()=>void,fail!:(error:unknown)=>void;const closed=new Promise<void>((resolve,reject)=>{finish=resolve;fail=reject;});
  const json=(res:ServerResponse,status:number,value:unknown)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(value));};
  async function handle(req:IncomingMessage,res:ServerResponse){

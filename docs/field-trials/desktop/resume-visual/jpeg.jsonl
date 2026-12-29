@@ -1,0 +1,2 @@
+{"first": {"manual": 1, "confirmed": true, "applied": false, "automatic": 2, "autoKept": 1, "manualOnly": true}, "reopened": {"manual": 0, "confirmed": false, "applied": false, "automatic": 2, "autoKept": 0, "manualOnly": true}, "originalIntact": true, "external": 0}
+{"warning": "上次补框无法核验，未恢复。请逐页检查漏遮并重新补框。"}

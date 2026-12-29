@@ -299,6 +299,22 @@ try {
     console.log("native verification OK");
   }
   await visual();
+  // Exercise a real paused edition through the already-planned cold restart.
+  const noteName = "合成补标.md", term = "橙色备忘录";
+  const original = Buffer.from(("另附《" + term + "》。").repeat(3) + body);
+  const note = page.locator(".row").filter({hasText:noteName});
+  await page.locator("#picker").setInputFiles({name:noteName,mimeType:"text/markdown",buffer:original});
+  await f.locator("#q").fill(term);
+  await f.locator('[data-act="markSearch"]').click();
+  await f.locator('[data-pact="fullMask"]').click();
+  const bulk = f.locator('[data-act="patchAll"]');
+  assert.match(await bulk.innerText(), /3 处/);
+  assert.ok(await f.locator(".patch").evaluate((el:HTMLElement)=>el.scrollWidth<=el.clientWidth));
+  await bulk.click();
+  await f.getByText("已在本机暂存 3 处补遮", {exact:false}).first().waitFor();
+  await page.locator("#back").click();
+  await note.getByText("暂停",{exact:true}).click();
+  await page.locator(".paused").first().waitFor();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator("#notice").waitFor({ state: "hidden" });
   await snap("mobile");
@@ -310,6 +326,15 @@ try {
   await open();
   await row.getByText("下载副本").waitFor();
   assert.ok((await download(row, "下载副本")).toString() === output);
+  await page.setViewportSize({width:1180,height:748});
+  await note.getByText("恢复补遮并核对").click();
+  await f.getByText("已恢复 3 处补遮",{exact:false}).first().waitFor();
+  assert.ok(!await f.locator('[data-act="sign"]').isEnabled());
+  await review(note);
+  const received = (await download(note, "下载副本")).toString();
+  assert.ok(!received.includes(term) && !received.includes(phone) && received.includes(facts));
+  assert.ok((await download(note,"取回原件")).equals(original));
+  console.log("bulk patch, pause, restart, review and reread OK");
   const dir = join(root, "vault", "review", "studio");
   const id = readdirSync(dir).find(
     (id) => JSON.parse(readFileSync(join(dir, id, "item.json"), "utf8")).ext === ".txt",

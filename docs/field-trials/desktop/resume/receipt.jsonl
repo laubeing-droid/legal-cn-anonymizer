@@ -1,0 +1,2 @@
+{"stage": "signed", "steps": 4, "ms": 6927}
+{"bulk": 3, "undo": 0, "redo": 3, "restored": 3, "inheritedConfirmations": 0, "external": [], "firstMs": 9702, "resumeMs": 4610, "originalUnchanged": true, "redownloadIdentical": true, "factsIntact": true, "draftRemoved": true, "sha256": "955ba988a6eb447ffa8e144468b3e32ac83e53e458e5df0b2649ff7359c54852"}

@@ -342,11 +342,11 @@ function render(){
     btn("取回原件",()=>save(j,"original"));
    }
    if(["queued","processing","review"].includes(j.state))btn("暂停",async()=>{
-    if(j.state==="review"&&!confirm("暂停后需重新识别、核对。继续吗？"))return;
+    if(j.state==="review"&&!confirm("暂停后会尝试恢复已暂存的补遮，需重新识别和核对。继续吗？"))return;
     await api("pause/"+j.id);await refresh();
    },"link");
    else if(j.state!=="checking"){
-    if(!j.retired&&["failed","paused"].includes(j.state))btn("重新识别",async()=>{await api("retry/"+j.id);follow=j.id;await refresh()});
+    if(!j.retired&&["failed","paused"].includes(j.state))btn(j.hasDraft?"恢复补遮并核对":"重新识别",async()=>{await api("retry/"+j.id);follow=j.id;await refresh()});
     btn("更多",()=>manage(j),"link");
    }
   }

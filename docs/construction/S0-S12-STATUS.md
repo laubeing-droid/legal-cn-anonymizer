@@ -1,5 +1,7 @@
 # S0–S12 construction status
 
+[工作台补遮恢复](../field-trials/desktop/resume/README.md) · [扫描件逐页恢复](../field-trials/desktop/resume-visual/README.md) · [隔离宿主编辑器实收](../field-trials/host/editor.json)
+
 [3205eaf4 Windows x64 交付与 12 票实测](../field-trials/desktop/follow-on/README.md) · [Windows 产品验收](https://github.com/laubeing-droid/legal-cn-anonymizer/actions/runs/52582391115)通过。私有草稿云端回归 725/725，未跳过。两端托管回归各缺草稿两项。冻结十篇的修后同集覆盖 75/75，多遮 0 字。已在本地 WebRTC 端点解码合成画面与声音，未接入日用桌面。仍供人工复核试用，原票保留。
 
 [35c59d80 Windows 托管验收](https://github.com/laubeing-droid/legal-cn-anonymizer/actions/runs/52580410623)通过。云端带私有草稿回归 724/724，托管仍各缺两项。独立十篇[首轮](../field-trials/desktop/follow-on/blind/first.jsonl)漏了一个未带标签的分组手机号，多遮 5 字。后续版本修正分组号码和文书中的姓名、机构边界。已对照 [Office 嵌图与跨格机构](../field-trials/desktop/office-next/README.md) 和 [Juscite 剪贴板附件](../field-trials/host/README.md)，合并重叠的模型复扫，加入项目签署记录换机。仅构建 Windows x64。

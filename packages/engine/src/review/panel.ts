@@ -1,3 +1,4 @@
+import { patchRanges } from "./patch-ranges.ts";
 import { familyStyle, familyScript, coordinateScript } from "./family.ts";
 // Review panel page (ticket 36): the standalone local review UI, landed from
 // the audited 脱敏复核台 prototype (Juscite v3 tokens, entity-granular
@@ -271,14 +272,14 @@ select.input{padding-right:var(--sp-inline)}
 .keys{display:flex;align-items:center;gap:var(--sp-inline);flex-wrap:wrap}
 
 /* ── 划词补标与对话框 ── */
-.patch{position:fixed;z-index:20;display:flex;flex-direction:column;gap:var(--sp-unit);width:360px;padding:var(--sp-unit);border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card);box-shadow:var(--shadow-md);animation:float var(--motion-float) ease}
+.patch{max-height:calc(100vh - 16px);overflow:auto;position:fixed;z-index:20;display:flex;flex-direction:column;gap:var(--sp-unit);width:min(424px,calc(100vw - 16px));padding:12px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--card);box-shadow:var(--shadow-md);animation:float var(--motion-float) ease}
 .patch-head{display:flex;align-items:center;justify-content:space-between;padding:var(--sp-unit) var(--sp-inline);color:var(--text-muted);font-size:var(--fs-sm)}
 .patch .chips{display:flex;flex-wrap:wrap;gap:var(--sp-unit)}
 .patch .chips button{height:24px;padding:0 var(--sp-inline);border:1px solid var(--border);border-radius:var(--radius-md);background:var(--card);font-size:var(--fs-sm);transition:border-color var(--motion-control) var(--ease-control),background-color var(--motion-control) var(--ease-control)}
 .patch .chips button:hover,.patch .chips button[aria-pressed="true"]{border-color:var(--border-hover);background:var(--hover)}
-.patch-foot{display:flex;align-items:center;gap:var(--sp-inline)}
+.patch-foot{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-inline)}
 .patch .seg{flex-wrap:nowrap;background:var(--surface)}
-.patch select.input{height:24px}
+.patch select.input{height:32px;max-width:130px}.patch .chips button{height:30px}.patch small{line-height:1.5;color:var(--muted-foreground)}
 @keyframes float{from{opacity:0;transform:scale(.95)}to{opacity:1;transform:scale(1)}}
 .scrim{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;padding:var(--sp-section-wide);background:var(--scrim)}
 .dialog{width:min(32rem,100%);padding:var(--sp-panel);border:1px solid var(--border);border-radius:var(--radius-2xl);background:var(--card);box-shadow:var(--shadow-md);animation:float var(--motion-float) ease}
@@ -652,6 +653,7 @@ function itemsHtml() {
   const pct = c.total ? Math.round((c.total - c.pending) / c.total * 100) : 100;
   let html = \`<div class="progress"><span class="progress-text">待确认 \${c.pending} 项 · 共 \${c.total} 项 · \${c.occ} 处</span><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="\${pct}" aria-label="复核进度"><i style="transform:scaleX(\${(pct / 100).toFixed(2)})"></i></div></div>
   <div class="search">\${icon("search")}<input class="input" id="q" type="search" aria-label="搜索脱敏项" placeholder="搜索原文、类型或代号" value="\${esc(ui.query)}" autocomplete="off"></div>\`;
+  if (data.draftNote) html += '<p role="status" style="padding:0 12px;margin:0 0 6px">'+esc(data.draftNote)+'</p>';
   html += reviewCardHtml();
   html += typeDefaultHtml();
   return html+'<div id="matches">'+matchesHtml()+'</div>';
@@ -919,6 +921,7 @@ async function op(body) {
     const next = await post("/api/decision", {...body, compact:true});
     ui.columnMsg="";
     if(next.confirmationEvents){
+      data.draftNote = next.draftNote;
       if(next.annotations.length){
         for(const span of data.spans)span.confirmed=span.status!=="active";
         for(const span of next.annotations)data.spans[span.index]=span;
@@ -1367,8 +1370,13 @@ function readSelection() {
   const rect = range.getBoundingClientRect();
   return { start, end, text: data.text.slice(start, end), rect: { left: rect.left, top: rect.top, bottom: rect.bottom, width: rect.width } };
 }
+const literalRanges = ${patchRanges.toString()};
 function patchHtml() {
   const p = ui.patch;
+  if (p.count === undefined) {
+    const ranges = /[\\r\\n\\t]/.test(p.text) || !p.text.trim() ? [] : literalRanges(data.text,p.text,data.spans,data.headings);
+    p.count = ranges.some(r=>r.start===p.start) ? ranges.length : 0;
+  }
   const chips = data.types.filter((t) => PATCH_CHIPS.includes(t.key));
   const more = data.types.filter((t) => !PATCH_CHIPS.includes(t.key));
   const known = chips.some((t) => t.key === p.type) || more.some((t) => t.key === p.type);
@@ -1379,10 +1387,11 @@ function patchHtml() {
     <div class="chips" role="group" aria-label="类型">\${chips.map((t) => \`<button type="button" aria-pressed="\${p.type === t.key}" data-ptype="\${esc(t.key)}">\${esc(t.label)}</button>\`).join("")}</div>
     <div class="patch-foot">
       <label class="visually-hidden" for="patchMore">更多类型</label>
-      <select class="input" id="patchMore">\${more.map((t) => \`<option value="\${esc(t.key)}"\${p.type === t.key ? " selected" : ""}>\${esc(labelOf(t.key))}</option>\`).join("")}</select>
+      <select class="input" id="patchMore"><option disabled value=""\${chips.some(t=>t.key===p.type)?" selected":""}>更多类型</option>\${more.map((t) => \`<option value="\${esc(t.key)}"\${p.type === t.key ? " selected" : ""}>\${esc(labelOf(t.key))}</option>\`).join("")}</select>
       <div class="seg" role="group" aria-label="处置">\${[["code", "代号"], ["fullMask", "掩码"], ["erase", "擦除"]].map(([v, label]) => \`<button type="button" aria-pressed="\${p.action === v}" data-pact="\${v}">\${label}</button>\`).join("")}</div>
       <button type="button" class="btn btn-primary" data-act="patchAdd">\${icon("pencil")}标为敏感</button>
     </div>
+    \${p.count>1 ? \`<button type="button" class="btn btn-outline" data-act="patchAll">同时补标本份 \${p.count} 处</button><small>只处理写法相同的未标文字。请核对同名和角色，可一次撤销。</small>\` : ""}
   </div>\`;
 }
 function placePatch() {
@@ -1392,20 +1401,20 @@ function placePatch() {
   const left = Math.min(Math.max(p.rect.left + p.rect.width / 2 - half, 8), Math.max(window.innerWidth - el.offsetWidth - 8, 8));
   const above = p.rect.top - el.offsetHeight - 8;
   el.style.left = left + "px";
-  el.style.top = (above < 8 ? p.rect.bottom + 8 : above) + "px";
+  el.style.top = Math.max(8,Math.min(above < 8 ? p.rect.bottom + 8 : above, window.innerHeight - el.offsetHeight - 8)) + "px";
 }
 function closePatch() {
   ui.patch = null;
   document.getElementById("layer").innerHTML = "";
   document.querySelectorAll(".tx-sel").forEach((e) => e.classList.remove("tx-sel"));
 }
-async function addPatch() {
+async function addPatch(all = false) {
   const p = ui.patch;
   if (!p) return;
   if (data.text.slice(p.start, p.end) !== p.text) { closePatch(); return; }
-  if (await op({ op: "patch_add", start: p.start, end: p.end, type: p.type, action: p.action })) {
+  if (await op({ op: all ? "patch_all" : "patch_add", count:p.count, start: p.start, end: p.end, type: p.type, action: p.action })) {
     closePatch();
-    const added = data.spans.length ? data.spans[data.spans.length - 1] : null;
+    const added = data.spans.findLast(s=>s.start===p.start && s.end===p.end);
     const e = added ? entityOfSpan(added.index) : null;
     if (e) select(e.gi, e.indices.indexOf(added.index)); else render();
   }
@@ -1531,6 +1540,7 @@ document.addEventListener("click", (ev) => {
       if(!term)return;
       for(let pos=data.text.indexOf(term);pos!==-1;pos=data.text.indexOf(term,pos+1)){
         const end=pos+term.length;
+        if(data.headings?.some(h=>h.start<end&&h.end>pos))continue;
         if(data.spans.some(s=>s.status!=="dropped"&&s.start<end&&s.end>pos))continue;
         focusRange(pos,end);
         const rect=document.getElementById("q").getBoundingClientRect();
@@ -1571,6 +1581,7 @@ document.addEventListener("click", (ev) => {
       if (t && a) { ui.typeSel = t.value; ui.typeAction = a.value; applyTypeDefault(); }
       return;
     }
+    case "patchAll": addPatch(true); return;
     case "patchAdd": addPatch(); return;
     default: return;
   }

@@ -19,6 +19,7 @@ export type State =
   "checking" | "paused" | "queued" | "processing" | "review" | "done" | "failed" | "invalid";
 export interface Job extends Edition {
   state: State;
+  hasDraft?: boolean;
   retired?: boolean;
   hidden?: boolean;
   archivedId?: string;
@@ -137,6 +138,7 @@ export function editionStore(root: string) {
         };
         if (existsSync(result(job))) job.state = "checking";
         else if (job.archivedId || statSync(source(job)).size !== job.size) job.state = "invalid";
+        if (job.state === "paused") job.hasDraft = existsSync(checked(id,"draft.json"));
         jobs.set(id, job);
       } catch {
         /* Interrupted import or unknown index. Never read unindexed payloads. */
@@ -168,6 +170,7 @@ export function editionStore(root: string) {
       source(job),
       result(job),
       checked(id, "rules.json"),
+      checked(id, "draft.json"),
       checked(id, "proposals.json"),
       checked(id, "archive.json"),
       checked(id, "table.json"),

@@ -1,0 +1,33 @@
+{
+  "host": "e02b580828ccc4905f5ae89376ff9e1311b0d3dc",
+  "lcaBase": "4f3cda09",
+  "platform": "linux",
+  "secretStorageUnavailable": "settings_plaintext_at_rest_refused",
+  "withoutRuntimeProfile": {
+    "error": "model_selection_unavailable",
+    "received": 0
+  },
+  "withProfileBeforeToolFiltering": {
+    "events": [
+      [
+        "composer",
+        1,
+        0,
+        3
+      ],
+      [
+        "ocr",
+        5875,
+        3,
+        19756,
+        844312
+      ],
+      [
+        "juscite-pi",
+        "pi",
+        "outbound_review_new_text"
+      ]
+    ],
+    "received": 0
+  }
+}

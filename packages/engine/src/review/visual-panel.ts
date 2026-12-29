@@ -48,7 +48,7 @@ canvas{touch-action:auto;cursor:crosshair}canvas.draw{touch-action:none}
 #hint{padding:9px 12px;border-top:1px solid var(--line)}
 .keep{color:#116759}.mask{color:#a5440c}
 footer{border-top:1px solid var(--line);border-bottom:none;flex-wrap:nowrap}
-#status{flex:1;font-size:14px;overflow-wrap:anywhere;max-height:80px;overflow:auto}
+.feedback{flex:1;font-size:14px;overflow-wrap:anywhere;max-height:80px;overflow:auto}
 #status.error{color:#a13321}
 #blockdetail{border-top:1px solid #c45d47;background:#fff5ed;padding:5px 16px;overflow:auto;max-height:110px}
 .blockrow{margin:6px 0;font-size:14px}
@@ -67,7 +67,7 @@ footer{border-top:1px solid var(--line);border-bottom:none;flex-wrap:nowrap}
  aside .title{min-height:32px;padding:4px 10px}
  #hint{display:none}.box{padding:4px 10px}
  h1{font-size:17px}#progress{font-size:12px}
- #status{max-height:64px}
+ .feedback{max-height:64px}
 }
 ${familyStyle}
 :root{--line:var(--edge);--accent:var(--ink);font:14px/1.625 var(--face);color:var(--ink);background:var(--soft)}
@@ -76,7 +76,7 @@ button.primary,button.primary:hover:enabled{background:var(--ink);color:var(--pa
 button:hover:enabled,.title button[aria-pressed=true],.box.selected{background:var(--fill);color:var(--ink)}
 .viewport{background:var(--fill)}.box{color:var(--ink);border-color:var(--line)}
 small,#page,#progress,#count{color:var(--weak)}#count{background:var(--soft)}
-.keep{color:var(--good)}.mask,#blacken{color:var(--warn)}#status.error{color:var(--bad)}
+.keep{color:var(--good)}.mask,#blacken{color:var(--warn)}#status.error,#draft.error{color:var(--bad)}
 #blockdetail{color:#58291e}#pageState{color:#6c4300}
 header h1{font-size:18px}
 @media(max-width:780px){body{min-height:740px}header,nav{gap:5px}.group{flex-wrap:wrap}}
@@ -108,7 +108,7 @@ header h1{font-size:18px}
  <small id="hint"><span class="mask">橙框遮盖</span> · <span class="keep">绿框保留</span><br>同一区域有重叠时，以实际结果为准。</small></aside>
 </main>
 <div id="blockdetail" role="region" aria-label="复查疑点" hidden></div>
-<footer><p id="status" role="status">正在获取预览…</p><button id="retry" hidden>重新载入</button><button id="confirm" class="primary" title="确认本页（Ctrl + Enter）" disabled>确认本页</button></footer>
+<footer><div class="feedback"><p id="draft" role="status" hidden></p><p id="status" role="status">正在获取预览…</p></div><button id="retry" hidden>重新载入</button><button id="confirm" class="primary" title="确认本页（Ctrl + Enter）" disabled>确认本页</button></footer>
 <dialog id="question" aria-labelledby="askText">
  <p id="askText"></p>
  <div class="group"><button id="dismiss" autofocus>返回</button><button class="primary" id="accept">确认</button></div>
@@ -158,6 +158,20 @@ async function api(path,body,asImage=false){
 }
 function controls(){
  if(!state)return;
+ const draft=state.manualDraft;
+ if(draft){
+  const messages=[];
+  if(draft.writeFailed)messages.push('补框未保存。请勿退出，检查本机存储后再次编辑，或在本次完成核对。');
+  if(draft.invalid)messages.push('上次补框无法核验，未恢复。请逐页检查漏遮并重新补框。');
+  if(draft.skipped.length)messages.push('第 '+draft.skipped.join('、')+' 页画面有变，未恢复这些页的补框。请重新检查漏遮。');
+  if(draft.restored)messages.push('已恢复 '+draft.restored+' 处补框。上次的保留和确认未沿用，请重新核对。');
+  if(draft.saved&&!draft.writeFailed)messages.push('补框变更已保存到本机。');
+  if(!messages.length)messages.push('手工补框会保存在本机，重新打开后需逐页确认。');
+  const note=$('draft'),text=messages.join(' ');
+  note.hidden=state.phase==='applied';
+  note.className=draft.writeFailed||draft.invalid||draft.skipped.length?'error':'';
+  if(note.textContent!==text)note.textContent=text;
+ }
  const p=current(),n=state.pages.length,confirmed=state.pages.filter(p=>p.confirmed).length,ready=state.pages.filter(p=>p.assessment).length;
  $('progress').textContent='已确认 '+confirmed+' / '+n+' 页'+(state.phase==='detecting'?' · 已识别 '+ready+' 页':'');
  if(document.activeElement!==$('jump'))$('jump').value=page+1;

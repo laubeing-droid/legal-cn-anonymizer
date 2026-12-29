@@ -2,7 +2,7 @@
 // paths. Each review runs in its own CLI process and owns its matter lock.
 import { fork, type ChildProcess } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { defaultVaultRoot } from "../dist/vault.ts";
@@ -58,6 +58,11 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
     try {
       const files = verified(job);
       job.outputHash = sha(files.output);
+      if (job.state !== "checking" || job.hasDraft) {
+        try { rmSync(checked(job.id, "draft.json"), { force:true }); }
+        catch { /* cleanup can be retried by local purge, signed result is valid */ }
+      }
+      delete job.hasDraft;
       job.state = "done";
     } catch {
       job.state = "invalid";
@@ -171,6 +176,10 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
           job.state = "failed";
           job.error = code === 5 ? "model" : code === 4 ? "busy" : "format";
         }
+      }
+      if (job.state === "paused" || job.state === "failed") {
+        try { job.hasDraft = existsSync(checked(job.id, "draft.json")); }
+        catch { job.hasDraft = false; }
       }
       runQueue();
     });
@@ -388,6 +397,7 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
     if (action === "pause" && ["queued", "review", "processing"].includes(job.state)) {
       authorized.delete(id);
       job.state = "paused";
+      job.hasDraft = existsSync(checked(job.id,"draft.json"));
       delete job.panel;
       running.get(id)?.kill();
       runQueue();
