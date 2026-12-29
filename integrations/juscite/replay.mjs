@@ -320,8 +320,12 @@ try {
   noLeak(post);
 
   const caseId="case_local_77";
+  const { DshPluginHost }=await runtime("host/dsh/host");
+  const dsh=new DshPluginHost({dataDir:temp,store:{},bus:{},gate:{},userInputGate:{},resolveOutbound});
+  const { resolveKnowledge }=dsh.buildRowPluginContext("juscite.bridge.juscite-knowledge",["connection"],[],{}).face.connection;
+  assert.throws(()=>resolveKnowledge({provider:"voicerss"}),/knowledge_copy_required/);
   const rerank=reviewedRetrieval({config:{rerank:{apiBase:baseUrl+"/rerank",apiKey:settings.apiKey,model}},
-    assertOutbound:()=>{},resolveOutbound,request:async (pathname,body)=>{
+    assertOutbound:()=>{},resolveOutbound:resolveKnowledge,request:async (pathname,body)=>{
       if(pathname.endsWith("cases/access/preview"))return {principalId:"synthetic"};
       if(pathname.endsWith("cases/access/check"))return {allowed:true,caseId};
       if(pathname.endsWith("workspace/privacy/preflight"))return {ready:false,review:"unreviewed",texts:body.texts};
@@ -349,6 +353,7 @@ try {
   assert.deepEqual((await rank({ticket:revised.preview.ticket,confirm:true})).reasons,["preview_expired"]);
   assert.equal(post.length,count);
   report.stopped.push("edited-rerank");
+  await dsh.disposeAllAsync();
 
   // Use the real external branch but route its authorised fetch into this
   // process. The reserved .invalid address is never resolved or contacted.
@@ -446,6 +451,7 @@ try {
   assert.throws(()=>bound.resolveOutbound(route),/outbound_binding/);
   report.stopped.push("unmounted-route");
   for(const s of active.values())s.revoke();
+  if (process.env.LCA_SPEECH_RESULT) report.speech=JSON.parse(await readFile(process.env.LCA_SPEECH_RESULT,"utf8"));
   if(process.env.LCA_OCR_TRIAL) report.ocr=JSON.parse(await readFile(process.env.LCA_OCR_TRIAL,"utf8"));
   if (process.env.LCA_KS_TRIAL) report.ks=JSON.parse(await readFile(process.env.LCA_KS_TRIAL,"utf8"));
   report.received=post.map(({url,wire,status},i)=>({step:i+1,url,status,bytes:Buffer.byteLength(wire)}));

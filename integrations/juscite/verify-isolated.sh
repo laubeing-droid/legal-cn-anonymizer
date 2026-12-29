@@ -12,7 +12,9 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 paths=(
   runtime
-  plugins/dsh-engine/knowledge/ks-host.mjs
+  plugins/dsh-engine/cases/{interviews.js,lib/shared.js}
+  plugins/dsh-engine/cases/lib/interviews/{supplement-kv,supplement-service,tts,utils}.js
+  plugins/dsh-engine/knowledge/{index.js,ks-host.mjs}
   plugins/dsh-engine/knowledge/ks/outbound-gate.mjs
   plugins/dsh-engine/docs/upstream/ooxml-redline/vendor/docxodus-14.3.0.tgz
   plugins/dsh-engine/knowledge/{materials-owner.mjs,retrieval-plan.mjs}
@@ -35,6 +37,10 @@ fi
 # Read the frozen tree. Never copy a working directory, local config, or uncommitted files.
 git -C "$source_dir" archive "$expected" -- "${paths[@]}" | tar xf - -C "$work"
 cd "$work"
+cp plugins/dsh-engine/knowledge/ks/outbound-gate.mjs "$work/control-gate.mjs"
+if [[ "${LCA_SPEECH_TRIAL:-}" == 1 ]]; then
+  cp -R plugins/dsh-engine/cases "$work/voice-control"
+fi
 git apply --check "$here/outbound.patch"
 git apply "$here/outbound.patch"
 for file in plugins/dsh-engine/{knowledge/retrieval-plan.mjs,workspace/materials-lib/{ocr-runner,mj-vision}.js,workspace/video/adapters.js}; do
@@ -65,6 +71,10 @@ npm run build >&2
 if [[ -n "${JUSCITE_OFFICE_PYTHON:-}" ]]; then
   node "$here/ocr-trial.mjs" "$work" > "$work/ocr-trial.json"
   export LCA_OCR_TRIAL="$work/ocr-trial.json"
+fi
+if [[ "${LCA_SPEECH_TRIAL:-}" == 1 ]]; then
+  node "$here/speech-trial.mjs" "$work" "$work/voice-control" > "$work/speech-trial.json"
+  export LCA_SPEECH_RESULT="$work/speech-trial.json"
 fi
 node "$here/ks-trial.mjs" "$work" > "$work/ks-trial.json"
 LCA_KS_TRIAL="$work/ks-trial.json" node "$here/replay.mjs" "$work"

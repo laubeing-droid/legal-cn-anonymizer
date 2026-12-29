@@ -1,7 +1,8 @@
 diff --git a/runtime/src/cli/serve-entry.ts b/runtime/src/cli/serve-entry.ts
+index dd762e0..5b4e037 100644
 --- a/runtime/src/cli/serve-entry.ts
 +++ b/runtime/src/cli/serve-entry.ts
-@@ -72,5 +72,7 @@
+@@ -72,5 +72,7 @@ function initMcpProvider(dataDir: string, toolCatalog: ToolCatalogMonitor) {
 
 -function initDelegate(deps: {
 +export function initDelegate(deps: {
@@ -10,16 +11,24 @@ diff --git a/runtime/src/cli/serve-entry.ts b/runtime/src/cli/serve-entry.ts
 +  resolveOutbound?: import('../delegate/pi/outbound.js').ResolveOutbound;
 +  resolveTool?: import('../delegate/pi/outbound.js').ResolveTool;
    piSettings?: PiModelSettings; decisionProfile?: ReturnType<typeof resolveDecisionProfile>;
-@@ -91,3 +93,3 @@
+@@ -91,3 +93,3 @@ function initDelegate(deps: {
    const unconfiguredReason = deps.piSettings ? undefined : 'model_not_configured: configure an endpoint, credential and model in the app settings';
 -  const piBundle = deps.piSettings ? createPiModels(deps.piSettings, deps.modelCatalog, deps.credentials) : undefined;
 +  const piBundle = deps.piSettings ? createPiModels(deps.piSettings, deps.modelCatalog, deps.credentials, deps.resolveOutbound) : undefined;
    const mcpFace = new McpFaceMonitor({
-@@ -109,2 +111,3 @@
+@@ -109,2 +111,3 @@ function initDelegate(deps: {
    const piDelegate = new PiDelegate(piBundle, {
 +    resolveOutbound: deps.resolveOutbound, resolveTool: deps.resolveTool,
      ...(unconfiguredReason ? { unconfiguredReason } : {}),
-@@ -269,3 +272,6 @@
+@@ -215,2 +218,3 @@ function buildDshPluginApiFace(dshHost: DshPluginHost) {
+ function buildDshHostAndServer(deps: {
++  resolveOutbound?: import('../delegate/pi/outbound.js').ResolveOutbound;
+   config: ServerConfig; dataDir: string; store: Store; bus: EventBus; turns: TurnManager;
+@@ -233,2 +237,3 @@ function buildDshHostAndServer(deps: {
+   const dshHost = new DshPluginHost({
++    resolveOutbound: deps.resolveOutbound,
+     assertOutbound: (d) => assertPluginOutbound(d), assertIdentity: assertLiveIdentity,
+@@ -269,3 +274,6 @@ function buildDshHostAndServer(deps: {
 
 -function main(): void {
 +export function startReviewedRuntime(delivery?: {
@@ -27,11 +36,15 @@ diff --git a/runtime/src/cli/serve-entry.ts b/runtime/src/cli/serve-entry.ts
 +  resolveTool: import('../delegate/pi/outbound.js').ResolveTool;
 +}): void {
    const { config, host, port, dataDir, token } = resolveBootConfig();
-@@ -291,2 +297,3 @@
+@@ -291,2 +299,3 @@ function main(): void {
    const delInit = initDelegate({
 +    resolveOutbound: delivery?.resolveOutbound, resolveTool: delivery?.resolveTool,
      config, store, bus, gate, userInputGate, officeFallback, guiTools, mcpProvider, piSettings, decisionProfile,
-@@ -325,2 +332,2 @@
+@@ -314,2 +323,3 @@ function main(): void {
+   const { dshHost, server, getUninstallFetchGate, clearUninstallFetchGate, setMountPhase } = buildDshHostAndServer({
++    resolveOutbound: delivery?.resolveOutbound,
+     config, dataDir, store, bus, turns, servedModel, modelCatalog, gate, userInputGate, guiTools, officeFallback,
+@@ -325,2 +335,2 @@ function main(): void {
 
 -main();
 +if (import.meta.main) startReviewedRuntime();
@@ -443,21 +456,172 @@ index 1be3e72..00a25b5 100644
 +    const response = await (local ? fetch : context.fetchExternal)(endpoint.href, { redirect:'error', method: 'POST', signal, headers: {
 +      'content-type': 'application/json', ...(config.apiKey ? { authorization: 'Bearer ' + config.apiKey } : {}) }, body: JSON.stringify(copy) })
      if ([400,415,422].includes(response.status)) throw new Error('unsupported image input')
+diff --git a/plugins/dsh-engine/cases/interviews.js b/plugins/dsh-engine/cases/interviews.js
+index c95d529..adfba01 100644
+--- a/plugins/dsh-engine/cases/interviews.js
++++ b/plugins/dsh-engine/cases/interviews.js
+@@ -71,3 +71,3 @@ export function mountInterviews(ctx, { db, apiRoute, json, cases, comms, defineT
+   route('/mail/inbox/reject', ['POST'], (req) => handleInboxDecision(s, req, false))
+-  const supplement = createInterviewSupplementService({ db, keychain: ctx.keychain, assertOutbound: ctx.connection?.assertOutbound, now: Date.now })
++  const supplement = createInterviewSupplementService({ db, keychain: ctx.keychain, assertOutbound: ctx.connection?.assertOutbound, reviewSpeech: ctx.connection?.reviewSpeech, now: Date.now })
+   const service = comms && mountCollaboration(comms)
+diff --git a/plugins/dsh-engine/cases/lib/interviews/supplement-service.js b/plugins/dsh-engine/cases/lib/interviews/supplement-service.js
+index 6f6dc03..aae3f7f 100644
+--- a/plugins/dsh-engine/cases/lib/interviews/supplement-service.js
++++ b/plugins/dsh-engine/cases/lib/interviews/supplement-service.js
+@@ -6,3 +6,3 @@ import {fileURLToPath} from 'node:url'
+ import {NamedApiError} from '../shared.js'
+-import {txImmediate,hasTable,isPlainObject,authorizeInterviewSession,fetchVoiceRss} from './utils.js'
++import {txImmediate,hasTable,isPlainObject,authorizeInterviewSession,reviewedSpeech,fetchVoiceRss} from './utils.js'
+ import {initSupplementSchema,createKvHandlers,keychainGetQuiet} from './supplement-kv.js'
+@@ -138,3 +138,3 @@ async function speakQuestion(s, input = {}) {
+   if (!sessionId) throw new NamedApiError('validation_error', '需要 sessionId', 400)
+-  authorizeInterviewSession(s.db, input.actor, sessionId)
++  const session = authorizeInterviewSession(s.db, input.actor, sessionId)
+   const questionRevision = input.questionRevision == null ? '' : String(input.questionRevision).trim()
+@@ -147,3 +147,6 @@ async function speakQuestion(s, input = {}) {
+   if (voice.length > 40 || (voice && !/^[A-Za-z0-9_-]+$/.test(voice))) throw new NamedApiError('validation_error', 'voice 无效', 400)
+-  const cacheKey = sessionId + ':' + questionRevision
++  const { src, cacheKey, recheck } = await reviewedSpeech(s.reviewSpeech, {
++    db: s.db, actor: input.actor, session, purpose: 'phrase', subject: questionRevision,
++    language, voice, format: 'mp3', read: () => phrase, signal: input.signal,
++  })
+   const cached = s.db.prepare('SELECT audio, voice FROM interview_tts_cache WHERE question_revision = ?').get(cacheKey)
+@@ -152,5 +155,7 @@ async function speakQuestion(s, input = {}) {
+   if (!credential) return { available: false, cached: false, questionRevision, reason: '未配置朗读服务' }
++  await recheck()
+   try { if (typeof s.assertOutbound !== 'function') throw new Error('outbound_policy_unavailable'); s.assertOutbound('api.voicerss.org') }
+   catch { throw new NamedApiError('interview_tts_outbound_denied', '朗读服务出站许可未批准', 403) }
+-  const audio = await fetchVoiceRss(INTERVIEW_TTS_ENDPOINT, { key: credential, src: phrase, hl: language, v: voice, f: 'mp3,16khz' }, { signal: input.signal, timeoutMs: s.ttsTimeoutMs, fetchImpl: s.fetchImpl })
++  const audio = await fetchVoiceRss(INTERVIEW_TTS_ENDPOINT, { key: credential, src, hl: language, v: voice, f: 'mp3,16khz' }, { signal: input.signal, timeoutMs: s.ttsTimeoutMs, fetchImpl: s.fetchImpl, minBytes: 100, strictContentType: true })
++  await recheck()
+   try { s.db.prepare('INSERT INTO interview_tts_cache (question_revision, audio, voice, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(question_revision) DO NOTHING').run(cacheKey, audio, voice, s.clock()) }
+@@ -223,6 +228,6 @@ async function debugVariables(s, input = {}) {
+
+-export function createInterviewSupplementService({ db, keychain, assertOutbound, fetchImpl, now = Date.now, ttsTimeoutMs = INTERVIEW_TTS_TIMEOUT_MS } = {}) {
++export function createInterviewSupplementService({ db, keychain, assertOutbound, reviewSpeech, fetchImpl, now = Date.now, ttsTimeoutMs = INTERVIEW_TTS_TIMEOUT_MS } = {}) {
+   if (!db || typeof db.prepare !== 'function') throw new Error('createInterviewSupplementService 需要 db')
+   initSupplementSchema(db)
+-  const s = { db, keychain, assertOutbound, fetchImpl, clock: () => Number(now()), ttsTimeoutMs, actions: new Map() }
++  const s = { db, keychain, assertOutbound, reviewSpeech, fetchImpl, clock: () => Number(now()), ttsTimeoutMs, actions: new Map() }
+   const registerAction = (actionId, fn) => {
+diff --git a/plugins/dsh-engine/cases/lib/interviews/tts.js b/plugins/dsh-engine/cases/lib/interviews/tts.js
+index 13e474e..5fdc33a 100644
+--- a/plugins/dsh-engine/cases/lib/interviews/tts.js
++++ b/plugins/dsh-engine/cases/lib/interviews/tts.js
+@@ -5,3 +5,3 @@ import {tmpdir} from 'node:os'
+ import {NamedApiError} from '../shared.js'
+-import {authorizeInterviewSession,isCrossSite,fetchVoiceRss} from './utils.js'
++import {authorizeInterviewSession,isCrossSite,reviewedSpeech,fetchVoiceRss} from './utils.js'
+
+@@ -10,8 +10,5 @@ const SPEAK_TTS_ENDPOINT = 'https://api.voicerss.org/'
+ const SPEAK_TTS_TIMEOUT_MS = 20_000
+-const SPEAK_TTS_OUTBOUND_NOTICE = '启用朗读后，题目题干文本（不含答案）会发送到第三方语音合成服务 api.voicerss.org（VoiceRSS）以生成音频。'
++const SPEAK_TTS_OUTBOUND_NOTICE = '启用朗读后，核对后的题干副本（不含答案）会发送到第三方语音合成服务 api.voicerss.org（VoiceRSS）以生成音频。'
+ const SPEAK_MIN_AUDIO_BYTES = 100
+
+-const cacheKeyOf = (sessionId, revision, questionId, lang, voice, format) =>
+-  ['speak', sessionId, revision, questionId, lang, voice || 'default', format].join(':')
+-
+ function questionStem(db, session, questionId) {
+@@ -96,4 +93,7 @@ async function speakTts(s, request, input) {
+   if (!Number.isSafeInteger(requestedRevision) || requestedRevision < 1) throw new NamedApiError('validation_error', 'revision 须为正整数', 400)
+-  const stem = questionStem(cases.db, session, questionId)
+-  const cacheKey = cacheKeyOf(sessionId, requestedRevision, questionId, language, voice, format)
++  if (requestedRevision !== session.revision) throw new NamedApiError('interview_revision_conflict', '问卷版本已变化，请刷新后重试', 409)
++  const { src, cacheKey, recheck } = await reviewedSpeech(ctx.connection?.reviewSpeech, {
++    db: cases.db, actor, session, purpose: 'stem', subject: questionId, language, voice, format,
++    read: live => questionStem(cases.db, live, questionId).text, signal: request.signal,
++  })
+   const cached = cases.db.prepare('SELECT audio, voice FROM interview_tts_cache WHERE question_revision = ?').get(cacheKey)
+@@ -103,6 +103,8 @@ async function speakTts(s, request, input) {
+   if (typeof ctx.connection?.assertOutbound !== 'function') throw new NamedApiError('interview_tts_outbound_denied', '出站闸不可用，为不静默外发拒绝合成', 503)
++  await recheck()
+   ctx.connection.assertOutbound(new URL(SPEAK_TTS_ENDPOINT).hostname)
+-  const audio = await fetchVoiceRss(SPEAK_TTS_ENDPOINT, { key: credential, src: stem.text, hl: language, v: voice, f: 'mp3,16khz' }, { signal: request.signal, timeoutMs: SPEAK_TTS_TIMEOUT_MS, minBytes: SPEAK_MIN_AUDIO_BYTES, strictContentType: true })
++  const audio = await fetchVoiceRss(SPEAK_TTS_ENDPOINT, { key: credential, src, hl: language, v: voice, f: 'mp3,16khz' }, { signal: request.signal, timeoutMs: SPEAK_TTS_TIMEOUT_MS, minBytes: SPEAK_MIN_AUDIO_BYTES, strictContentType: true })
+   const audioOut = format === 'ogg' ? await convertToOgg(ffmpegPath, audio, request.signal) : audio
+   const contentType = format === 'ogg' ? 'audio/ogg' : 'audio/mpeg'
++  await recheck()
+   try { cases.db.prepare('INSERT INTO interview_tts_cache (question_revision, audio, voice, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(question_revision) DO NOTHING').run(cacheKey, audioOut, voice, Date.now()) }
+diff --git a/plugins/dsh-engine/cases/lib/interviews/utils.js b/plugins/dsh-engine/cases/lib/interviews/utils.js
+index aaad09f..35a20fe 100644
+--- a/plugins/dsh-engine/cases/lib/interviews/utils.js
++++ b/plugins/dsh-engine/cases/lib/interviews/utils.js
+@@ -1 +1,2 @@
++import { createHash } from 'node:crypto'
+ import { NamedApiError, invalid, NO_STORE_HEADERS } from '../shared.js'
+@@ -119,2 +120,22 @@ export function authorizeInterviewSession(db, actor, rawSessionId) {
+
++// A cache hit must still belong to this actor, revision and exact reviewed text.
++// Never fall back to the old cache keyed by a caller-supplied question number.
++export async function reviewedSpeech(review, { db, actor, session, purpose, subject, language, voice, format, read, signal }) {
++  const scope = { sessionId: session.sessionId, caseId: session.caseId, revision: session.revision, principalId: actor.principalId, purpose, subject, language, voice }
++  const original = read(session)
++  const unavailable = () => new NamedApiError('interview_speech_review', '朗读内容尚未核对或已经变更。请刷新后核对这段文字，仍可继续填写问卷。', 409)
++  async function current() {
++    let copy
++    try { copy = await review(scope, original, signal) } catch { throw unavailable() }
++    if (signal?.aborted) throw new NamedApiError('interview_tts_cancelled', '朗读请求已取消', 499)
++    const live = authorizeInterviewSession(db, actor, scope.sessionId)
++    if (live.revision !== scope.revision || live.caseId !== scope.caseId || live.kind !== session.kind || live.role !== session.role ||
++        live.principal !== session.principal || read(live) !== original || typeof copy !== 'string' || !copy.trim()) throw unavailable()
++    return copy
++  }
++  const src = await current()
++  const cacheKey = 'reviewed-tts:' + createHash('sha256').update(JSON.stringify([scope, format, src])).digest('hex')
++  return { src, cacheKey, recheck: async () => { if (await current() !== src) throw unavailable() } }
++}
++
+ export async function fetchVoiceRss(endpoint, params, { signal, timeoutMs = 20_000, fetchImpl = globalThis.fetch, minBytes = 0, strictContentType = false } = {}) {
+@@ -125,6 +146,6 @@ export async function fetchVoiceRss(endpoint, params, { signal, timeoutMs = 20_0
+   try {
+-    response = await fetchImpl(endpoint, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body, signal: combined })
++    response = await fetchImpl(endpoint, { method: 'POST', redirect: 'error', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body, signal: combined })
+   } catch (error) {
+     if (signal?.aborted) throw new NamedApiError('interview_tts_cancelled', '朗读请求已取消', 499)
+-    const msg = timeout.aborted ? '朗读服务请求超时' : strictContentType ? '朗读服务请求失败：' + (error instanceof Error ? error.message : String(error)) : '朗读服务请求失败'
++    const msg = timeout.aborted ? '朗读服务请求超时' : '朗读服务请求失败'
+     throw new NamedApiError('interview_tts_failed', msg, 504)
+@@ -138,3 +159,3 @@ export async function fetchVoiceRss(endpoint, params, { signal, timeoutMs = 20_0
+     if (/text\/plain|text\/html/i.test(ct) || /^ERROR/i.test(buffer.subarray(0, 16).toString('utf8')))
+-      throw new NamedApiError('interview_tts_failed', strictContentType ? '朗读服务返回错误内容：' + buffer.subarray(0, 120).toString('utf8').trim() : '朗读服务返回错误内容', 502)
++      throw new NamedApiError('interview_tts_failed', '朗读服务返回错误内容', 502)
+     if (buffer.length === 0 || (minBytes > 0 && buffer.length <= minBytes))
+@@ -142,3 +163,3 @@ export async function fetchVoiceRss(endpoint, params, { signal, timeoutMs = 20_0
+     if (strictContentType && ct !== '' && !/^audio\//i.test(ct))
+-      throw new NamedApiError('interview_tts_failed', '朗读服务返回了非音频 content-type（' + ct + '），不冒充音频', 502)
++      throw new NamedApiError('interview_tts_failed', '朗读服务未返回有效音频', 502)
+     return buffer
+diff --git a/plugins/dsh-engine/knowledge/index.js b/plugins/dsh-engine/knowledge/index.js
+index a11fa6a..ab507b8 100644
+--- a/plugins/dsh-engine/knowledge/index.js
++++ b/plugins/dsh-engine/knowledge/index.js
+@@ -140,3 +140,3 @@ export async function apply(ctx, config) {
+   const ksConfig = normalizeKsConfig(config);
+-  const ks = new KsHost(ksConfig, (domain) => ctx.connection.assertOutbound(domain));
++  const ks = new KsHost(ksConfig, (domain) => ctx.connection.assertOutbound(domain), ctx.connection.resolveKnowledge);
+   console.error(`[juscite-knowledge-phase] start-before at=${Date.now()} pid=${process.pid}`);
+@@ -148,2 +148,3 @@ export async function apply(ctx, config) {
+     reviewedRetrieval: reviewedRetrieval({
++      resolveOutbound: ctx.connection.resolveKnowledge,
+       config: { ...config?.knowledgeRetrieval, model: config?.knowledgeRetrieval?.model || config?.llm?.model },
 diff --git a/plugins/dsh-engine/knowledge/ks-host.mjs b/plugins/dsh-engine/knowledge/ks-host.mjs
+index 7585df6..73c0721 100644
 --- a/plugins/dsh-engine/knowledge/ks-host.mjs
 +++ b/plugins/dsh-engine/knowledge/ks-host.mjs
-@@ -101,3 +101,4 @@
+@@ -101,3 +101,4 @@ function ksExecPath() {
  export class KsHost {
 -  constructor(cfg, assertOutbound) {
 +  constructor(cfg, assertOutbound, resolveOutbound) {
 +    this.resolveOutbound = resolveOutbound;
      this.cfg = cfg;
-@@ -128,3 +129,3 @@
+@@ -128,3 +129,3 @@ export class KsHost {
      child.once('error', (err) => { this.ready = false; this.deadReason = `ks sidecar spawn failed (${err.code || 'unknown'})`; });
 -    child.on('message', (msg) => {
 +    child.on('message', async (msg) => {
        if (msg?.type === 'juscite-knowledge-phase') {
-@@ -136,6 +137,19 @@
+@@ -136,6 +137,20 @@ export class KsHost {
        if (msg?.type !== 'juscite-outbound-check' || typeof msg.id !== 'string' || typeof msg.domain !== 'string') return;
 -      let allowed = false;
 -      try { if (!this.assertOutbound) throw unreachable('outbound policy unavailable'); this.assertOutbound(msg.domain); allowed = true; }
@@ -469,7 +633,8 @@ diff --git a/plugins/dsh-engine/knowledge/ks-host.mjs b/plugins/dsh-engine/knowl
 +        const url = new URL(baseUrl);
 +        const api = protocol === 'anthropic' ? 'messages' : 'chat/completions';
 +        url.pathname = url.pathname.replace(/\/$/, '') + '/' + api;
-+        if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash ||
++        const localProxy = url.protocol === 'http:' && ['127.0.0.1','localhost','[::1]'].includes(url.hostname);
++        if ((!localProxy && url.protocol !== 'https:') || url.username || url.password || url.search || url.hash ||
 +            msg.url !== url.href || msg.domain !== 'knowledge:' + url.hostname ||
 +            msg.body?.model !== model) throw unreachable('unbound recipient');
 +        await this.assertOutbound(msg.domain);
@@ -482,16 +647,22 @@ diff --git a/plugins/dsh-engine/knowledge/ks-host.mjs b/plugins/dsh-engine/knowl
 +      if (child.connected) child.send({type:'juscite-outbound-result', id:msg.id, allowed:!!copy, copy}, () => {});
      });
 diff --git a/plugins/dsh-engine/knowledge/ks/outbound-gate.mjs b/plugins/dsh-engine/knowledge/ks/outbound-gate.mjs
+index 701fbb1..c137bc0 100644
 --- a/plugins/dsh-engine/knowledge/ks/outbound-gate.mjs
 +++ b/plugins/dsh-engine/knowledge/ks/outbound-gate.mjs
-@@ -9,3 +9,3 @@
+@@ -9,3 +9,3 @@ process.on('message', message => {
    pending.delete(message.id); clearTimeout(request.timer);
 -  message.allowed === true ? request.resolve() : request.reject(new Error('privacy_outbound_blocked'));
 +  message.allowed === true && message.copy ? request.resolve(message.copy) : request.reject(new Error('privacy_outbound_blocked'));
  });
-@@ -19,3 +19,8 @@
-   if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) {
+@@ -18,4 +18,12 @@ globalThis.fetch = async (input, options) => {
+   if (!['http:', 'https:'].includes(url.protocol)) return transport(input, options);
+-  if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) {
 -    await new Promise((resolve, reject) => {
++  // A user-supplied model endpoint on loopback can itself forward to a provider.
++  const local = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
++  const model = process.env.LLM_BASE_URL;
++  if (!local || (model && URL.canParse(model) && url.origin === new URL(model).origin)) {
 +    const outgoing = new Request(input, options);
 +    if (outgoing.method !== 'POST' || !/^application\/json(?:;|$)/i.test(outgoing.headers.get('content-type') ?? ''))
 +      throw new Error('privacy_outbound_unsupported');
@@ -499,12 +670,12 @@ diff --git a/plugins/dsh-engine/knowledge/ks/outbound-gate.mjs b/plugins/dsh-eng
 +    outgoing.signal.throwIfAborted();
 +    const copy = await new Promise((resolve, reject) => {
        if (!process.connected || !process.send) return reject(new Error('privacy_outbound_policy_unavailable'));
-@@ -23,3 +28,3 @@
+@@ -23,3 +31,3 @@ globalThis.fetch = async (input, options) => {
        pending.set(id, { resolve, reject, timer });
 -      process.send({ type: 'juscite-outbound-check', id, domain: 'knowledge:' + url.hostname }, error => {
 +      process.send({ type: 'juscite-outbound-check', id, domain: 'knowledge:' + url.hostname, url:url.href, body }, error => {
          if (error && pending.delete(id)) { clearTimeout(timer); reject(new Error('privacy_outbound_policy_unavailable')); }
-@@ -27,2 +32,14 @@
+@@ -27,2 +35,14 @@ globalThis.fetch = async (input, options) => {
      });
 +    outgoing.signal.throwIfAborted();
 +    if (!process.connected) throw new Error('privacy_outbound_policy_unavailable');
@@ -519,3 +690,58 @@ diff --git a/plugins/dsh-engine/knowledge/ks/outbound-gate.mjs b/plugins/dsh-eng
 +    } else headers.set('authorization', 'Bearer ' + token);
 +    return transport(url.href, {method:'POST', headers, body:JSON.stringify(copy), redirect:'error', signal:outgoing.signal});
    }
+diff --git a/runtime/src/host/dsh/context-services.ts b/runtime/src/host/dsh/context-services.ts
+index 473d95c..7debb3e 100644
+--- a/runtime/src/host/dsh/context-services.ts
++++ b/runtime/src/host/dsh/context-services.ts
+@@ -89,3 +89,7 @@ function attachCounterServices(holder: Record<string, unknown>, injected: Set<st
+   if (injected.has('connection')) {
++    const review = s.reviewSpeech;
+     holder.connection = {
++      ...(s.resolveKnowledge && { resolveKnowledge: s.resolveKnowledge }),
++      ...(review && { reviewSpeech: (...args: Parameters<typeof review>) =>
++        b.auditAsync('connection', 'reviewSpeech', () => review(...args)) }),
+       ...(s.bindShareCase && { bindShareCase: s.bindShareCase }), ...(s.shareCase && { shareCase: s.shareCase }),
+diff --git a/runtime/src/host/dsh/context.ts b/runtime/src/host/dsh/context.ts
+index f8f0278..c454f92 100644
+--- a/runtime/src/host/dsh/context.ts
++++ b/runtime/src/host/dsh/context.ts
+@@ -75,2 +75,7 @@ export interface DshContextServices {
+   connectionRequestHeaders?: () => Record<string, string>;
++  resolveKnowledge?: import('../../delegate/pi/outbound.js').ResolveOutbound;
++  reviewSpeech?: (scope: {
++    sessionId: string; revision: number; principalId: string; caseId?: string; purpose: 'stem' | 'phrase';
++    subject: string; language: string; voice: string;
++  }, text: string, signal?: AbortSignal) => Promise<string>;
+   connectionAssertOutbound?: (domain: string) => void;
+diff --git a/runtime/src/host/dsh/host.ts b/runtime/src/host/dsh/host.ts
+index 7acae6c..2e3bee2 100644
+--- a/runtime/src/host/dsh/host.ts
++++ b/runtime/src/host/dsh/host.ts
+@@ -40,2 +40,3 @@ export interface DshClientBundleEntry { plugin: string; file: string; platform?:
+ export interface DshPluginHostOptions {
++  resolveOutbound?: import('../../delegate/pi/outbound.js').ResolveOutbound;
+   assertOutbound?: (domain: string) => void;
+@@ -281,2 +282,22 @@ export class DshPluginHost {
+     return {
++      resolveKnowledge: pluginId === 'juscite.bridge.juscite-knowledge' ? (route) => {
++        const channel = route.provider === 'ks' ? 'pi-payload' : route.provider === 'rerank' ? 'rerank' : undefined;
++        const check = channel && this.opts.resolveOutbound?.(route);
++        if (!check) throw new DshBridgeError('bridge_unsupported_service', 'knowledge_copy_required');
++        return (input) => {
++          if (input.channel !== channel) throw new DshBridgeError('bridge_unsupported_service', 'knowledge_channel_mismatch');
++          return check(input);
++        };
++      } : undefined,
++      reviewSpeech: pluginId === 'juscite.bridge.juscite-cases' ? async (scope, text, signal) => {
++        try {
++          const { sessionId, revision, principalId, purpose, subject, language, voice } = scope;
++          const route = { sessionId, revision, principalId, ...(scope.caseId && {caseId: scope.caseId}), purpose, subject, language,
++            provider: 'voicerss', api: 'tts', model: voice ? 'voice.' + voice : 'default', baseUrl: 'https://api.voicerss.org/' };
++          const prepare = this.opts.resolveOutbound?.(route);
++          const copy = await prepare?.({ channel: 'pi-payload', request: { text }, signal }) as { text?: unknown };
++          if (typeof copy?.text === 'string' && copy.text.trim()) return copy.text;
++        } catch { /* Reject without putting source, key or host errors in the counter audit. */ }
++        throw new DshBridgeError('bridge_unsupported_service', 'speech_copy_required');
++      } : undefined,
+       bindShareCase: pluginId === 'juscite.bridge.juscite-cases' ? (r) => { this.sharedCase = r; return () => { if (this.sharedCase === r) this.sharedCase = undefined; }; } : undefined,

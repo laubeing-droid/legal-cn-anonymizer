@@ -55,9 +55,10 @@ session.revoke()
 |delegate/pi/models.ts、outbound.ts|streamFn 在占用模型并发名额前生成副本。SDK 完成原生搜索、结构化格式、历史及自定义 onPayload 处理后再次检查。API Key 由提供方添加，去掉用户头、额外元数据和会话遥测。校验目标来源及最终请求体，重试重新检查。保留流式响应|核对真正的服务商、完整端点、API、模型和账号。不要把 127.0.0.1 转发地址直接当成安全的本机模型。Codex OAuth 改用 SSE 的分支及其他供应商还需授权实测|
 |delegate/pi-delegate.ts、pi/projection-text.ts|Decision 单独检查 input 和全部题目、选项、描述，禁止变更目标和静默忽略出站拒绝。摘要和插件文本经 Pi 同一路径|摘要、后台、插件文本可能没有 sessionId，必须在任务发起时绑定本机上文，禁止挑选最近打开的案件|
 |delegate/pi/tool-wrapper.ts|原身份检查后把当前工具许可的参数映射到本机真实值。工具结果和报错随下轮模型请求再检查|绑定当前模型、会话和调用，按工具声明逐字段处理。仅 read.path 示例已接通，其他工具保留原有参数校验，严禁全局查找替换或将任意路径当作已授权引用|
-|plugins/dsh-engine/knowledge/retrieval-plan.mjs|重排依旧先核准预览。预览与发送使用同一副本，复查正文、受众、时效和原访问权限|在 reviewedRetrieval 注入同一回调。保留用户现有预览确认，本地检索可继续|
+|plugins/dsh-engine/knowledge/retrieval-plan.mjs|重排依旧先核准预览。预览与发送使用同一副本，复查正文、受众、时效和原访问权限|knowledge/index.js 将宿主的 resolveKnowledge 绑定到 reviewedRetrieval。保留用户现有预览确认，本地检索可继续|
 |workspace/materials-lib/mj-vision.js、ocr-runner.js 及 workspace/video/adapters.js|远程识图检查实际请求中的图和文字。OCR 在远程上传前选择核准 PNG，拒绝跳到未核验上传来源|在阅读器、OCR 上下文及影片上下文注入同一策略。已实测阅读器及媒体面板的静态图。createMaterialOcrService 传入 resolveOutbound。自定义 OCR 端点实测见下。跨域对象存储需另核收件方|
-|knowledge/ks-host.mjs 与 ks/outbound-gate.mjs|独立子进程通过 IPC 向宿主索取指定目标的副本|创建 KsHost 时传入第三参 delivery.resolveOutbound。保留原 assertOutbound。真实数据库任务、生成的供应商代码及全量联网路径仍需接入验证|
+|knowledge/ks-host.mjs 与 ks/outbound-gate.mjs|独立子进程通过 IPC 向宿主索取指定目标的副本|knowledge/index.js 创建 KsHost 时传入第三参 ctx.connection.resolveKnowledge。保留原 assertOutbound。真实数据库任务、生成的供应商代码及全量联网路径仍需接入验证|
+|cases/interviews.js、lib/interviews/tts.js、supplement-service.js 和 utils.js|题干和指定短语共用案件插件的 reviewSpeech，先取已核文字，再查对应音频。密钥读取后重新核对，凭证只进入发送端，不进副本处理器|传入对应身份、会话、版本、题目和语音设置的精确绑定。本机逐字朗读仍需本机语音服务|
 
 [可执行绑定](binding.mjs)由本机受信代码创建。示例中的值必须取自当前授权、实际端点及下文建立的 session。不要从聊天参数推断目标。
 
@@ -71,7 +72,16 @@ startReviewedRuntime(delivery)
 
 这是单轮绑定示例。按实际路由的全部字段匹配，切换或结束时调用 delivery.revoke()。长驻宿主需在受信任务开始和结束时更新绑定，按线程和任务隔离并处理并发。回放调用真实 initDelegate 和单独的工具包装器，未启动完整入口。SheetJS 分别读回合成 XLS 和 XLSX 并核对金额，内置 knowledge/text-extractor 仅成功提取 XLSX，向接收端单发核准金额。未测试任意工作簿自动提取。
 
-[KS 实验](ks-trial.mjs)使用真实 KsHost 消息处理、独立子进程和本机 HTTP 接收端，末端传输重定向到本机。另收 1 包，保留金额并去掉内部标识。路径错误、模型变更、新内容、撤销四种情况均未再传输。KS 绑定使用 provider 为 ks、api 为 openai 和含完整请求路径的 baseUrl，单独允许 pi-payload。
+### 访谈朗读和知识库单独复验
+
+[本轮实测](host-continuation.json)沿用 e02b580 和前述接收端。取该提交的干净文件，复用已按 Pi SDK 补丁安装的依赖，重新编译 runtime。主回放 14 次请求的路径、状态、长度以及 18 个停止项、工作簿和 OCR 结果与[上一轮](host-results.json)一致。补丁也通过 7fde0b33 的 git apply --check。仅在 e02b580 上做这轮运行试验。
+
+复跑时在前述带 --host-xlsx 的命令前加 `LCA_SPEECH_TRIAL=1`，需要可执行的 FFmpeg 和含普通话的 eSpeak NG。自定义安装可用 `ESPEAK_BIN` 和 `ESPEAK_ROOT` 指定程序和数据父目录。未启用时不跑朗读对照。两项试验均通过编译后的 DshPluginHost 创建指定插件的服务上下文，消息来自合成数据，未运行整个插件市场或完整案件客户端。
+
+- [朗读](speech-trial.mjs)调用原宿主的 /interviews/speak 处理器与 speakQuestion 服务，使用内存 SQLite、合成身份及测试密钥。只把传输目的地改为本机接收端。原版两次表单都含应遮机构名，题号相同但短语改变时还会播放旧内容。候选收三份已核文字，逐一对照完整题干或短语、日期和金额，均未见指定机构名、会话和本机身份。接收端按收到的文本离线合成普通话，返回的三段 MP3 均独立解码，缓存复用不再请求。测试的七种错误均未增加实收包，包含读密钥时撤权、题干变化、端点报错和身份不符。本机原题干不因脱敏改写。未连接 VoiceRSS，不代表服务商实际音质、可用性或实时音轨保护。
+- [知识库](ks-trial.mjs)使用 KsHost、独立 Node 子进程及其真实 fetch 包装器。原宿主把指向 127.0.0.1 的自配模型视为本机请求，实收原文及内部跟踪头。补丁对配置的回环模型来源也要求主进程发回处理好的副本。测试外部域名转入本机、直接配置本机代理两条路，各发一包，保留金额、去除原名和跟踪头。路径错误、模型变更、新内容和撤权每条路均停止。其他未配置为模型的本机地址不受此处保护。没有验证真实知识库数据库或其他传输库。
+- 两条路由经 startReviewedRuntime 传至 DshPluginHost。只有案件插件获得 reviewSpeech，只有知识库插件获得 resolveKnowledge。朗读沿用 pi-payload 检查单字段 `{text}`，保留原网络许可。路由按 `provider: 'voicerss'`、`api: 'tts'`、`baseUrl: 'https://api.voicerss.org/'`、model（default 或 voice. 加音色名）、sessionId、caseId（存在时）、真实 revision、principalId、language、purpose（stem 或 phrase）、subject（题目 ID 或短语版本键）精确匹配。历史音频原样保留，旧缓存名不再命中。KS 绑定按 provider 为 ks、api 为 openai 或 anthropic、实际模型和完整请求 URL，允许 pi-payload。重排仅允许 rerank。隔离试验未模拟多用户并行授权。KS 请求本身缺案件字段，同一模型同时服务不同任务时要按授权任务隔离宿主，禁止按最后打开的案件推断。
+
 [OCR 上传实测](ocr-trial.mjs)通过 material-ocr.js 配置自定义端点，跑原有队列、Python 计页和转图、申请、上传、轮询和取结果。接收端在本机，回复为合成文字，不测供应商识别率。路由按 caseId、revision、page、baseUrl、provider 为 ocr、api 为 ocr、model 为 user-endpoint 匹配，channel 为 vision。事先用相同渲染器取得原页，绑定人工指定的遮盖图。成功一件，四次 HTTP 中唯一一次上传的字节和指定副本完全相同。错案零请求。跨域上传、申请后撤权各只收到一份含页序、总页数、语种和格式的申请，均未收到图片。切换后端或重试需重新授权。Google 备用请求、不同服务商、回环地址后再转发的本机代理未作此项验证。
 
 **最小契约**在 [LCA 的 outbound.ts](../../packages/engine/src/outbound.ts) 和补丁内的 delegate/pi/outbound.ts。宿主提供本地函数 `resolveOutbound(route)`，返回绑定实际接收方的 `session.prepareOutbound`。对每个要发的 JSON 调用 `await prepareOutbound({channel, request, signal})`，只向原 SDK 交回返回对象。出错、失效和取消均不得重发原请求。文件引用在本机工具的 `session.resolveTool({threadId, tool, args})` 中按字段查回。生命周期结束立即 `revoke()`。
@@ -109,7 +119,7 @@ node --test --test-force-exit --test-concurrency=1 --test-name-pattern='secret h
 
 ## 不能从 Pi 一处保证的范围
 
-- KS 已验证上述 IPC 路径，未覆盖所有供应商。IMA 走 knowledge/ima-research.mjs → packaging/assets-src/scripts/ima_mcp_qa.py 的 conn.request。独立 MCP、knowledge/branding.py 的 urllib、workspace/images.js 的参考图和 worker-runner.js、media-generation/worker.py 各自需要在调用前只取已核副本。cases/lib/interviews/tts.js 和 supplement-service.js 的朗读文字、缓存以及 workspace/voice.js、xfyun-standard.js 的音轨也未接入。
+- KS 已验证上述 IPC 路径，未覆盖所有供应商。核对 e02b580 的 [ima-auth-manager.ts](https://github.com/laubeing-droid/juscite/blob/e02b580828ccc4905f5ae89376ff9e1311b0d3dc/shell-source/src/main/ima-auth-manager.ts)，内置 verifiedContract 仍为空。ima-source.mjs 要求只读两工具及 libraryIds，随包 ima-mcp-server.py 还列出其他工具，问答参数是 knowledge_base_id，不能当作已启用的宿主链路。ima_mcp_qa.py 自有 conn.request，需另接，未放宽原准入。独立 MCP、knowledge/branding.py 的 urllib、workspace/images.js 的参考图和 worker-runner.js、media-generation/worker.py 各自需要在调用前只取已核副本。workspace/voice.js、xfyun-standard.js 的音轨未接入。
 - video/adapters.js 的 transcriptionFetch 走音轨、分块及签名上传。静态图保护无法保护原声。云转写和持续媒体尚未接入，此处不能声称保护。请参阅[连续披露与媒体实验](../../docs/field-trials/disclosure/README.md)。
 - [Legal Harness 公共合同](https://github.com/laubeing-droid/legal-harness-repo/blob/98d4c4d855cfded8a22e4729a3820a537ec23e19/README.md)把原件限定在本机。签名 SanitizedBundle 经注册链才能进入可出域的 CAS，当前请求副本不能代替该签名。技能正文可经 Pi 处理，技能自带外联工具仍须单查。
 - [Juris Calculus 集成合同](https://github.com/laubeing-droid/juris-calculus/blob/df3fa396df9fb5acd1cb1d037fa745df496544aa/docs/contracts/HARNESS_INTEGRATION.md)要求按案件和争点提交核验事实及规则。request_ref、run_ref、case_scope 和[审计包](https://github.com/laubeing-droid/juris-calculus/blob/df3fa396df9fb5acd1cb1d037fa745df496544aa/docs/contracts/AUDIT_BUNDLE.md)的运行摘要用于本机证据重放，不交外部模型。未改消费者代码，未向其发送案卷、映射或真实请求。
