@@ -1,6 +1,7 @@
 import { crossCellTerms, includeCellTerms, unprotectedCellTerms } from '../rules/cells.ts';
 import { regionIndexAt } from '../ner/segment.ts';
 import JSZip from 'jszip';
+import { verifyPackageTerms, sheetImageLayout } from './recipient.ts';
 import sharp from 'sharp';
 import type { DetectResult, DetectTextOptions, Engine, RenderPlan } from '../engine.ts';
 import { CodeLedger } from '../ledger/ledger.ts';
@@ -77,20 +78,34 @@ const DOCX_WRITER_REMOVED_PARTS=/^docProps\//;
  * the same named rejection as before for anything image-like that cannot be
  * reviewed and re-delivered (outside word/media, undecodable, multi-page). */
 export async function collectDocxMediaImages(zip:JSZip):Promise<DocxMediaImage[]>{
+ return collectOfficeImages(zip,'docx');
+}
+
+async function collectOfficeImages(zip:JSZip,format:'docx'|'xlsx'):Promise<DocxMediaImage[]>{
+ const word=format==='docx', reason=format+'_payload_visual_review_required';
  const files=Object.keys(zip.files).filter(name=>!zip.files[name]!.dir);
  const excluded=new Set<string>();const images:DocxMediaImage[]=[];
- for(const part of files.filter(name=>DOCX_MEDIA_PART.test(name))){
+ for(const part of files.filter(name=>word?DOCX_MEDIA_PART.test(name):name.startsWith('xl/media/'))){
+  if(!word&&!/^xl\/media\/image\d+\.(png|jpe?g)$/i.test(part))throw Error(reason);
   const bytes=await zip.file(part)!.async('nodebuffer');
   const looksImage=IMAGE_MAGIC.test(bytes.subarray(0,12).toString('hex'))||IMAGE_MEDIA_EXTENSIONS.has(part.split('.').at(-1)!.toLowerCase());
-  if(!looksImage) continue; // not an image part: today's passthrough, unchanged
-  let format:string|undefined;let pages: number|undefined;
+  if(!looksImage) throw Error(reason);
+  let format:string|undefined;
   // A full decode is the entry proof: metadata alone parses corrupt payloads
   // (valid header, broken IDAT) that must fail closed, not enter review.
-  try{const proof=await sharp(bytes).toBuffer({resolveWithObject:true});format=proof.info.format;pages=proof.info.pages;}catch{format=undefined;}
-  if(format===undefined||!DOCX_REVIEWABLE_MEDIA_FORMATS.has(format)||(pages??1)>1) throw new Error('docx_payload_visual_review_required');
+  try{
+   // A single-page decode alone can report one page for animated media.
+   const source=sharp(bytes),meta=await source.metadata();
+   if((meta.pages??1)>1)throw Error(reason);
+   const proof=await source.toBuffer({resolveWithObject:true});
+   format=proof.info.format;
+  }catch{format=undefined;}
+  if(format===undefined||!DOCX_REVIEWABLE_MEDIA_FORMATS.has(format)) throw Error(reason);
+  if(!word&&format!==(part.toLowerCase().endsWith('.png')?'png':'jpeg')) throw Error(reason);
   excluded.add(part);images.push({part,format,bytes});
  }
- if(await hasImageParts(zip,new Set([...excluded,...files.filter(name=>DOCX_WRITER_REMOVED_PARTS.test(name))]))||files.some(name=>/^word\/(?:embeddings|activeX)\//.test(name)||/vbaProject\.bin$/i.test(name))) throw new Error('docx_payload_visual_review_required');
+ if(word)for(const file of files)if(DOCX_WRITER_REMOVED_PARTS.test(file))excluded.add(file);
+ if(await hasImageParts(zip,excluded)||files.some(name=>/^word\/(?:embeddings|activeX)\//.test(name)||/vbaProject\.bin$/i.test(name))) throw Error(reason);
  return images;
 }
 
@@ -106,9 +121,15 @@ export async function assertDocxScrubPayloadBlocked(input:Uint8Array):Promise<vo
 
 /** Masked-image parts must REPLACE existing output parts, never re-add a part
  * the writer dropped — a missing target fails the writeback closed. */
-async function replaceDocxImageParts(docx:Uint8Array,parts:readonly {part:string;bytes:Uint8Array}[]):Promise<Uint8Array>{
- if(!parts.length) return docx;
- const zip=await JSZip.loadAsync(docx);
+async function replaceOfficeImages(bytes:Uint8Array,parts:readonly {part:string;bytes:Uint8Array}[],sheet?:{layout:string;media:DocxMediaImage[]}):Promise<Uint8Array>{
+ if(!parts.length) return bytes;
+ const zip=await JSZip.loadAsync(bytes);
+ if(sheet){
+  if(await sheetImageLayout(zip)!==sheet.layout)throw Error('xlsx_payload_visual_review_required');
+  for(const image of sheet.media){
+   if(!(await zip.file(image.part)?.async('nodebuffer'))?.equals(image.bytes))throw Error('xlsx_payload_visual_review_required');
+  }
+ }
  for(const [ordinal,item] of parts.entries()){
   if(zip.file(item.part)===null) throw writebackFailure(['writeback_image_part_missing'],{imagePartsExpected:parts.length,imagePartOrdinal:ordinal+1});
   zip.file(item.part,item.bytes);
@@ -122,6 +143,7 @@ async function replaceDocxImageParts(docx:Uint8Array,parts:readonly {part:string
 export async function prepareDocumentReview(input: Uint8Array, engine: Engine, ledger: CodeLedger, format:'docx'|'doc'|'xlsx'|'xls'='docx'): Promise<{text:string;images?:DocxImageReview;detect?:(runDetect:(text:string,options?:DetectTextOptions)=>Promise<DetectResult>)=>Promise<DetectResult>;/** 票46: locator-heading ranges of the panel text — program text, never document content. */headings?:{start:number;end:number}[];render(plan:RenderPlan):Promise<{bytes:Uint8Array;writeback:unknown;imagePlan?:DocxImagePlan}>}> {
  if(format==='xls') return prepareXlsReview(input,engine,ledger);
  let images:DocxImageReview|undefined;
+ let sheetImages:{layout:string;media:DocxMediaImage[]}|undefined;
  if(format==='docx') {
   const zip=await JSZip.loadAsync(input);
   const media=await collectDocxMediaImages(zip);
@@ -129,9 +151,16 @@ export async function prepareDocumentReview(input: Uint8Array, engine: Engine, l
  }
  if(format==='xlsx') {
   const zip=await JSZip.loadAsync(input);
-  // These parts need their own visual/active-content review rather than a
-  // cell-only panel. Do not silently preserve them behind a text signature.
-  if(await hasImageParts(zip)||Object.keys(zip.files).some(name=>!name.endsWith('/')&&(/^xl\/(?:embeddings|activeX|externalLinks|charts|pivotCache|pivotTables|drawings)\//.test(name)&&!name.endsWith('.vml')&&!name.includes('/_rels/')||/^customXml\//.test(name)))||zip.file('xl/vbaProject.bin')) throw new Error('xlsx_payload_visual_review_required');
+  const media=await collectOfficeImages(zip,format);
+  for(const name of Object.keys(zip.files)){
+   if(name.endsWith('/'))continue;
+   if(/^xl\/(?:embeddings|activeX|externalLinks|charts|pivotCache|pivotTables)\//.test(name)||/^customXml\//.test(name)||
+      /^xl\/drawings\//.test(name)&&!name.endsWith('.vml')&&!name.includes('/_rels/')&&!(media.length&&/^xl\/drawings\/drawing\d+\.xml$/.test(name)))throw Error('xlsx_payload_visual_review_required');
+  }
+  if(media.length){
+   sheetImages={layout:await sheetImageLayout(zip),media};
+   images=await DocxImageReview.open(media);
+  }
   const workbook=await zip.file('xl/workbook.xml')?.async('string');
   if(workbook && /<(?:\w+:)?definedName\b(?![^>]*\bname=["']_xlnm\.)/.test(workbook)) throw new Error('xlsx_defined_names_review_required');
  }
@@ -271,7 +300,18 @@ export async function prepareDocumentReview(input: Uint8Array, engine: Engine, l
    throw writebackFailure(reasons,residuals,candidates);
   }
   let bytes=result.bytes,imagePlan:DocxImagePlan|undefined;
-  if(images!==undefined){const applied=await images.renderApproved();bytes=await replaceDocxImageParts(result.bytes,applied.parts);imagePlan=applied.plan;}
+  if(images!==undefined){
+   const applied=await images.renderApproved();
+   bytes=await replaceOfficeImages(result.bytes,applied.parts,sheetImages);
+   imagePlan=applied.plan;
+   const delivered=await JSZip.loadAsync(bytes,{checkCRC32:true});
+   for(const item of applied.parts){
+    if(!(await delivered.file(item.part)?.async('nodebuffer'))?.equals(item.bytes))throw Error('review_package_image_mismatch');
+   }
+   await verifyPackageTerms(delivered,engine.mandatoryTerms??[]);
+  }else if(format!=='doc'&&engine.mandatoryTerms?.length){
+   await verifyPackageTerms(await JSZip.loadAsync(bytes),engine.mandatoryTerms);
+  }
   return {bytes,writeback:result.writeback,...(imagePlan!==undefined?{imagePlan}:{})};
  }};
 }

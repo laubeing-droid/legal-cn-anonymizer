@@ -119,7 +119,8 @@ export class DocxImageReview {
   const perception = await createVisualPerception(engine, options);
   try {
    const analyses: Analysis[] = [];
-   for (let i = 0; i < this.#pages.length; i++) analyses.push(await observe(this.#reviewPixels[i]!, perception));
+   for (let i = 0; i < this.#pages.length; i++) analyses.push(await observe(this.#reviewPixels[i]!,perception,[],{first:i===0}));
+   perception.ocr.clearLineCache();
    this.#perception = perception; this.#analyses = analyses; this.#history.clear();
    for (let i = 0; i < this.#pages.length; i++) {
     const page = this.#pages[i]!;

@@ -2,7 +2,7 @@
 // Do not print input strings, file paths, extracted content or reviewer secrets.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import ExcelJS from 'exceljs';
@@ -15,6 +15,11 @@ import { ReviewArchive } from '../src/review/archive.ts';
 import { ReviewSession } from '../src/review/session.ts';
 import { prepareDocumentReview } from '../src/review/document.ts';
 import { saveReviewApproval, verifyReviewApproval } from '../src/review/approval.ts';
+
+import { buildDoc97Sample, buildXls97Sample } from './legacy-samples.ts';
+import { parseCfb, rootStream } from '../src/writeback/cfb.ts';
+import { extractCellText } from '../src/writeback/xls97.ts';
+import { extractDocText, parseClx, parseFib } from '../src/writeback/word97.ts';
 
 const marker = 'CaseField_0479', amount = 17540.34, day = '2025年9月8日';
 const hash = (x:Uint8Array) => createHash('sha256').update(x).digest('hex');
@@ -53,10 +58,15 @@ async function word() {
   return zip.generateAsync({type:'nodebuffer',comment:marker});
 }
 
-async function sheet() {
+async function sheet(withImage:boolean) {
   const book = new ExcelJS.Workbook();
   book.creator = book.lastModifiedBy = marker;
   const s = book.addWorksheet('价款');
+  if(withImage){
+    const buffer=await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="480" height="160"><rect width="480" height="160" fill="white"/><text x="60" y="86" font-family="sans-serif" font-size="38">${marker}</text></svg>`))
+      .withMetadata({exif:{IFD0:{ImageDescription:marker}}}).png().toBuffer();
+    s.addImage(book.addImage({buffer:buffer as unknown as ExcelJS.Buffer,extension:'png'}),'D3:J10');
+  }
   s.getCell('A1').value = marker;
   s.getCell('A2').value = amount;
   s.getCell('A3').value = {formula:'SUM(A2)',result:amount};
@@ -70,7 +80,7 @@ async function sheet() {
   return Buffer.from(await book.xlsx.writeBuffer());
 }
 
-async function exercise(format:'docx'|'xlsx', input:Buffer) {
+async function exercise(format:'docx'|'xlsx'|'doc'|'xls', input:Buffer) {
   const root = mkdtempSync(join(tmpdir(),'lca-recipient-'));
   const engine = createEngine({mode:'alias',ner:true,customRules:compileCustomRules({...emptyRulesStore(),blacklist:[marker]})});
   const before = hash(input), ledger = new CodeLedger(format);
@@ -79,6 +89,12 @@ async function exercise(format:'docx'|'xlsx', input:Buffer) {
     try {
       if(doc.images) {
         await doc.images.detect(engine,{vaultRoot:root});
+        const first=doc.images.snapshot().images[0]!;
+        if(format==='xlsx'){
+          doc.images.decision({op:'add',image:0,revision:first.revision,box:{x:42,y:32,width:374,height:80,shape:'rect'}});
+          doc.images.decision({op:'undo',image:0,revision:first.revision+1});
+          doc.images.decision({op:'redo',image:0,revision:first.revision+2});
+        }
         const v=doc.images.snapshot().images[0]!;
         await doc.images.original(0);
         await doc.images.preview(0,v.revision);
@@ -95,6 +111,42 @@ async function exercise(format:'docx'|'xlsx', input:Buffer) {
       writeFileSync(path,rendered.bytes,{flag:'wx'});
       const out = readFileSync(path);
       verifyReviewApproval(root,input,out,decision,format);
+      const deliver=(result:Record<string,boolean>)=>{
+        console.log(JSON.stringify({format,...result}));
+        if(!Object.values(result).every(Boolean)){process.exitCode=1;return;}
+        const dir=process.argv.find(a=>a.startsWith('--copies='))?.slice(9);
+        if(dir){
+          mkdirSync(dir,{recursive:true});
+          writeFileSync(join(dir,'synthetic.'+format),out,{flag:'wx'});
+        }
+      };
+      if(format==='doc'||format==='xls'){
+        const {root:cfb}=parseCfb(out);
+        let text:string,amountPreserved=false;
+        if(format==='doc'){
+          const doc=rootStream(cfb,'WordDocument')!,table=rootStream(cfb,'0Table','1Table')!;
+          const fib=parseFib(doc,table.length);
+          text=extractDocText(doc,parseClx(table,fib.fcClx,fib.lcbClx),fib.lw[3]!).text;
+          amountPreserved=text.includes(String(amount));
+        }else{
+          const stream=Buffer.from(rootStream(cfb,'Workbook')!);
+          text=extractCellText(stream);
+          // NUMBER is binary, never part of extractCellText. Walk the
+          // delivered BIFF stream independently to find B2 and read IEEE64.
+          for(let p=0;p+4<=stream.length;){
+            const id=stream.readUInt16LE(p),len=stream.readUInt16LE(p+2);
+            if(id===0x0203&&len===14&&stream.readUInt16LE(p+4)===1&&stream.readUInt16LE(p+6)===1)
+              amountPreserved=stream.readDoubleLE(p+10)===amount;
+            p+=4+len;
+          }
+        }
+        deliver({
+          sourceUnchanged:hash(input)===before,
+          cleanText:!text.includes(marker),cleanBinary:!out.includes(marker)&&!out.includes(Buffer.from(marker,'utf16le')),
+          facts:amountPreserved&&text.includes(day),
+        });
+        return;
+      }
       const zip = await JSZip.loadAsync(out,{checkCRC32:true});
       const parts = Object.values(zip.files).filter(f=>!f.dir);
       const result: Record<string,boolean> = {
@@ -122,14 +174,34 @@ async function exercise(format:'docx'|'xlsx', input:Buffer) {
         result.facts = s.getCell('A2').value===amount&&s.getCell('B2').value===day;
         result.formula = s.getCell('A3').formula==='SUM(A2)'&&s.getCell('A3').result===amount;
         result.hidden = book.getWorksheet('归档')?.state==='veryHidden'&&!book.getWorksheet('归档')?.getCell('D1').text.includes(marker);
+        if(doc.images){
+          const photo=await zip.file('xl/media/image1.png')!.async('nodebuffer');
+          const {data,info}=await sharp(photo).raw().toBuffer({resolveWithObject:true});
+          result.cleanPhoto=!(await sharp(photo).metadata()).exif&&!photo.includes(marker);
+          result.anchor=s.getImages()[0]?.range.tl.nativeCol===3&&s.getImages()[0]?.range.tl.nativeRow===2;
+          result.boxBlack=data[(80*info.width+125)*info.channels]===0&&data[0]===255;
+        }
         const validation=s.getCell('B4').dataValidation;
         result.validation = validation?.type==='list'&&JSON.stringify(validation).includes('其他')&&!JSON.stringify(validation).includes(marker);
       }
-      console.log(JSON.stringify({format,...result}));
-      if(!Object.values(result).every(Boolean)) process.exitCode=1;
+      deliver(result);
     } finally { await doc.images?.dispose(); }
   } finally { await engine.dispose(); rmSync(root,{recursive:true,force:true}); }
 }
 
-await exercise('xlsx',await sheet());
-await exercise('docx',await word());
+if(!process.argv.includes('--legacy-only')){
+  await exercise('xlsx',await sheet(process.argv.includes('--images')));
+  await exercise('docx',await word());
+}
+if(process.argv.includes('--legacy-only')||process.argv.includes('--legacy')){
+  await exercise('doc',Buffer.from(buildDoc97Sample({
+    paragraphs:[`原告${marker}，应付款人民币${amount}元。`,`裁判日${day}。`],
+    splitPiece:true,
+  })));
+  await exercise('xls',Buffer.from(buildXls97Sample([{name:'价款',cells:[
+    {row:0,col:0,kind:'labelsst',value:marker},
+    {row:1,col:0,kind:'label',value:marker},
+    {row:1,col:1,kind:'number',value:amount},
+    {row:1,col:2,kind:'labelsst',value:day},
+  ]}])));
+}
