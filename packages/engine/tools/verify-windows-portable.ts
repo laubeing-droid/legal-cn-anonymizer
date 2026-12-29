@@ -15,7 +15,7 @@ const workspace=worker?process.cwd():mkdtempSync(join(session.root,'clean instal
 const portable=join(workspace,'portable'),app=join(portable,'app'),vault=join(workspace,'runtime-probe-vault');
 const exe=windows?'node.exe':'node';
 if(!worker) {
- const unpack=spawnSync(windows?'tar.exe':'tar',['-xf',session.output,'-C',workspace],{windowsHide:true,timeout:120000});
+ const unpack=spawnSync(windows?join(process.env.SystemRoot!,'System32','tar.exe'):'tar',['-xf',session.output,'-C',workspace],{windowsHide:true,timeout:120000});
  assert.equal(unpack.status,0,'archive must extract');
  const runtimeEnv={...process.env,PATH:windows?join(process.env.SystemRoot!,'System32'):workspace,
   NODE_PATH:'',NODE_OPTIONS:'',HOME:workspace,USERPROFILE:workspace,LCA_VAULT_ROOT:vault,

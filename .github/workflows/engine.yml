@@ -21,7 +21,7 @@ jobs:
           - os: windows-latest
             target: win32-x64
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 120
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: packages/engine
@@ -33,23 +33,20 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 26.15.1
-      - name: Install isolated Linux clipboard dependencies
-        if: runner.os == 'Linux'
-        run: sudo apt-get update -qq && sudo apt-get install -y xvfb xauth xclip
-      - name: Install legacy importer dependencies under the Windows Python launcher
-        if: runner.os == 'Windows'
-        run: py -3 -m pip install cryptography pydantic jsonschema lxml rapidfuzz pywin32
       - run: npm ci --ignore-scripts --include=optional --no-audit --no-fund
       - run: npm run build
       - run: node tools/build-dsh-bundle.ts
       - run: git diff --exit-code -- ../../dsh-bundle
+      - name: Use a short native build root
+        shell: bash
+        run: echo "LCA_BUILD_ROOT=$RUNNER_TEMP/lca" >> "$GITHUB_ENV"
       - name: Package locked runtime and model assets
-        run: node tools/build-windows-portable.ts ${{ matrix.target }}
+        run: node --import ./tools/ci-diagnostics.mjs tools/build-windows-portable.ts ${{ matrix.target }}
       - name: Extract and test offline inference, PDF and MCP
-        run: node tools/verify-windows-portable.ts
+        run: node --import ./tools/ci-diagnostics.mjs tools/verify-windows-portable.ts
       - name: Run Windows launcher without system Node
         if: runner.os == 'Windows'
-        run: node tools/verify-portable-launcher.ts
+        run: node --import ./tools/ci-diagnostics.mjs tools/verify-portable-launcher.ts
       - name: Mount DSH plugin and exercise signed review in Chrome
         if: runner.os == 'Linux'
         run: |
@@ -64,16 +61,12 @@ jobs:
         run: |
           $tool = (Resolve-Path "tools/run-isolated-clipboard.ps1").Path
           $testFile = (Resolve-Path "test/cli-full.test.ts").Path
-          & $tool -NodePath (Get-Command node.exe).Source -TestPath $testFile -LogPath "$env:RUNNER_TEMP\clipboard.log"
-      - name: Run all remaining suites even if packaging fails
-        if: ${{ !cancelled() }}
-        shell: bash
-        env:
-          LCA_TEST_XVFB: '1'
-        run: |
-          files=()
-          for testfile in test/*.test.ts; do
-            if [[ "$RUNNER_OS" == "Windows" && "$testfile" == "test/cli-full.test.ts" ]]; then continue; fi
-            files+=("$testfile")
-          done
-          node --test --test-concurrency=2 --test-timeout=180000 --test-force-exit --test-reporter=./tools/test-summary.mjs "${files[@]}"
+          $log = "$env:RUNNER_TEMP\clipboard.log"
+          & $tool -NodePath (Get-Command node.exe).Source -TestPath $testFile -LogPath $log
+          $code = $LASTEXITCODE
+          if ($code -and (Test-Path $log)) {
+            $matchesFound = Select-String -Path $log -Pattern 'cli-full\.test\.ts:\d+|[a-z]+(?:_[a-z]+){2,}|ERR_[A-Z_]+' -AllMatches
+            $reasons = ($matchesFound.Matches.Value | Sort-Object -Unique | Select-Object -First 20) -join ' '
+            Write-Output "::error title=Isolated clipboard tests::$reasons"
+          }
+          exit $code

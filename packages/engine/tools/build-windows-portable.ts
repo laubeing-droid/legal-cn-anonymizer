@@ -7,7 +7,7 @@ import {
   chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync,
   statSync, writeFileSync,
 } from 'node:fs';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { buildReleaseManifest, RELEASE_MANIFEST_NAME, sha256File, verifyDirAgainstSpecs } from '../src/dist/release.ts';
 
 const target = process.argv[2] ?? 'win32-x64';
@@ -23,7 +23,8 @@ const root = mkdtempSync(join(parent, 'candidate-'));
 const source = join(root, 'frozen-source'), frozen = join(source, 'packages/engine');
 const portable = join(root, 'portable'), app = join(portable, 'app');
 const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
-const tar = process.platform === 'win32' ? 'tar.exe' : 'tar';
+// Git for Windows can place GNU tar ahead of the ZIP-capable system bsdtar.
+const tar = process.platform === 'win32' ? join(process.env.SystemRoot!, 'System32', 'tar.exe') : 'tar';
 
 function command(exe: string, args: string[], cwd = root): string {
   const result = spawnSync(exe, args, {
@@ -32,7 +33,7 @@ function command(exe: string, args: string[], cwd = root): string {
   if (result.status !== 0 || result.error) {
     process.stderr.write(result.stderr ?? '');
     if (exe === process.execPath) process.stderr.write(result.stdout ?? '');
-    throw new Error(`portable_build_command_failed:${exe}:${result.status ?? 'timeout'}`);
+    throw new Error(`portable_build_command_failed:${basename(exe)}:${result.status ?? 'timeout'}`);
   }
   return result.stdout.trim();
 }
