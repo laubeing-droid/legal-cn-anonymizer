@@ -76,6 +76,8 @@ export interface PdfSource {
   /** True when the input was opened with a password (encrypted input). */
   encrypted: boolean;
   rasterizePage(pageIndex: number, boxes: readonly RedactionBox[], options: RasterOptions): Promise<Uint8Array>;
+  /** For the visual review reader, never an assertion about privacy. */
+  isPlainTextPage?(pageIndex: number): Promise<boolean>;
   destroy(): Promise<void>;
 }
 
@@ -107,6 +109,18 @@ const standardFontDataUrl = join(dirname(createRequire(import.meta.url).resolve(
 // white pages (ticket 34 real-file regression: a JBIG2 scan exported as a
 // 6.4KB all-white page with status "ok"). Local read, never a download.
 const wasmUrl = join(dirname(createRequire(import.meta.url).resolve("pdfjs-dist/package.json")), "wasm").replaceAll("\\", "/") + "/";
+
+// Only an entirely textual horizontal page may skip first-pass OCR. An
+// unknown operation, a form, overlaid scan, clip path, vector or annotation
+// sends the whole page through the ordinary OCR path. Final rescans always
+// run against the actual image independently of this optimization.
+const textOps = new Set<number>([
+  pdfjs.OPS.save,pdfjs.OPS.restore,pdfjs.OPS.dependency,
+  pdfjs.OPS.beginText,pdfjs.OPS.endText,pdfjs.OPS.setFont,
+  pdfjs.OPS.setTextMatrix,pdfjs.OPS.moveText,pdfjs.OPS.setLeading,
+  pdfjs.OPS.showText,pdfjs.OPS.nextLine,pdfjs.OPS.setFillRGBColor,
+  pdfjs.OPS.setFillGray,pdfjs.OPS.setLeadingMoveText,
+]);
 
 export async function openPdf(input: Uint8Array, options: PdfOpenOptions = {}): Promise<PdfSource> {
   // pdfjs v6: teardown lives on the loading task (PDFDocumentProxy only has
@@ -199,6 +213,12 @@ export async function openPdf(input: Uint8Array, options: PdfOpenOptions = {}): 
     encrypted,
     async rasterizePage(pageIndex, boxes, rasterOptions) {
       return rasterizeSourcePage(doc, pageIndex, pages[pageIndex]!, boxes, rasterOptions);
+    },
+    async isPlainTextPage(pageIndex) {
+      const page = await doc.getPage(pageIndex + 1);
+      if (page.rotate || page.userUnit !== 1) return false;
+      const { fnArray } = await page.getOperatorList();
+      return fnArray.includes(pdfjs.OPS.showText) && fnArray.every(op => textOps.has(op));
     },
     async destroy() {
       await loadingTask.destroy();

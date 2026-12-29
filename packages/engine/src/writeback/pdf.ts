@@ -692,7 +692,9 @@ async function scrubPdfReplaceBuffer(
           }
         }
       }
-      pdf = await doc.save({ useObjectStreams: false });
+      // Never append an incremental revision to a document containing the
+      // original operators. Old bytes would remain recoverable by extraction.
+      pdf = await doc.save({ useObjectStreams: false, rewrite: true, updateFieldAppearances: false });
     }
 
     const hiddenSource = await inspectPdfHidden(input);

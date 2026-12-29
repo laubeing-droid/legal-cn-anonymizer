@@ -44,6 +44,9 @@ export interface OcrOptions {
   /** Angle classification before recognition (default true). */
   enableCls?: boolean;
   det?: Partial<DetOptions>;
+  /** Only for the first pass of a single document. Delivery rescans
+   * deliberately bypass this cache, including for unedited lines. */
+  reuseLines?: boolean;
 }
 
 export class OcrSession {
@@ -52,6 +55,7 @@ export class OcrSession {
   private readonly clsSession: OrtTypes.InferenceSession | null;
   private readonly recSession: OrtTypes.InferenceSession;
   private readonly charset: Charset;
+  private readonly lines = new Map<string, Omit<OcrLine, "box">>();
 
   private constructor(
     source: OcrModelSource,
@@ -107,7 +111,13 @@ export class OcrSession {
     const lines: OcrLine[] = [];
     const crop = det.boxes.length ? await lineSource(input) : null;
     for (const box of det.boxes) {
-      const line = crop!(box);
+      const line = crop!(box, options.reuseLines === true);
+      const key = line.fingerprint && String(options.enableCls !== false) + line.fingerprint;
+      const cached = key && this.lines.get(key);
+      if (cached) {
+        lines.push({ ...structuredClone(cached), box: { x0: box.x0, y0: box.y0, x1: box.x1, y1: box.y1 } });
+        continue;
+      }
       let angleFlipped = false;
       if (this.clsSession !== null && options.enableCls !== false) {
         const clsStart = performance.now();
@@ -121,13 +131,12 @@ export class OcrSession {
       const recStart = performance.now();
       const [rec] = await runRec(this.recSession, [line], this.charset);
       recMs += performance.now() - recStart;
-      lines.push({
-        text: rec.text,
-        score: rec.score,
-        box: { x0: box.x0, y0: box.y0, x1: box.x1, y1: box.y1 },
-        angleFlipped,
-        alternatives: rec.alternatives,
-      });
+      const recognized = { text: rec.text, score: rec.score, angleFlipped, alternatives: rec.alternatives };
+      if (key) {
+        if (this.lines.size >= 256) this.lines.delete(this.lines.keys().next().value!);
+        this.lines.set(key, structuredClone(recognized));
+      }
+      lines.push({ ...recognized, box: { x0: box.x0, y0: box.y0, x1: box.x1, y1: box.y1 } });
     }
 
     const text = lines.map((line) => line.text).join("\n");
@@ -148,63 +157,12 @@ export class OcrSession {
     };
   }
 
+  clearLineCache(): void { this.lines.clear(); }
+
   async dispose(): Promise<void> {
+    this.clearLineCache();
     await Promise.all([this.detSession.release(), this.recSession.release(), this.clsSession?.release()]);
   }
 }
 
-/**
- * Relative advance widths for the proportional mapping. CJK, fullwidth forms
- * and the general punctuation of Chinese typesetting are one em; ASCII
- * digits and letters are a little over half an em in the usual document
- * faces; ASCII punctuation and spaces are narrower still. A count of
- * characters places a span after a run of digits several characters too far
- * right — it would cover the wrong glyphs and leave the entity showing.
- */
-function charAdvance(code: number): number {
-  if (code >= 0x2e80 || (code >= 0x2010 && code <= 0x206f)) return 1;
-  if (code >= 0x80) return 0.5;
-  if (code === 0x20) return 0.3;
-  if ((code >= 0x30 && code <= 0x39) || (code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a)) return 0.56;
-  return 0.35;
-}
-
-/**
- * Map a span of the concatenated OCR text back to pixel boxes (span 对齐).
- * Each line intersecting the span contributes one box: the line's full height,
- * x-range proportional to the advance widths of the characters inside the
- * line (UTF-16 offsets). It stays an approximation for mixed-width text,
- * declared honestly here; the masked-page rescan is the backstop.
- */
-export function ocrSpanBoxes(
-  result: Pick<OcrImageResult, "lines" | "lineStarts">,
-  start: number,
-  end: number,
-): PixelBox[] {
-  const boxes: PixelBox[] = [];
-  for (let i = 0; i < result.lines.length; i += 1) {
-    const text = result.lines[i]!.text;
-    const lineStart = result.lineStarts[i]!;
-    const lineEnd = lineStart + text.length;
-    if (!text.length || end <= lineStart || start >= lineEnd) continue;
-    const from = Math.max(0, start - lineStart);
-    const to = Math.min(text.length, end - lineStart);
-    const advances: number[] = [0];
-    for (const ch of text) {
-      const next = advances[advances.length - 1]! + charAdvance(ch.codePointAt(0)!);
-      for (let unit = 0; unit < ch.length; unit += 1) advances.push(next);
-    }
-    const { box, angleFlipped } = result.lines[i]!;
-    const width = box.x1 - box.x0;
-    // OCR saw a 180° rotation of this crop; the exported pixels are still
-    // in the original orientation. Mirror both horizontal endpoints back.
-    const xAt = (offset: number) => {
-      const advance = (advances[offset]! / advances[text.length]!) * width;
-      return Math.round(angleFlipped ? box.x1 - advance : box.x0 + advance);
-    };
-    const x0 = xAt(from);
-    const x1 = xAt(to);
-    boxes.push({ x0: Math.min(x0, x1), y0: box.y0, x1: Math.max(x0, x1), y1: box.y1 });
-  }
-  return boxes;
-}
+export { ocrSpanBoxes } from "./boxes.ts";

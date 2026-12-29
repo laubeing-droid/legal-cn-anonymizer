@@ -17,7 +17,7 @@
 
 import assert from "node:assert/strict";
 import zlib from "node:zlib";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -534,28 +534,42 @@ function runCli(args: readonly string[], env: Record<string, string>): { status:
   return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
 }
 
-test("cli scrub --in x.pdf --pdf-mode replace: sanitized pdf to --out, receipts to stderr", async () => {
+test("CLI replace rejects delivery without NER; only the library returns a private draft", async () => {
   const dir = freshRoot("lca-pdf-f10-");
   const inPath = join(dir, "case.pdf");
   const outPath = join(dir, "case.sanitized.pdf");
-  writeFileSync(inPath, await buildFixture());
+  const original = await buildFixture();
+  writeFileSync(inPath, original);
   const run = runCli(
     ["scrub", "--in", inPath, "--out", outPath, "--pdf-mode", "replace", "--no-ner"],
     { LCA_VAULT_ROOT: fontFixture.vaultRoot },
   );
-  assert.equal(run.status, 0, `stderr: ${run.stderr.slice(0, 600)}`);
-  const outBytes = readFileSync(outPath);
-  const output = await openPdf(outBytes);
+  // An explicit --no-ner is useful for a deterministic private draft, but
+  // cannot supersede the CLI requirement for reviewed external delivery.
+  assert.equal(run.status, 5);
+  assert.match(run.stderr, /delivery_blocked: ner_disabled/);
+  assert.equal(run.stdout, "");
+  assert.equal(existsSync(outPath), false);
+  assert.equal(readFileSync(inPath).equals(original), true);
+
+  const engine = createEngine({mode: "partial", ner: false});
   try {
-    assert.ok(output.joinedText.includes("138****5678"));
-    assert.ok(!output.joinedText.includes(PHONE));
+    const {pdf, writeback} = await scrubPdfBuffer(original,engine,{output:"replace"});
+    assert.equal(Buffer.from(pdf).includes(original), false, "no embedded original PDF revision");
+    const output = await openPdf(pdf);
+    try {
+      assert.ok(output.joinedText.includes("138****5678"));
+      assert.ok(!output.joinedText.includes(PHONE));
+    } finally {
+      await output.destroy();
+    }
+    assert.equal(writeback.output, "replace");
+    assert.equal(writeback.reversible, true);
+    assert.equal(writeback.residualsInOutput,0);
+    assert.equal(writeback.textLayerPreserved,true);
   } finally {
-    await output.destroy();
+    await engine.dispose();
   }
-  const writebackLine = run.stderr.trim().split("\n").at(-1)!;
-  const writeback = JSON.parse(writebackLine) as { output: string; reversible: boolean };
-  assert.equal(writeback.output, "replace");
-  assert.equal(writeback.reversible, true);
 });
 
 test("cli scrub pdf: --pdf-mode replace without --out is a usage error (exit 2)", async () => {

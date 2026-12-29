@@ -2,8 +2,8 @@
 // no longer rejects image-bearing docx: word/media/* raster parts run the SAME
 // perception stack as the visual track (observe), the text panel gains an
 // images section, and apply re-encodes every masked image in its original
-// format and replaces the part. Images without observations are preserved
-// byte-identical but still require explicit confirmation (repo rule 13).
+// format and replaces the part. Even clean images are encoded from reviewed
+// pixels, so keeping the image cannot also keep a thumbnail, EXIF or hidden RGB.
 // Rescan acceptance mirrors the visual track (visualRescanApproval). The
 // decision interface (revision gating + confirm rules) is copied verbatim
 // from VisualReviewSession.decision.
@@ -14,6 +14,8 @@
 // (jpeg/png/webp/tiff) enter this review.
 
 import sharp from 'sharp';
+import {VisualHistory} from './visual-history.ts';
+import {remainingLiterals} from '../verify/literals.ts';
 import {
  createVisualPerception, normalized, observe, renderVisualPage, visualRescanApproval,
  type Analysis, type Perception, type VisualBox,
@@ -31,7 +33,7 @@ interface DocxImagePage {
 
 export interface DocxImageStateView {
  index: number; part: string; width: number; height: number; revision: number;
- confirmed: boolean; previewed: boolean; boxes: VisualBox[];
+ confirmed: boolean; previewed: boolean; boxes: VisualBox[]; canUndo: boolean; canRedo: boolean;
 }
 
 export interface DocxImagePlanImage {
@@ -74,8 +76,8 @@ async function encodeForFormat(png: Uint8Array, format: string, masks: readonly 
    return jpeg;
   }
   case 'png': return await pipeline.png().toBuffer();
-  case 'webp': return await pipeline.webp({ quality: 100 }).toBuffer();
-  case 'tiff': return await pipeline.tiff({ quality: 100 }).toBuffer();
+  case 'webp': return await pipeline.webp({ lossless: true }).toBuffer();
+  case 'tiff': return await pipeline.tiff({ compression: 'deflate' }).toBuffer();
   default: throw new Error('docx_image_encode_unsupported');
  }
 }
@@ -83,13 +85,13 @@ async function encodeForFormat(png: Uint8Array, format: string, masks: readonly 
 export class DocxImageReview {
  #pages: DocxImagePage[];
  #reviewPixels: Uint8Array[];
- #sourceBytes: Uint8Array[];
+ #history = new Map<DocxImagePage, VisualHistory>();
  #analyses: (Analysis | undefined)[];
  #perception: Perception | null = null;
  #nextId = 1;
 
- private constructor(pages: DocxImagePage[], reviewPixels: Uint8Array[], sourceBytes: Uint8Array[]) {
-  this.#pages = pages; this.#reviewPixels = reviewPixels; this.#sourceBytes = sourceBytes;
+ private constructor(pages: DocxImagePage[], reviewPixels: Uint8Array[]) {
+  this.#pages = pages; this.#reviewPixels = reviewPixels;
   this.#analyses = new Array(pages.length);
  }
 
@@ -97,18 +99,18 @@ export class DocxImageReview {
 
  static async open(images: readonly DocxMediaImage[]): Promise<DocxImageReview> {
   if (!images.length) throw new Error('docx_image_review_empty');
-  const pages: DocxImagePage[] = [], reviewPixels: Uint8Array[] = [], sourceBytes: Uint8Array[] = [];
+  const pages: DocxImagePage[] = [], reviewPixels: Uint8Array[] = [];
   for (const image of images) {
    const clean = await normalized(image.bytes), meta = await sharp(clean).metadata();
    if (!meta.width || !meta.height) throw new Error('docx_image_part_undecodable');
    pages.push({ part: image.part, format: image.format, width: meta.width, height: meta.height, revision: 0, confirmed: null, previewed: null, originalViewed: false, boxes: [] });
-   reviewPixels.push(clean); sourceBytes.push(image.bytes);
+   reviewPixels.push(clean);
   }
-  return new DocxImageReview(pages, reviewPixels, sourceBytes);
+  return new DocxImageReview(pages, reviewPixels);
  }
 
  snapshot(): { images: DocxImageStateView[] } {
-  return { images: this.#pages.map((page, index) => ({ index, part: page.part, width: page.width, height: page.height, revision: page.revision, confirmed: page.confirmed === page.revision, previewed: page.previewed === page.revision, boxes: page.boxes.map(box => ({ ...box })) })) };
+  return { images: this.#pages.map((page, index) => ({ index, part: page.part, width: page.width, height: page.height, revision: page.revision, confirmed: page.confirmed === page.revision, previewed: page.previewed === page.revision, canUndo:this.#history.get(page)?.canUndo??false, canRedo:this.#history.get(page)?.canRedo??false, boxes: page.boxes.map(box => ({ ...box })) })) };
  }
 
  /** Same perception stack, once for every embedded image (shared sessions). */
@@ -118,7 +120,7 @@ export class DocxImageReview {
   try {
    const analyses: Analysis[] = [];
    for (let i = 0; i < this.#pages.length; i++) analyses.push(await observe(this.#reviewPixels[i]!, perception));
-   this.#perception = perception; this.#analyses = analyses;
+   this.#perception = perception; this.#analyses = analyses; this.#history.clear();
    for (let i = 0; i < this.#pages.length; i++) {
     const page = this.#pages[i]!;
     page.boxes = analyses[i]!.observations.map(item => ({ ...maskExtent(page, item.box), id: this.#nextId++, kind: item.kind, ...(item.category ? { category: item.category } : {}), decision: 'mask' as const }));
@@ -152,7 +154,7 @@ export class DocxImageReview {
   const result = await renderVisualPage(this.#reviewPixels[index]!, masks);
   // The report covers the lossless mask operation. Present the decoded JPEG
   // for review, including any compression around the approved regions.
-  if (masks.length && page.format === 'jpeg') result.image = await normalized(await encodeForFormat(result.image, page.format, masks));
+  if (page.format === 'jpeg') result.image = await normalized(await encodeForFormat(result.image, page.format, masks));
   if (revision !== page.revision) throw new Error('visual_preview_stale');
   page.previewed = revision;
   return result;
@@ -168,20 +170,26 @@ export class DocxImageReview {
    page.confirmed = page.revision;
    return;
   }
-  if (body.op === 'add') {
+  const history=this.#history.get(page) ?? new VisualHistory();
+  this.#history.set(page,history);
+  if (body.op === 'undo') history.undo();
+  else if (body.op === 'redo') history.redo();
+  else if (body.op === 'add') {
    const box = body.box;
    if (!box || box.shape !== 'rect' || ![box.x, box.y, box.width, box.height].every(Number.isFinite) || box.x < 0 || box.y < 0 || box.width <= 0 || box.height <= 0 || box.x + box.width > page.width || box.y + box.height > page.height) throw new Error('visual_box_invalid');
-   page.boxes.push({ ...maskExtent(page, { x: box.x, y: box.y, width: box.width, height: box.height, shape: 'rect' }), id: this.#nextId++, kind: 'manual', decision: 'mask' });
+   const manual:VisualBox = { ...maskExtent(page, { x: box.x, y: box.y, width: box.width, height: box.height, shape: 'rect' }), id: this.#nextId++, kind: 'manual', decision: 'mask' };
+   history.change(()=>{page.boxes.push(manual);},()=>{page.boxes.pop();});
   }
   else if (body.op === 'remove' || body.op === 'restore') {
    const index = page.boxes.findIndex(box => box.id === body.id);
    const box = page.boxes[index];
    if (!box) throw new Error('visual_box_missing');
-   box.decision = body.op === 'remove' ? 'keep' : 'mask';
+   const before = {...box}, after:VisualBox = {...box, decision:body.op === 'remove'?'keep':'mask'};
    // Keep authorizations cover only the original detection, never the JPEG
    // padding. Manual boxes are appended after all machine observations.
    const detection = this.#analyses[body.image]?.observations[index];
-   if (detection) Object.assign(box, box.decision === 'keep' ? detection.box : maskExtent(page, detection.box));
+   if (detection) Object.assign(after, after.decision === 'keep' ? detection.box : maskExtent(page, detection.box));
+   history.change(()=>Object.assign(box,after),()=>Object.assign(box,before));
   }
   else throw new Error('visual_operation_invalid');
   page.revision++; page.confirmed = null; page.previewed = null;
@@ -193,9 +201,8 @@ export class DocxImageReview {
   if (this.#pages.some(page => page.confirmed !== page.revision)) throw new Error('visual_all_pages_must_be_confirmed');
  }
 
- /** Mask + re-encode + rescan every image. Masked images deliver their
-  * re-encoded replacement part; unmasked images deliver nothing (the original
-  * part bytes are preserved verbatim) but still pass the same rescan. */
+ /** Always export from reviewed pixels. A visually clean original can
+  * contain EXIF thumbnails, trailing data or a second image in transparent RGB. */
  async renderApproved(): Promise<{ parts: DocxImagePartOutput[]; plan: DocxImagePlan }> {
   if (this.#perception === null) throw new Error('visual_perception_models_required');
   this.assertAllConfirmed();
@@ -210,12 +217,13 @@ export class DocxImageReview {
     delivered = await encodeForFormat(rendered.image, page.format, masks);
     rescanDomain = delivered; // the delivered bytes are what the rescan must accept
    } else {
-    delivered = this.#sourceBytes[i]!; // 原样保留
-    rescanDomain = this.#reviewPixels[i]!;
+    delivered = await encodeForFormat(this.#reviewPixels[i]!,page.format,masks);
+    rescanDomain = delivered;
    }
    const analysis = await observe(rescanDomain, this.#perception, masks);
    const check = await visualRescanApproval({ initial: this.#analyses[i]!.observations, initialOcrText: this.#analyses[i]!.ocr.text, rescan: analysis, page: { width: page.width, height: page.height, image: this.#reviewPixels[i]! }, rescanImage: rescanDomain, boxes: page.boxes });
-   if (masked) parts.push({ part: page.part, bytes: delivered });
+   if (remainingLiterals(analysis.ocr.text, this.#perception.engine.mandatoryTerms??[])) throw Error('visual_mandatory_text_remaining');
+   parts.push({ part: page.part, bytes: delivered });
    plan.images.push({ part: page.part, format: page.format, masked, revision: page.revision, confirmedRevision: page.confirmed, boxes: page.boxes.map(box => ({ ...box })), rescan: { residuals: check.residuals, explicitlyKept: check.explicitlyKept, unchangedPixelKeeps: check.unchangedPixelKeeps, utility: check.utility }, maskedPixels });
   }
   return { parts, plan };
@@ -223,7 +231,7 @@ export class DocxImageReview {
 
  async dispose(): Promise<void> {
   const perception = this.#perception;
-  this.#perception = null;
+  this.#perception = null; this.#history.clear();
   if (perception) {
    const results = await Promise.allSettled([perception.ocr.dispose(), perception.face.dispose(), perception.seal.dispose(), perception.signature.dispose()]);
    if (results.some(result => result.status === 'rejected')) throw new Error('visual_perception_dispose_failed');
