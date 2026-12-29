@@ -1,4 +1,5 @@
 {
+ "agency_crlf":{"status":"COMPLETED_LOCAL","product":"688b3466","firstWindows":52624441168,"checkoutByteIdentical":true,"repeatExact":5,"changesToProduct":false},
  "agency_boundary":{"status":"COMPLETED_LOCAL","first":"0a5315e9","synthetic":true,"required":27,"protected":48,"overmaskedCharacters":2,"firstExact":4,"firstTotal":5,"baselineTests":[754,754],"targeted":[4,4],"evidence":"../field-trials/desktop/agency/README.md"},
  "review_facts_mcp_reconnect":{"status":"COMPLETED_LOCAL","syntheticOnly":true,"approvals":[28,24],"targetedPassed":28,"hostMerged":false,"loopback":{"calls":13,"matching":13,"changedCatalogReplays":0}},
  "windows_8617ec56":{"status":"INTERNAL_CANDIDATE","revision":"8617ec569c01aedc68cb88b832ffa4f9885c2f75","kit":"cfc1aff5","hostMerged":false,"windowsJobs":[52617056724,52618985706],"localTests":[751,751],"hostedRegression":{"windows":[731,733],"linux":[749,751],"missingPrivateBaseline":true},"evidence":"../field-trials/desktop/queue/README.md","productionRelease":false},

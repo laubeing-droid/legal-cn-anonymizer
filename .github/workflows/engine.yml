@@ -111,6 +111,10 @@ jobs:
           foreach ($job in @("batch", "roundtrip", "agency")) {
             $out = Join-Path $env:RUNNER_TEMP "review-$job"
             if ($job -eq "agency") {
+              $hash = (Get-FileHash "docs/field-trials/desktop/agency/cases.json" -Algorithm SHA256).Hash
+              if ($hash -ne "b64119aa9caa6fd72d426afb30ac4c99c69fb49bf97bc16adcdb9d96941342a3") {
+                throw 'Frozen agency corpus differs from the original bytes'
+              }
               & $python "$dir/roundtrip.py" $session.portable $out --agency
             } else {
               & $python "$dir/$job.py" $session.portable $out
