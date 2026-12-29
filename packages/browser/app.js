@@ -97,7 +97,28 @@ function processJob(job) {
   queue = queue.then(async () => {
     if (!jobs.includes(job)) return;
     try {
-      const frames = await openFile(job.file, (s) => {
+      // Reuse only recognition of identical input still open on this page.
+      // Each decision set, recipient and signature is constructed anew.
+      const ext = job.file.name.split(".").pop().toLowerCase();
+      const peers = jobs.filter(
+        (j) =>
+          j.frames && j.file.size === job.file.size && j.file.name.split(".").pop().toLowerCase() === ext,
+      );
+      let frames;
+      if (peers.length) {
+        const key = async (j) =>
+          (j.digest ??= Array.from(
+            new Uint8Array(await crypto.subtle.digest("SHA-256", await j.file.arrayBuffer())),
+          ).join("."));
+        job.status = "核对同批材料";
+        update(job);
+        for (const other of peers)
+          if ((await key(job)) === (await key(other)) && jobs.includes(other)) {
+            frames = other.frames;
+            break;
+          }
+      }
+      frames ??= await openFile(job.file, (s) => {
         job.status = s;
         update(job);
       });

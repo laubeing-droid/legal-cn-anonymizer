@@ -76,13 +76,13 @@ const compile = async (entry, define = {}, plugins = []) =>
     await build({
       entryPoints: [entry],
       write: false,
-      format: entry === "worker.js" ? "esm" : "iife",
+      format: "iife",
       platform: "browser",
       target: "es2022",
       bundle: true,
       minify: true,
       legalComments: "inline",
-      define,
+      define: { "import.meta.url": "self.location.href", ...define },
       plugins,
       logOverride: { "empty-import-meta": "silent" },
     })
@@ -102,7 +102,7 @@ write(
   "window.lcaWorker=" + JSON.stringify(worker) + ";window.lcaSizes=" + JSON.stringify(assets) + ";",
 );
 const pdfBuild = "../engine/node_modules/pdfjs-dist/build/";
-const pdfWorker = read(pdfBuild + "pdf.worker.min.mjs", "utf8");
+const pdfWorker = await compile(pdfBuild + "pdf.worker.min.mjs");
 write(
   out + "/pdf.js",
   "window.lcaPDFWorker=" + JSON.stringify(pdfWorker) + ";" + (await compile("pdf.js")),

@@ -1,11 +1,14 @@
 // One sequential queue per tab. Models never leave this computer.
 let worker,
+  workerURL,
   loaded = new Set(),
   timer,
   active;
 export function release() {
   worker?.terminate();
   worker = null;
+  if (workerURL) URL.revokeObjectURL(workerURL);
+  workerURL = null;
   loaded.clear();
   clearTimeout(timer);
   active?.reject(Error("本次识别已取消"));
@@ -13,9 +16,9 @@ export function release() {
 }
 async function call(data, transfer, onprogress) {
   if (!worker) {
-    const u = URL.createObjectURL(new Blob([window.lcaWorker], { type: "text/javascript" }));
-    worker = new Worker(u, { type: "module" });
-    URL.revokeObjectURL(u);
+    workerURL = URL.createObjectURL(new Blob([window.lcaWorker], { type: "text/javascript" }));
+    // Local files have opaque origins. A module worker would require CORS.
+    worker = new Worker(workerURL);
   }
   const result = await new Promise((resolve, reject) => {
     active = { reject };

@@ -49,7 +49,12 @@ p.on("pageerror", (e) => {
 });
 const shot = async (name) => {
   assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  if (output) await p.screenshot({ path: resolve(output, name + ".png"), fullPage: true });
+  if (output) {
+    await p.evaluate(
+      () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok()))),
+    );
+    await p.screenshot({ path: resolve(output, name + ".png"), fullPage: name !== "05-chat" });
+  }
 };
 const click = (id) => p.locator("#" + id).click();
 const command = async (title) => {
@@ -185,6 +190,8 @@ try {
   await click("start");
   await ready("warmTextMs");
   assert.equal(await p.textContent("#original"), text);
+  assert.match(await p.textContent("#result"), /芍乙/);
+  assert(!(await p.isVisible("#download")));
   await click("create");
   const png = sampleImage();
   await p.fill("#terms", "13812345678");

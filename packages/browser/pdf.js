@@ -2,10 +2,15 @@ import * as pdfjs from "../engine/node_modules/pdfjs-dist/build/pdf.min.mjs";
 import { PDFDocument } from "../engine/node_modules/@cantoo/pdf-lib/dist/pdf-lib.esm.min.js";
 import { positionedText } from "../engine/src/review/positioned-text.ts";
 
-pdfjs.GlobalWorkerOptions.workerSrc = URL.createObjectURL(
-  new Blob([window.lcaPDFWorker], { type: "text/javascript" }),
-);
+const pdfURL = URL.createObjectURL(new Blob([window.lcaPDFWorker], { type: "text/javascript" }));
 delete window.lcaPDFWorker;
+pdfjs.GlobalWorkerOptions.workerPort = new Worker(pdfURL);
+window.addEventListener("pagehide", (event) => {
+  if (!event.persisted) {
+    pdfjs.GlobalWorkerOptions.workerPort?.terminate();
+    URL.revokeObjectURL(pdfURL);
+  }
+});
 const textOps = new Set(
   "save restore dependency beginText endText setFont setTextMatrix moveText setLeading showText nextLine setFillRGBColor setFillGray setLeadingMoveText"
     .split(" ")
