@@ -132,3 +132,20 @@ test('the same complete name stays KEEP for a lawyer and protected for a represe
  const second=text.lastIndexOf(name);assert.ok(hits.some(hit=>hit.type==='org_rep'&&hit.track!=='keep'&&hit.start===second&&hit.end===second+name.length));
  for(const label of ['代理律师','律师','审判员','书记员']){const roleText=label+'：'+name+'。';assert.ok(runRules(roleText).some(hit=>hit.type==='court_actor'&&hit.track==='keep'&&roleText.slice(hit.start,hit.end)===name));}
 });
+
+test('empty role cells after masking do not swallow the next field or exempt its value',()=>{
+ for(const gap of ['\n',' \r\n  ','\t','\n\n']){
+  for(const role of ['法定代表人','现场负责人','代理律师','审判长']){
+   for(const field of ['手机号码：','验收日期：2026年7月12日','待付尾款：28650元','联系方式：13876543210']){
+    const text=role+'：'+gap+field;
+    for(const retainOverlaps of [false,true]){
+     const hits=runRules(text,undefined,{retainOverlaps});
+     assert.ok(!hits.some(h=>h.type==='org_rep'||h.type==='court_actor'));
+     if(field.startsWith('联系方式'))assert.ok(hits.some(h=>h.type==='phone'&&h.track!=='keep'&&text.slice(h.start,h.end)==='13876543210'));
+    }
+   }
+  }
+  protectedValue('负责人：'+gap+'阿史那清禾。','阿史那清禾','org_rep');
+  protectedValue('负责人：'+gap+'法定代表人：顾雨笙。','顾雨笙','org_rep');
+ }
+});

@@ -1,0 +1,508 @@
+{
+ "dimensions": [
+  595,
+  842
+ ],
+ "targets": [
+  {
+   "number": 1,
+   "page": 1,
+   "kind": "keep",
+   "medium": "text",
+   "box": [
+    61,
+    150,
+    89.0,
+    167.36
+   ],
+   "token": "甲方"
+  },
+  {
+   "number": 2,
+   "page": 1,
+   "kind": "hide",
+   "medium": "text",
+   "box": [
+    103.0,
+    150,
+    285.0,
+    167.36
+   ],
+   "token": "澄津市泊岚景观工程有限公司"
+  },
+  {
+   "number": 3,
+   "page": 1,
+   "kind": "keep",
+   "medium": "text",
+   "box": [
+    61,
+    187,
+    89.0,
+    204.36
+   ],
+   "token": "乙方"
+  },
+  {
+   "number": 4,
+   "page": 1,
+   "kind": "hide",
+   "medium": "text",
+   "box": [
+    103.0,
+    187,
+    145.0,
+    204.36
+   ],
+   "token": "仲雨宁"
+  },
+  {
+   "number": 5,
+   "page": 1,
+   "kind": "keep",
+   "medium": "text",
+   "box": [
+    61,
+    224,
+    117.0,
+    241.36
+   ],
+   "token": "联系电话"
+  },
+  {
+   "number": 6,
+   "page": 1,
+   "kind": "hide",
+   "medium": "text",
+   "box": [
+    131.0,
+    224,
+    202.15,
+    241.36
+   ],
+   "token": "13600005374"
+  },
+  {
+   "number": 7,
+   "page": 1,
+   "kind": "keep",
+   "medium": "text",
+   "box": [
+    201.0,
+    290,
+    288.28,
+    307.36
+   ],
+   "token": "2026年7月12日"
+  },
+  {
+   "number": 8,
+   "page": 1,
+   "kind": "keep",
+   "medium": "text",
+   "box": [
+    271.0,
+    337,
+    378.94,
+    354.36
+   ],
+   "token": "人民币28,650.00元"
+  },
+  {
+   "number": 9,
+   "page": 1,
+   "kind": "keep",
+   "medium": "text",
+   "box": [
+    229.0,
+    384,
+    299.0,
+    401.36
+   ],
+   "token": "三个工作日"
+  },
+  {
+   "number": 10,
+   "page": 1,
+   "kind": "hide",
+   "medium": "text",
+   "box": [
+    145.0,
+    557,
+    187.0,
+    574.36
+   ],
+   "token": "仲雨宁"
+  },
+  {
+   "number": 11,
+   "page": 1,
+   "kind": "keep",
+   "medium": "text",
+   "box": [
+    61,
+    605,
+    117.0,
+    622.36
+   ],
+   "token": "签署日期"
+  },
+  {
+   "number": 12,
+   "page": 1,
+   "kind": "keep",
+   "medium": "text",
+   "box": [
+    131.0,
+    605,
+    218.28,
+    622.36
+   ],
+   "token": "2026年7月15日"
+  },
+  {
+   "number": 13,
+   "page": 2,
+   "kind": "keep",
+   "medium": "scan",
+   "box": [
+    61,
+    191,
+    117.0,
+    208.36
+   ],
+   "token": "建设单位"
+  },
+  {
+   "number": 14,
+   "page": 2,
+   "kind": "hide",
+   "medium": "scan",
+   "box": [
+    131.0,
+    191,
+    313.0,
+    208.36
+   ],
+   "token": "澄津市泊岚景观工程有限公司"
+  },
+  {
+   "number": 15,
+   "page": 2,
+   "kind": "keep",
+   "medium": "scan",
+   "box": [
+    61,
+    256,
+    131.0,
+    273.36
+   ],
+   "token": "现场负责人"
+  },
+  {
+   "number": 16,
+   "page": 2,
+   "kind": "hide",
+   "medium": "scan",
+   "box": [
+    145.0,
+    256,
+    187.0,
+    273.36
+   ],
+   "token": "常雪吟"
+  },
+  {
+   "number": 17,
+   "page": 2,
+   "kind": "keep",
+   "medium": "scan",
+   "box": [
+    61,
+    321,
+    117.0,
+    338.36
+   ],
+   "token": "手机号码"
+  },
+  {
+   "number": 18,
+   "page": 2,
+   "kind": "hide",
+   "medium": "scan",
+   "box": [
+    131.0,
+    321,
+    216.48,
+    338.36
+   ],
+   "token": "18700006428"
+  },
+  {
+   "number": 19,
+   "page": 2,
+   "kind": "keep",
+   "medium": "scan",
+   "box": [
+    61,
+    391,
+    117.0,
+    408.36
+   ],
+   "token": "验收日期"
+  },
+  {
+   "number": 20,
+   "page": 2,
+   "kind": "keep",
+   "medium": "scan",
+   "box": [
+    131.0,
+    391,
+    227.4,
+    408.36
+   ],
+   "token": "2026年7月12日"
+  },
+  {
+   "number": 21,
+   "page": 2,
+   "kind": "keep",
+   "medium": "scan",
+   "box": [
+    61,
+    524,
+    117.0,
+    541.36
+   ],
+   "token": "待付尾款"
+  },
+  {
+   "number": 22,
+   "page": 2,
+   "kind": "keep",
+   "medium": "scan",
+   "box": [
+    131.0,
+    524,
+    183.85,
+    541.36
+   ],
+   "token": "28650元"
+  },
+  {
+   "number": 23,
+   "page": 2,
+   "kind": "keep",
+   "medium": "scan",
+   "box": [
+    61,
+    612,
+    103.0,
+    629.36
+   ],
+   "token": "签收人"
+  },
+  {
+   "number": 24,
+   "page": 2,
+   "kind": "hide",
+   "medium": "scan",
+   "box": [
+    117.0,
+    612,
+    159.0,
+    629.36
+   ],
+   "token": "仲雨宁"
+  },
+  {
+   "number": 25,
+   "page": 3,
+   "kind": "keep",
+   "medium": "text",
+   "box": [
+    61,
+    156,
+    117.0,
+    173.36
+   ],
+   "token": "交易日期"
+  },
+  {
+   "number": 26,
+   "page": 3,
+   "kind": "keep",
+   "medium": "text",
+   "box": [
+    131.0,
+    156,
+    218.28,
+    173.36
+   ],
+   "token": "2026年7月21日"
+  },
+  {
+   "number": 27,
+   "page": 3,
+   "kind": "keep",
+   "medium": "text",
+   "box": [
+    61,
+    210,
+    117.0,
+    227.36
+   ],
+   "token": "入账金额"
+  },
+  {
+   "number": 28,
+   "page": 3,
+   "kind": "keep",
+   "medium": "text",
+   "box": [
+    131.0,
+    210,
+    238.94,
+    227.36
+   ],
+   "token": "人民币28,650.00元"
+  },
+  {
+   "number": 29,
+   "page": 3,
+   "kind": "keep",
+   "medium": "text",
+   "box": [
+    61,
+    265,
+    243.0,
+    282.36
+   ],
+   "token": "以下为收款人发送的确认截图"
+  },
+  {
+   "number": 30,
+   "page": 3,
+   "kind": "keep",
+   "medium": "scan",
+   "box": [
+    85,
+    374,
+    133.0,
+    393.84
+   ],
+   "token": "联系人"
+  },
+  {
+   "number": 31,
+   "page": 3,
+   "kind": "hide",
+   "medium": "scan",
+   "box": [
+    149.0,
+    374,
+    197.0,
+    393.84
+   ],
+   "token": "仲雨宁"
+  },
+  {
+   "number": 32,
+   "page": 3,
+   "kind": "keep",
+   "medium": "scan",
+   "box": [
+    85,
+    421,
+    117.0,
+    440.84
+   ],
+   "token": "电话"
+  },
+  {
+   "number": 33,
+   "page": 3,
+   "kind": "hide",
+   "medium": "scan",
+   "box": [
+    133.0,
+    421,
+    230.68,
+    440.84
+   ],
+   "token": "13600005374"
+  },
+  {
+   "number": 34,
+   "page": 3,
+   "kind": "keep",
+   "medium": "scan",
+   "box": [
+    85,
+    468,
+    197.0,
+    487.84
+   ],
+   "token": "已收到全部尾款"
+  },
+  {
+   "number": 35,
+   "page": 3,
+   "kind": "keep",
+   "medium": "text",
+   "box": [
+    61,
+    622,
+    103.0,
+    639.36
+   ],
+   "token": "核对人"
+  },
+  {
+   "number": 36,
+   "page": 3,
+   "kind": "hide",
+   "medium": "text",
+   "box": [
+    117.0,
+    622,
+    159.0,
+    639.36
+   ],
+   "token": "常雪吟"
+  },
+  {
+   "number": 37,
+   "page": 3,
+   "kind": "keep",
+   "medium": "text",
+   "box": [
+    61,
+    672,
+    117.0,
+    689.36
+   ],
+   "token": "存档时间"
+  },
+  {
+   "number": 38,
+   "page": 3,
+   "kind": "keep",
+   "medium": "text",
+   "box": [
+    131.0,
+    672,
+    218.28,
+    689.36
+   ],
+   "token": "2026年7月22日"
+  }
+ ],
+ "hidden": {
+  "metadata": "SYNTH-OWNER-713105",
+  "annotation": "SYNTH-NOTE-628944",
+  "attachment": "SYNTH-EXHIBIT-879912"
+ },
+ "source": "7e235a32bd83e736a9fc05b0b12c0f5699b07fab1fc5c2e43cd74bab7ddf54bb"
+}

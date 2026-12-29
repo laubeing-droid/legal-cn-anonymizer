@@ -1,0 +1,353 @@
+{
+  "sha256": "1f9d34bb9b49067453879474b7a2189c19612d927db0dfa7f1bb6507d4cc50d3",
+  "annotations": 0,
+  "attachments": 0,
+  "textBytes": 0,
+  "markers": 0,
+  "images": 3,
+  "author": false,
+  "extra": 0,
+  "pages": [
+    {
+      "page": 1,
+      "pixels": [
+        1684,
+        1190
+      ],
+      "targets": [
+        {
+          "id": 1,
+          "kind": "keep",
+          "src": 322,
+          "visible": 380,
+          "obscured": 0,
+          "outsideMask": 322
+        },
+        {
+          "id": 2,
+          "kind": "hide",
+          "src": 2653,
+          "visible": 0,
+          "obscured": 2653,
+          "outsideMask": 0
+        },
+        {
+          "id": 3,
+          "kind": "keep",
+          "src": 266,
+          "visible": 313,
+          "obscured": 0,
+          "outsideMask": 266
+        },
+        {
+          "id": 4,
+          "kind": "hide",
+          "src": 561,
+          "visible": 0,
+          "obscured": 561,
+          "outsideMask": 0
+        },
+        {
+          "id": 5,
+          "kind": "keep",
+          "src": 859,
+          "visible": 937,
+          "obscured": 0,
+          "outsideMask": 859
+        },
+        {
+          "id": 6,
+          "kind": "hide",
+          "src": 880,
+          "visible": 0,
+          "obscured": 880,
+          "outsideMask": 0
+        },
+        {
+          "id": 7,
+          "kind": "keep",
+          "src": 974,
+          "visible": 1027,
+          "obscured": 0,
+          "outsideMask": 974
+        },
+        {
+          "id": 8,
+          "kind": "keep",
+          "src": 1245,
+          "visible": 1218,
+          "obscured": 0,
+          "outsideMask": 1245
+        },
+        {
+          "id": 9,
+          "kind": "keep",
+          "src": 613,
+          "visible": 732,
+          "obscured": 0,
+          "outsideMask": 613
+        },
+        {
+          "id": 10,
+          "kind": "hide",
+          "src": 561,
+          "visible": 0,
+          "obscured": 561,
+          "outsideMask": 0
+        },
+        {
+          "id": 11,
+          "kind": "keep",
+          "src": 921,
+          "visible": 1049,
+          "obscured": 0,
+          "outsideMask": 921
+        },
+        {
+          "id": 12,
+          "kind": "keep",
+          "src": 974,
+          "visible": 1021,
+          "obscured": 0,
+          "outsideMask": 974
+        }
+      ]
+    },
+    {
+      "page": 2,
+      "pixels": [
+        1684,
+        1190
+      ],
+      "targets": [
+        {
+          "id": 13,
+          "kind": "keep",
+          "src": 1125,
+          "visible": 1051,
+          "obscured": 0,
+          "outsideMask": 1125
+        },
+        {
+          "id": 14,
+          "kind": "hide",
+          "src": 3426,
+          "visible": 0,
+          "obscured": 3426,
+          "outsideMask": 0
+        },
+        {
+          "id": 15,
+          "kind": "keep",
+          "src": 1230,
+          "visible": 1148,
+          "obscured": 0,
+          "outsideMask": 1230
+        },
+        {
+          "id": 16,
+          "kind": "hide",
+          "src": 827,
+          "visible": 0,
+          "obscured": 827,
+          "outsideMask": 0
+        },
+        {
+          "id": 17,
+          "kind": "keep",
+          "src": 996,
+          "visible": 0,
+          "obscured": 996,
+          "outsideMask": 0
+        },
+        {
+          "id": 18,
+          "kind": "hide",
+          "src": 1365,
+          "visible": 0,
+          "obscured": 1365,
+          "outsideMask": 0
+        },
+        {
+          "id": 19,
+          "kind": "keep",
+          "src": 1096,
+          "visible": 0,
+          "obscured": 1096,
+          "outsideMask": 0
+        },
+        {
+          "id": 20,
+          "kind": "keep",
+          "src": 1441,
+          "visible": 1400,
+          "obscured": 0,
+          "outsideMask": 1441
+        },
+        {
+          "id": 21,
+          "kind": "keep",
+          "src": 1132,
+          "visible": 1052,
+          "obscured": 0,
+          "outsideMask": 1132
+        },
+        {
+          "id": 22,
+          "kind": "keep",
+          "src": 886,
+          "visible": 855,
+          "obscured": 0,
+          "outsideMask": 886
+        },
+        {
+          "id": 23,
+          "kind": "keep",
+          "src": 693,
+          "visible": 655,
+          "obscured": 0,
+          "outsideMask": 693
+        },
+        {
+          "id": 24,
+          "kind": "hide",
+          "src": 735,
+          "visible": 0,
+          "obscured": 735,
+          "outsideMask": 0
+        }
+      ]
+    },
+    {
+      "page": 3,
+      "pixels": [
+        1684,
+        1190
+      ],
+      "targets": [
+        {
+          "id": 25,
+          "kind": "keep",
+          "src": 778,
+          "visible": 921,
+          "obscured": 0,
+          "outsideMask": 778
+        },
+        {
+          "id": 26,
+          "kind": "keep",
+          "src": 977,
+          "visible": 1024,
+          "obscured": 0,
+          "outsideMask": 977
+        },
+        {
+          "id": 27,
+          "kind": "keep",
+          "src": 833,
+          "visible": 902,
+          "obscured": 0,
+          "outsideMask": 833
+        },
+        {
+          "id": 28,
+          "kind": "keep",
+          "src": 1245,
+          "visible": 1218,
+          "obscured": 0,
+          "outsideMask": 1245
+        },
+        {
+          "id": 29,
+          "kind": "keep",
+          "src": 2561,
+          "visible": 2829,
+          "obscured": 0,
+          "outsideMask": 2561
+        },
+        {
+          "id": 30,
+          "kind": "keep",
+          "src": 860,
+          "visible": 841,
+          "obscured": 0,
+          "outsideMask": 860
+        },
+        {
+          "id": 31,
+          "kind": "hide",
+          "src": 840,
+          "visible": 0,
+          "obscured": 840,
+          "outsideMask": 0
+        },
+        {
+          "id": 32,
+          "kind": "keep",
+          "src": 649,
+          "visible": 677,
+          "obscured": 0,
+          "outsideMask": 649
+        },
+        {
+          "id": 33,
+          "kind": "hide",
+          "src": 1607,
+          "visible": 0,
+          "obscured": 1607,
+          "outsideMask": 0
+        },
+        {
+          "id": 34,
+          "kind": "keep",
+          "src": 2325,
+          "visible": 2278,
+          "obscured": 0,
+          "outsideMask": 2325
+        },
+        {
+          "id": 35,
+          "kind": "keep",
+          "src": 516,
+          "visible": 547,
+          "obscured": 0,
+          "outsideMask": 516
+        },
+        {
+          "id": 36,
+          "kind": "hide",
+          "src": 584,
+          "visible": 0,
+          "obscured": 584,
+          "outsideMask": 0
+        },
+        {
+          "id": 37,
+          "kind": "keep",
+          "src": 817,
+          "visible": 917,
+          "obscured": 0,
+          "outsideMask": 817
+        },
+        {
+          "id": 38,
+          "kind": "keep",
+          "src": 974,
+          "visible": 1043,
+          "obscured": 0,
+          "outsideMask": 974
+        }
+      ]
+    }
+  ],
+  "uncovered": [],
+  "visible": [],
+  "maskedKeep": [
+    17,
+    19
+  ],
+  "lostKeep": [
+    17,
+    19
+  ]
+}

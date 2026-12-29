@@ -219,6 +219,21 @@ jobs:
             if ($LASTEXITCODE) { $failures++ }
           }
           if ($failures) { throw "workbook acceptance failed: $failures" }
+      - name: Review a mixed PDF and reopen the signed download with independent readers
+        if: ${{ !cancelled() }}
+        working-directory: docs/field-trials/desktop/inspection
+        run: |
+          $session = Get-Content -Raw (Join-Path $env:LCA_BUILD_ROOT "prod-windows-portable-session.json") | ConvertFrom-Json
+          $env:LCA_CHROMIUM = Join-Path $env:ProgramFiles "Google/Chrome/Application/chrome.exe"
+          $env:PYTHONUTF8 = "1"
+          $python = "$env:RUNNER_TEMP/scan-python/Scripts/python.exe"
+          $out = Join-Path $env:RUNNER_TEMP 'mixed-inspection'
+          & $python submit.py $session.portable $out --small
+          if ($LASTEXITCODE) { throw 'mixed PDF review or download failed' }
+          & $python receive.py $out
+          if ($LASTEXITCODE) { throw 'mixed PDF readback failed' }
+          $ui = Get-Content -Raw (Join-Path $out 'result.json') | ConvertFrom-Json
+          Write-Output "::notice title=Windows mixed inspection::Signed $($ui.downloaded), first review $($ui.events[2].ms) ms, closed $($ui.events[-1].ms) ms, external $($ui.external), 11 masked and 27 retained"
       - name: Test Windows clipboard on a separate window station
         if: ${{ !cancelled() && runner.os == 'Windows' }}
         shell: powershell

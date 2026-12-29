@@ -203,6 +203,15 @@ export function scanCanon(
           if (/^[\p{Script=Han}A-Za-z·（）()\s]{0,40}$/u.test(prefix) && !/(?:原告|被告|申请人|代理人|有限公司|股份公司|[与及，。；：:\n])/.test(prefix)) start = org.start;
         }
       }
+      // A blank role often survives OCR after masking. A new labelled
+      // field is not the person's name. Do not classify it as private,
+      // or let the judicial KEEP suppress the next identifier. Restart
+      // at that label so two successive roles can still be recognized.
+      if ((rule.id === "org.rep.label" || rule.id === "court.actor.label") &&
+          /^(?:手机(?:号码?)?|电话(?:号码?)?|联系电话|联系方式|邮箱|电子邮箱|身份证(?:件)?(?:号码?)?|地址|住址|户籍地址|送达地址|开户行|银行账号|银行卡号|统一社会信用代码|(?:验收|签署|付款|开庭|签订|交付|生效)?日期|(?:合同|支付|应付|付款|结算)?金额|(?:待付|应付)?尾款|法定代表人|负责人|经营者|代表人|清算组负责人|审判长|审判员|书记员|代理律师|律师)[ \t　]*[:：]/u.test(scanText.slice(start, end))) {
+        rule.re.lastIndex = start;
+        continue;
+      }
       if (rule.id === "court.actor.label") {
         const person = options?.personSpans?.find(span => span.start === start && span.end <= end);
         if (person) end = person.end;

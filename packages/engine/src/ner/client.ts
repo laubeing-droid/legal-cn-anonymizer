@@ -156,8 +156,8 @@ export class NerWorkerClient {
   }
 
   // Load the model eagerly (worker stays warm for the first infer call).
-  async init(): Promise<void> {
-    const response = await this.call({ type: "init", ...this.modelOptions });
+  async init(shareCpu = false): Promise<void> {
+    const response = await this.call({ type: "init", ...(shareCpu ? { shareCpu } : {}), ...this.modelOptions });
     if (!response.ok) {
       throw new Error(`${response.code}: ${response.message}`);
     }

@@ -141,3 +141,21 @@ test("41-4 · panel gates per published page, not on the whole detection", () =>
   assert.ok(VISUAL_PANEL_HTML.includes("async function poll()"));
   assert.equal(VISUAL_PANEL_HTML.includes("全部完成后才能确认与签署"), false);
 });
+
+test("missing NER refuses early review and leaves the remaining source pages accessible", { timeout: 120000 }, async () => {
+  const session = await prepareVisualReview(await scanPdf(4), { format: "pdf" });
+  const engine = createEngine({ mode: "alias", ner: { modelDir: "nonexistent/model/dir/for/fail-closed-tests" } });
+  try {
+    const detection = session.detect(engine);
+    await Promise.all([
+      assert.rejects(detection, /visual_primary_ner_unavailable/),
+      assert.rejects(session.panelReady(), /visual_primary_ner_unavailable/),
+    ]);
+    assert.equal(session.snapshot().perceptionReady, false);
+    assert.ok((await session.original(3)).byteLength > 0);
+    await assert.rejects(session.renderApproved());
+  } finally {
+    await session.dispose();
+    await engine.dispose();
+  }
+});

@@ -35,7 +35,7 @@ export interface WorkerModelOptions {
 
 export type WorkerRequest =
   | { id: number; type: "ping" }
-  | { id: number; type: "init"; modelDir?: string; vaultRoot?: string }
+  | { id: number; type: "init"; modelDir?: string; vaultRoot?: string; shareCpu?: boolean }
   | {
       id: number;
       type: "infer";

@@ -465,8 +465,14 @@ export class VisualReviewSession {
   // still surfaced by detect() itself and by every panelReady awaiter.
   this.#panelGate.catch(()=>{});
   const work=(async()=>{
-   try{const perception=await createVisualPerception(engine,options,this.#pages.length>1 && availableParallelism()>1);
+   try{
+    // Start verification and model loading on the existing NER thread
+    // while ORT builds the vision sessions. Never admit a failed warmup.
+    const parallel=availableParallelism()>1;
+    const ready=parallel?engine.prepareNer?.({shareCpu:true}).then(()=>true,()=>false):undefined;
+    const perception=await createVisualPerception(engine,options,this.#pages.length>1 && parallel);
     try{
+     if((await ready)===false)throw new Error('visual_primary_ner_unavailable');
      const analyses=new Array<Analysis|undefined>(this.#pages.length);let published=0;
      const publishReady=()=>{while(published<this.#pages.length&&analyses[published]!==undefined){
       const index=published++;const page=this.#pages[index]!,analysis=analyses[index]!;

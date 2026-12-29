@@ -337,6 +337,8 @@ export interface DetectTextOptions {
 export interface Engine {
   readonly mode: Mode;
   readonly mandatoryTerms?: readonly string[];
+  /** Load this engine's existing worker in parallel with page preparation. */
+  prepareNer?(options?: Pick<DetectTextOptions, "shareCpu">): Promise<void>;
   /** Rules + NER + merge + role tags, without rendering. The review loop
    *  (ticket 6) drives this, edits the result through human decisions, and
    *  hands it back to scrubText as a render plan. */
@@ -829,6 +831,7 @@ export function createEngine(options: EngineOptions = {}): Engine {
   return {
     mode,
     mandatoryTerms: Object.freeze(customRules?.blacklist ?? []),
+    async prepareNer(options) { await nerClient?.init(options?.shareCpu); },
     // Ticket 29: the review loop sees every same-writing occurrence (length
     // >= 2; keep conflicts become adjudication candidates). actionForDetection
     // itself is untouched — this is a new candidate class beside it.
