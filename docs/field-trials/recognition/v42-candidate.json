@@ -34,9 +34,9 @@
       "id"
     ],
     "overallRecall": {
-      "hitCount": 92,
+      "hitCount": 95,
       "groundTruthCount": 98,
-      "value": 0.9388
+      "value": 0.9694
     },
     "personRecall": {
       "hitCount": 32,
@@ -48,7 +48,7 @@
       "nonSensitiveCharCount": 870,
       "value": 0.0011
     },
-    "maskedSensitiveChars": 680,
+    "maskedSensitiveChars": 690,
     "perCategory": {
       "contact": {
         "recall": {
@@ -73,9 +73,9 @@
       },
       "org": {
         "recall": {
-          "hitCount": 17,
+          "hitCount": 20,
           "groundTruthCount": 21,
-          "value": 0.8095
+          "value": 0.9524
         }
       },
       "person": {
@@ -94,13 +94,13 @@
       }
     },
     "latencyMsPerDoc": {
-      "p50": 68.6,
-      "p95": 676.9,
+      "p50": 118.9,
+      "p95": 399.6,
       "warmupDocs": 5,
       "measuredDocs": 22
     },
-    "peakRssMb": 372.4,
-    "evaluatedAt": "2026-12-29T14:32:46Z"
+    "peakRssMb": 368.1,
+    "evaluatedAt": "2026-12-29T14:43:32Z"
   },
   "gates": {
     "overallRecall>=90%": true,
@@ -112,21 +112,6 @@
       "doc": 1,
       "category": "org",
       "surface": "未来无限"
-    },
-    {
-      "doc": 1,
-      "category": "org",
-      "surface": "字节跳动"
-    },
-    {
-      "doc": 4,
-      "category": "org",
-      "surface": "华为"
-    },
-    {
-      "doc": 12,
-      "category": "org",
-      "surface": "NYSE"
     },
     {
       "doc": 102,

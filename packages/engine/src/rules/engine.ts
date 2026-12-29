@@ -15,6 +15,7 @@
 // Default scans stay confirmed-only, so the delivery-check rescan, the
 // fixture suite and the header preconditions keep their exact pre-F3 power.
 
+import { organizationReferences } from "./organizations.ts";
 import { namedProjects } from "./projects.ts";
 import { contextualCandidates, opposingPartyNames, partyRecords } from "./context.ts";
 import type { Track } from "../modes.ts";
@@ -149,7 +150,7 @@ export function scanCanon(
       if (rule.id === "org.suffix.cn") {
         // Role/clause prefixes belong to the person/context, not the company.
         const value = text.slice(start, end);
-        const boundary = /(?:(?:被申请人|申请人|被上诉人|上诉人|原告|被告|第三人)[\u4e00-\u9fa5]{2,4}(?:被|与|及)|(?:被申请人|申请人|被上诉人|上诉人|原告|被告|第三人))/.exec(value);
+        const boundary = /(?:(?:签约方|收款方|付款方|收款单位|付款单位|委托人|受托人|债权人|债务人|[甲乙丙丁]方)[为系是]|(?:被申请人|申请人|被上诉人|上诉人|原告|被告|第三人)[\u4e00-\u9fa5]{2,4}(?:被|与|及)|(?:被申请人|申请人|被上诉人|上诉人|原告|被告|第三人))/.exec(value);
         if (boundary && value.length - boundary.index - boundary[0].length >= 6) {
           start += boundary.index + boundary[0].length;
         } else {
@@ -243,6 +244,7 @@ export function scanCanon(
     const category = canon.categories.get("court_actor");
     if ((judicial || lawyer) && category?.enabled && category.track === "keep") hits.push({start:person.start,end:person.end,type:"court_actor",track:"keep",provenance:"rule",ruleId:"court.actor.ner-role",codeLabel:category.label});
   }
+  for (const hit of organizationReferences(text, canon, hits, options?.personSpans)) hits.push(hit);
   for (const hit of namedProjects(text)) hits.push(hit);
   for (const hit of opposingPartyNames(text)) hits.push(hit);
   for (const hit of partyRecords(text, options?.personSpans ?? [], hits)) hits.push(hit);
