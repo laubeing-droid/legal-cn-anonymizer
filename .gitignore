@@ -30,8 +30,10 @@ examples/out/
 # NER weights: hash-locked in models/manifest.json, NEVER committed or shipped in the wheel (card 05 boundaries)
 models/ner/
 # NER engine model slot (ticket 0): 152MB int8 ONNX binary is hash-locked in
-# models/ner-cn-v3/manifest.json, NEVER committed and NEVER shipped in npm packages.
+# models/ner-cn-v3/manifest.json and NEVER shipped in npm packages. The weights ride in
+# Git LFS (owner decision 2026-12-29); any other .onnx dropped in this slot stays untracked.
 models/ner-cn-v3/*.onnx
+!models/ner-cn-v3/model_int8pc.onnx
 
 # Ticket 0c: the model-distribution module is SOURCE under packages/engine/src/dist/
 # (the bare `dist/` rule above only exists for the repo-level build-output dir).
