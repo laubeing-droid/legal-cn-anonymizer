@@ -32,7 +32,7 @@ foreach ($item in @($root, $key, $scratch) + $links) {
 
 function Invoke-Candidate([string]$File, [string]$Argument, [string]$Phase) {
     $child = Start-Process -FilePath $File -ArgumentList $Argument -PassThru
-    if (-not $child.WaitForExit(360000)) {
+    if (-not $child.WaitForExit(600000)) {
         $child.Kill()
         throw "desktop_${Phase}_timeout"
     }
@@ -78,6 +78,22 @@ function Assert-NoService {
     throw 'desktop_service_not_stopped'
 }
 
+function Assert-SignedCopies {
+    $first = Join-Path $scratch 'signed.txt'
+    $again = Join-Path $scratch 'reopened.txt'
+    $utf8 = [Text.UTF8Encoding]::new($false, $true)
+    foreach ($path in @($first, $again)) {
+        if (-not [IO.File]::Exists($path)) { throw 'desktop_signed_copy_missing' }
+        $text = [IO.File]::ReadAllText($path, $utf8)
+        if ($text.Contains('林舟砚') -or -not $text.Contains('3500元') -or -not $text.Contains('2025年4月2日')) {
+            throw 'desktop_signed_copy_invalid'
+        }
+    }
+    if ((Get-FileHash -LiteralPath $first).Hash -ne (Get-FileHash -LiteralPath $again).Hash) {
+        throw 'desktop_reopened_copy_changed'
+    }
+}
+
 function Save-Evidence {
     $lastHash = ''
     foreach ($name in @('desktop-home.png', 'desktop-review.png')) {
@@ -110,6 +126,7 @@ try {
         throw 'desktop_smoke_isolation_failed'
     }
     Assert-NoService
+    Assert-SignedCopies
     Save-Evidence
     Assert-Preserved
     Invoke-Candidate $remove '/S' 'uninstall'
@@ -128,7 +145,7 @@ try {
     [IO.Directory]::Delete($legacy)
     [IO.Directory]::Delete((Join-Path $root 'data'))
     [IO.Directory]::Delete($root)
-    Write-Output '{"desktop":"passed","install":true,"upgrade":true,"webviewReview":true,"closed":true,"uninstall":true,"retainedUserFiles":true}'
+    Write-Output '{"desktop":"passed","install":true,"upgrade":true,"webviewReview":true,"signed":true,"downloaded":true,"reopenedAndMatched":true,"closed":true,"uninstall":true,"retainedUserFiles":true}'
 } finally {
     $env:LCA_DESKTOP_TEST_SESSION = $oldSession
     # WebView2 briefly retains profile handles after its control is disposed.

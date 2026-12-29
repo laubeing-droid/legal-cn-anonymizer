@@ -13,7 +13,7 @@ python tools/desktop/build.py --portable "$PORTABLE" --host-only
 python tools/desktop/build.py --portable "$PORTABLE" --out "$INSTALLER" --installer-only
 ```
 
-Windows 构建使用 .NET Framework 4.8 的 x64 C# 编译器和 NSIS 3。Linux 交叉编译使用 Mono 的 `mcs`、WinForms 和 Drawing 引用程序集、NSIS 3。对于按 Debian 目录结构解包的独立工具链，将 `LCA_TOOLCHAIN_ROOT` 指向含有 `usr` 与 `etc` 的目录。
+Windows 构建优先使用 .NET SDK 的 Roslyn，缺少 SDK 时使用系统框架编译器。两者均面向 .NET Framework 4.8 x64，安装器使用 NSIS 3。Linux 交叉编译使用 Mono 的 `mcs`、WinForms 和 Drawing 引用程序集、NSIS 3。对于按 Debian 目录结构解包的独立工具链，将 `LCA_TOOLCHAIN_ROOT` 指向含有 `usr` 与 `etc` 的目录。
 
 设置 `LCA_WEBVIEW2_NUPKG` 可离线使用 Microsoft.Web.WebView2 1.0.3537.50。未设置时由构建机从 NuGet 取包。两条路径均在解包前检查 SHA-256。分发文件包含 SDK 的 `WEBVIEW2-LICENSE.txt`、`WEBVIEW2-NOTICE.txt` 和 x64 加载器。运行端需预装 .NET Framework 4.8 和当前 Microsoft Edge WebView2 运行时。程序不会自动安装运行时。此构建不签名。
 
@@ -25,4 +25,4 @@ Windows 构建使用 .NET Framework 4.8 的 x64 C# 编译器和 NSIS 3。Linux �
 pwsh -NoProfile -File tools/desktop/smoke.ps1 -Installer $installer -EvidenceDirectory $evidence
 ```
 
-测试模式只操作新建的临时资料库和独立 WebView2 用户目录。它在实际控件内点选粘贴、提交合成文字、等待跨端口复核页并返回列表。可选证据目录会收到 `desktop-home.png` 和 `desktop-review.png`。两图通过 WebView2 的预览接口取得，范围限于应用内容。测试不执行签署或导出。文件选择、剪贴板、拖放和另存为对话框仍需在交互式 Windows 会话中验收。
+测试模式只操作新建的临时资料库和独立 WebView2 用户目录。它在实际控件内提交固定合成文字、等待跨端口复核页、返回列表并再次打开。原文和预览通过核对后，测试逐项确认并点击签署，再通过下载按钮另存为临时文件。测试关闭窗口和本机服务，换用新的浏览器配置重开同一临时库并再次下载。两次副本必须逐字节相同，且遮去合成姓名并保留日期和金额。可选证据目录会收到 `desktop-home.png` 和 `desktop-review.png`。两图通过 WebView2 的预览接口取得，范围限于应用内容。测试生成的签署记录、密钥和副本只存在于临时目录，退出后清理。文件选择、剪贴板、拖放和另存为对话框仍需在交互式 Windows 会话中验收。

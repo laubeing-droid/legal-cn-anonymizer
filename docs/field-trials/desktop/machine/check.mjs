@@ -13,7 +13,7 @@ const here = import.meta.dirname, win = process.platform === "win32";
 const arg = name => process.argv.includes(name) ? process.argv[process.argv.indexOf(name)+1] : undefined;
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");
 const now = () => Math.round(performance.now());
-const requireOk = value => { if (!value) throw Error("check"); };
+const requireOk = value => { if (!value) { const error = Error("check"); Error.captureStackTrace(error, requireOk); throw error; } };
 const phone = "13812345678", id = "110105199003074210", add = "橙色备忘录";
 const paragraph = "本院经审理查明，原告张三与被告李四于二〇二四年签订房屋租赁合同，约定月租金四千五百元。" +
   "被告委托诉讼代理人为北京宏图科技有限公司职员林晓梅，到庭参加诉讼。" +

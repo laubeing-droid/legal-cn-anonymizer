@@ -2,9 +2,9 @@
 
 [使用方法与还原](docs/LOCAL-WORKBENCH.md) · [DSH 插件](dsh-bundle/README.md) · [工作台实测、样本和限制](docs/field-trials/README.md) · [设计规范](DESIGN.md) · [Juscite 接入](integrations/juscite/README.md)
 
-**处理文字、截图或 PDF**　完整解压离线网页包，用新版 Chrome 或 Edge 打开 index.html，粘贴或拖入材料。本机识别，不上传原件。关闭页面后没有历史。
+**Windows 桌面版**　运行安装程序，从桌面打开「法律文书脱敏」。可粘贴文字或截图，拖入 Word、Excel、PDF 和图片。默认在本机处理，使用者无需配置模型或服务器。旧网页和 Linux 包保留为历史资料，本轮只提供 Windows 产品。
 
-**处理 Word、Excel，或需要还原、历史和换机**　完整解压便携包。Windows 双击 lca.cmd，Linux 运行 ./lca。只把核对过的下载副本交给对方，自己保管原件、资料库和加密备份。
+**多份材料**　需要统一代号时先新建项目，选择给谁。逐份核对后可打包签署副本，原件和个人备份另存。参见[本轮实测与限制](docs/field-trials/desktop/README.md)。
 
 本分支为内部候选。签署前请检查误遮、漏遮、金额、日期、附件和图像边缘。原始交接见[交接记录](docs/CLOUD-HANDOFF.md)。
 

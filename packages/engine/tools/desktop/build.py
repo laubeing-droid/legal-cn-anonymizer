@@ -1,6 +1,6 @@
 """Add a Windows GUI host to a fresh portable build and produce a per-user installer.
 
-Requires .NET Framework csc on Windows or Mono mcs on Linux, and NSIS 3.
+Requires .NET SDK or Framework csc on Windows or Mono mcs on Linux, and NSIS 3.
 The only build-time download is the pinned Microsoft WebView2 SDK. Set
 LCA_WEBVIEW2_NUPKG to an existing package for an entirely offline build.
 """
@@ -28,7 +28,7 @@ MEMBERS = {
     "WEBVIEW2-LICENSE.txt": "LICENSE.txt",
     "WEBVIEW2-NOTICE.txt": "NOTICE.txt",
 }
-HOST = [*MEMBERS, "LCA.exe", "LCA.exe.config", "DESKTOP.json"]
+HOST = [*MEMBERS, "LCA.exe", "LCA.exe.config", "DESKTOP.json", "桌面版使用指南.txt"]
 
 
 def sdk_bytes():
@@ -77,8 +77,26 @@ def compile_host(work, root):
         for dest, member in MEMBERS.items():
             (work / dest).write_bytes(package.read(member))
     env = os.environ.copy()
+    framework_refs = ["System.dll", "System.Core.dll", "System.Drawing.dll", "System.Windows.Forms.dll"]
     if WINDOWS:
-        compiler = [Path(env["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"]
+        framework = Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319"
+        # Use installed Roslyn on hosted runners. Target the desktop Framework,
+        # never the SDK's runtime, so clients do not need the SDK or modern .NET.
+        compiler = [framework / "csc.exe"]
+        dotnet = shutil.which("dotnet")
+        if dotnet:
+            sdks = subprocess.check_output([dotnet, "--list-sdks"], text=True).splitlines()
+            for sdk in reversed(sdks):
+                version, _, directory = sdk.partition(" [")
+                roslyn = Path(directory.rstrip("]")) / version / "Roslyn/bincore/csc.dll"
+                if directory and roslyn.is_file():
+                    compiler = [dotnet, roslyn]
+                    break
+        reference = Path(os.environ["ProgramFiles(x86)"]) / "Reference Assemblies/Microsoft/Framework/.NETFramework/v4.8"
+        if not (reference / "mscorlib.dll").is_file():
+            reference = framework
+        compiler += ["-noconfig", "-nostdlib+"]
+        framework_refs = [str(reference / name) for name in ["mscorlib.dll", *framework_refs]]
     elif env.get("LCA_TOOLCHAIN_ROOT"):
         prefix = Path(env["LCA_TOOLCHAIN_ROOT"]).resolve()
         mono = prefix / "usr/lib/mono/4.5"
@@ -88,8 +106,7 @@ def compile_host(work, root):
         compiler = ["mcs"]
     for src in ["Desktop.cs", "Studio.cs", "LCA.exe.config"]:
         shutil.copyfile(HERE / src, work / src)
-    refs = ["System.dll", "System.Core.dll", "System.Drawing.dll", "System.Windows.Forms.dll",
-            "Microsoft.Web.WebView2.Core.dll", "Microsoft.Web.WebView2.WinForms.dll"]
+    refs = [*framework_refs, "Microsoft.Web.WebView2.Core.dll", "Microsoft.Web.WebView2.WinForms.dll"]
     # Framework csc and Mono both accept the dash-prefixed options.
     subprocess.run([*compiler, "-nologo", "-optimize+", "-target:winexe", "-platform:x64",
                     "-out:LCA.exe", "-win32icon:desktop.ico", "-codepage:65001",
@@ -101,6 +118,8 @@ def compile_host(work, root):
     metadata = {"entryPoint": "LCA.exe", "webView2Sdk": SDK, "nugetSha256": SHA256,
                 "requires": ["Windows x64", ".NET Framework 4.8", "Microsoft Edge WebView2 Runtime"]}
     (work / "DESKTOP.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
+    guide = (HERE / "桌面版使用指南.txt").read_text(encoding="utf-8")
+    (work / "桌面版使用指南.txt").write_bytes(guide.replace("\n", "\r\n").encode("utf-8-sig"))
     for name in HOST:
         shutil.copyfile(work / name, root / name)
 
@@ -137,7 +156,7 @@ def installer(work, root, output):
     nsis = shutil.which("makensis")
     env = os.environ.copy()
     if WINDOWS:
-        nsis = nsis or str(Path(env["ProgramFiles(x86)"]) / "NSIS/makensis.exe")
+        nsis = nsis or str(Path(os.environ["ProgramFiles(x86)"]) / "NSIS/makensis.exe")
     elif env.get("LCA_TOOLCHAIN_ROOT"):
         prefix = Path(env["LCA_TOOLCHAIN_ROOT"]).resolve()
         nsis = prefix / "usr/bin/makensis"
@@ -145,8 +164,8 @@ def installer(work, root, output):
     if not nsis:
         raise SystemExit("Install NSIS 3 first")
     switch = "/" if WINDOWS else "-"
-    shutil.copyfile(HERE / "setup.nsi", work / "setup.nsi")
-    subprocess.run([nsis, switch+"V2", switch+"INPUTCHARSET", "UTF8",
+    (work / "setup.nsi").write_text((HERE / "setup.nsi").read_text(encoding="utf-8"), encoding="utf-8-sig")
+    subprocess.run([nsis, switch+"V2",
                     switch+"DPAYLOAD="+str(root), switch+"DREVISION="+version, "setup.nsi"],
                    cwd=work, env=env, check=True)
     payload = work / "desktop-installer.exe"

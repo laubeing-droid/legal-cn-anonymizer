@@ -10,6 +10,7 @@ cli.add_argument("--cli",default="packages/engine/dist/cli/lca.js")
 cli.add_argument("--node",default="node")
 cli.add_argument("--formats",nargs="+",default=["handover.docx","ledger.xlsx","receipt.pdf"])
 cli.add_argument("--specified",action="store_true")
+cli.add_argument("--counsel",action="store_true")
 args=cli.parse_args()
 args.out.mkdir(parents=True,exist_ok=True)
 with tempfile.TemporaryDirectory() as d, sync_playwright() as drive:
@@ -34,6 +35,9 @@ with tempfile.TemporaryDirectory() as d, sync_playwright() as drive:
                 labels=json.loads((args.fixtures/'binary_labels.json').read_text(encoding='utf8'))[name]
                 terms=list(dict.fromkeys("".join(t['surface'].split()) for t in labels['targets']))
                 page.locator('#terms').fill('\n'.join(terms))
+            if args.counsel:
+                if not page.locator('#maskCounsel').is_visible(): page.locator('#preferences summary').click()
+                page.locator('#maskCounsel').check()
             page.locator('#picker').set_input_files(path)
             row=page.locator('.row').filter(has_text=name)
             record=dict(name=name,sha256=initial)
