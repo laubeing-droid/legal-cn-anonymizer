@@ -1,21 +1,40 @@
 diff --git a/runtime/src/cli/serve-entry.ts b/runtime/src/cli/serve-entry.ts
-index dd762e0..59d31de 100644
 --- a/runtime/src/cli/serve-entry.ts
 +++ b/runtime/src/cli/serve-entry.ts
-@@ -75,2 +75,4 @@ function initDelegate(deps: {
+@@ -72,5 +72,7 @@
+
+-function initDelegate(deps: {
++export function initDelegate(deps: {
+   config: ServerConfig; store: Store; bus: EventBus; gate: ApprovalGate; userInputGate: UserInputGate;
    officeFallback: OfficeFallbackRegistry; guiTools: GuiToolContext; mcpProvider: McpToolProvider;
 +  resolveOutbound?: import('../delegate/pi/outbound.js').ResolveOutbound;
 +  resolveTool?: import('../delegate/pi/outbound.js').ResolveTool;
    piSettings?: PiModelSettings; decisionProfile?: ReturnType<typeof resolveDecisionProfile>;
-@@ -91,3 +93,3 @@ function initDelegate(deps: {
+@@ -91,3 +93,3 @@
    const unconfiguredReason = deps.piSettings ? undefined : 'model_not_configured: configure an endpoint, credential and model in the app settings';
 -  const piBundle = deps.piSettings ? createPiModels(deps.piSettings, deps.modelCatalog, deps.credentials) : undefined;
 +  const piBundle = deps.piSettings ? createPiModels(deps.piSettings, deps.modelCatalog, deps.credentials, deps.resolveOutbound) : undefined;
    const mcpFace = new McpFaceMonitor({
-@@ -109,2 +111,3 @@ function initDelegate(deps: {
+@@ -109,2 +111,3 @@
    const piDelegate = new PiDelegate(piBundle, {
 +    resolveOutbound: deps.resolveOutbound, resolveTool: deps.resolveTool,
      ...(unconfiguredReason ? { unconfiguredReason } : {}),
+@@ -269,3 +272,6 @@
+
+-function main(): void {
++export function startReviewedRuntime(delivery?: {
++  resolveOutbound: import('../delegate/pi/outbound.js').ResolveOutbound;
++  resolveTool: import('../delegate/pi/outbound.js').ResolveTool;
++}): void {
+   const { config, host, port, dataDir, token } = resolveBootConfig();
+@@ -291,2 +297,3 @@
+   const delInit = initDelegate({
++    resolveOutbound: delivery?.resolveOutbound, resolveTool: delivery?.resolveTool,
+     config, store, bus, gate, userInputGate, officeFallback, guiTools, mcpProvider, piSettings, decisionProfile,
+@@ -325,2 +332,2 @@
+
+-main();
++if (import.meta.main) startReviewedRuntime();
 diff --git a/runtime/src/delegate/pi-delegate.ts b/runtime/src/delegate/pi-delegate.ts
 index 08702dc..b548c64 100644
 --- a/runtime/src/delegate/pi-delegate.ts
@@ -387,3 +406,79 @@ index 1be3e72..00a25b5 100644
 +    const response = await (local ? fetch : context.fetchExternal)(endpoint.href, { redirect:'error', method: 'POST', signal, headers: {
 +      'content-type': 'application/json', ...(config.apiKey ? { authorization: 'Bearer ' + config.apiKey } : {}) }, body: JSON.stringify(copy) })
      if ([400,415,422].includes(response.status)) throw new Error('unsupported image input')
+diff --git a/plugins/dsh-engine/knowledge/ks-host.mjs b/plugins/dsh-engine/knowledge/ks-host.mjs
+--- a/plugins/dsh-engine/knowledge/ks-host.mjs
++++ b/plugins/dsh-engine/knowledge/ks-host.mjs
+@@ -101,3 +101,4 @@
+ export class KsHost {
+-  constructor(cfg, assertOutbound) {
++  constructor(cfg, assertOutbound, resolveOutbound) {
++    this.resolveOutbound = resolveOutbound;
+     this.cfg = cfg;
+@@ -128,3 +129,3 @@
+     child.once('error', (err) => { this.ready = false; this.deadReason = `ks sidecar spawn failed (${err.code || 'unknown'})`; });
+-    child.on('message', (msg) => {
++    child.on('message', async (msg) => {
+       if (msg?.type === 'juscite-knowledge-phase') {
+@@ -136,6 +137,19 @@
+       if (msg?.type !== 'juscite-outbound-check' || typeof msg.id !== 'string' || typeof msg.domain !== 'string') return;
+-      let allowed = false;
+-      try { if (!this.assertOutbound) throw unreachable('outbound policy unavailable'); this.assertOutbound(msg.domain); allowed = true; }
+-      catch { allowed = false; }
+-      if (child.connected) child.send({ type: 'juscite-outbound-result', id: msg.id, allowed }, () => {});
++      let copy;
++      try {
++        const { baseUrl, protocol, model } = this.cfg.llm;
++        const url = new URL(baseUrl);
++        const api = protocol === 'anthropic' ? 'messages' : 'chat/completions';
++        url.pathname = url.pathname.replace(/\/$/, '') + '/' + api;
++        if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash ||
++            msg.url !== url.href || msg.domain !== 'knowledge:' + url.hostname ||
++            msg.body?.model !== model) throw unreachable('unbound recipient');
++        await this.assertOutbound(msg.domain);
++        const prepare = this.resolveOutbound({baseUrl:url.href, provider:'ks', api:protocol, model});
++        const result = await prepare({channel:'pi-payload', request:msg.body});
++        if (result?.model !== model) throw unreachable('model mismatch');
++        await this.assertOutbound(msg.domain);
++        copy = result;
++      } catch { copy = undefined; }
++      if (child.connected) child.send({type:'juscite-outbound-result', id:msg.id, allowed:!!copy, copy}, () => {});
+     });
+diff --git a/plugins/dsh-engine/knowledge/ks/outbound-gate.mjs b/plugins/dsh-engine/knowledge/ks/outbound-gate.mjs
+--- a/plugins/dsh-engine/knowledge/ks/outbound-gate.mjs
++++ b/plugins/dsh-engine/knowledge/ks/outbound-gate.mjs
+@@ -9,3 +9,3 @@
+   pending.delete(message.id); clearTimeout(request.timer);
+-  message.allowed === true ? request.resolve() : request.reject(new Error('privacy_outbound_blocked'));
++  message.allowed === true && message.copy ? request.resolve(message.copy) : request.reject(new Error('privacy_outbound_blocked'));
+ });
+@@ -19,3 +19,8 @@
+   if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) {
+-    await new Promise((resolve, reject) => {
++    const outgoing = new Request(input, options);
++    if (outgoing.method !== 'POST' || !/^application\/json(?:;|$)/i.test(outgoing.headers.get('content-type') ?? ''))
++      throw new Error('privacy_outbound_unsupported');
++    const body = await outgoing.json();
++    outgoing.signal.throwIfAborted();
++    const copy = await new Promise((resolve, reject) => {
+       if (!process.connected || !process.send) return reject(new Error('privacy_outbound_policy_unavailable'));
+@@ -23,3 +28,3 @@
+       pending.set(id, { resolve, reject, timer });
+-      process.send({ type: 'juscite-outbound-check', id, domain: 'knowledge:' + url.hostname }, error => {
++      process.send({ type: 'juscite-outbound-check', id, domain: 'knowledge:' + url.hostname, url:url.href, body }, error => {
+         if (error && pending.delete(id)) { clearTimeout(timer); reject(new Error('privacy_outbound_policy_unavailable')); }
+@@ -27,2 +32,14 @@
+     });
++    outgoing.signal.throwIfAborted();
++    if (!process.connected) throw new Error('privacy_outbound_policy_unavailable');
++    // Provider authentication comes from local settings. Drop all trace
++    // and forwarding headers rather than copying them from arbitrary input.
++    const token = process.env.LLM_API_KEY;
++    if (!token) throw new Error('privacy_outbound_credential_missing');
++    const headers = new Headers({'content-type':'application/json'});
++    if (process.env.LLM_PROTOCOL === 'anthropic') {
++      headers.set('x-api-key', token);
++      headers.set('anthropic-version', '2023-06-01');
++    } else headers.set('authorization', 'Bearer ' + token);
++    return transport(url.href, {method:'POST', headers, body:JSON.stringify(copy), redirect:'error', signal:outgoing.signal});
+   }

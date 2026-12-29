@@ -1,5 +1,6 @@
 // Real Juscite modules + Pi SDK, loopback only. Synthetic strings and pixels.
 // No shell, remote credentials, browser cookies or original messages in reports.
+import {bindJuscite} from "./binding.mjs";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {createServer} from "node:http";
@@ -139,6 +140,15 @@ try {
     "read","tool","function","toolCall","toolResult","string","object","juscite-pi","toolUse","openai-completions",
     "按日期梳理","receipt","number","amount","json_schema","web_search","web_search_call.action.sources",
     "choice","yes","no","paid"];
+  function timed(session) {
+    return {...session, async prepareOutbound(input) {
+      const time=performance.now();
+      const copy=await session.prepareOutbound(input);
+      report.routes[input.channel]=(report.routes[input.channel]??0)+1;
+      traces.push({channel:input.channel,ms:Math.round((performance.now()-time)*10)/10});
+      return copy;
+    }};
+  }
   const active = new Map();
   let current=true;
   const sessionFor=route=>{
@@ -146,25 +156,36 @@ try {
     if (route.threadId && route.threadId!==threadId)throw Error("invalid_thread");
     const task=route.threadId ? "chat" : "background";
     const key=JSON.stringify([recipient,task]);
-    if(!active.has(key)) active.set(key,createOutboundSession({
+    if(!active.has(key)) active.set(key,timed(createOutboundSession({
       matter:"synthetic",rules:"synthetic-v1",task,version:"1",recipient,threadId,
       tools:[{tool:"read",field:"path",value:localPath}],
       required:[name,"hidden_local_698",temp,...ids],
       reviewed,constants,images,isCurrent:()=>current,
-    }));
+    })));
     return active.get(key);
   };
-  const chat=sessionFor({threadId,provider:"juscite-pi",api:"openai-completions",model,baseUrl});
-  const resolveTool=input=>chat.resolveTool(input);
+  const route={threadId,provider:"juscite-pi",api:"openai-completions",model,baseUrl};
+  const chat=sessionFor(route);
+  const bound=bindJuscite([{route,session:chat,turnId,channels:["pi","pi-payload"]}]);
+  const {resolveTool}=bound;
+  const {initDelegate}=await runtime("cli/serve-entry");
+  // Real host composition. Only local service dependencies not used by
+  // this call (database, UI, credentials) are absent from the fixture.
+  const {piBundle:primary,piDelegate}=initDelegate({
+    config:{dataDir:temp},piSettings:settings,modelCatalog:catalog,
+    legalGuidance:[],dshHostRef:{},assertIdentityRef:{},skillsFace:()=>undefined,
+    getAttachmentStore:()=>attachments,getDelegation:()=>undefined,
+    getPersonalisation:()=>undefined, ...bound
+  });
+  assert.ok(primary && piDelegate);
+  for (const changed of [{threadId:"different"},{provider:"other"},{baseUrl:baseUrl+"/changed"},{model:"different"}]){
+    assert.throws(()=>bound.resolveOutbound({...route,...changed}),/outbound_binding/);
+  }
+  await assert.rejects(bound.resolveOutbound(route)({channel:"vision",request:{}}),/outbound_binding/);
+  report.stopped.push("unbound-thread","unbound-provider","endpoint-changed","model-changed","unbound-channel");
   const resolveOutbound=route=>{
     assert.ok([baseUrl,baseUrl+"/rerank"].includes(route.baseUrl)||route.baseUrl==="https://vision.invalid/read-image");
-    return async input=>{
-      const time=performance.now();
-      const copy=await sessionFor(route).prepareOutbound(input);
-      report.routes[input.channel]=(report.routes[input.channel]??0)+1;
-      traces.push({channel:input.channel,ms:Math.round((performance.now()-time)*10)/10});
-      return copy;
-    };
+    return input=>sessionFor(route).prepareOutbound(input);
   };
   const make=(overrides={})=>createPiModels({...settings,...overrides},catalog,undefined,resolveOutbound);
   const bundle=make();
@@ -184,7 +205,7 @@ try {
   let digest;
   const opts={onRequestSummary:r=>{digest=r;},sessionId:threadId,signal,maxRetries:1,headers:{"x-history":"hidden_local_698"},
     metadata:{user_id:threadId},onPayload:async b=>({...b,user:"hidden_local_698"})};
-  const stream=await bundle.streamFn(bundle.catalogModels[0],context,opts);
+  const stream=await primary.streamFn(primary.catalogModels[0],context,opts);
   const final=await stream.result();
   assert.equal(final.stopReason,"stop","pi_chat_failed");
   assert.equal(post.length,2);
@@ -197,6 +218,8 @@ try {
   const call=input.find(m=>m.tool_calls)?.tool_calls[0];
   const result=input.find(m=>m.role==="tool");
   assert.ok(call.id===result.tool_call_id&&call.id!==toolId);
+  assert.throws(()=>resolveTool({threadId,turnId:"old",model,tool:"read",args:JSON.parse(call.function.arguments)}),/outbound_binding/);
+  report.stopped.push("expired-turn");
   const resolved=await tool.execute("return01",JSON.parse(call.function.arguments),signal);
   assert.ok(resolved.content[0].text.includes(localPath));
   assert.ok(images[0].original.equals(await readFile(localPath)));
@@ -215,10 +238,53 @@ try {
   report.tests.reopenedImages=2;
   // External model's next turn receives only a new copy of the local tool reply.
   const next=normalizeContext({messages:[{role:"user",timestamp:5,content:resolved.content[0].text+"。继续。"}]});
-  const second=await bundle.streamFn(bundle.catalogModels[0],next,{signal,sessionId:threadId});
+  const second=await primary.streamFn(primary.catalogModels[0],next,{signal,sessionId:threadId});
   assert.equal((await second.result()).stopReason,"stop");
   noLeak(post.at(-1));
   report.tests.toolReply=true;
+  report.tests.realHostDelegate=true;
+  const xlsx=createRequire(join(host,"runtime/package.json"))("xlsx");
+  const {extractDocumentText}=await runtime("knowledge/text-extractor");
+  assert.equal(xlsx.version,"0.20.3");
+  const sheets=[];
+  for (const [ext,hash] of [
+    ["xls","68450a792a0c8eecb81065569bdf8fb90ac8bf16ba4fd688d622d611a728aea6"],
+    ["xlsx","c6f3235dec69c83c74efe0440cdb4c887badbb4977e2d82d0452f1a7a23f4c8b"]
+  ]){
+    const file=join(import.meta.dirname,"../../docs/field-trials/formats/copies/synthetic."+ext);
+    const bytes=await readFile(file);
+    assert.equal(createHash("sha256").update(bytes).digest("hex"),hash);
+    const book=xlsx.read(bytes,{type:"buffer"});
+    const sheet=book.Sheets[book.SheetNames[0]];
+    const cell=ext==="xls"?sheet.B2:sheet.A2;
+    assert.equal(cell.v,17540.34);
+    assert.ok(!JSON.stringify(book.Sheets).includes("CaseField_0479"));
+    const native=(await extractDocumentText(file)).text;
+    if (ext==="xls") assert.equal(native,"");
+    else assert.ok(native.includes(String(cell.v))&&!native.includes("CaseField_0479"));
+    sheets.push({ext,sheets:book.SheetNames.length,nativeExtraction:!!native,checkedAmount:true});
+  }
+  // Independently approved numeric field only. Do not hand the archive,
+  // paths, hidden cells or the full extracted worksheet to the provider.
+  const workbook=join(import.meta.dirname,"../../docs/field-trials/formats/copies/synthetic.xlsx");
+  const source=(await extractDocumentText(workbook)).text;
+  const amount=source.match(/(?<![0-9])17540[.]34(?![0-9])/u)?.[0];
+  assert.ok(amount);
+  const selection="合计 "+amount+" 元";
+  const sheetSession=timed(createOutboundSession({
+    matter:"synthetic-sheet",task:"sum",version:"readback",rules:"project-amount",
+    recipient:baseUrl,threadId,required:[workbook,"CaseField_0479"],isCurrent:()=>current,
+    constants:[...constants,selection],
+  }));
+  const sheetBinding=bindJuscite([{route,session:sheetSession,channels:["pi","pi-payload"]}]);
+  const sheetBundle=createPiModels(settings,catalog,undefined,sheetBinding.resolveOutbound);
+  const sheetQuestion=normalizeContext({messages:[{role:"user",timestamp:7,content:selection}]});
+  const sentSheet=await sheetBundle.streamFn(sheetBundle.catalogModels[0],sheetQuestion,{sessionId:threadId,signal});
+  assert.equal((await sentSheet.result()).stopReason,"stop");
+  assert.ok(post.at(-1).wire.includes(selection)&&!post.at(-1).wire.includes("CaseField_0479"));
+  assert.equal(post.at(-1).body.messages.length,1);
+  sheetBinding.revoke();
+  report.tests.workbooks={reader:xlsx.version,sheets,selectedAmountSent:true};
   const compacted=await summarizeItemsImpl(bundle,settings,catalog,summaryRows(name,localPath),signal);
   assert.equal(compacted.summary,"OK");
   assert.ok(post.at(-1).wire.includes(phrase));
@@ -376,7 +442,11 @@ try {
   assert.equal(post.length,sent+1);
   report.stopped.push("revoked-retry","revoked-next-turn");
   noLeak(post);
+  bound.revoke();
+  assert.throws(()=>bound.resolveOutbound(route),/outbound_binding/);
+  report.stopped.push("unmounted-route");
   for(const s of active.values())s.revoke();
+  if (process.env.LCA_KS_TRIAL) report.ks=JSON.parse(await readFile(process.env.LCA_KS_TRIAL,"utf8"));
   report.received=post.map(({url,wire,status},i)=>({step:i+1,url,status,bytes:Buffer.byteLength(wire)}));
   report.calls=traces;
   report.peakMiB=Math.round(process.resourceUsage().maxRSS/1024);

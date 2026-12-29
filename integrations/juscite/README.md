@@ -1,6 +1,6 @@
 # 把脱敏接到 Juscite 的模型请求上
 
-对应 LCA #3、#4、#15 和 Juscite [#232](https://github.com/laubeing-droid/juscite/issues/232)、[#233](https://github.com/laubeing-droid/juscite/issues/233)。宿主取 [7fde0b3](https://github.com/laubeing-droid/juscite/tree/7fde0b338104dcc597436daf77afc1e5c78a8905)，使用其锁定的 Pi 1.7.0 及宿主自己的 SDK 补丁。
+对应 LCA #3、#4、#15 和 Juscite [#232](https://github.com/laubeing-droid/juscite/issues/232)、[#233](https://github.com/laubeing-droid/juscite/issues/233)。宿主取 [e02b580](https://github.com/laubeing-droid/juscite/tree/e02b580828ccc4905f5ae89376ff9e1311b0d3dc)，使用其锁定的 Pi 1.7.0 及宿主自己的 SDK 补丁。
 
 **已在隔离副本实际接线，未合到 Juscite。** [最小补丁](outbound.patch)面向有权访问宿主源码的集成人员。律师不用改工作区、文件夹或聊天时的显示方式。模型收到的材料、工具引用和会话标识使用单独的临时副本。宿主原有的身份、文件访问和联网授权继续执行。
 
@@ -12,17 +12,17 @@
 bash integrations/juscite/verify-isolated.sh /path/to/juscite > /tmp/juscite-replay.json
 ```
 
-云机取 SheetJS 的 CDN 压缩包时得到 HTTP 403。实测使用下面的命令，**仅临时测试目录**不安装未被这些测试使用的 xlsx。保留原检出和 Pi 锁定版本。官方运行时构建以及下列出站路径通过，不代表整套宿主可安装或表格功能已经验收。
+云机直接取 SheetJS 的 CDN 压缩包返回 403。下面的命令改用同一宿主已跟踪的 0.20.3 源码目录，校验 Git 树后在临时目录打包并改临时锁，未跳过表格。未证明与 CDN 压缩包逐字节一致。只在隔离环境编译 runtime 和加载所列模块，未启动完整桌面或连接真实模型。
 
 ```sh
-bash integrations/juscite/verify-isolated.sh /path/to/juscite --omit-xlsx > /tmp/juscite-replay.json
+JUSCITE_REVISION=e02b580828ccc4905f5ae89376ff9e1311b0d3dc bash integrations/juscite/verify-isolated.sh /path/to/juscite --host-xlsx > /tmp/juscite-replay.json
 ```
 
 已有构建好的隔离副本也可执行 `node integrations/juscite/replay.mjs /path/to/patched-juscite`。安装依赖需要软件源。业务验证不需任何真实凭证，HTTP 接收端仅监听 127.0.0.1，模型回复为合成流。材料阅读器和媒体面板通过原有 fetchExternal 注入点在本机接收，未请求外部地址。
 
-本轮 [结果](results.json) 记录 13 次实际 HTTP 请求。10 次返回 200，两次收到 429，一次接收端读完整包后断线。首次限流与断线均以相同副本重试成功，最后一次限流后撤销，未再收到第二包。检查完整请求体、路径、请求头、可解码的图片和已知合成标记，没有发现本轮指定的原值或原图。11 个反例按预期停止。工具 ID 配对正确，接收端请求体和本地记录的哈希一致。
+[旧版](results.json)共 13 次请求，11 个阻断反例。[新一轮](host-results.json)主测试记录 14 次实际 HTTP 请求。11 次返回 200，两次收到 429，一次接收端读完整包后断线。首次限流与断线均以相同副本重试成功，最后一次限流后撤销，未再收到第二包。检查完整请求体、路径、请求头、可解码的图片和已知合成标记，没有发现本轮指定的原值或原图。18 个反例按预期停止。工具 ID 配对正确，接收端请求体和本地记录的哈希一致。
 
-23 次成功的 prepareOutbound 回调合计 189.5 毫秒，单次最长 100.5 毫秒，整场进程峰值 257 MiB。本轮首次使用每一对已核图片时要再解码，检查副本是否不透明、大小相同、像素确有变化且没有其他文本块或尾随数据。此检查只说明字节和画面有变化，不证明该遮的位置全部遮住。只测本机查找和复验，未计首轮识别、准备对照资料和人工核图。未产生模型服务费。样本只覆盖已列出的任务和协议，不能推断真实外发未脱率。
+25 次成功的 prepareOutbound 回调合计 178.8 毫秒，单次最长 124.9 毫秒，整场进程峰值 232 MiB。本轮首次使用每一对已核图片时要再解码，检查副本是否不透明、大小相同、像素确有变化且没有其他文本块或尾随数据。此检查只说明字节和画面有变化，不证明该遮的位置全部遮住。只测本机查找和复验，未计首轮识别、准备对照资料和人工核图。未产生模型服务费。样本只覆盖已列出的任务和协议，不能推断真实外发未脱率。
 
 ## 接入已签工作台副本
 
@@ -51,13 +51,27 @@ session.revoke()
 
 |位置|本次改动|合入时还需要的宿主动作|
 |---|---|---|
-|runtime/src/cli/serve-entry.ts，delegate/pi/live-turn.ts|给模型、决策列和工具传入类型化回调，移除空闲回收日志中的真实会话号|在 main 创建 initDelegate 时绑定 resolveOutbound 和 resolveTool，以当前已登录身份、事项、工作区权限及使用目的选取本机资料。尚未配置回调时外发会暂停，不能直接拿此补丁替换日用版|
+|runtime/src/cli/serve-entry.ts，delegate/pi/live-turn.ts|给模型、决策列和工具传入类型化回调，移除空闲回收日志中的真实会话号|由受信入口调用 startReviewedRuntime(delivery) 向 initDelegate 传两项绑定，以当前已登录身份、事项、工作区权限及使用目的选取本机资料。尚未配置回调时外发会暂停，不能直接拿此补丁替换日用版|
 |delegate/pi/models.ts、outbound.ts|streamFn 在占用模型并发名额前生成副本。SDK 完成原生搜索、结构化格式、历史及自定义 onPayload 处理后再次检查。API Key 由提供方添加，去掉用户头、额外元数据和会话遥测。校验目标来源及最终请求体，重试重新检查。保留流式响应|核对真正的服务商、完整端点、API、模型和账号。不要把 127.0.0.1 转发地址直接当成安全的本机模型。Codex OAuth 改用 SSE 的分支及其他供应商还需授权实测|
 |delegate/pi-delegate.ts、pi/projection-text.ts|Decision 单独检查 input 和全部题目、选项、描述，禁止变更目标和静默忽略出站拒绝。摘要和插件文本经 Pi 同一路径|摘要、后台、插件文本可能没有 sessionId，必须在任务发起时绑定本机上文，禁止挑选最近打开的案件|
 |delegate/pi/tool-wrapper.ts|原身份检查后把当前工具许可的参数映射到本机真实值。工具结果和报错随下轮模型请求再检查|绑定当前模型、会话和调用，按工具声明逐字段处理。仅 read.path 示例已接通，其他工具保留原有参数校验，严禁全局查找替换或将任意路径当作已授权引用|
 |plugins/dsh-engine/knowledge/retrieval-plan.mjs|重排依旧先核准预览。预览与发送使用同一副本，复查正文、受众、时效和原访问权限|在 reviewedRetrieval 注入同一回调。保留用户现有预览确认，本地检索可继续|
 |workspace/materials-lib/mj-vision.js、ocr-runner.js 及 workspace/video/adapters.js|远程识图检查实际请求中的图和文字。OCR 在远程上传前选择核准 PNG，拒绝跳到未核验上传来源|在阅读器、OCR 上下文及影片上下文注入同一策略。已实测阅读器及媒体面板的静态图。OCR 上传代码只做过语法和补丁检查，跨域对象存储需另核收件方|
+|knowledge/ks-host.mjs 与 ks/outbound-gate.mjs|独立子进程通过 IPC 向宿主索取指定目标的副本|创建 KsHost 时传入第三参 delivery.resolveOutbound。保留原 assertOutbound。真实数据库任务、生成的供应商代码及全量联网路径仍需接入验证|
 
+[可执行绑定](binding.mjs)由本机受信代码创建。示例中的值必须取自当前授权、实际端点及下文建立的 session。不要从聊天参数推断目标。
+
+```js
+const delivery = bindJuscite([{
+  route: {threadId, provider, api, model, baseUrl}, session, turnId,
+  channels: ["pi", "pi-payload"]
+}])
+startReviewedRuntime(delivery)
+```
+
+这是单轮绑定示例。按实际路由的全部字段匹配，切换或结束时调用 delivery.revoke()。长驻宿主需在受信任务开始和结束时更新绑定，按线程和任务隔离并处理并发。回放调用真实 initDelegate 和单独的工具包装器，未启动完整入口。SheetJS 分别读回合成 XLS 和 XLSX 并核对金额，内置 knowledge/text-extractor 仅成功提取 XLSX，向接收端单发核准金额。未测试任意工作簿自动提取。
+
+[KS 实验](ks-trial.mjs)使用真实 KsHost 消息处理、独立子进程和本机 HTTP 接收端，末端传输重定向到本机。另收 1 包，保留金额并去掉内部标识。路径错误、模型变更、新内容、撤销四种情况均未再传输。KS 绑定使用 provider 为 ks、api 为 openai 和含完整请求路径的 baseUrl，单独允许 pi-payload。
 **最小契约**在 [LCA 的 outbound.ts](../../packages/engine/src/outbound.ts) 和补丁内的 delegate/pi/outbound.ts。宿主提供本地函数 `resolveOutbound(route)`，返回绑定实际接收方的 `session.prepareOutbound`。对每个要发的 JSON 调用 `await prepareOutbound({channel, request, signal})`，只向原 SDK 交回返回对象。出错、失效和取消均不得重发原请求。文件引用在本机工具的 `session.resolveTool({threadId, tool, args})` 中按字段查回。生命周期结束立即 `revoke()`。
 
 会话至少按使用者、事项、材料版本、规则、目的、线程和实际接收方隔离。每次回调都重新核实 isCurrent。复用已核原文到副本的精确配对和已核图片字节，不能把本轮待发文字加入 constants 来冒充已审。已签署的工作台文本和 PNG 可从 createStudioOutboundSession 取得。接收方、规则、原件或来源授权变动时废止旧会话。普通工具、模型会话和后台作业不能共用一张全局表。
@@ -93,7 +107,7 @@ node --test --test-force-exit --test-concurrency=1 --test-name-pattern='secret h
 
 ## 不能从 Pi 一处保证的范围
 
-- KS 的 ks-host.mjs 启动独立进程，llm-iPdBoifi.mjs 自行发请求。可优先把文本提炼交回已绑定受众的 completeText。IMA 经 ima-research.mjs、外部 MCP 和 ima_mcp_qa.py 发出的请求，及生成图片的 branding.py、media-generation/worker.py 必须各自在调用前处理或只接收已核副本。本补丁不控制这些进程。
+- KS 已验证上述 IPC 路径，未覆盖所有供应商。IMA 走 knowledge/ima-research.mjs → packaging/assets-src/scripts/ima_mcp_qa.py 的 conn.request。独立 MCP、knowledge/branding.py 的 urllib、workspace/images.js 的参考图和 worker-runner.js、media-generation/worker.py 各自需要在调用前只取已核副本。cases/lib/interviews/tts.js 和 supplement-service.js 的朗读文字、缓存以及 workspace/voice.js、xfyun-standard.js 的音轨也未接入。
 - video/adapters.js 的 transcriptionFetch 走音轨、分块及签名上传。静态图保护无法保护原声。云转写和持续媒体尚未接入，此处不能声称保护。请参阅[连续披露与媒体实验](../../docs/field-trials/disclosure/README.md)。
 - [Legal Harness 公共合同](https://github.com/laubeing-droid/legal-harness-repo/blob/98d4c4d855cfded8a22e4729a3820a537ec23e19/README.md)把原件限定在本机。签名 SanitizedBundle 经注册链才能进入可出域的 CAS，当前请求副本不能代替该签名。技能正文可经 Pi 处理，技能自带外联工具仍须单查。
 - [Juris Calculus 集成合同](https://github.com/laubeing-droid/juris-calculus/blob/df3fa396df9fb5acd1cb1d037fa745df496544aa/docs/contracts/HARNESS_INTEGRATION.md)要求按案件和争点提交核验事实及规则。request_ref、run_ref、case_scope 和[审计包](https://github.com/laubeing-droid/juris-calculus/blob/df3fa396df9fb5acd1cb1d037fa745df496544aa/docs/contracts/AUDIT_BUNDLE.md)的运行摘要用于本机证据重放，不交外部模型。未改消费者代码，未向其发送案卷、映射或真实请求。
