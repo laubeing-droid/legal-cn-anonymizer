@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import socket
+import sys
 from tempfile import TemporaryDirectory
 import time
 
@@ -14,7 +15,7 @@ from playwright.async_api import async_playwright
 assert {name for _, name in socket.if_nameindex()} == {"lo", "demo", "stub"}
 
 
-async def drop(page, path, cancel=False):
+async def drop(page, path, cancel=False, after_hover=None):
     client = await page.context.new_cdp_session(page)
     box = await page.locator("#drop").bounding_box()
     assert box
@@ -26,6 +27,8 @@ async def drop(page, path, cancel=False):
 
     await dispatch("dragEnter")
     await dispatch("dragOver")
+    if after_hover:
+        await after_hover()
     if cancel:
         await dispatch("dragCancel")
         return b"C"
@@ -71,7 +74,54 @@ async def channel():
         raise
 
 
-async def run(browser, root):
+async def switch_trial(page, valid, invalid, guard):
+    # Use a new ordered data channel even when rejoining the same peer.
+    # A disconnected gesture must not inherit the new peer's authorization.
+    peers = []
+    async def replace():
+        if peers:
+            for pc in peers[-1][:2]:
+                await pc.close()
+        peers.append(await channel())
+
+    async def report(origin, code):
+        current = peers[-1]
+        if guard and current is not origin:
+            return False
+        current[2].send(code)
+        assert await asyncio.wait_for(current[4].get(), 5) == code
+        return True
+
+    try:
+        await replace()
+        first = peers[-1]
+        assert await report(first, await drop(page, valid, cancel=True))
+        # Switch recipient A -> B with the file still under the pointer.
+        rejected = await drop(page, invalid, after_hover=replace)
+        assert rejected == b"R"
+        assert await report(first, rejected) == (not guard)
+        second = peers[-1]
+        # The old result is retried when B reconnects in another session.
+        imported = await drop(page, valid)
+        assert imported == b"I"
+        await replace()
+        assert await report(second, imported) == (not guard)
+        # The active connection must remain usable.
+        await page.locator("#back:visible").wait_for()
+        await page.locator("#back").click()
+        assert await report(peers[-1], await drop(page, valid, cancel=True))
+        actual = [b"".join(p[3]).decode() for p in peers]
+        assert actual == (["C", "", "C"] if guard else ["C", "R", "IC"])
+        assert all(not pc.getTransceivers() for p in peers for pc in p[:2])
+        return dict(byConnection=actual, staleDelivered=sum(code in actual[i] for i,code in [(1,"R"),(2,"I")]),
+                    issuedBytes=sum(map(len,actual)), mediaTransceivers=0)
+    finally:
+        for pair in peers:
+            for pc in pair[:2]:
+                await pc.close()
+
+
+async def run(browser, root, switch=None):
     base = Path(root)
     valid = base / "合成承办人甲案.txt"
     invalid = base / "合成乙案.unsupported"
@@ -93,6 +143,13 @@ async def run(browser, root):
                 not r.url.startswith("http://127.0.0.1:") else None)
         await page.goto(url)
         await page.locator("#jobs > *").first.wait_for()
+        if switch is not None:
+            result = await switch_trial(page,valid,invalid,switch)
+            assert imports == [415,201] and not outside
+            assert await page.locator("#jobs .row").count() == 1
+            assert all(f.read_bytes() == sample for f in (valid,invalid))
+            return dict(chromium=browser.version, aiortc=aiortc.__version__, localImportStatus=imports,
+                        localRows=1, originalsUnchanged=True, nonLoopbackHTTP=len(outside), **result)
         peers = await channel()
         a, b, tx, received, acks = peers
         timings = []
@@ -129,7 +186,14 @@ async def main():
         async with async_playwright() as p:
             browser = await p.chromium.launch(executable_path=os.getenv("LCA_CHROMIUM", "/usr/bin/chromium"))
             try:
-                print(json.dumps(await run(browser, root), indent=2))
+                if "--switch" in sys.argv:
+                    records = {}
+                    for guard, key in [(False,"control"), (True,"bound")]:
+                        with TemporaryDirectory(dir=root) as work:
+                            records[key] = await run(browser, work, guard)
+                    print(json.dumps(records, indent=2))
+                else:
+                    print(json.dumps(await run(browser, root), indent=2))
             finally:
                 await browser.close()
 

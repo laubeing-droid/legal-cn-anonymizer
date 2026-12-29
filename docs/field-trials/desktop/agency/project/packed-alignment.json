@@ -1,0 +1,110 @@
+{
+  "copies": [
+    {
+      "number": 1,
+      "outputSha256": "52638bc6e52c4af1396acc248f9c95abe8c7c48b8452da24c0e1b1c29ea245f9",
+      "bytes": 168,
+      "expected": 3,
+      "residuals": 0,
+      "facts": 2,
+      "changed": 0,
+      "roleAliases": [
+        1,
+        1
+      ],
+      "changedEmployerVerbs": 0,
+      "structure": true,
+      "exactNonTargetText": true,
+      "alignmentEdits": 0,
+      "unexpectedChars": 0,
+      "missingChars": 0,
+      "expectedPositions": 3,
+      "maskedPositions": 3
+    },
+    {
+      "number": 2,
+      "outputSha256": "679ff2d3c4c1e708f87e62001997fcc129e8068a5776d76d7ed0539cfd1673d7",
+      "bytes": 118,
+      "expected": 2,
+      "residuals": 0,
+      "facts": 2,
+      "changed": 0,
+      "roleAliases": [
+        1,
+        1
+      ],
+      "changedEmployerVerbs": 0,
+      "structure": true,
+      "exactNonTargetText": true,
+      "alignmentEdits": 0,
+      "unexpectedChars": 0,
+      "missingChars": 0,
+      "expectedPositions": 2,
+      "maskedPositions": 2
+    },
+    {
+      "number": 3,
+      "outputSha256": "5d89bf78f2c77c7c464c5b32f138b5265d9ba28593cf3f1b132252dae03577b9",
+      "bytes": 142,
+      "expected": 3,
+      "residuals": 0,
+      "facts": 2,
+      "changed": 0,
+      "roleAliases": [
+        1,
+        1
+      ],
+      "changedEmployerVerbs": 0,
+      "structure": true,
+      "exactNonTargetText": true,
+      "alignmentEdits": 0,
+      "unexpectedChars": 0,
+      "missingChars": 0,
+      "expectedPositions": 3,
+      "maskedPositions": 3
+    },
+    {
+      "number": 4,
+      "outputSha256": "99571d01536e782d6d02a123e614aceaf71a291e387adf7585bf8211855dde56",
+      "bytes": 158,
+      "expected": 2,
+      "residuals": 0,
+      "facts": 2,
+      "changed": 0,
+      "roleAliases": [
+        1,
+        1
+      ],
+      "changedEmployerVerbs": 0,
+      "structure": true,
+      "exactNonTargetText": true,
+      "alignmentEdits": 0,
+      "unexpectedChars": 0,
+      "missingChars": 0,
+      "expectedPositions": 2,
+      "maskedPositions": 2
+    },
+    {
+      "number": 5,
+      "outputSha256": "1e61bc3671235fa15454750273a5308d085df7b547e489e7b2e60231adbc4e43",
+      "bytes": 1759,
+      "expected": 192,
+      "residuals": 0,
+      "facts": 48,
+      "changed": 0,
+      "roleAliases": [
+        24,
+        24
+      ],
+      "changedEmployerVerbs": 0,
+      "structure": true,
+      "exactNonTargetText": true,
+      "alignmentEdits": 0,
+      "unexpectedChars": 0,
+      "missingChars": 0,
+      "expectedPositions": 192,
+      "maskedPositions": 192
+    }
+  ],
+  "sameAliases": true
+}
