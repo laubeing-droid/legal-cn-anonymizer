@@ -109,10 +109,15 @@ export function editionStore(root: string) {
     const job: Job = { ...edition(item), state: "queued" };
     if (plain.has(job.ext)) decode(input);
     mkdirSync(checked(job.id), { mode: 0o700 });
-    publishNewFileSync(source(job), input);
-    if (job.terms.length) publishNewFileSync(checked(job.id, "rules.json"), ruleBytes(job));
-    if (proposals) publishNewFileSync(checked(job.id, "proposals.json"), proposals);
-    publishNewFileSync(checked(job.id, "item.json"), JSON.stringify(edition(item)));
+    try {
+      publishNewFileSync(source(job), input);
+      if (job.terms.length) publishNewFileSync(checked(job.id, "rules.json"), ruleBytes(job));
+      if (proposals) publishNewFileSync(checked(job.id, "proposals.json"), proposals);
+      publishNewFileSync(checked(job.id, "item.json"), JSON.stringify(edition(item)));
+    } catch (error) {
+      purge(job);
+      throw error;
+    }
     return job;
   }
   function load(): Map<string, Job> {
@@ -137,6 +142,12 @@ export function editionStore(root: string) {
         /* Interrupted import or unknown index. Never read unindexed payloads. */
       }
     }
+    // A sudden shutdown can interrupt the retirement loop after publication
+    // of a new revision. A restored archive must never retire live records.
+    const latest = new Map<string, number>();
+    for (const j of jobs.values())
+      if (!j.archivedId) latest.set(j.sourceId, Math.max(latest.get(j.sourceId) ?? 0, j.revision));
+    for (const j of jobs.values()) if (!j.archivedId && j.revision < latest.get(j.sourceId)!) retire(j);
     return jobs;
   }
   function retire(job: Job) {
@@ -163,9 +174,29 @@ export function editionStore(root: string) {
     ];
     if (!job.archivedId) {
       paths.push(ledgerPath(job), reviewEventsPath(root, id));
-      if (existsSync(result(job))) {
-        const [input, output] = body(job, original(job), readFileSync(result(job)));
-        paths.push(approvalPath(root, id, input, output));
+      if (existsSync(result(job)) || job.state === "invalid") {
+        let receipt: string | undefined;
+        try {
+          const [input, output] = body(job, original(job), readFileSync(result(job)));
+          receipt = approvalPath(root, id, input, output);
+        } catch {
+          /* A corrupted snapshot cannot reconstruct the receipt name. */
+        }
+        if (receipt && existsSync(receipt)) paths.push(receipt);
+        else if (existsSync(vault("review", "approvals"))) {
+          // Explicit purge of a damaged local copy. Never accept an arbitrary
+          // path or a different matter ID from the receipt directory.
+          for (const name of readdirSync(vault("review", "approvals"))) {
+            if (!/^[a-f0-9]{64}\.json$/.test(name)) continue;
+            const path = vault("review", "approvals", name);
+            const record = JSON.parse(readFileSync(path, "utf8")).body;
+            if (
+              record?.matterId === id &&
+              sha(JSON.stringify([id, record.inputSha256, record.outputSha256])) + ".json" === name
+            )
+              paths.push(path);
+          }
+        }
       }
     }
     const index = checked(id, "item.json");

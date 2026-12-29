@@ -155,6 +155,13 @@ try {
     stage = "make edition";
     await row(prior).getByText("另做一份").click();
     await page.selectOption("#who", who);
+    if (who === "对方") {
+      await page.check("#confirmPrior");
+      await page.fill("#required", "维度智能\n另一个名称");
+      assert.ok(await page.locator("#confirmPrior").isDisabled());
+      await page.fill("#required", "维度智能");
+      await page.check("#confirmPrior");
+    }
     await page.click("#newEdition");
     await sign(who, who === "同事");
     await signedText(who);
@@ -171,6 +178,13 @@ try {
     JSON.parse(JSON.parse(readFileSync(join(one, "review", "approvals", file), "utf8")).body.plan),
   );
   assert.equal(tablePlans.filter((p) => p.spans.some((s: any) => s.action === "fullMask")).length, 2);
+  const next = oldRecords.find((item) => item.recipient === "对方");
+  const priorEvents = JSON.parse(
+    readFileSync(join(one, "matters", next.id, "review-decision-events.json"), "utf8"),
+  ).events;
+  const renewed = priorEvents.filter((e: any) => e.detail?.via === "prior_signed_edition");
+  assert.ok(renewed.length > 0);
+  stats.confirmationsReused = renewed.length;
   stage = "transfer";
   await row("AI").getByText("更多").click();
   await page.getByText("个人加密备份", { exact: true }).click();
@@ -196,6 +210,31 @@ try {
   await sign("AI");
   assert.equal(await page.locator(".retired").count(), 3);
   assert.ok((await get(row("AI"), "下载副本")).bytes.toString().includes("48000"));
+  stage = "distinct case and mismatched copy";
+  await page.locator("#terms").fill("维度智能");
+  const otherCase = fixture.replace("周庆安", "钱庆山").replace("苏明", "唐月").replace("32000", "16000");
+  await page
+    .locator("#picker")
+    .setInputFiles({ name: "同号另案.txt", mimeType: "text/plain", buffer: Buffer.from(otherCase) });
+  await sign("AI");
+  await row("AI").getByText("还原代号").click();
+  const otherCopy = await page.inputValue("#text");
+  assert.ok(otherCopy.includes("16000") && !otherCopy.includes("钱庆山"));
+  await page.fill("#text", first);
+  const wrong = page.waitForResponse((r: any) => r.url().includes("/restore/"));
+  await page.click("#submit");
+  assert.equal((await wrong).status(), 409);
+  await page
+    .locator("#count")
+    .getByText(/另一条记录/)
+    .waitFor();
+  assert.ok((await page.inputValue("#text")) === first);
+  await page.click("#dismiss");
+  await row("AI").getByText("还原代号").click();
+  await page.click("#submit");
+  await page.locator("#text[readonly]").waitFor();
+  assert.ok((await page.inputValue("#text")) === otherCase);
+  await page.click("#dismiss");
   stage = "new computer";
   await reboot(two);
   await page.click("#recover");
@@ -245,6 +284,7 @@ try {
       driver: "chromium",
       stats,
       restoreSelf: true,
+      wrongCopyRejected: true,
       editedSelectedOnly: true,
       explicitFoldedTerm: true,
       versions: 3,

@@ -80,7 +80,7 @@ dialog input:not([type=checkbox]),dialog select,dialog label{display:block;width
  .tools button{padding:5px 8px;font-size:13px}
  .row{gap:8px;padding:14px}.row .actions{width:100%}.row .ext{display:none}
  .bar{padding:6px;gap:8px}.bar button{padding:5px 8px}
- .title{gap:8px}.title input{flex:1;width:145px}.title h2{font-size:16px}
+ .title{gap:8px}.title input{flex:1 0 min(100%,192px)}.title h2{font-size:16px}
  .start{grid-template-columns:1fr;gap:12px}#drop{padding:20px 12px}
  #drop svg{width:38px;height:38px;margin-bottom:8px}
  #drop button{padding:8px 16px}#drop .actions{margin:12px 0}
@@ -126,7 +126,8 @@ ${familyStyle}
 <label id="replacementLabel">修正后的原件<input id="replacement" type="file" accept=".doc,.docx,.xls,.xlsx,.pdf,.png,.jpg,.jpeg,.txt,.text,.md,.markdown"></label>
 <label>接收方<select id="who"><option>AI</option><option>同事</option><option>对方</option></select></label>
 <label>指定必遮内容（每行一项）<textarea id="required" rows="3" spellcheck="false" autocomplete="off"></textarea></label>
-<label id="reuseLabel"><input type="checkbox" id="reuse" checked> 沿用上次的全遮、擦除和补标建议，再核对一次</label>
+<label id="reuseLabel"><input type="checkbox" id="reuse" checked> 沿用上次的全遮、擦除和补标建议</label>
+<label id="confirmPriorLabel"><input type="checkbox" id="confirmPrior"> 我确认沿用上次签署中完全相同的明确遮盖与代号。保留和有疑义的位置仍需核对。</label>
 <p id="revisionHint" class="muted"></p><p id="editionError" role="alert"></p>
 <div class="actions"><button data-close>取消</button><button id="newEdition" class="primary">开始识别</button></div>
 </dialog>
@@ -326,14 +327,17 @@ async function newEdition(j,change){
  $("basis").textContent=j.name+" · "+caption(j);
  $("who").value=prior.recipient;$("required").value=prior.terms.join("\n");$("replacement").value="";
  $("reuseLabel").hidden=change||!j.codes;$("reuse").checked=!change&&j.codes;
+ $("confirmPriorLabel").hidden=change||!j.codes||!!j.legacy;$("confirmPrior").checked=false;
+ const protectChanged=()=>{$("confirmPrior").checked=false;$("confirmPrior").disabled=!$("reuse").checked||JSON.stringify(lines("required"))!==JSON.stringify(prior.terms)};
+ $("required").oninput=()=>{try{protectChanged()}catch{$("confirmPrior").disabled=true}};$("reuse").onchange=protectChanged;protectChanged();
  $("replacementLabel").hidden=!change;
- $("revisionHint").textContent=change?"完成导入后，此原件旧版的各接收方副本均停用。保留快照供本人取回。":"原副本保留。必须重新核对，之前选择保留的项目不会自动放行。";
+ $("revisionHint").textContent=change?"完成导入后，此原件旧版的各接收方副本均停用。保留快照供本人取回。":"原副本保留，需重新签署。更改必遮内容后需逐项核对。";
  $("editionError").textContent="";$("edition").showModal();
 }
 $("newEdition").onclick=async()=>{
  const b=$("newEdition");b.disabled=true;
  try{
-  const data={recipient:$("who").value,terms:lines("required"),reuse:$("reuse").checked};
+  const data={recipient:$("who").value,terms:lines("required"),reuse:$("reuse").checked,confirmPrior:$("confirmPrior").checked};
   if(changing&&!$("replacement").files.length)throw Error("请选择修正后的原件。");
   if(changing&&!confirm("旧版本将全部停用并保留为历史。确认更换？"))return;
   $("editionError").textContent="正在准备新版本…";

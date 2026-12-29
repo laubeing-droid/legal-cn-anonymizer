@@ -89,3 +89,49 @@ test("personal transfer refuses a wrong password, corrupted data and reordered o
   altered[500] ^= 1;
   await assert.rejects(readPersonalBackup(altered, password));
 });
+
+test("restart repairs interrupted retirement and explicit cleanup also works after a damaged snapshot", async () => {
+  const { editionStore } = await import("../src/review/edition-store.ts");
+  const { sha } = await import("../src/review/edition.ts");
+  const { ensurePrivateVault } = await import("../src/ledger/security.ts");
+  const { approvalPath, saveReviewApproval } = await import("../src/review/approval.ts");
+  const { existsSync, mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const root = mkdtempSync(join(tmpdir(), "lca-retirement-"));
+  try {
+    ensurePrivateVault(root);
+    const store = editionStore(root);
+    const id = randomUUID(),
+      bytes = Buffer.from("合成材料");
+    const first = store.create(
+      {
+        id,
+        sourceId: id,
+        revision: 1,
+        recipient: "AI",
+        terms: [],
+        name: "测试.txt",
+        ext: ".txt",
+        size: bytes.length,
+        created: 1,
+        hash: sha(bytes),
+      },
+      bytes,
+    );
+    const second = store.create({ ...first, id: randomUUID(), revision: 2 }, bytes);
+    const listed = store.load();
+    assert.ok(listed.get(first.id)?.retired && !listed.get(second.id)?.retired);
+    const copy = Buffer.from("副本");
+    for (const item of [first, second]) saveReviewApproval(root, bytes, copy, {}, item.id);
+    writeFileSync(store.result(first), copy);
+    writeFileSync(store.source(first), Buffer.from("损坏的原件"));
+    store.hide(first, true);
+    store.purge(first);
+    assert.ok(!existsSync(approvalPath(root, first.id, bytes, copy)));
+    assert.ok(existsSync(approvalPath(root, second.id, bytes, copy)));
+    assert.ok(store.original(second).equals(bytes));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

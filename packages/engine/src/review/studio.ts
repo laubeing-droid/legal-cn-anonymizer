@@ -3,7 +3,6 @@
 import { fork, type ChildProcess } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import { once } from "node:events";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { defaultVaultRoot } from "../dist/vault.ts";
 import { ensurePrivateVault } from "../ledger/security.ts";
@@ -42,6 +41,8 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
   const { checked, source, result, original, verified } = store;
   let transferring = false;
   const pending = new Map<string, string>();
+  // Never carry a user's one-time authorization across a restart or retry.
+  const authorized = new Set<string>();
   function finish(job: Job) {
     try {
       const files = verified(job);
@@ -79,6 +80,19 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
       const rules = checked(job.id, "rules.json");
       if (job.terms.length && readFileSync(rules, "utf8") !== ruleBytes(job))
         throw new Error("rules_changed");
+      const prior = job.basedOn && authorized.delete(job.id) ? jobs.get(job.basedOn) : undefined;
+      const sourceAuthorization =
+        prior &&
+        !prior.hidden &&
+        !prior.retired &&
+        prior.state === "done" &&
+        !existsSync(checked(prior.id, "retired")) &&
+        !existsSync(checked(prior.id, "hidden")) &&
+        prior.hash === job.hash &&
+        prior.sourceId === job.sourceId &&
+        ruleBytes(prior) === ruleBytes(job)
+          ? prior.id
+          : undefined;
       child = fork(
         cli,
         [
@@ -101,6 +115,7 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
             LCA_STUDIO_TOKEN: secret,
             LCA_STUDIO_ORIGIN: origin,
             LCA_STUDIO_EDITION: editionHash(job),
+            LCA_STUDIO_AUTHORIZED_SOURCE: sourceAuthorization,
             LCA_STUDIO_REUSE: job.proposalHash ? checked(job.id, "proposals.json") : undefined,
             LCA_STUDIO_REUSE_HASH: job.proposalHash,
           },
@@ -236,8 +251,16 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
         data = JSON.parse(decode(await read(req, 100000)));
         if (job.hidden || job.retired || !jobs.has(id)) return reply(409, {});
         const files = verified(job);
-        if (data.reuse && plain.has(job.ext))
-          proposals = JSON.stringify(protectiveEdits(JSON.parse(files.approval.body.plan!)));
+        if (data.reuse && plain.has(job.ext)) {
+          const plan = JSON.parse(files.approval.body.plan!);
+          const fields = signedTextFields(
+            decode(files.input),
+            decode(files.output),
+            plan,
+            store.table(job, files.approval),
+          );
+          proposals = JSON.stringify(protectiveEdits(plan, fields));
+        }
         name = job.name;
         input = files.input;
       } else {
@@ -301,6 +324,7 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
         proposals,
       );
       jobs.set(newId, fresh);
+      if (proposals && data.confirmPrior === true) authorized.add(newId);
       if (change) for (const older of siblings) store.retire(older);
       reply(201, { id: newId });
       runQueue();
@@ -308,6 +332,7 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
     }
     if (!job) return reply(404, {});
     if (action === "pause" && ["queued", "review", "processing"].includes(job.state)) {
+      authorized.delete(id);
       job.state = "paused";
       delete job.panel;
       running.get(id)?.kill();
@@ -353,7 +378,20 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
               "Content-Type": "application/octet-stream",
               "Content-Disposition": "attachment",
             });
-          if (!res.write(part)) await once(res, "drain");
+          if (!res.write(part)) {
+            // A cancelled download may never drain. Release the transfer
+            // slot promptly so the lawyer can retry without a restart.
+            await new Promise<void>((resolve) => {
+              const done = () => {
+                res.off("close", done);
+                res.off("drain", done);
+                resolve();
+              };
+              res.once("close", done);
+              res.once("drain", done);
+            });
+            if (res.destroyed) return;
+          }
         }
         res.end();
       } catch {

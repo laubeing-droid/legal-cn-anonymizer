@@ -4,8 +4,9 @@ import { extname } from "node:path";
 import type { RenderPlan } from "../engine.ts";
 import type { CodeLedger } from "../ledger/ledger.ts";
 import { emptyRulesStore } from "../rules/custom.ts";
-import { renderCode } from "../writeback/gaps.ts";
+import { physicalEdits, renderCode } from "../writeback/gaps.ts";
 import { renderMask } from "../writeback/text.ts";
+import type { ReviewArchive } from "./archive.ts";
 import type { ReviewSession } from "./session.ts";
 
 export const formats = new Set([
@@ -110,18 +111,34 @@ export function edition(item: Edition): Edition {
 export const editionHash = (item: Edition) => (item.legacy ? undefined : sha(JSON.stringify(edition(item))));
 export const ruleBytes = (item: Edition) => JSON.stringify({ ...emptyRulesStore(), blacklist: item.terms });
 
-/** Apply protective edits as suggestions only. Never inherit a whitelist,
- * dropped annotations, partial masks, confirmations or the old mapping. */
-export function protectiveEdits(plan: RenderPlan) {
+/** Never carry over whitelists, exclusions, weakened masks or an old table.
+ * Match actual signed alias spellings, not just positions or entity types. */
+export function protectiveEdits(plan: RenderPlan, fields: LocalChoice[]) {
+  const aliases = new Map<number, string>();
+  let n = 0;
+  for (const span of plan.spans) if (span.action === "code") aliases.set(span.start, fields[n++]!.alias);
   return plan.spans
-    .filter(
-      (s) =>
-        s.action === "fullMask" || s.action === "erase" || (s.action === "code" && s.provenance === "manual"),
-    )
-    .map(({ start, end, action, role, type }) => ({ start, end, action, role, type }));
+    .filter((s) => s.action === "code" || s.action === "fullMask" || s.action === "erase")
+    .map(({ start, end, action, role, type, provenance, reviewRequired, reason }) => ({
+      start,
+      end,
+      action,
+      role,
+      type,
+      provenance,
+      alias: aliases.get(start),
+      eligible:
+        !reviewRequired && !reason && (provenance === "ruleOverride" || provenance === "modelConfirmed"),
+    }));
 }
 
-export function reuseEdits(session: ReviewSession, path: string, expected: string) {
+export function reuseEdits(
+  session: ReviewSession,
+  archive: ReviewArchive,
+  path: string,
+  expected: string,
+  authorizedSource?: string,
+) {
   const raw = readFileSync(path);
   if (sha(raw) !== expected) throw new Error("edition_proposals_changed");
   const edits: ReturnType<typeof protectiveEdits> = JSON.parse(raw.toString("utf8"));
@@ -133,6 +150,7 @@ export function reuseEdits(session: ReviewSession, path: string, expected: strin
     const s = lookup.get(edit.start);
     if (!s) {
       if (
+        edit.provenance === "manual" &&
         !spans.some((v) => edit.start < v.end && v.start < edit.end) &&
         ["code", "fullMask", "erase"].includes(edit.action)
       )
@@ -146,6 +164,47 @@ export function reuseEdits(session: ReviewSession, path: string, expected: strin
   }
   if (full.length) session.annotateMany(full, "fullMask");
   if (erase.length) session.annotateMany(erase, "erase");
+  if (!authorizedSource || !uuid.test(authorizedSource)) return;
+  const current = new Map(session.spansView().map((v) => [v.start, v]));
+  // One logical name may be split into several displayed frames. Require a
+  // match on every frame before carrying over any confirmation for that name.
+  const matches = edits.flatMap((prior) => {
+    if (!prior.eligible) return [];
+    const surface = session.text.slice(prior.start, prior.end);
+    const replacement = prior.alias ?? renderMask(prior.action, prior.type, surface);
+    const frames = physicalEdits(prior.start, surface, replacement);
+    const views = [];
+    for (const frame of frames) {
+      const v = current.get(frame.start);
+      if (
+        !v ||
+        v.type !== prior.type ||
+        v.role !== prior.role ||
+        v.end !== frame.end ||
+        v.action !== prior.action ||
+        v.provenance !== prior.provenance ||
+        v.status !== "active" ||
+        v.reviewRequired ||
+        v.reason ||
+        frame.replacement !== v.preview
+      )
+        return [];
+      views.push(v);
+    }
+    return views;
+  });
+  // Only the user's explicit request on this edition carries the prior
+  // confirmations over. Keep the originating record in the decision log.
+  for (const view of matches) {
+    if (view.status !== "active" || view.reviewRequired || view.reason) continue;
+    const { index, start, end, type, surface } = view;
+    archive.append(
+      "confirm",
+      { index, start, end, type, surface },
+      { via: "prior_signed_edition", from: authorizedSource },
+    );
+  }
+  if (matches.length) archive.save();
 }
 
 export interface LocalChoice {
