@@ -25,3 +25,30 @@ test('F23 actual NER pipeline retains both person and company in owner regressio
  const engine=createEngine({mode:'alias'});
  try {for(const text of ['申请人陈嘉言被南方宏图科技有限公司','陈嘉言与南方宏图科技有限公司','本案申请人陈嘉言被南方宏图科技有限公司']){const result=await engine.scrubText(text); const persons=result.receipt.spans.filter(s=>s.type==='name');const orgs=result.receipt.spans.filter(s=>s.type==='org_suffix');assert.ok(persons.some(s=>text.slice(s.start,s.end)==='陈嘉言'));assert.ok(orgs.some(s=>text.slice(s.start,s.end)==='南方宏图科技有限公司'));}} finally {await engine.dispose();}
 });
+
+test('employment clauses keep the role and verb when NER agrees on both employer boundaries', () => {
+  const canon = loadCanon();
+  const company = '北京宏图科技有限公司';
+  for (const [prefix, position] of [
+    ['被告为', '职员'], ['原告系', '员工'], ['被申请人是', '的职工'],
+  ]) {
+    const text = prefix + company + position + '林晓梅，月工资4500元。';
+    const expected = { start: prefix.length, end: prefix.length + company.length };
+    const hits = scanCanon(text, canon, { organizationSpans: [expected] })
+      .filter(s => s.ruleId === 'org.suffix.cn');
+    assert.deepEqual(hits.map(({ start, end }) => ({ start, end })), [expected]);
+  }
+  // A verb-like character may actually belong to the company. An employment
+  // noun, the party label and an exact model boundary must all be present.
+  for (const [prefix, tail, modelOffset] of [
+    ['被告', '支付货款。', 1], ['被告', '职员。', 0], ['被告', '职员。', 2],
+    ['', '职员。', 1], ['被告', '职员。', null],
+  ] as const) {
+    const name = '为民科技有限公司';
+    const text = prefix + name + tail;
+    const end = prefix.length + name.length;
+    const organizationSpans = modelOffset === null ? [] : [{ start: prefix.length + modelOffset, end }];
+    const hits = scanCanon(text, canon, { organizationSpans }).filter(s => s.ruleId === 'org.suffix.cn');
+    assert.deepEqual(hits.map(s => [s.start, s.end]), [[prefix.length, end]]);
+  }
+});

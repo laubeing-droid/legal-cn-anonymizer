@@ -8,6 +8,7 @@
 // source runs under node type stripping (.ts) and from the compiled dist
 // (.js); tsc only rewrites import specifiers, not string paths.
 
+import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { Worker } from "node:worker_threads";
 import { dirname, join } from "node:path";
@@ -56,6 +57,29 @@ export type InferFailure = {
 };
 
 export type InferResult = InferSuccess | InferFailure;
+
+// The workbench has already read the immutable snapshot. Only the digest
+// and offset result travel over the review child's dedicated fork channel.
+// Never send the text, rules, role ledger or approval to another review.
+async function receiveStudioResult(text: string): Promise<InferResult> {
+  const failure: InferFailure = { ok: false, code: "ner_inference_failed", message: "studio_inference_failed" };
+  const digest = createHash("sha256").update(text).digest("hex");
+  if (!process.connected || digest !== process.env.LCA_STUDIO_NER) return failure;
+  delete process.env.LCA_STUDIO_NER;
+  return new Promise(resolve => {
+    process.channel?.ref();
+    function finish(result: InferResult) {
+      process.off("message", onMessage);
+      process.channel?.unref();
+      resolve(result);
+    }
+    function onMessage(reply: { digest?: string; result?: InferResult }) {
+      finish(reply?.digest === digest && reply.result ? reply.result : failure);
+    }
+    process.once("message", onMessage);
+    process.send!("studio-ner", error => { if (error) finish(failure); });
+  });
+}
 
 export class NerWorkerClient {
   private worker: Worker | null = null;
@@ -149,6 +173,10 @@ export class NerWorkerClient {
       regions?: readonly { start: number; end: number }[];
     } = {},
   ): Promise<InferResult> {
+    if (process.send && process.env.LCA_STUDIO_ORIGIN && process.env.LCA_STUDIO_NER &&
+        !this.modelOptions.modelDir && !this.modelOptions.vaultRoot &&
+        !options.regions && !options.seams && !options.shareCpu && options.secondPass === undefined)
+      return receiveStudioResult(text);
     const response = await this.call({
       type: "infer",
       text,

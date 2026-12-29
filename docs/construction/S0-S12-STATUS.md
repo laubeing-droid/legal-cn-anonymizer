@@ -1,5 +1,7 @@
 # S0–S12 construction status
 
+[连续复核短文](../../packages/engine/src/review/studio-ner.ts) · 同一工作台复用校验过的模型，逐文件复核，取消、换格式、错误和空闲时释放。合成五文书新首测 27/31，修正带地区机构、合同编号、跨行账号后回放 31/31。另五件实际签署与复开保留 24 处任职连接词。云机辅助测试，Windows 及完整回归单列。
+
 [cd61a7e1 Windows 复验、eebfda0e 接线与十二票](../field-trials/desktop/turns/README.md) · [Windows 产品](https://github.com/laubeing-droid/legal-cn-anonymizer/actions/runs/52611821452) 24 步通过。私有草稿云端 747/747，托管两端各缺草稿两项。实际律所弱机、全面识别与连续媒体保护未证。
 
 [附件十轮追问和拒绝后继续](../field-trials/desktop/turns/host-long.json) · 隔离宿主 e02b580 已跑通本机收件。对未核新问题拒绝发出，保留本机记录。补丁未合入宿主。

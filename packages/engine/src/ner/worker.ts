@@ -44,6 +44,8 @@ export type WorkerRequest =
       secondPass?: boolean;
       shareCpu?: boolean;
       reuseBatches?: boolean;
+      /** Starting a new document on a warm desktop session. */
+      verifySource?: boolean;
       regions?: { start: number; end: number }[];
       modelDir?: string;
       vaultRoot?: string;
@@ -87,6 +89,7 @@ export type WorkerResponse =
 // construction. A failed load is retriable, never a cached success.
 let loading: Promise<NerContext> | null = null;
 let activeSource: string | undefined;
+let verifiedFiles: string | undefined;
 function ensureContext(options: WorkerModelOptions): Promise<NerContext> {
   const requestedSource = JSON.stringify([options.modelDir, options.vaultRoot]);
   if (loading && activeSource !== requestedSource) {
@@ -113,6 +116,7 @@ async function loadContext(modelOptions: WorkerModelOptions): Promise<NerContext
     tokenizeChineseChars: true,
   });
   const session = await createNerSession(source.dir, modelOptions.shareCpu);
+  verifiedFiles = JSON.stringify(source);
   return {
     session,
     tokenizer,
@@ -148,8 +152,14 @@ port.on("message", (request: WorkerRequest) => {
         port.postMessage(ready);
         return;
       }
-      // infer
+      const verifyAgain = request.verifySource && loading !== null;
       const ctx = await ensureContext(request);
+      if (verifyAgain) {
+        // A warm session must not conceal a damaged or replaced installation.
+        const source = await resolveNerModelSource({ masterDir: request.modelDir, vaultRoot: request.vaultRoot });
+        if (JSON.stringify(source) !== verifiedFiles)
+          throw new ModelUnavailableError("model_unavailable: NER release changed");
+      }
       const options: NerPipelineOptions = {
         seams: request.seams,
         secondPass: request.secondPass,

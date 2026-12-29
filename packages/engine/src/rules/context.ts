@@ -13,7 +13,13 @@ const cues: readonly [string, string, RegExp][] = [
   // Only a single line of three groups counts. Tabs separate table cells.
   ["phone", "phone.grouped", /(?<![\d０-９A-Za-z])([1１][3-9３-９][\d０-９][\p{Zs}\u200b-]{1,3}[\d０-９]{4}[\p{Zs}\u200b-]{1,3}[\d０-９]{4})(?![\d０-９A-Za-z])/dgu],
   // Continue four-digit groups only within a labelled field.
-  ["bank_account", "bank.grouped", /[账帐][\p{Zs}]{0,3}号(?:码)?[\p{Zs}:：为是]*([\d０-９]{4}(?:(?:[\p{Zs}\u200b-]{1,3}|\r?\n[\p{Zs}]{0,4})[\d０-９]{4}){1,7}(?:[\p{Zs}\u200b-]{1,3}[\d０-９]{1,3})?)(?=$|[，。；、,;）)\r\n\t]|[\p{Zs}]+(?![\p{Zs}\d０-９元万亿年月日]))/dgu],
+  ["bank_account", "bank.grouped", /[账帐][\p{Zs}]{0,3}号(?:码)?[\p{Zs}:：为是]*([\d０-９]{4}(?:(?:[\p{Zs}\u200b-]{1,3}|\r?\n[\p{Zs}]{0,4})[\d０-９]{4}){1,7}(?:(?:[\p{Zs}\u200b-]{1,3}|\r?\n[\p{Zs}]{0,4})[\d０-９]{1,3})?)(?=$|[，。；、,;）)\r\n\t]|[\p{Zs}]+(?![\p{Zs}\d０-９元万亿年月日]))/dgu],
+  // A place qualifier may interrupt the company name. An addressee or
+  // party field gives a left boundary, so we need not guess from prose.
+  ["org_suffix", "org.qualified", /(?:(?:^|[\r\n])[　 ]*(?:(?:原告|被告|甲方|乙方)[：:　 ]*)?|(?:致|甲方|乙方|原告|被告|收件人|收款户名|付款户名|单位名称)[：:　 ]+)([\p{Script=Han}A-Za-z]{2,18}(?:（[\p{Script=Han}]{2,8}）|\([\p{Script=Han}]{2,8}\))[\p{Script=Han}]{0,10}(?:有限公司|有限责任公司))(?=[：:，,。；;\s]|$)/dgu],
+  // Require an explicit contract reference with both letters and digits.
+  ["contract_no", "contract.label", /(?:合同|协议)[　 ]*[（(][　 ]*(?:编号|号码?|合同号|协议号)[：:　 ]*([A-Za-z](?=[A-Za-z0-9/_-]{0,28}\d)[A-Za-z0-9/_-]{2,28}[0-9A-Za-z])(?=[　 ]*[）)])/dgu],
+  ["contract_no", "contract.clause", /(?:合同|协议)[　 ]*([A-Za-z](?=[A-Za-z0-9/_-]{0,28}\d)[A-Za-z0-9/_-]{2,28}[0-9A-Za-z])(?=[　 ]*项下)/dgu],
   // A labelled business reference may follow 为/是. A free-standing 编号
   // also occurs in court references and is deliberately not enough here.
   ["generic_no", "business.reference", /(?:对[账帐]单|结算单|收货单|送货单|退货单|出库单|入库单|工单|订单|交易单|报修单)(?:编号|号码|号)[ \t　]*(?:为|是|[:：])?[ \t　]*((?=[A-Za-z0-9_-]{0,31}[0-9])[A-Za-z0-9][A-Za-z0-9_-]{4,30}[A-Za-z0-9])(?=[，。；、,;）)\s]|$)/dgu],

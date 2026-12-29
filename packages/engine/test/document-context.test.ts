@@ -34,3 +34,23 @@ test("use matching organization evidence for the addressee, employer and named b
     assert.ok(hits.some(s => s.start === org.start && s.end === org.end && s.track === disposition));
   }
 });
+
+test("qualified letter addressee and contract references stop at the legal facts", () => {
+  const text = "解除通知\r\n云棠仓储（西安）有限公司：\r\n租赁合同（编号：Z-K/09-238）约定，协议 CY/22-02 项下应付900元。合同2026-02-09项下，协议（编号：2026/02/09）。";
+  for (const role of ["被告", "甲方：", "收件人　"]) {
+    const entry = role + "云棠仓储(西安)有限公司，";
+    assert.equal(scanCanon(entry, canon).find(s => s.type === "org_suffix")?.start, role.length);
+  }
+  const hits = scanCanon(text, canon).filter(s => ["org_suffix", "contract_no"].includes(s.type));
+  assert.deepEqual(hits.map(s => text.slice(s.start, s.end)),
+    ["云棠仓储（西安）有限公司","Z-K/09-238","CY/22-02"]);
+});
+
+test("a grouped transfer account may end in a short wrapped group, never a following price", () => {
+  for (const [tail, n] of [["\n394", 4], ["\r\n　８２",5], ["\n320元",0], ["\n25日",0]] as const) {
+    const account = "7200 9400 4200 2800";
+    const text = "付款账号　" + account + tail + "\n收款人";
+    const hit = scanCanon(text, canon).find(s => s.type === "bank_account");
+    assert.equal(hit?.end, text.indexOf(account) + account.length + n);
+  }
+});

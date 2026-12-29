@@ -7,6 +7,7 @@ import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { defaultVaultRoot } from "../dist/vault.ts";
 import { ensurePrivateVault } from "../ledger/security.ts";
+import { StudioNer } from "./studio-ner.ts";
 import { STUDIO_HTML } from "./studio-page.ts";
 import {
   editionHash,
@@ -82,6 +83,7 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
     if (jobs.has(job.id)) finish(job);
     setImmediate(checkHistory);
   }
+  const textModel = new StudioNer(root);
   const running = new Map<string, ChildProcess>();
   function runQueue() {
     if (closing || running.size >= 2 || [...jobs.values()].some((j) => j.state === "processing")) return;
@@ -91,7 +93,9 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
     const secret = token();
     let child: ChildProcess;
     try {
-      original(job);
+      const bytes = original(job);
+      const text = plain.has(job.ext) && bytes.length <= 1_000_000 ? decode(bytes) : undefined;
+      if (text === undefined) textModel.release();
       if (existsSync(result(job))) throw new Error("existing_result");
       const rules = checked(job.id, "rules.json");
       if (job.terms.length && readFileSync(rules, "utf8") !== ruleBytes(job))
@@ -130,6 +134,7 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
             ...process.env,
             LCA_VAULT_ROOT: root,
             LCA_STUDIO_TOKEN: secret,
+            LCA_STUDIO_NER: text === undefined ? undefined : sha(text),
             LCA_STUDIO_ORIGIN: origin,
             LCA_STUDIO_EDITION: editionHash(job),
             LCA_STUDIO_PROJECT: projectNamespace(job),
@@ -144,6 +149,7 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
           windowsHide: true,
         },
       );
+      if (text !== undefined) textModel.start(child, text);
     } catch {
       job.state = "invalid";
       setImmediate(runQueue);
@@ -188,6 +194,7 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
   function stop() {
     closing = true;
     clearInterval(watch);
+    textModel.release();
     for (const child of running.values()) child.kill();
     server.close();
   }
