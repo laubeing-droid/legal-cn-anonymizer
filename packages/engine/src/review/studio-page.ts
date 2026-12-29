@@ -1,169 +1,435 @@
+import { familyScript, familyStyle } from "./family.ts";
+
 // No remote resources, browser storage or service worker.
 export const STUDIO_HTML=String.raw`<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>文书脱敏 · 本机工作台</title>
 <style>
 *{box-sizing:border-box}
-:root{font:15px/1.65 "Microsoft YaHei UI","PingFang SC","Noto Sans CJK SC",sans-serif;color:#182e38;background:#f5f7f8;--green:#116759;--muted:#556971;--line:#dce4e5}
-body,h1,h2,p{margin:0} [hidden]{display:none!important} button,input,textarea{font:inherit}
-header,.bar,.row,.title,.actions{display:flex;align-items:center;gap:12px}
-header{height:72px;padding:0 max(5vw,20px);background:white;border-bottom:1px solid var(--line);font-size:19px}
-header svg{color:#fff;padding:7px;background:var(--green);border-radius:9px}
-small,.muted{color:var(--muted);font-size:13px}.local{margin-left:auto;color:var(--green);font-size:14px}
-button{cursor:pointer;background:white;border:1px solid #cad7d8;color:#243e47;padding:7px 15px;border-radius:7px;font-weight:500;white-space:nowrap;font-size:14px}
-button:hover{border-color:var(--green);background:#ebf5f2;color:var(--green)}
-:focus-visible{outline:3px solid #1c9987;outline-offset:3px}
-button.primary{background:var(--green);color:white;border-color:var(--green)}
-button.primary:hover{background:#084c43}.link{border:0;color:var(--muted);background:transparent}
-main{max-width:1088px;margin:0 auto;padding:44px 32px}
-h1{font-size:29px;letter-spacing:.5px;margin-bottom:4px}h2{font-size:19px}
-.intro{color:var(--muted);margin-bottom:26px}
-#drop{text-align:center;padding:32px 16px;background:#fff;border:1.5px dashed #8baea7;border-radius:14px}
-#drop.over{background:#e3f5ee;border-color:var(--green)}
-#drop svg{margin-bottom:10px;color:var(--green)}
-#drop .actions{margin:18px 0 12px;justify-content:center}#drop button{padding:10px 24px;font-size:16px}
-#privacy{font-size:13px;color:#506570;margin:14px 0 36px}
+html{font:14px/1.625 var(--face);color:var(--ink);background:var(--soft)}
+body,h1,h2,p,fieldset{margin:0} [hidden]{display:none!important}
+button,input,select,textarea,summary{font:inherit;color:inherit}
+header,.bar,.row,.title,.actions,.brand,.tools,.choice{display:flex;align-items:center;gap:12px}
+header{min-height:64px;padding:12px max(4vw,20px);background:var(--paper);border-bottom:1px solid var(--edge);flex-wrap:wrap}
+.brand{font-size:16px;font-weight:600;gap:9px}
+.brand svg{padding:5px;color:var(--paper);background:var(--ink);border-radius:8px}
+small,.muted,.local{color:var(--weak);font-size:13px}
+.tools{margin-left:auto;gap:8px}
+button,summary{cursor:pointer;background:var(--paper);border:1px solid var(--edge);padding:7px 14px;border-radius:8px;font-weight:500;line-height:1.5}
+button:hover,summary:hover{background:var(--fill)}
+button:disabled{cursor:wait;opacity:.65}
+button.primary{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+button.primary:hover{opacity:.85}
+.link{border-color:transparent;color:var(--weak);background:transparent}
+main{max-width:1120px;margin:0 auto;padding:40px 32px}
+h1{font-size:24px;font-weight:650;margin-bottom:4px;line-height:1.4}
+h2{font-size:18px;font-weight:600}
+.intro{color:var(--weak);margin-bottom:20px}
+.start{display:grid;grid-template-columns:1.75fr 1fr;gap:18px}
+#drop,#preferences,#jobs{background:var(--paper);border:1px solid var(--edge);border-radius:14px}
+#drop{text-align:center;padding:26px 24px;display:flex;flex-direction:column;align-items:center;justify-content:center;border:1px dashed color-mix(in srgb,var(--ink) 32%,var(--paper))}
+#drop.over{border-color:var(--focus);box-shadow:inset 0 0 0 2px var(--focus)}
+#drop svg{margin-bottom:14px}
+#drop .actions{margin:18px 0 14px;justify-content:center}
+#drop button{padding:10px 22px;font-size:15px}
+#preferences{padding:22px;display:flex;flex-direction:column;justify-content:center}
+fieldset{padding:0;border:none;min-width:0}
+legend,.caption{font-weight:600;padding:0}
+.choice{gap:4px;padding:4px;background:var(--fill);border-radius:9px;margin:8px 0 18px}
+.choice label{flex:1;position:relative;text-align:center;cursor:pointer}
+.choice input{position:absolute;left:50%;opacity:0}
+.choice input:focus-visible+span{outline:2px solid var(--focus);outline-offset:1px}
+.choice span{display:block;padding:5px;border-radius:6px;color:var(--weak)}
+.choice input:checked+span{color:var(--ink);background:var(--paper);font-weight:600;box-shadow:0 1px 3px #0001}
+textarea,input:not([type=checkbox],[type=radio]),select{padding:8px 12px;border:1px solid var(--edge);border-radius:8px;max-width:100%;min-width:0;background:var(--paper)}
+textarea{display:block;width:100%;resize:vertical;margin:8px 0}
+#text{min-height:24vh;margin:16px 0}
+#privacy{font-size:13px;color:var(--weak);margin:14px 0 32px}
 .title{margin:0 0 14px;flex-wrap:wrap}
-#summary{margin-right:auto;color:var(--muted);font-size:14px}
-input{border:1px solid var(--line);border-radius:7px;padding:6px 12px;max-width:100%}
-#jobs{border:1px solid var(--line);background:white;border-radius:12px;overflow:hidden}
-.empty{padding:28px;text-align:center;color:var(--muted)}
-.row{padding:18px;flex-wrap:wrap;gap:16px}.row+.row{border-top:1px solid var(--line)}
-.ext{font:600 12px system-ui;background:#eaf1f4;color:#345871;border-radius:6px;padding:12px 0;width:54px;text-align:center}
-.desc{flex:1;min-width:150px;overflow-wrap:anywhere}.desc strong{display:block;font-weight:600}
-.actions{flex-wrap:wrap;gap:8px}.row button{padding:6px 11px}
-.pill{font-size:13px;padding:4px 10px;border-radius:16px;background:#eef2f4;color:#52656e}
-.processing::before,.checking::before{display:inline-block;content:"";width:9px;height:9px;border-radius:50%;border:2px solid #749baf;border-right-color:transparent;vertical-align:-2px;margin-right:5px;animation:turn 1s linear infinite}@keyframes turn{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.processing::before,.checking::before{animation:none}}
-.review,.done{background:#e3f4ee;color:#0c644d}.failed,.invalid{color:#972d13;background:#fff2e7}
-.processing{background:#fff5d9;color:#785303}.processing:before{content:"";display:inline-block;height:9px;width:9px;margin-right:6px;border-radius:50%;border:2px solid #d4bd89;border-top-color:currentColor;animation:spin 1s linear infinite}
-@keyframes spin{to{transform:rotate(360deg)}}
-#workspace{position:fixed;inset:0;display:flex;flex-direction:column;background:#f5f7f8;z-index:1}
-.bar{padding:6px 18px;background:#183641;color:#fff;font-size:14px}.bar button{padding:4px 11px;color:#fff;background:#ffffff11;border-color:#ffffff44}
-#label{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}iframe{border:0;flex:1;width:100%}
-dialog{width:min(92vw,610px);border:0;color:inherit;padding:26px;border-radius:14px}
-dialog::backdrop{background:#14293677}textarea{display:block;width:100%;height:22vh;border:1px solid #becbcd;border-radius:8px;padding:14px;resize:vertical;margin:16px 0}dialog .actions{justify-content:end}
-#notice{position:fixed;pointer-events:none;width:max-content;bottom:22px;left:50%;transform:translateX(-50%);background:#193641;color:white;padding:12px 18px;border-radius:8px;z-index:3;max-width:90vw}
-@media(max-width:680px){main{padding:24px 15px}header{padding:0 14px;height:60px;font-size:16px}.local{font-size:12px}.row{gap:9px;padding:14px}.row .actions{width:100%}.row .ext{display:none}.bar{padding:7px}.title input{width:100%}#drop{padding:20px 10px}#drop button{padding:9px 17px}h1{font-size:24px}#progress{display:none}}
+#summary{margin-right:auto;color:var(--weak);font-size:13px}
+#summary progress{vertical-align:middle;accent-color:var(--ink);width:85px;margin-right:8px}
+.empty{padding:32px;text-align:center;color:var(--weak)}
+.row{padding:16px 18px;flex-wrap:wrap;gap:12px}
+.row+.row{border-top:1px solid var(--edge)}
+.ext{font:600 12px system-ui;background:var(--fill);border-radius:6px;padding:11px 0;min-width:52px;text-align:center}
+.desc{flex:1;min-width:165px;overflow-wrap:anywhere}
+.desc strong{display:block;font-weight:600}
+.actions{flex-wrap:wrap;gap:8px}
+.row button,.row summary{padding:6px 10px}
+.pill{background:var(--soft);font-size:13px;padding:4px 8px;border-radius:6px}
+.processing::before,.checking::before{display:inline-block;content:"";width:9px;height:9px;border-radius:50%;border:2px solid var(--weak);border-right-color:transparent;vertical-align:-2px;margin-right:6px;animation:turn 1s linear infinite}
+@keyframes turn{to{transform:rotate(360deg)}}
+.done{color:var(--good)}.failed,.invalid,.danger,[role=alert]{color:var(--bad)}
+.review,.processing,.retired{color:var(--warn)}
+#workspace{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--soft);z-index:1}
+.bar{padding:8px 16px;border-bottom:1px solid var(--edge);background:var(--paper)}
+#label{flex:1;overflow-wrap:anywhere;max-height:20vh;overflow:auto}
+iframe{border:0;flex:1;width:100%}
+dialog{width:min(92vw,600px);max-height:90dvh;overflow:auto;border:1px solid var(--edge);color:inherit;background:var(--paper);padding:24px;border-radius:14px;overflow-wrap:anywhere}
+dialog::backdrop{background:#0006}
+dialog .actions{justify-content:end;margin-top:16px}
+dialog p{margin:8px 0}
+dialog input:not([type=checkbox]),dialog select,dialog label{display:block;width:100%;margin:8px 0}
+#picks label{padding:10px;border:1px solid var(--edge);border-radius:8px;white-space:pre-wrap}
+#management .actions{justify-content:start}
+#notice{position:fixed;pointer-events:none;width:max-content;bottom:24px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:12px 18px;border-radius:8px;z-index:3;max-width:90vw;overflow-wrap:anywhere}
+@media(max-width:760px){
+ main{padding:24px 16px}header{padding:10px 14px;gap:6px 10px}
+ .brand{font-size:15px}.local{margin-left:auto;font-size:12px}
+ .tools{width:100%;margin:0;justify-content:space-between}
+ .tools button{padding:5px 8px;font-size:13px}
+ .row{gap:8px;padding:14px}.row .actions{width:100%}.row .ext{display:none}
+ .bar{padding:6px;gap:8px}.bar button{padding:5px 8px}
+ .title{gap:8px}.title input{flex:1;width:145px}.title h2{font-size:16px}
+ .start{grid-template-columns:1fr;gap:12px}#drop{padding:20px 12px}
+ #drop svg{width:38px;height:38px;margin-bottom:8px}
+ #drop button{padding:8px 16px}#drop .actions{margin:12px 0}
+ #preferences{padding:16px}.choice{margin:6px 0 12px}
+ h1{font-size:21px}#progress{display:none}#privacy{margin:12px 0 22px}
+}
+${familyStyle}
 </style></head>
 <body>
-<header><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 2h10l4 4v16H5zM8 8h5M8 17h5"/><path stroke-width="4" d="M8 12.5h14"/></svg><b>文书脱敏</b><span class="local">仅在本机处理</span><button class="link" id="exit">退出</button></header>
+<header>
+<div class="brand"><svg width="31" height="31" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 2h10l4 4v16H5zM8 8h5M8 17h6"/><path stroke-width="4" d="M8 12.5h13"/></svg>文书脱敏</div>
+<span class="local">本机处理 · 原件不上传</span>
+<div class="tools" data-family-tools><button id="recover" data-command="从个人备份恢复">从备份恢复</button><button class="link" id="exit" data-command="退出工作台">退出</button></div>
+</header>
 <main>
-<h1>处理新材料</h1><p class="intro">导入后自动识别敏感信息。逐份核对，签署后下载脱敏副本。</p>
-<section id="drop">
-<svg width="58" height="52" viewBox="0 0 58 52" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M7 38V9q0-4 4-4h12l5 6h19q4 0 4 4v23" fill="#d9efe9"/><path d="M4 21q0-3 3-3h44q3 0 3 3l-4 23H8Z" fill="#f6fffc"/><path d="M29 37V24m-6 6 6-6 6 6"/></svg>
-<h2>拖放文件到这里</h2><div class="actions"><button class="primary" id="choose">选择文件</button><button id="paste">粘贴文字</button></div>
-<small>支持多选 · Word、Excel、PDF、PNG、JPG、TXT 和 Markdown · 每份最多 128 MB</small>
+<h1>处理新材料</h1><p class="intro">导入后自动查找敏感信息。逐份核对，签署后下载副本。</p>
+<div class="start">
+<section id="drop" aria-label="导入材料">
+<svg width="54" height="48" viewBox="0 0 58 52" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M7 38V9q0-4 4-4h12l5 6h19q4 0 4 4v23" fill="var(--fill)"/><path d="M4 21q0-3 3-3h44q3 0 3 3l-4 23H8Z" fill="var(--paper)"/><path d="M29 37V24m-6 6 6-6 6 6"/></svg>
+<h2>拖入文件或直接粘贴截图</h2>
+<div class="actions"><button class="primary" id="choose">选择文件</button><button id="paste">粘贴文字</button></div>
+<small>可多选 Word、Excel、PDF、PNG、JPG、TXT 和 Markdown<br>每份最多 128 MB</small>
 <input type="file" hidden multiple id="picker" accept=".doc,.docx,.xls,.xlsx,.pdf,.png,.jpg,.jpeg,.txt,.text,.md,.markdown">
 </section>
-<p id="privacy">原件不会被改写。原件快照、脱敏副本和代号表保存在当前用户的本机私有库，请妥善保管。</p>
-<div class="title"><h2>处理记录</h2><span id="summary" aria-live="polite"></span><input type="search" id="filter" placeholder="按文件名查找" aria-label="按文件名查找" autocomplete="off"></div>
+<section id="preferences" aria-label="副本设置">
+<fieldset><legend>这份副本给谁？</legend>
+<div class="choice"><label><input type="radio" name="recipient" value="AI" checked><span>AI</span></label><label><input type="radio" name="recipient" value="同事"><span>同事</span></label><label><input type="radio" name="recipient" value="对方"><span>对方</span></label></div>
+</fieldset>
+<label for="terms" class="caption">指定必遮内容 <small>（可选）</small></label>
+<textarea id="terms" rows="2" placeholder="姓名、公司名或其他写法，每行一项" data-command="指定必遮内容" spellcheck="false" autocomplete="off"></textarea>
+<small>选择只标记副本用途，不会自动发送。请核对图片和不同写法。</small>
+</section>
+</div>
+<p id="privacy">本机离线识别，不收取调用费。原件不改写，快照和代号表保存在本机私有库。对外请只发下载的脱敏副本。</p>
+<div class="title"><h2>处理记录</h2><span id="summary" role="status"></span>
+<select id="scope" aria-label="筛选记录" data-command="筛选处理记录"><option value="active">全部记录</option><option value="AI">给 AI</option><option value="同事">给同事</option><option value="对方">给对方</option><option value="history">已停用与历史</option><option value="hidden">已移除</option></select>
+<input type="search" id="filter" placeholder="按文件名或编号查找" aria-label="按文件名或编号查找" autocomplete="off"></div>
 <div id="jobs"></div>
 </main>
 <div id="workspace" hidden><div class="bar"><button id="back">‹ 返回列表</button><strong id="label"></strong><span id="progress"></span></div><iframe title="文书复核" allow="clipboard-write"></iframe></div>
-<dialog id="editor"><h2 id="heading">粘贴文字</h2><p id="hint"></p><textarea id="text" aria-label="文书内容" spellcheck="false" autocomplete="off"></textarea><p id="count" aria-live="polite"></p><div class="actions"><button id="dismiss">取消</button><button id="submit" class="primary">开始识别</button></div></dialog>
+<dialog id="editor" aria-labelledby="heading"><h2 id="heading">粘贴文字</h2><p id="hint"></p><textarea id="text" aria-label="文书内容" spellcheck="false" autocomplete="off"></textarea><div id="picks"></div><p id="count" role="status"></p><div class="actions"><button id="dismiss">取消</button><button id="submit" class="primary">开始识别</button></div></dialog>
+<dialog id="edition" aria-labelledby="editionTitle"><h2 id="editionTitle"></h2><p id="basis"></p>
+<label id="replacementLabel">修正后的原件<input id="replacement" type="file" accept=".doc,.docx,.xls,.xlsx,.pdf,.png,.jpg,.jpeg,.txt,.text,.md,.markdown"></label>
+<label>接收方<select id="who"><option>AI</option><option>同事</option><option>对方</option></select></label>
+<label>指定必遮内容（每行一项）<textarea id="required" rows="3" spellcheck="false" autocomplete="off"></textarea></label>
+<label id="reuseLabel"><input type="checkbox" id="reuse" checked> 沿用上次的全遮、擦除和补标建议，再核对一次</label>
+<p id="revisionHint" class="muted"></p><p id="editionError" role="alert"></p>
+<div class="actions"><button data-close>取消</button><button id="newEdition" class="primary">开始识别</button></div>
+</dialog>
+<dialog id="management" aria-labelledby="managementTitle"><h2 id="managementTitle">管理这份材料</h2><p id="selection"></p><div id="options" class="actions"></div><div class="actions"><button data-close>返回</button></div></dialog>
+<dialog id="transfer" aria-labelledby="transferTitle"><h2 id="transferTitle"></h2>
+<p id="transferHint"></p>
+<label id="backupLabel">个人备份文件<input type="file" id="backup" accept=".lcab"></label>
+<label>备份密码<input id="password" type="password" autocomplete="off" placeholder="至少 10 个字符" maxlength="128"></label>
+<label id="passwordLabel">再输入一次<input id="repeat" type="password" autocomplete="off" maxlength="128"></label>
+<p id="transferStatus" role="status"></p>
+<div class="actions"><button data-close>取消</button><button id="transferGo" class="primary"></button></div>
+</dialog>
 <div id="notice" role="status" hidden></div>
 <script>
 const $=id=>document.getElementById(id), key=location.hash.slice(1), frame=document.querySelector("iframe");
-let jobs=[],current="",follow="",timer,last="",restoreId="",busy=false,closed=false;
-function toast(message){$("notice").textContent=message;$("notice").hidden=false;clearTimeout(timer);timer=setTimeout(()=>$("notice").hidden=true,3600)}
-async function api(path,body="",headers={}) {
+let jobs=[],current="",follow="",timer,last="",restoreId="",closed=false,refreshing,queued=false;
+const destination=j=>j.legacy?"旧版 · 未指定":"给 "+j.recipient;
+const caption=j=>destination(j)+" · 原件第 "+j.revision+" 版 · "+j.id.slice(0,8);
+function toast(message){$("notice").textContent=message;$("notice").hidden=false;clearTimeout(timer);timer=setTimeout(()=>$("notice").hidden=true,4500)}
+async function api(path,body="",headers={}){
  const res=await fetch("/"+path,{method:"POST",headers:{"x-lca-token":key,...headers},body});
- if(!res.ok)throw Error(({403:"此页面已过期，请从本机重新打开工作台。",415:"格式不支持，请转换为上列文件类型。",413:"请选择非空文件，每份最多 128 MB。",409:"文件正忙或签名不匹配，未执行操作。",412:"代号表缺失或与签署时不一致。请核对备份，未还原文字。",422:"无法读取。请检查文件是否损坏，纯文本需使用 UTF-8。"})[res.status]||"操作未完成，请重新打开工作台。");
+ if(!res.ok){
+  const detail=await res.json().catch(()=>({}));
+  if(detail.reason==="wrong_copy")throw Error("这段文字与另一条记录完全相同，请在正确的记录中使用原副本还原。");
+  if(detail.reason==="backup")throw Error("密码不正确或备份资料不完整。请检查密码和所选文件。");
+  throw Error(({403:"此页面已过期，请从本机重新打开工作台。",415:"格式不支持，请转换为上列文件类型。",413:"请选择非空文件，每份最多 128 MB。",409:"文件正在处理、已停用或签名不匹配。请检查当前状态。",412:"代号表缺失或与签署时不一致。请核对备份，未还原文字。",422:"无法读取。请检查文件、文字编码或指定的词条。纯文本需使用 UTF-8。"})[res.status]||"操作未完成，请重新打开工作台。");
+ }
  return res;
 }
 const states={checking:"核验中",queued:"等待中",processing:"正在识别",review:"待核对",done:"已签署",invalid:"校验失败",failed:"未完成",paused:"已暂停"};
-const hints={model:"请补齐模型后重试",busy:"另一窗口正在处理，请关闭后重试",format:"请检查文件格式、加密或嵌入内容，必要时另存为 PDF",start:"无法启动识别，请重启工作台"};
+const hints={model:"当前程序缺少识别模型，请重新解压完整包",busy:"另一窗口正在处理，请关闭后重试",format:"请检查文件格式、加密或嵌入内容，必要时另存为 PDF",start:"无法启动识别，请重启工作台"};
 function node(tag,cls,text){const el=document.createElement(tag);el.className=cls;el.textContent=text;return el}
 function show(job){
- current=job.id; follow=""; $("label").textContent=job.name;
- $("workspace").hidden=false; document.body.style.overflow="hidden";frame.src=job.panel;
+ current=job.id;follow="";$("label").textContent=job.name+" · "+caption(job);
+ $("workspace").hidden=false;document.body.style.overflow="hidden";
+ document.querySelector("main").inert=true;document.querySelector("header").inert=true;
+ frame.src=job.panel;$("back").focus();
 }
-function back(){current=follow="";frame.src="about:blank";$("workspace").hidden=true;document.body.style.overflow=""}
+function back(){
+ const old=current;
+ current=follow="";frame.src="about:blank";$("workspace").hidden=true;document.body.style.overflow="";
+ document.querySelector("main").inert=false;document.querySelector("header").inert=false;
+ ($(old)?.querySelector("button")||$("filter")).focus();
+}
 $("back").onclick=back;
+function button(container,j,label,cb,cls=""){
+ const b=node("button",cls,label);b.setAttribute("aria-label",label+" · "+caption(j));b.dataset.op=label;
+ b.onclick=async()=>{b.disabled=true;try{await cb()}catch(e){toast(e.message);await refresh()}finally{b.disabled=false}};
+ container.append(b);
+}
+async function manage(j){
+ $("selection").textContent=j.name+" · "+caption(j);
+ const host=$("options");host.replaceChildren();
+ function option(label,cb,cls=""){
+  button(host,j,label,async()=>{$("management").close();await cb()},cls);
+ }
+ if(j.state==="done"){
+  if(!j.retired)option("更换原件",()=>newEdition(j,true));
+  option("个人加密备份",()=>transfer(j));
+  if(!j.retired)option("停用此副本",async()=>{
+   if(!confirm("停用后只保留历史查看和个人取回，不再作为当前副本领取。已发出的文件无法收回。确定停用？"))return;
+   await api("retire/"+j.id);await refresh();toast("已停用，可在“已停用与历史”中查找。");
+  });
+ }
+ option("移除记录",async()=>{
+  if(!confirm("移到“已移除”？记录、快照、代号表仍在本机，可以恢复或另行清理。已下载文件不受影响。"))return;
+  await api("forget/"+j.id);await refresh();toast("已移除，可从“已移除”恢复。");
+ },"danger");
+ $("management").showModal();
+}
 function render(){
- const pending=jobs.filter(j=>["queued","processing","review"].includes(j.state)).length;
- $("summary").textContent=jobs.length?"共 "+jobs.length+" 份 · 待处理 "+pending+" 份":"";
- $("progress").textContent="剩余 "+pending+" 份";
- const host=$("jobs");host.replaceChildren();
- for(const j of jobs) {
-  if(!j.name.toLowerCase().includes($("filter").value.trim().toLowerCase())) continue;
-  const row=node("div","row",""),desc=node("div","desc",""),actions=node("div","actions","");
-  desc.append(node("strong","",j.name),node("small","",new Date(j.created).toLocaleString("zh-CN",{hour12:false})+" · "+(j.size<1024?j.size+" B":Math.ceil(j.size/1024)+" KB")+" · "+j.id.slice(0,8)));
-  if(j.state==="failed"||j.state==="invalid")desc.append(node("p","muted",hints[j.error]||"未通过完整性检查，请重新导入原件。"));
-  row.append(node("span","ext",j.ext.slice(1).toUpperCase()),desc,node("span","pill "+j.state,states[j.state]),actions);
-  function btn(label,cb,cls=""){const b=node("button",cls,label);b.onclick=async()=>{b.disabled=true;try{await cb()}catch(e){toast(e.message);await refresh()}finally{b.disabled=false}};actions.append(b)}
-  if(j.state==="review")btn("开始核对",()=>show(j),"primary");
-  if(j.state==="done"){
-   btn("下载副本",()=>save(j,false),"primary");
-   if(j.codes)btn("还原代号",()=>edit(j.id));
-   btn("取回原件",()=>save(j,true));
+ const visible=jobs.filter(j=>!j.hidden),pending=visible.filter(j=>["queued","processing","review"].includes(j.state)).length;
+ const summary=$("summary"),scope=$("scope").value,filter=$("filter").value.trim().toLowerCase();
+ const count=visible.filter(j=>j.state==="done").length;
+ summary.replaceChildren();
+ if(visible.length){
+  if(pending){
+   const bar=node("progress","","");bar.max=visible.length;bar.value=count;bar.setAttribute("aria-label","已签署份数");summary.append(bar);
   }
-  if(["queued","processing","review"].includes(j.state))btn("暂停",async()=>{
-   if(j.state==="review"&&!confirm("暂停后需重新识别、核对。继续吗？"))return;
-   await api("pause/"+j.id);await refresh();
-  },"link");
-  else{
-   if(["failed","paused"].includes(j.state))btn("重新识别",async()=>{await api("retry/"+j.id);follow=j.id;await refresh()});
-   btn("移除",async()=>{if(confirm("删除本条记录、原件快照和工作台副本？此操作无法撤销。外部文件、代号表与签署记录会保留。")){await api("forget/"+j.id);await refresh()}},"link");
+  summary.append("共 "+visible.length+" 份 · 待处理 "+pending+" 份");
+ }
+ $("progress").textContent="剩余 "+pending+" 份";
+ const host=$("jobs"),focus=document.activeElement,focusRow=focus?.closest(".row")?.id;
+ host.replaceChildren();
+ for(const j of jobs){
+  if(scope==="hidden"?!j.hidden:j.hidden)continue;
+  if(scope==="history"&&!j.retired)continue;
+  if(["AI","同事","对方"].includes(scope)&&(j.legacy||j.retired||j.recipient!==scope))continue;
+  if(![j.name,j.id,j.sourceId].some(v=>v.toLowerCase().includes(filter)))continue;
+  const row=node("article","row",""),desc=node("div","desc",""),actions=node("div","actions","");
+  row.id=j.id;row.setAttribute("aria-label",j.name+" · "+caption(j));
+  desc.append(node("strong","",j.name),node("div","",caption(j)+(j.mustHide?" · 指定 "+j.mustHide+" 项":"")),node("small","",new Date(j.created).toLocaleString("zh-CN",{hour12:false})+" · "+(j.size<1024?j.size+" B":Math.ceil(j.size/1024)+" KB")));
+  if(j.state==="failed"||j.state==="invalid")desc.append(node("p","muted",hints[j.error]||"未通过完整性检查，请重新导入原件。"));
+  const inactive=j.retired&&j.state!=="invalid";
+  row.append(node("span","ext",j.ext.slice(1).toUpperCase()),desc,node("span","pill "+(inactive?"retired":j.state),j.hidden?"已移除":inactive?(j.archivedId?"换机历史":"已停用"):states[j.state]),actions);
+  const btn=(...args)=>button(actions,j,...args);
+  if(j.hidden){
+   btn("恢复记录",async()=>{await api("unhide/"+j.id);$("scope").value="active";await refresh();toast("已恢复记录，原有停用状态不变。")});
+   btn("彻底清理",async()=>{
+    if(!confirm("永久清理本机这份记录、快照、副本、代号表和对应签署信息？无法撤销。外部原件、其他版本、备份和已下载的文件仍在。"))return;
+    await api("purge/"+j.id,"",{"x-confirm-removal":j.id});await refresh();toast("已清理本机这份记录。请另行保管或清理下载与备份。");
+   },"danger");
+  }else{
+   if(j.state==="review")btn("开始核对",()=>show(j),"primary");
+   if(j.state==="done"){
+    if(j.retired)btn("取回历史副本",()=>save(j,"history"));
+    else {
+     btn("下载副本",()=>save(j,"download"),"primary");
+     btn("另做一份",()=>newEdition(j,false));
+    }
+    if(j.codes)btn("还原代号",()=>edit(j));
+    btn("取回原件",()=>save(j,"original"));
+   }
+   if(["queued","processing","review"].includes(j.state))btn("暂停",async()=>{
+    if(j.state==="review"&&!confirm("暂停后需重新识别、核对。继续吗？"))return;
+    await api("pause/"+j.id);await refresh();
+   },"link");
+   else if(j.state!=="checking"){
+    if(!j.retired&&["failed","paused"].includes(j.state))btn("重新识别",async()=>{await api("retry/"+j.id);follow=j.id;await refresh()});
+    btn("更多",()=>manage(j),"link");
+   }
   }
   host.append(row);
  }
  if(!host.children.length)host.append(node("p","empty",jobs.length?"未找到匹配的文件":"导入材料后，可在这里查看进度、下载副本或取回原件。"));
+ if(focusRow){
+  const controls=[...($(focusRow)?.querySelectorAll("button")||[])];
+  (controls.find(b=>b.dataset.op===focus.dataset.op)||controls[0]||$("filter")).focus({preventScroll:true});
+ }
 }
 async function refresh(){
- if(busy||closed)return;busy=true;
- try{
-  const data=await (await api("list")).text();
-  if(data!==last){jobs=JSON.parse(data);last=data;render()}
-  const j=jobs.find(j=>j.id===(current||follow));
-  if(current&&j?.state!=="review"){back();toast(j?.state==="done"?"签署已核验，请在记录中下载脱敏副本。":"复核已停止，请查看列表。")}
-  else if(follow&&j?.state==="review")show(j);
-  else if(follow&&["paused","invalid","failed"].includes(j?.state))follow="";
- }catch(e){toast("工作台连接已断开，请重新启动。")}finally{busy=false}
+ if(closed)return;
+ if(refreshing){queued=true;return refreshing}
+ refreshing=(async()=>{
+  try{
+   const data=await (await api("list")).text();
+   if(data!==last){jobs=JSON.parse(data);last=data;render()}
+   const j=jobs.find(j=>j.id===(current||follow));
+   if(current&&j?.state!=="review"){back();toast(j?.state==="done"?"签署已核验，确认接收方后下载副本。":"复核已停止，请查看列表。")}
+   else if(follow&&j?.state==="review"&&!document.querySelector("dialog[open]"))show(j);
+   else if(follow&&["paused","invalid","failed"].includes(j?.state))follow="";
+  }catch{toast("工作台连接已断开，请重新启动。")}finally{refreshing=null;if(queued){queued=false;void refresh()}}
+ })();
+ return refreshing;
 }
-async function save(j,original){
- if(original&&!confirm("取回的原件包含未经脱敏的信息。请仅保存在可信位置。"))return;
- const blob=await (await api((original?"original/":"download/")+j.id)).blob();
- const a=document.createElement("a");a.href=URL.createObjectURL(blob);
- a.download=(original?"原件-":"已脱敏-")+j.id.slice(0,8)+(original?j.ext:j.outputExt);
+function fileSave(blob,name){
+ const a=node("a","","");a.href=URL.createObjectURL(blob);a.download=name;
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
- toast("已请求保存 "+a.download+"，请在浏览器下载记录中查看。");
+ toast("已请求保存 "+name+"，可在浏览器下载记录中查看。");
 }
+async function save(j,mode){
+ const original=mode==="original",history=mode==="history";
+ if(original&&!confirm("取回的原件包含未经脱敏的信息。请仅保存在可信位置。"))return;
+ if(history&&!confirm("这是已停用或备份中的历史版本。仅供本人核对，不能视为当前可发副本。继续吗？"))return;
+ const blob=await (await api(mode+"/"+j.id,"",history?{"x-view-history":j.id}:{})).blob();
+ const name=(original?"原件-":history?"历史勿外发-":"已脱敏-")+(j.legacy?"旧版":j.recipient)+"-V"+j.revision+"-"+j.id.slice(0,8);
+ fileSave(blob,name+(original?j.ext:j.outputExt));
+}
+function lines(id){
+ const terms=[...new Set($(id).value.split(/\r?\n/).map(t=>t.trim()).filter(Boolean))];
+ if(terms.length>100||terms.some(t=>t.length>200))throw Error("请每行填写一项，每项最多 200 字，本次最多 100 项。");
+ return terms;
+}
+async function upload(file,options,action="import"){
+ return (await api(action,new Blob([JSON.stringify({...options,name:file.name})+"\n",file]),{"x-lca-described":"1"})).json();
+}
+let importing=false;
 async function add(files){
- follow="";let first=true;
+ if(!files.length||importing)return;
+ let terms;
+ try{terms=lines("terms")}catch(e){toast(e.message);return}
+ const recipient=document.querySelector('input[name="recipient"]:checked').value;
+ importing=true;$("choose").disabled=$("paste").disabled=true;
+ follow="";$("scope").value="active";$("filter").value="";
+ let first="",n=0,failed=0;
  for(const file of files){
   try{
-   const {id}=await (await api("import",file,{"x-name":encodeURIComponent(file.name)})).json();
-   if(first&&!current){follow=id;first=false}
-  }catch(e){toast(e.message)}
+   toast("正在导入 "+(++n)+" / "+files.length);
+   const {id}=await upload(file,{recipient,terms});
+   if(!first&&!current)first=id;
+  }catch(e){failed++;toast(e.message)}
+  await refresh();
+ }
+ importing=false;$("choose").disabled=$("paste").disabled=false;
+ if(first){
+  follow=first;
+  if(!failed)$("terms").value="";
+  if(failed)toast("已导入 "+(files.length-failed)+" 份，另有 "+failed+" 份未能读取。");
+  else toast("已导入 "+files.length+" 份，正在识别。");
   await refresh();
  }
 }
-function edit(id){
- restoreId=id;$("heading").textContent=id?"还原代号":"粘贴文字";
- $("hint").textContent=id?"粘贴使用本份材料代号的文字。只能还原代号，星号和擦除内容无法还原。":"文字会作为独立的 TXT 文书处理。";
- $("count").textContent="";$("text").value="";$("text").readOnly=false;
- $("submit").textContent=id?"还原":"开始识别";$("submit").hidden=false;
- $("editor").showModal();$("text").focus();
+let target,changing,own;
+async function newEdition(j,change){
+ const prior=await (await api("preferences/"+j.id)).json();
+ target=j;changing=change;$("editionTitle").textContent=change?"更换原件":"从原件另做一份";
+ $("basis").textContent=j.name+" · "+caption(j);
+ $("who").value=prior.recipient;$("required").value=prior.terms.join("\n");$("replacement").value="";
+ $("reuseLabel").hidden=change||!j.codes;$("reuse").checked=!change&&j.codes;
+ $("replacementLabel").hidden=!change;
+ $("revisionHint").textContent=change?"完成导入后，此原件旧版的各接收方副本均停用。保留快照供本人取回。":"原副本保留。必须重新核对，之前选择保留的项目不会自动放行。";
+ $("editionError").textContent="";$("edition").showModal();
 }
-$("editor").onclose=()=>{$("text").value="";$("count").textContent=""};
-$("submit").onclick=async()=>{
- const value=$("text").value;if(!value.trim())return;
+$("newEdition").onclick=async()=>{
+ const b=$("newEdition");b.disabled=true;
  try{
- if(restoreId){
-  const data=await (await api("restore/"+restoreId,value)).json();
-  $("text").value=data.text;$("text").readOnly=true;$("count").textContent="还原 "+data.count+" 处。含原信息，请勿外发。";$("submit").hidden=true;
- }else{$("editor").close();await add([new File([value],"粘贴文书.txt")])}
- }catch(e){$("count").textContent=e.message}
+  const data={recipient:$("who").value,terms:lines("required"),reuse:$("reuse").checked};
+  if(changing&&!$("replacement").files.length)throw Error("请选择修正后的原件。");
+  if(changing&&!confirm("旧版本将全部停用并保留为历史。确认更换？"))return;
+  $("editionError").textContent="正在准备新版本…";
+  const fresh=changing?await upload($("replacement").files[0],data,"revise/"+target.id):await (await api("edition/"+target.id,JSON.stringify(data))).json();
+  follow=fresh.id;$("scope").value="active";$("filter").value="";$("edition").close();await refresh();
+ }catch(e){$("editionError").textContent=e.message}finally{b.disabled=false}
+};
+$("edition").onclose=()=>{$("required").value="";$("replacement").value=""};
+function transfer(j){
+ target=j;
+ $("transferTitle").textContent=j?"个人加密备份":"从个人备份恢复";
+ $("transferHint").textContent=j?j.name+" · "+caption(j)+"。包含原件、签署副本、必要代号表和验证资料，不含签署私钥。只给自己保存。请把密码分开保管，遗失后无法找回。":"仅打开您本人的 .lcab 备份。资料只在本机作为历史记录打开，不覆盖现有文件，不会重新启用旧资料。";
+ $("backupLabel").hidden=!!j;$("passwordLabel").hidden=!j;
+ $("transferGo").textContent=j?"加密并下载":"恢复到本机";
+ $("transferStatus").textContent="";$("transfer").showModal();
+}
+$("transfer").onclose=()=>{$("backup").value=$("password").value=$("repeat").value=""};
+$("transferGo").onclick=async()=>{
+ const b=$("transferGo"),pwd=$("password").value;
+ try{
+  if(pwd.trim().length<10)throw Error("请使用至少 10 个字符的长密码。");
+  if(target&&pwd!==$("repeat").value)throw Error("两次密码不一致，请重新输入。");
+  if(!target&&!$("backup").files.length)throw Error("请选择自己的 .lcab 备份。");
+  b.disabled=true;$("transferStatus").textContent=target?"正在本机加密…":"正在解密并核验签署资料…";
+  if(target){
+   const j=target,blob=await (await api("backup/"+j.id,pwd)).blob();
+   if(!$("transfer").open)return;
+   fileSave(blob,"本人私密备份-"+j.id.slice(0,8)+".lcab");
+  }else{
+   const recovered=await (await api("recover",new Blob([pwd+"\n",$("backup").files[0]]))).json();
+   $("scope").value="history";$("filter").value=recovered.id.slice(0,8);await refresh();render();
+   toast("已恢复至历史记录。请取回原件并核对，不会自动启用旧副本。");
+  }
+  $("transfer").close();
+ }catch(e){$("transferStatus").textContent=e.message}finally{b.disabled=false}
+};
+$("recover").onclick=()=>transfer(null);
+async function edit(j){
+ const data=j?await (await api("prepare/"+j.id)).json():null;
+ restoreId=j?.id||"";own=!!j;
+ $("heading").textContent=j?"还原代号":"粘贴文字";
+ $("hint").textContent=j?j.name+" · "+caption(j)+"。已填入这份签署副本。粘贴改写稿时，请逐处选择要还原的代号。星号和擦除内容无法还原。":"文字会作为独立的 TXT 文书处理。";
+ $("count").textContent="";$("text").value=data?.text||"";$("text").readOnly=false;
+ $("submit").textContent=j?"还原这份副本":"开始识别";$("submit").hidden=false;
+ $("editor").showModal();$("text").focus();$("text").select();
+}
+$("editor").onclose=()=>{$("text").value="";$("count").textContent="";$("picks").replaceChildren()};
+$("text").oninput=()=>{
+ own=false;$("picks").replaceChildren();$("count").textContent="";
+ if(restoreId)$("submit").textContent="核对并还原";
+};
+$("submit").onclick=async()=>{
+ const text=$("text").value,b=$("submit");
+ if(!text.trim()){$("count").textContent="请先输入文字。";return}
+ b.disabled=true;
+ try{
+  if(!restoreId){$("editor").close();await add([new File([text],"粘贴文书.txt")]);return}
+  const box=$("picks"),selected=box.childElementCount?[...box.querySelectorAll("input:checked")].map(input=>Number(input.value)):undefined;
+  if(selected&&!selected.length)throw Error("请勾选确认属于本份材料的代号。");
+  const data=await (await api("restore/"+restoreId,JSON.stringify(own?{own:true}:{text,selected}))).json();
+  if(data.choices){
+   box.replaceChildren();
+   for(const [index,c] of data.choices.entries()){
+    const label=node("label","",""),input=node("input","","");input.type="checkbox";input.value=String(index);
+    label.append(input," 第 "+(index+1)+" 处　"+c.alias+" → "+c.value+"\n",node("small","",text.slice(Math.max(0,c.start-18),c.end+18)));
+    box.append(label);
+   }
+   $("count").textContent=data.choices.length?"改写稿不能自动判断归属。只勾选您确认的对应位置，其他内容保持不变。":"没有可核对的完整代号。请检查是否选对了副本，或改为取回原件。";
+   if(data.choices.length){b.textContent="只还原勾选处";box.querySelector("input").focus()}
+   return;
+  }
+  box.replaceChildren();$("text").value=data.text;$("text").readOnly=true;
+  $("count").textContent="已还原 "+data.count+" 处，其余保持不变。含原信息，请勿外发。";b.hidden=true;$("text").focus();
+ }catch(e){$("count").textContent=e.message}finally{b.disabled=false}
 };
 $("dismiss").onclick=()=>$("editor").close();
-$("filter").oninput=render;
-$("paste").onclick=()=>edit("");
+for(const b of document.querySelectorAll("[data-close]"))b.onclick=()=>b.closest("dialog").close();
+$("filter").oninput=render;$("scope").onchange=render;
+$("paste").onclick=()=>edit(null);
 $("choose").onclick=()=>$("picker").click();
 $("picker").onchange=e=>{add([...e.target.files]);e.target.value=""};
-document.ondragover=e=>{e.preventDefault();$("drop").classList.add("over")};
+document.addEventListener("paste",e=>{
+ if(current||document.querySelector("dialog[open]")||e.target.closest("input,textarea,[contenteditable]"))return;
+ const files=[...e.clipboardData.files].filter(f=>/^image\/(png|jpeg)$/.test(f.type));
+ if(files.length){
+  e.preventDefault();
+  add(files.map((file,i)=>new File([file],"粘贴截图"+(i+1)+(file.type==="image/png"?".png":".jpg"),{type:file.type})));
+ }else{
+  const text=e.clipboardData.getData("text/plain");
+  if(text){e.preventDefault();void edit(null);$("text").value=text}
+ }
+});
+document.ondragover=e=>{e.preventDefault();if(!current)$("drop").classList.add("over")};
 document.ondragleave=()=>$("drop").classList.remove("over");
-document.ondrop=e=>{e.preventDefault();$("drop").classList.remove("over");add([...e.dataTransfer.files])};
+document.ondrop=e=>{e.preventDefault();$("drop").classList.remove("over");if(!current&&!document.querySelector("dialog[open]"))add([...e.dataTransfer.files])};
 $("exit").onclick=async()=>{if(confirm("退出后未签署的材料需重新核对。确认退出吗？")){await api("exit");closed=true;document.body.textContent="工作台已退出，现在可以关闭页面。"}};
 refresh();setInterval(()=>{if(jobs.some(j=>["checking","queued","processing","review"].includes(j.state))||follow||current)refresh()},800);
+${familyScript}
 </script></body></html>`;

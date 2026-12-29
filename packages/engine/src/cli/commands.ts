@@ -771,6 +771,10 @@ async function review(args: CliArgs): Promise<void> {
       archive,
       file: fileLabel,
     });
+    if (studioOrigin && !inputBytes && process.env.LCA_STUDIO_REUSE && process.env.LCA_STUDIO_REUSE_HASH) {
+      const { reuseEdits } = await import("../review/edition.ts");
+      reuseEdits(session, process.env.LCA_STUDIO_REUSE, process.env.LCA_STUDIO_REUSE_HASH);
+    }
     const outPath = args.out ?? (inputBytes !== undefined ? `${args.in.slice(0, -reviewFormat.length)}.sanitized${reviewFormat}` : `${args.in}.sanitized`);
     let server;
     try {

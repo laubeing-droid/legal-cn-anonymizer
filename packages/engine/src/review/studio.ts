@@ -1,48 +1,30 @@
 // Local workbench. Documents are immutable snapshots, never caller-supplied
 // paths. Each review runs in its own CLI process and owns its matter lock.
 import { fork, type ChildProcess } from "node:child_process";
-import { randomBytes, randomUUID, createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync } from "node:fs";
+import { randomBytes, randomUUID } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import { once } from "node:events";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { extname, join } from "node:path";
 import { defaultVaultRoot } from "../dist/vault.ts";
-import { assertVaultPath, ensurePrivateVault } from "../ledger/security.ts";
-import { matterLedgerPath, CodeLedger } from "../ledger/ledger.ts";
-import { publishNewFileSync } from "../storage.ts";
-import { verifyReviewApproval, verifyTextReviewApproval } from "./approval.ts";
+import { ensurePrivateVault } from "../ledger/security.ts";
 import { STUDIO_HTML } from "./studio-page.ts";
+import {
+  editionHash,
+  inputLimit as limit,
+  plain,
+  preferences,
+  protectiveEdits,
+  restoreFields,
+  rewriteFields,
+  ruleBytes,
+  sha,
+  signedTextFields,
+  validateName,
+} from "./edition.ts";
+import { editionStore, outputExt, decode, type Job } from "./edition-store.ts";
+import { backupLimit } from "./studio-backup.ts";
 
-const formats = new Set([
-  ".txt",
-  ".text",
-  ".md",
-  ".markdown",
-  ".docx",
-  ".doc",
-  ".xlsx",
-  ".xls",
-  ".pdf",
-  ".png",
-  ".jpg",
-  ".jpeg",
-]);
-const plain = new Set([".txt", ".text", ".md", ".markdown"]);
-const limit = 128 * 1024 * 1024;
-const sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
-const decode = (bytes: Buffer) => new TextDecoder("utf8", { fatal: true }).decode(bytes);
 const token = () => randomBytes(32).toString("hex");
-type State = "checking" | "paused" | "queued" | "processing" | "review" | "done" | "failed" | "invalid";
-interface Job {
-  id: string;
-  name: string;
-  ext: string;
-  created: number;
-  hash: string;
-  size: number;
-  state: State;
-  error?: string;
-  panel?: string;
-}
 async function read(req: IncomingMessage, max: number) {
   const parts: Buffer[] = [];
   let size = 0;
@@ -54,59 +36,21 @@ async function read(req: IncomingMessage, max: number) {
 }
 export async function startStudio(cli: string, port = 0, root = defaultVaultRoot()) {
   ensurePrivateVault(root);
-  const folder = join(root, "review", "studio");
-  function checked(...names: string[]) {
-    const path = join(folder, ...names);
-    assertVaultPath(root, path);
-    return path;
-  }
-  mkdirSync(checked(), { recursive: true, mode: 0o700 });
   const auth = token(),
-    jobs = new Map<string, Job>();
-  const outputExt = (job: Pick<Job, "ext">) => ([".jpeg", ".jpg"].includes(job.ext) ? ".png" : job.ext);
-  const source = (job: Job) => checked(job.id, "source" + job.ext);
-  const result = (job: Job) => checked(job.id, "result" + outputExt(job));
-  function original(job: Job) {
-    const bytes = readFileSync(source(job));
-    if (sha(bytes) !== job.hash) throw new Error("snapshot_changed");
-    return bytes;
-  }
-  function verified(job: Job) {
-    const input = original(job),
-      output = readFileSync(result(job));
-    const approval = plain.has(job.ext)
-      ? verifyTextReviewApproval(
-          root,
-          decode(input),
-          new TextDecoder("utf8", { fatal: true, ignoreBOM: true }).decode(output),
-          undefined,
-          job.id,
-        )
-      : verifyReviewApproval(root, input, output, undefined, job.id);
-    return { input, output, approval };
-  }
+    store = editionStore(root),
+    jobs = store.load();
+  const { checked, source, result, original, verified } = store;
+  let transferring = false;
+  const pending = new Map<string, string>();
   function finish(job: Job) {
     try {
-      verified(job);
+      const files = verified(job);
+      job.outputHash = sha(files.output);
       job.state = "done";
     } catch {
       job.state = "invalid";
     }
     delete job.panel;
-  }
-  for (const id of readdirSync(folder)) {
-    if (!/^[0-9a-f-]{36}$/.test(id)) continue;
-    try {
-      const { name, created, hash, size } = JSON.parse(readFileSync(checked(id, "item.json"), "utf8"));
-      const ext = extname(name).toLowerCase();
-      if (!formats.has(ext) || !Number.isFinite(created) || !Number.isSafeInteger(size)) continue;
-      const job: Job = { id, name, created, hash, ext, size, state: "paused" };
-      if (existsSync(result(job))) job.state = "checking";
-      else if (statSync(source(job)).size !== size) job.state = "invalid";
-      jobs.set(id, job);
-    } catch {
-      /* Interrupted import: never serve unindexed files. */
-    }
   }
   let origin = "",
     closing = false;
@@ -132,6 +76,9 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
     try {
       original(job);
       if (existsSync(result(job))) throw new Error("existing_result");
+      const rules = checked(job.id, "rules.json");
+      if (job.terms.length && readFileSync(rules, "utf8") !== ruleBytes(job))
+        throw new Error("rules_changed");
       child = fork(
         cli,
         [
@@ -145,9 +92,18 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
           "--mode",
           "alias",
           "--no-transcript",
+          ...(job.terms.length ? ["--rules", rules] : []),
         ],
         {
-          env: { ...process.env, LCA_VAULT_ROOT: root, LCA_STUDIO_TOKEN: secret, LCA_STUDIO_ORIGIN: origin },
+          env: {
+            ...process.env,
+            LCA_VAULT_ROOT: root,
+            LCA_STUDIO_TOKEN: secret,
+            LCA_STUDIO_ORIGIN: origin,
+            LCA_STUDIO_EDITION: editionHash(job),
+            LCA_STUDIO_REUSE: job.proposalHash ? checked(job.id, "proposals.json") : undefined,
+            LCA_STUDIO_REUSE_HASH: job.proposalHash,
+          },
           execArgv: [],
           silent: true,
           windowsHide: true,
@@ -242,35 +198,114 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
         200,
         [...jobs.values()]
           .sort((a, b) => b.created - a.created)
-          .map(({ hash, ...job }) => ({ ...job, outputExt: outputExt(job), codes: plain.has(job.ext) })),
+          .map(({ hash, outputHash, proposalHash, terms, ...job }) => ({
+            ...job,
+            mustHide: terms.length,
+            outputExt: outputExt(job),
+            codes: plain.has(job.ext),
+          })),
       );
     if (req.url === "/exit") {
       reply(200, {});
       stop();
       return;
     }
-    if (req.url === "/import") {
-      const name = decodeURIComponent(String(req.headers["x-name"]));
-      const ext = extname(name).toLowerCase();
-      if (!formats.has(ext) || /[\x00-\x1f\\/\u202a-\u202e]/.test(name) || name.length > 255)
-        return reply(415, {});
-      const size = Number(req.headers["content-length"]);
-      if (!Number.isSafeInteger(size) || size <= 0 || size > limit) return reply(413, {});
-      const bytes = await read(req, limit);
-      if (bytes.length !== size) return reply(400, {});
-      if (plain.has(ext)) decode(bytes);
-      const id = randomUUID();
-      const job: Job = { id, name, ext, hash: sha(bytes), created: Date.now(), size, state: "queued" };
-      mkdirSync(checked(id), { mode: 0o700 });
-      publishNewFileSync(source(job), bytes);
-      publishNewFileSync(checked(id, "item.json"), JSON.stringify(job));
-      jobs.set(id, job);
-      reply(201, { id });
-      runQueue();
-      return;
+    if (req.url === "/recover") {
+      if (transferring) return reply(409, {});
+      transferring = true;
+      try {
+        const payload = await read(req, backupLimit + 513);
+        const cut = payload.indexOf(10);
+        if (cut < 1 || cut > 512) return reply(400, {});
+        const recovered = await store.recover(payload.subarray(cut + 1), decode(payload.subarray(0, cut)));
+        jobs.set(recovered.id, recovered);
+        return reply(201, { id: recovered.id });
+      } catch {
+        return reply(422, { reason: "backup" });
+      } finally {
+        transferring = false;
+      }
     }
     const [, action, id] = req.url?.split("/") ?? [];
     const job = jobs.get(id);
+    if (action === "import" || action === "edition" || action === "revise") {
+      let name: string, input: Buffer, proposals: string | undefined;
+      let data;
+      if (action === "edition") {
+        if (!job || job.state !== "done" || job.hidden || job.retired) return reply(409, {});
+        data = JSON.parse(decode(await read(req, 100000)));
+        if (job.hidden || job.retired || !jobs.has(id)) return reply(409, {});
+        const files = verified(job);
+        if (data.reuse && plain.has(job.ext))
+          proposals = JSON.stringify(protectiveEdits(JSON.parse(files.approval.body.plan!)));
+        name = job.name;
+        input = files.input;
+      } else {
+        const size = Number(req.headers["content-length"]);
+        if (!Number.isSafeInteger(size) || size <= 0 || size > limit + 100000) return reply(413, {});
+        const bytes = await read(req, limit + 100000);
+        if (bytes.length !== size) return reply(400, {});
+        // Selection and rule literals stay in the private HTTP body, not URLs.
+        if (req.headers["x-lca-described"] === "1") {
+          const cut = bytes.indexOf(10);
+          if (cut < 0 || cut > 100000) return reply(400, {});
+          data = JSON.parse(decode(bytes.subarray(0, cut)));
+          name = data.name;
+          input = bytes.subarray(cut + 1);
+        } else {
+          data = {};
+          name = decodeURIComponent(String(req.headers["x-name"]));
+          input = bytes;
+        }
+        if (!input.length || input.length > limit) return reply(413, {});
+      }
+      const parent = action === "import" ? undefined : job;
+      if (
+        action !== "import" &&
+        (!parent || parent.state !== "done" || !jobs.has(id) || parent.retired || parent.hidden)
+      )
+        return reply(409, {});
+      try {
+        validateName(name);
+      } catch {
+        return reply(415, {});
+      }
+      const newId = randomUUID(),
+        hash = sha(input);
+      const siblings = parent
+        ? [...jobs.values()].filter((j) => j.sourceId === parent.sourceId && !j.archivedId && !j.retired)
+        : [];
+      const change = action === "revise";
+      if (
+        change &&
+        siblings.some(
+          (j) => running.has(j.id) || ["checking", "queued", "review", "processing"].includes(j.state),
+        )
+      )
+        return reply(409, {});
+      const fresh = store.create(
+        {
+          id: newId,
+          name,
+          ext: "",
+          hash,
+          size: input.length,
+          created: Date.now(),
+          sourceId: parent?.sourceId ?? newId,
+          revision: parent ? parent.revision + Number(change) : 1,
+          basedOn: parent?.id,
+          proposalHash: proposals ? sha(proposals) : undefined,
+          ...preferences(data),
+        },
+        input,
+        proposals,
+      );
+      jobs.set(newId, fresh);
+      if (change) for (const older of siblings) store.retire(older);
+      reply(201, { id: newId });
+      runQueue();
+      return;
+    }
     if (!job) return reply(404, {});
     if (action === "pause" && ["queued", "review", "processing"].includes(job.state)) {
       job.state = "paused";
@@ -279,22 +314,56 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
       runQueue();
       return reply(200, {});
     }
-    if (action === "retry" && ["failed", "paused"].includes(job.state) && !running.has(id)) {
+    if (
+      action === "retry" &&
+      ["failed", "paused"].includes(job.state) &&
+      !running.has(id) &&
+      !job.retired &&
+      !job.hidden
+    ) {
       delete job.error;
       if (existsSync(result(job))) finish(job);
       else job.state = "queued";
       runQueue();
       return reply(200, {});
     }
-    if (action === "forget" && !running.has(id) && !["processing", "queued", "review"].includes(job.state)) {
-      // Never recursively remove a directory. Only the workbench's snapshots
-      // are cleared; signed records and the matter ledger stay in the vault.
-      for (const path of [source(job), result(job), checked(id, "item.json")])
-        if (existsSync(path)) unlinkSync(path);
-      jobs.delete(id);
+    if (["forget", "unhide", "purge", "retire"].includes(action)) {
+      if (running.has(id) || ["checking", "queued", "processing", "review"].includes(job.state))
+        return reply(409, {});
+      pending.delete(id);
+      if (action === "retire") store.retire(job);
+      else if (action === "purge") {
+        if (!job.hidden || req.headers["x-confirm-removal"] !== id) return reply(409, {});
+        store.purge(job);
+        jobs.delete(id);
+      } else store.hide(job, action === "forget");
       return reply(200, {});
     }
-    if (job.state !== "done") return reply(409, {});
+    if (job.state !== "done" || job.hidden) return reply(409, {});
+    if (action === "backup") {
+      if (transferring) return reply(409, {});
+      transferring = true;
+      try {
+        const password = decode(await read(req, 512));
+        if (job.hidden || !jobs.has(id)) return reply(409, {});
+        for await (const part of store.backup(job, password)) {
+          if (res.destroyed) return;
+          if (!res.headersSent)
+            res.writeHead(200, {
+              "Content-Type": "application/octet-stream",
+              "Content-Disposition": "attachment",
+            });
+          if (!res.write(part)) await once(res, "drain");
+        }
+        res.end();
+      } catch {
+        if (res.headersSent) res.destroy();
+        else reply(422, { reason: "backup" });
+      } finally {
+        transferring = false;
+      }
+      return;
+    }
     let files;
     try {
       files = verified(job);
@@ -302,25 +371,62 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
       job.state = "invalid";
       return reply(409, {});
     }
-    if (action === "download" || action === "original") {
+    if (action === "preferences") return reply(200, { recipient: job.recipient, terms: job.terms });
+    if (action === "download" || action === "original" || action === "history") {
+      if (action === "download" && (job.retired || existsSync(checked(job.id, "retired"))))
+        return reply(409, {});
+      if (action === "history" && (!job.retired || req.headers["x-view-history"] !== id))
+        return reply(409, {});
       res.writeHead(200, { "content-type": "application/octet-stream", "content-disposition": "attachment" });
       res.end(action === "original" ? files.input : files.output);
       return;
     }
-    if (action === "restore" && plain.has(job.ext)) {
-      const path = matterLedgerPath(root, id);
-      assertVaultPath(root, path);
-      const hash = JSON.parse(files.approval.body.plan ?? "{}").ledgerSha256;
-      if (typeof hash !== "string" || !/^[0-9a-f]{64}$/.test(hash)) return reply(412, {});
-      let ledger: CodeLedger;
+    if (plain.has(job.ext) && action === "prepare") return reply(200, { text: decode(files.output) });
+    if (plain.has(job.ext) && action === "restore") {
+      const request = JSON.parse(decode(await read(req, 4_000_000)));
+      if (job.hidden || !jobs.has(id)) return reply(409, {});
+      const text = request.own === true ? decode(files.output) : request.text;
+      if (typeof text !== "string" || !text) return reply(400, {});
+      let fields;
       try {
-        ledger = CodeLedger.load(path, hash);
+        const ledger = store.table(job, files.approval);
+        fields = signedTextFields(
+          decode(files.input),
+          decode(files.output),
+          JSON.parse(files.approval.body.plan!),
+          ledger,
+        );
       } catch {
         return reply(412, {});
       }
-      if (ledger.matterId !== id) return reply(412, {});
-      const restored = ledger.restore(decode(await read(req, 1_000_000)));
-      return reply(200, { text: restored.text, count: restored.restored });
+      // The user selected the signed record itself. Replacements are restricted
+      // to signed positions, never a global lexical substitution.
+      if (request.own === true) return reply(200, restoreFields(text, fields));
+      const hash = sha(text);
+      if ([...jobs.values()].some((j) => j.id !== job.id && j.outputHash === hash))
+        return reply(409, { reason: "wrong_copy" });
+      if (text === decode(files.output)) return reply(200, restoreFields(text, fields));
+      const choices = rewriteFields(text, fields);
+      if (request.selected !== undefined) {
+        if (
+          pending.get(id) !== hash ||
+          !Array.isArray(request.selected) ||
+          !request.selected.length ||
+          request.selected.some((i: unknown) => !Number.isInteger(i) || !choices[i as number])
+        )
+          return reply(409, {});
+        pending.delete(id);
+        const picked = new Set(request.selected);
+        return reply(
+          200,
+          restoreFields(
+            text,
+            choices.filter((_, i) => picked.has(i)),
+          ),
+        );
+      }
+      pending.set(id, hash);
+      return reply(200, { choices });
     }
     reply(404, {});
   }
