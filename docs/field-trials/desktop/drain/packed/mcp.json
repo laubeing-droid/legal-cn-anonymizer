@@ -1,0 +1,19 @@
+{
+  "control": false,
+  "localOnly": true,
+  "clientNameDisclosed": false,
+  "refused": 14,
+  "refusedReplays": [
+    "withdraw-read",
+    "remove-tool",
+    "schema"
+  ],
+  "variants": 5,
+  "initialized": 10,
+  "listed": 10,
+  "calls": 13,
+  "errors": 5,
+  "raw": 0,
+  "routed": 0,
+  "exact": 13
+}

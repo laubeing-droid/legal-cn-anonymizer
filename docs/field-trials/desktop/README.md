@@ -1,5 +1,7 @@
 # 法律文书脱敏 · Windows x64 交接
 
+**[5dda8bd3 桌面下载与恢复、混合签署断线、角色保真和 12 票核对](drain/README.md)**
+
 **[c90aac6f 混合验收单、安装与 12 票核对](inspection/README.md)** · [3facb871 远程只读检索](../../../integrations/juscite/README.md#远程检索的请求头与工具入口) · [前版复杂工作簿](accounts/README.md)
 
 **[cd61a7e1 安装复验、扫描翻页与 Juscite 长附件追问](turns/README.md)**

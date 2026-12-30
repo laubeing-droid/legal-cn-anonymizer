@@ -1,0 +1,142 @@
+{
+  "source": "7e235a32bd83e736a9fc05b0b12c0f5699b07fab1fc5c2e43cd74bab7ddf54bb",
+  "revision": "5dda8bd3dd92b59e0d9bb0a60b01744d94f90068",
+  "browser": "156.0.8078.79",
+  "specified": false,
+  "extra": false,
+  "events": [
+    {
+      "event": "studio",
+      "ms": 4046
+    },
+    {
+      "event": "chosen",
+      "ms": 4281
+    },
+    {
+      "event": "first",
+      "ms": 30998
+    },
+    {
+      "event": "reviewing",
+      "ms": 38256
+    },
+    {
+      "event": "accepted1",
+      "ms": 38741
+    },
+    {
+      "event": "keys",
+      "ms": 52368
+    },
+    {
+      "event": "accepted2",
+      "ms": 52850
+    },
+    {
+      "event": "accepted3",
+      "ms": 54493
+    },
+    {
+      "event": "dismissedAndReopened",
+      "ms": 55173
+    },
+    {
+      "event": "signed",
+      "ms": 66376
+    },
+    {
+      "event": "downloaded",
+      "ms": 69369
+    },
+    {
+      "event": "closed",
+      "ms": 76444
+    }
+  ],
+  "boxes": [
+    4,
+    4,
+    3
+  ],
+  "rects": [
+    [
+      [
+        204,
+        300,
+        368,
+        35
+      ],
+      [
+        203,
+        372,
+        90,
+        38
+      ],
+      [
+        247,
+        448,
+        164,
+        35
+      ],
+      [
+        288,
+        1112,
+        90,
+        39
+      ]
+    ],
+    [
+      [
+        259,
+        384,
+        369,
+        31
+      ],
+      [
+        289,
+        512,
+        88,
+        35
+      ],
+      [
+        260,
+        643,
+        177,
+        35
+      ],
+      [
+        232,
+        1222,
+        91,
+        39
+      ]
+    ],
+    [
+      [
+        296,
+        745,
+        103,
+        46
+      ],
+      [
+        264,
+        840,
+        204,
+        42
+      ],
+      [
+        233,
+        1239,
+        91,
+        42
+      ]
+    ]
+  ],
+  "roleVisible": true,
+  "status": 200,
+  "downloaded": "24a119f6280acd87da6dab907c89a21a98311623ec22a3d03f050be3553977d4",
+  "unchanged": true,
+  "external": 0,
+  "pageErrors": 0
+}

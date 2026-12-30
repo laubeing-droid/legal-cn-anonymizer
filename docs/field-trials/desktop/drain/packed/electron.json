@@ -1,0 +1,42 @@
+{
+  "platform": "linux",
+  "node": "v26.15.1",
+  "releaseTest": false,
+  "reviewCounts": [
+    4,
+    4,
+    4
+  ],
+  "windowMs": 5520,
+  "electron": "45.5.0",
+  "clientsReadyMs": 30235,
+  "clientsApplied": 9,
+  "clientsFailed": 0,
+  "DSHStatus": 200,
+  "dshStarted": 10,
+  "unsignedWithheld": true,
+  "deniedRequests": 4,
+  "txt": {
+    "sha256": "968eba89964b423531f1ab107b39c70a8b9cd5b16b47dca7f3ecbdad63becf92",
+    "protected": true,
+    "facts": true,
+    "restoredExactly": true
+  },
+  "dsh": {
+    "protected": true,
+    "facts": true,
+    "restoredExactly": true
+  },
+  "docx": {
+    "bytes": 9156,
+    "sha256": "c9f6d1a475ec09134b11759e475d73e504593f7f1c62bf6ce56af4bebdc3ca07",
+    "protected": true,
+    "facts": true
+  },
+  "elapsedMs": 96462,
+  "noLiteralInShellLog": true,
+  "pageErrors": 0,
+  "dsh-bundle/index.js": "57c91d7d285e467e9b6aa8ab5176fb825d3b326285c90df541a9ef95c152e215",
+  "packages/engine/dist/cli/lca.js": "b2f086fb3e08a9f138d80ceb8803fc4b5e4d628ff75b1b85e2c94d37949d13b3",
+  "packages/engine/dist/index.js": "2c82e8e649cfb8606c2e10c0edba10ff96808f9eca6f0c60f190df31fe0975c2"
+}
