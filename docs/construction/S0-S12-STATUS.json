@@ -1,4 +1,5 @@
 {
+ "desktopLicenseReview":{"base":"5dda8bd3","archiveFiles":13999,"dependencyEntries":296,"redistributionCleared":false},
  "windows5dda8bd3":{"product":"5dda8bd3dd92b59e0d9bb0a60b01744d94f90068","run":52647745889,"regression":52647745999,"cloudWithPrivateDraft":[767,767],"hostedWithoutDraft":{"windows":[747,749],"linux":[765,767]},"preReview":{"targetOccurrences":30,"keepLost":4,"extraMaskedCharacters":24},"sameSampleAfterFix":{"targetResidual":0,"keepLost":0,"additionalRoleWords":4},"firstWindowMs":40663,"reopenedWindowMs":700,"windowsOfficePC":false,"fullHostMerged":false},
  "untunedLetters":{"initial":{"product":"376952b1","targets":30,"additionalCharacters":24,"lost":4,"keep":57},"after":"not blind","evidence":"docs/field-trials/desktop/drain/unseen","windowsDisconnect":"prior run did not disconnect"},
  "parallelReviewAndImageJob":{"desktopChanges":"CLI shared vault state","previousFullRegression":[765,765],"syntheticBatch":"text and image disconnected after submit, third delivered","images":{"host":"e02b580","localReceiver":true,"png":true,"blocked":7}},
