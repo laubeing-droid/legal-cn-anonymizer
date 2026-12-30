@@ -189,3 +189,17 @@ node integrations/juscite/mcp-trial.mjs "$LCA_OLD_HOST" --control
 ```
 
 试验对 Provider 调用和正式 SDK 传输做了实测。手动路由和 Pi 两个上游入口已编译，未在完整 Electron 界面各跑一次。范围只含已授权、带 readOnlyHint 的 Streamable HTTP 单字段 query。受保护模式下，其他远程调用需另行核定，暂不转交。服务地址、认证头和工具名称须预先核准，不能含案件信息。本地 stdio、任意 Python 子进程自发联网、服务端自行转发和第三方追踪均不在这次证明范围内。
+
+### 远程检索的请求头与工具入口
+
+在启用审核的远程传输上，SDK 初始化和重新发送都会合并用户配置的请求头。接线补丁从发给 SDK 的配置副本中除去常见的本地链路、请求、会话、工作区和文件追踪头。识别时忽略大小写、连字符、下划线。服务认证和服务端分配的 MCP-Session-Id 仍交给协议处理，本地配置与本机工具参数不改。
+
+用 e02b580 的干净副本应用一次本版 outbound.patch，按上文编译 runtime。在 LCA 包根目录执行以下命令，第二个参数指向带有 packages/engine/dist 和本平台依赖的接线包根目录。
+
+```sh
+node integrations/juscite/mcp-routes.mjs "$LCA_HOST" "$PWD"
+```
+
+实际使用宿主路由、事件总线、SQLite、审批机制、Pi 工具声明和 SDK。手动调用通过试验 HTTP 监听器进入宿主注册的处理函数。Pi 直接调用和工具代理以合成参数执行。服务在回环地址，未让外部大模型决策，也没在 Electron 里点击这些入口。对比[旧接线](../../docs/field-trials/desktop/inspection/packaged/paths-before.json)与[本版实收](../../docs/field-trials/desktop/inspection/packaged/paths-after.json)。前者在 9 个 POST 和 1 个非 POST 请求中带出了配置的追踪头，后者均未带出。两边 9 个 POST 的合成认证均有效，初始化后的 8 个 POST 均携带服务分配的会话号。
+
+受测范围为只读 Streamable HTTP 单字段检索。服务地址、授权凭据和自定义业务头由宿主确认，不能在未识别的自定义头、服务 URL 或凭据里放案件材料。未验证任意 OAuth 服务、任意元数据和第三方工具内部网络。

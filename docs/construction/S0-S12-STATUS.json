@@ -1,4 +1,5 @@
 {
+ "remoteLookupHeaders17":{"base":"e02b580828ccc4905f5ae89376ff9e1311b0d3dc","desktop":"c90aac6f","transport":"loopback","before":10,"after":0,"readOnlyCalls":6,"rejected":9,"fullHost":false},
  "inspectionScan17":{"prior":"d00f7a3f","targets":11,"preserved":27,"legacyMaskedKeep":[17,19],"legacyStatus":409,"legacyRepairAttempts":2,"maskedRoles":"separate-following-labels","trial":"docs/field-trials/desktop/inspection","qualified":false},
  "windowsAccountsDelivery":{"product":"d00f7a3f72add414946a770724993a7ca4ad2f58","windows":52636833237,"aclComparison":52636475667,"regression":52636833091,"cloudPass":763,"hostedMissingPrivateBaseline":2,"firstWebViewMs":10540,"desktopReadyMs":10934,"reopenMs":580,"case":"docs/field-trials/desktop/accounts","media":"docs/field-trials/disclosure/stream/handover.md","weakPc":"unverified"},
  "xlsxAccounts":{"case":"docs/field-trials/desktop/accounts","initial":"import failed","targets":24,"exact":39,"adjacent":10,"decisions":[11,13],"windows":"pending"},

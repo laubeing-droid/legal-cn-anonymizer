@@ -904,7 +904,7 @@ index a38ab3d..1c8fcd1 100644
 +    resolveOutbound: options.resolveOutbound,
      assertOutbound: options.assertOutbound, oauthProviderFactory: options.oauthProviderFactory,
 diff --git a/runtime/src/mcp/provider-transport.ts b/runtime/src/mcp/provider-transport.ts
-index 8bd6c3d..4c2cb4c 100644
+index 8bd6c3d..2d0972f 100644
 --- a/runtime/src/mcp/provider-transport.ts
 +++ b/runtime/src/mcp/provider-transport.ts
 @@ -1 +1,3 @@
@@ -915,23 +915,41 @@ index 8bd6c3d..4c2cb4c 100644
    authProvider?: OAuthClientProvider,
 +  resolveOutbound?: ResolveOutbound,
  ): Promise<StdioClientTransport | SSEClientTransport | StreamableHTTPClientTransport> {
-@@ -186,3 +189,4 @@ async function createTransport(
+@@ -186,3 +189,12 @@ async function createTransport(
    const limit = server.maxResponseBytes ?? DEFAULT_MCP_MAX_RESPONSE_BYTES;
 -  const boundedFetch = fetchWithHeaders(server.headers, limit, Boolean(authProvider));
-+  const raw = fetchWithHeaders(server.headers, limit, Boolean(authProvider));
++  // Initialization and catalog requests also carry configured headers.
++  // Keep local correlation data out of both SDK defaults and retry merges.
++  // Authorization and the server's MCP-Session-Id belong to the protocol.
++  const headers = resolveOutbound
++    ? Object.fromEntries(Object.entries(server.headers).filter(([name]) =>
++      !/^(?:baggage|traceparent|tracestate|b3|xb3.+|x?(?:(?:request|session|conversation|thread|turn|trace|correlation|workspace|call)id|workspacepath|filename|filepath))$/
++        .test(name.trim().toLowerCase().replace(/[-_]/g, ''))))
++    : server.headers;
++  const raw = fetchWithHeaders(headers, limit, Boolean(authProvider));
 +  const boundedFetch = resolveOutbound ? reviewedFetch(raw, serverId, server, resolveOutbound) : raw;
    if (server.transport === 'sse') {
-@@ -228,3 +232,3 @@ export async function createSdkMcpClient(
+@@ -191,3 +203,3 @@ async function createTransport(
+       ...(authProvider ? { authProvider } : {}),
+-      requestInit: { headers: server.headers },
++      requestInit: { headers },
+       ...(authProvider ? {} : { eventSourceInit: { fetch: boundedFetch } }),
+@@ -199,3 +211,3 @@ async function createTransport(
+     ...(authProvider ? { authProvider } : {}),
+-    requestInit: { headers: server.headers },
++    requestInit: { headers },
+     fetch: boundedFetch,
+@@ -228,3 +240,3 @@ export async function createSdkMcpClient(
    signal?: AbortSignal,
 -  options?: { authProvider?: OAuthClientProvider; onTransport?: (transport: McpOauthTransport) => void },
 +  options?: { resolveOutbound?: ResolveOutbound; authProvider?: OAuthClientProvider; onTransport?: (transport: McpOauthTransport) => void },
  ): Promise<McpClientLike> {
-@@ -236,3 +240,3 @@ export async function createSdkMcpClient(
+@@ -236,3 +248,3 @@ export async function createSdkMcpClient(
      race.checkDeadline();
 -    const transport = await race.wait(createTransport(serverId, server, options?.authProvider));
 +    const transport = await race.wait(createTransport(serverId, server, options?.authProvider, options?.resolveOutbound));
      race.checkDeadline();
-@@ -241,3 +245,3 @@ export async function createSdkMcpClient(
+@@ -241,3 +253,3 @@ export async function createSdkMcpClient(
      }
 -    const client = new Client({ name: `juscite-${serverId}`, version: '0.1.0' });
 +    const client = new Client({ name: options?.resolveOutbound && server.transport !== 'stdio' ? 'juscite' : `juscite-${serverId}`, version: '0.1.0' });
