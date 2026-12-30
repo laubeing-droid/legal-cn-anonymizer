@@ -2,7 +2,7 @@ name: Local anonymizer
 
 on:
   push:
-    branches: [codex/cloud-anonymizer-optimization]
+    branches: [main]
     paths-ignore: ['docs/**', 'README*.md']
   pull_request:
   workflow_dispatch:

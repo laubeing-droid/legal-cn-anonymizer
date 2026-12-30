@@ -2,7 +2,7 @@ name: Engine regression
 
 on:
   push:
-    branches: [codex/cloud-anonymizer-optimization]
+    branches: [main]
     paths:
       - '.github/workflows/engine-regression.yml'
       - 'packages/engine/src/**'
