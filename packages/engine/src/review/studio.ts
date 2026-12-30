@@ -43,6 +43,13 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
     store = editionStore(root),
     jobs = store.load();
   const { checked, source, result, original, verified } = store;
+  // Separate CLI workbenches can share this vault. Refresh only the selected
+  // edition, including after waits, without polling every history item.
+  function refreshStatus(job: Job) {
+    job.hidden = existsSync(checked(job.id, "hidden"));
+    job.retired ||= !!job.archivedId || existsSync(checked(job.id, "retired"));
+    return job;
+  }
   // An upgraded copy can still contain old private records even when this
   // session selected a different root. Never expose the local path itself.
   const portable = dirname(process.execPath);
@@ -289,13 +296,14 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
     }
     const [, action, id] = req.url?.split("/") ?? [];
     const job = jobs.get(id);
+    if (job) refreshStatus(job);
     if (action === "import" || action === "edition" || action === "revise") {
       let name: string, input: Buffer, proposals: string | undefined;
       let data;
       if (action === "edition") {
         if (!job || job.state !== "done" || job.hidden || job.retired) return reply(409, {});
         data = JSON.parse(decode(await read(req, 100000)));
-        if (job.hidden || job.retired || !jobs.has(id)) return reply(409, {});
+        if (refreshStatus(job).hidden || job.retired || !jobs.has(id)) return reply(409, {});
         const files = verified(job);
         if (data.reuse && plain.has(job.ext)) {
           const plan = JSON.parse(files.approval.body.plan!);
@@ -331,7 +339,7 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
       const parent = action === "import" ? undefined : job;
       if (
         action !== "import" &&
-        (!parent || parent.state !== "done" || !jobs.has(id) || parent.retired || parent.hidden)
+        (!parent || parent.state !== "done" || !jobs.has(id) || refreshStatus(parent).retired || parent.hidden)
       )
         return reply(409, {});
       try {
@@ -486,9 +494,11 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
       job.state = "invalid";
       return reply(409, {});
     }
+    // Verification can take time on a large file. Recheck before returning bytes.
+    if (refreshStatus(job).hidden) return reply(409, {});
     if (action === "preferences") return reply(200, preferences(job));
     if (action === "download" || action === "original" || action === "history") {
-      if (action === "download" && (job.retired || existsSync(checked(job.id, "retired"))))
+      if (action === "download" && job.retired)
         return reply(409, {});
       if (action === "history" && (!job.retired || req.headers["x-view-history"] !== id))
         return reply(409, {});
@@ -499,7 +509,7 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
     if (plain.has(job.ext) && action === "prepare") return reply(200, { text: decode(files.output) });
     if (plain.has(job.ext) && action === "restore") {
       const request = JSON.parse(decode(await read(req, 4_000_000)));
-      if (job.hidden || !jobs.has(id)) return reply(409, {});
+      if (refreshStatus(job).hidden || !jobs.has(id)) return reply(409, {});
       const text = request.own === true ? decode(files.output) : request.text;
       if (typeof text !== "string" || !text) return reply(400, {});
       let fields;

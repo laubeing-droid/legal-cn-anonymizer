@@ -21,7 +21,7 @@ paths=(
   plugins/dsh-engine/knowledge/upstream/knowledge-store-ref/main/knowledge/retrieval/rerankService.js
   plugins/dsh-engine/workspace/materials-lib
   plugins/dsh-engine/workspace/{material-{ocr,jobs},admission,browser/registry,lib/shared,intake-document,review-context,research-record,video/shared/admissionLimits}.js
-  plugins/dsh-engine/workspace/{extract.mjs,pdf-text-order.mjs,tabular-digest.js}
+  plugins/dsh-engine/workspace/{images.js,extract.mjs,pdf-text-order.mjs,tabular-digest.js}
   plugins/dsh-engine/workspace/{intake-document-worker,chronicle-intake}.py
   plugins/dsh-engine/workspace/research/{pi-adapter,rec-extras,core-transport,core-utils}.js
   plugins/dsh-engine/workspace/upstream/quote-locator/extraction-quality.js
@@ -43,7 +43,7 @@ if [[ "${LCA_SPEECH_TRIAL:-}" == 1 ]]; then
 fi
 git apply --check "$here/outbound.patch"
 git apply "$here/outbound.patch"
-for file in plugins/dsh-engine/{knowledge/retrieval-plan.mjs,workspace/materials-lib/{ocr-runner,mj-vision}.js,workspace/video/adapters.js}; do
+for file in plugins/dsh-engine/{knowledge/retrieval-plan.mjs,workspace/materials-lib/{ocr-runner,mj-vision}.js,workspace/images.js,workspace/video/adapters.js}; do
   node --check "$file"
 done
 cd runtime

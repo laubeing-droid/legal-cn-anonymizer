@@ -123,7 +123,7 @@ node --test --test-force-exit --test-concurrency=1 --test-name-pattern='secret h
 
 ## 不能从 Pi 一处保证的范围
 
-- KS 已验证上述 IPC 路径，未覆盖所有供应商。核对 e02b580 的 [ima-auth-manager.ts](https://github.com/laubeing-droid/juscite/blob/e02b580828ccc4905f5ae89376ff9e1311b0d3dc/shell-source/src/main/ima-auth-manager.ts)，内置 verifiedContract 仍为空。ima-source.mjs 要求只读两工具及 libraryIds，随包 ima-mcp-server.py 还列出其他工具，问答参数是 knowledge_base_id，不能当作已启用的宿主链路。ima_mcp_qa.py 自有 conn.request，需另接，未放宽原准入。独立 MCP、knowledge/branding.py 的 urllib、workspace/images.js 的参考图和 worker-runner.js、media-generation/worker.py 各自需要在调用前只取已核副本。workspace/voice.js、xfyun-standard.js 的音轨未接入。
+- KS 已验证上述 IPC 路径，未覆盖所有供应商。核对 e02b580 的 [ima-auth-manager.ts](https://github.com/laubeing-droid/juscite/blob/e02b580828ccc4905f5ae89376ff9e1311b0d3dc/shell-source/src/main/ima-auth-manager.ts)，内置 verifiedContract 仍为空。ima-source.mjs 要求只读两工具及 libraryIds，随包 ima-mcp-server.py 还列出其他工具，问答参数是 knowledge_base_id，不能当作已启用的宿主链路。ima_mcp_qa.py 自有 conn.request，需另接，未放宽原准入。独立 MCP、knowledge/branding.py 的 urllib、工作区工具返回的图像和 worker-runner.js、media-generation/worker.py 各自需要在调用前只取已核副本。workspace/voice.js、xfyun-standard.js 的音轨未接入。
 - video/adapters.js 的 transcriptionFetch 走音轨、分块及签名上传。静态图保护无法保护原声。云转写和持续媒体尚未接入，此处不能声称保护。请参阅[连续披露与媒体实验](../../docs/field-trials/disclosure/README.md)。
 - [Legal Harness 公共合同](https://github.com/laubeing-droid/legal-harness-repo/blob/98d4c4d855cfded8a22e4729a3820a537ec23e19/README.md)把原件限定在本机。签名 SanitizedBundle 经注册链才能进入可出域的 CAS，当前请求副本不能代替该签名。技能正文可经 Pi 处理，技能自带外联工具仍须单查。
 - [Juris Calculus 集成合同](https://github.com/laubeing-droid/juris-calculus/blob/df3fa396df9fb5acd1cb1d037fa745df496544aa/docs/contracts/HARNESS_INTEGRATION.md)要求按案件和争点提交核验事实及规则。request_ref、run_ref、case_scope 和[审计包](https://github.com/laubeing-droid/juris-calculus/blob/df3fa396df9fb5acd1cb1d037fa745df496544aa/docs/contracts/AUDIT_BUNDLE.md)的运行摘要用于本机证据重放，不交外部模型。未改消费者代码，未向其发送案卷、映射或真实请求。
@@ -203,3 +203,18 @@ node integrations/juscite/mcp-routes.mjs "$LCA_HOST" "$PWD"
 实际使用宿主路由、事件总线、SQLite、审批机制、Pi 工具声明和 SDK。手动调用通过试验 HTTP 监听器进入宿主注册的处理函数。Pi 直接调用和工具代理以合成参数执行。服务在回环地址，未让外部大模型决策，也没在 Electron 里点击这些入口。对比[旧接线](../../docs/field-trials/desktop/inspection/packaged/paths-before.json)与[本版实收](../../docs/field-trials/desktop/inspection/packaged/paths-after.json)。前者在 9 个 POST 和 1 个非 POST 请求中带出了配置的追踪头，后者均未带出。两边 9 个 POST 的合成认证均有效，初始化后的 8 个 POST 均携带服务分配的会话号。
 
 受测范围为只读 Streamable HTTP 单字段检索。服务地址、授权凭据和自定义业务头由宿主确认，不能在未识别的自定义头、服务 URL 或凭据里放案件材料。未验证任意 OAuth 服务、任意元数据和第三方工具内部网络。
+
+### 工作区生成图片时的提示词
+
+适用路径为 `plugins/dsh-engine/workspace/images.js` 中的 `generateImageJob`。在 e02b580 中，这个请求只有模型、提示词和数量，另在请求头发送本地任务编号。它不发送参考图片像素。不要用本项结果推断已保护工具返回的图片、独立媒体生成或知识库徽标。
+
+工作区仍按原提示词核对授权，先检查导出权限和域名。只有工作区插件能取得 `ctx.connection.reviewImagePrompt`。宿主将当前案件、线程、操作者、服务地址、模型、用途和原提示词摘要绑定到核准副本。外发前沿用 `resolveOutbound` 和 `pi-payload` 的文字字段检查，取回核准文本，复查一次性授权仍有效，再发给原服务。外部请求使用新编号，工作区 SQLite 按本地原编号查询，重查不重发。未绑定只影响本次生成。本机读图、抠色及其他工作不需要生图权限。
+
+实际接线时由宿主在已有授权步骤建立绑定并在撤销或换案时更新有效性。勿根据模型返回或提示词自行添加授权。[完整调用](image-trial.mjs)中用合成数据预先声明已核副本。测试使用冻结源码、真实 DSH 注入、任务库和 Python 图片处理，接收端仅监听本机。需在包含工作区完整依赖的隔离宿主上应用补丁并编译 runtime，设置 JUSCITE_OFFICE_PYTHON 为已安装 Pillow 的 Python 绝对路径。分别用接线前后的目录运行。
+
+```sh
+node integrations/juscite/image-trial.mjs "$BEFORE" --control
+node integrations/juscite/image-trial.mjs "$PATCHED"
+```
+
+[接线前](../../docs/field-trials/desktop/drain/image-before.json)接收端可读商户名和本地任务编号。[接线后](../../docs/field-trials/desktop/drain/image-after.json)两者均未收到，金额保留，PNG 可读取，查回执不重发。未授权、改金额、换线程、换案、换人、过期和撤销七种请求均未发出。这里以本机 HTTP 接收端代替外部供应商，没有连接付费模型，也未在宿主主线部署。

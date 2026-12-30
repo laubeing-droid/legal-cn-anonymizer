@@ -791,38 +791,58 @@ index 701fbb1..c137bc0 100644
 +    return transport(url.href, {method:'POST', headers, body:JSON.stringify(copy), redirect:'error', signal:outgoing.signal});
    }
 diff --git a/runtime/src/host/dsh/context-services.ts b/runtime/src/host/dsh/context-services.ts
-index 473d95c..7debb3e 100644
+index 473d95c..09a9ab5 100644
 --- a/runtime/src/host/dsh/context-services.ts
 +++ b/runtime/src/host/dsh/context-services.ts
-@@ -89,3 +89,7 @@ function attachCounterServices(holder: Record<string, unknown>, injected: Set<st
+@@ -87,7 +87,14 @@ function attachCounterServices(holder: Record<string, unknown>, injected: Set<st
+     holder.threadRead = { getThread: (id: string) => b.auditSync('threadRead', 'getThread', () => reader.getThread(id)), listItemsOfThread: (id: string) => b.auditSync('threadRead', 'listItemsOfThread', () => reader.listItemsOfThread(id)) };
+   }
    if (injected.has('connection')) {
++    const image = s.reviewImagePrompt;
 +    const review = s.reviewSpeech;
      holder.connection = {
 +      ...(s.resolveKnowledge && { resolveKnowledge: s.resolveKnowledge }),
++      ...(image && { reviewImagePrompt: (...args: Parameters<typeof image>) =>
++        b.auditAsync('connection', 'reviewImagePrompt', () => image(...args)) }),
 +      ...(review && { reviewSpeech: (...args: Parameters<typeof review>) =>
 +        b.auditAsync('connection', 'reviewSpeech', () => review(...args)) }),
        ...(s.bindShareCase && { bindShareCase: s.bindShareCase }), ...(s.shareCase && { shareCase: s.shareCase }),
+       ...(s.bindSharedDocuments && { bindSharedDocuments: s.bindSharedDocuments }), ...(s.sharedDocuments && { sharedDocuments: s.sharedDocuments }),
+       fetch: { register: (r: unknown) => b.auditSync('connection', 'fetch.register', () => s.connectionFetchRegister(r), () => typeof (r as { path?: unknown })?.path === 'string' ? (r as { path: string }).path : undefined) },
 diff --git a/runtime/src/host/dsh/context.ts b/runtime/src/host/dsh/context.ts
-index f8f0278..c454f92 100644
+index f8f0278..4531538 100644
 --- a/runtime/src/host/dsh/context.ts
 +++ b/runtime/src/host/dsh/context.ts
-@@ -75,2 +75,7 @@ export interface DshContextServices {
+@@ -73,6 +73,14 @@ export interface DshContextServices {
+   connectionFetchRegister: (route: unknown) => () => void;
+   connectionRequestRejection: (headers: unknown) => 403 | 401 | undefined;
    connectionRequestHeaders?: () => Record<string, string>;
 +  resolveKnowledge?: import('../../delegate/pi/outbound.js').ResolveOutbound;
++  reviewImagePrompt?: (scope: {
++    caseId: string; threadId: string; principalId: string; model: string; baseUrl: string; revision: string;
++  }, prompt: string, signal: AbortSignal) => Promise<string>;
 +  reviewSpeech?: (scope: {
 +    sessionId: string; revision: number; principalId: string; caseId?: string; purpose: 'stem' | 'phrase';
 +    subject: string; language: string; voice: string;
 +  }, text: string, signal?: AbortSignal) => Promise<string>;
    connectionAssertOutbound?: (domain: string) => void;
+   storageDomainOpen: (def: unknown) => Promise<DshDomainHandle>;
+   workingDirectoryGet: (threadId: string) => string;
 diff --git a/runtime/src/host/dsh/host.ts b/runtime/src/host/dsh/host.ts
-index 7acae6c..2e3bee2 100644
+index 7acae6c..d07b989 100644
 --- a/runtime/src/host/dsh/host.ts
 +++ b/runtime/src/host/dsh/host.ts
-@@ -40,2 +40,3 @@ export interface DshClientBundleEntry { plugin: string; file: string; platform?:
+@@ -38,6 +38,7 @@ export interface DshMountReport { started: DshPluginReport[]; failed: DshPluginR
+ export interface DshClientBundleEntry { plugin: string; file: string; platform?: string }
+
  export interface DshPluginHostOptions {
 +  resolveOutbound?: import('../../delegate/pi/outbound.js').ResolveOutbound;
    assertOutbound?: (domain: string) => void;
-@@ -281,2 +282,22 @@ export class DshPluginHost {
+   keychain?: import('../../server/keychain-bridge.js').HostKeychainFace;
+   dataDir: string; store: Store; bus: EventBus; gate: ApprovalGate; userInputGate: UserInputGate;
+@@ -279,6 +280,37 @@ export class DshPluginHost {
+
+   private buildServices(pluginId: string, notes: string[], rowState: { module?: ModuleContext }): DshContextServices {
      return {
 +      resolveKnowledge: pluginId === 'juscite.bridge.juscite-knowledge' ? (route) => {
 +        const channel = route.provider === 'ks' ? 'pi-payload' : route.provider === 'rerank' ? 'rerank' : undefined;
@@ -832,6 +852,17 @@ index 7acae6c..2e3bee2 100644
 +          if (input.channel !== channel) throw new DshBridgeError('bridge_unsupported_service', 'knowledge_channel_mismatch');
 +          return check(input);
 +        };
++      } : undefined,
++      reviewImagePrompt: pluginId === 'juscite.bridge.juscite-workspace' ? async (scope, prompt, signal) => {
++        try {
++          const { caseId, threadId, principalId, model, baseUrl, revision } = scope;
++          const route = { caseId, threadId, principalId, model, baseUrl, revision,
++            provider: 'workspace', api: 'images/generations', purpose: 'generate' };
++          const prepare = this.opts.resolveOutbound?.(route);
++          const copy = await prepare?.({ channel: 'pi-payload', request: { text: prompt }, signal }) as { text?: unknown };
++          if (typeof copy?.text === 'string' && copy.text.trim() && copy.text.length <= 4000) return copy.text;
++        } catch { /* Keep source text, identities and provider errors local. */ }
++        throw new DshBridgeError('bridge_unsupported_service', 'image_copy_required');
 +      } : undefined,
 +      reviewSpeech: pluginId === 'juscite.bridge.juscite-cases' ? async (scope, text, signal) => {
 +        try {
@@ -845,6 +876,8 @@ index 7acae6c..2e3bee2 100644
 +        throw new DshBridgeError('bridge_unsupported_service', 'speech_copy_required');
 +      } : undefined,
        bindShareCase: pluginId === 'juscite.bridge.juscite-cases' ? (r) => { this.sharedCase = r; return () => { if (this.sharedCase === r) this.sharedCase = undefined; }; } : undefined,
+       shareCase: pluginId === 'juscite.bridge.juscite-workspace' ? (a, id, p) => { if (!this.sharedCase) throw new DshBridgeError('bridge_unsupported_service', 'case sharing unavailable'); return this.sharedCase(a, id, p); } : undefined,
+       bindSharedDocuments: pluginId === 'juscite.bridge.juscite-docs' ? (o) => { this.sharedDocuments = o; return () => { if (this.sharedDocuments === o) this.sharedDocuments = undefined; }; } : undefined,
 diff --git a/runtime/src/mcp/mcp-review.ts b/runtime/src/mcp/mcp-review.ts
 new file mode 100644
 index 0000000..919b680
@@ -1051,3 +1084,57 @@ index 8b71f9d..f740617 100644
 -        }, () => deps.mcp!.callTool(record.toolId, args, { signal: callSignal }), { signal: callSignal });
 +        }, () => deps.mcp!.callTool(record.toolId, args, { threadId: turn.threadId, signal: callSignal }), { signal: callSignal });
          return formatRichToolResult(result);
+diff --git a/plugins/dsh-engine/workspace/images.js b/plugins/dsh-engine/workspace/images.js
+index 0c071e9..609b260 100644
+--- a/plugins/dsh-engine/workspace/images.js
++++ b/plugins/dsh-engine/workspace/images.js
+@@ -1,3 +1,4 @@
++import { randomUUID } from 'node:crypto'
+ import { spawn } from 'node:child_process'
+ import { DatabaseSync } from 'node:sqlite'
+ import { join } from 'node:path'
+@@ -101,6 +102,10 @@ async function generateImageJob(state, scope, args, signal, authorize) {
+   if (!apiKey) fail('image_credentials_missing')
+   await authorize()
+   await state.assertOutbound(new URL(profile.endpoint).hostname)
++  if (!state.reviewImagePrompt) fail('image_copy_required', 403)
++  const copy = await state.reviewImagePrompt({ caseId, threadId, principalId: actor,
++    model: profile.model, baseUrl: profile.endpoint, revision: token.hash }, prompt, signal)
++  if (typeof copy !== 'string' || !copy.trim()) fail('image_copy_required', 403)
+   signal.throwIfAborted()
+   if (state.closed || token !== state.grant || token.expires <= Date.now()) fail('image_review_expired', 403)
+   state.grant = null
+@@ -112,8 +117,8 @@ async function generateImageJob(state, scope, args, signal, authorize) {
+   try {
+     const res = await state.send(profile.endpoint, {
+       method: 'POST', signal: combined, redirect: 'error',
+-      headers: { authorization: 'Bearer ' + apiKey, 'content-type': 'application/json', 'x-client-request-id': requestId },
+-      body: JSON.stringify({ model: profile.model, prompt, n: 1 }),
++      headers: { authorization: 'Bearer ' + apiKey, 'content-type': 'application/json', 'x-client-request-id': randomUUID() },
++      body: JSON.stringify({ model: profile.model, prompt: copy, n: 1 }),
+     })
+     if (res.ok) {
+       const data = (await res.json()).data?.[0]?.b64_json
+@@ -133,11 +138,11 @@ async function generateImageJob(state, scope, args, signal, authorize) {
+   return response({ requestId, outcome, reason, automaticRetry: false, retainedOutputs: bytes ? [requestId] : [] }, bytes)
+ }
+
+-export function createImageJobs({ dataDir, keychain, assertOutbound, send = guardedFetch, timeoutMs = 90000 }) {
++export function createImageJobs({ dataDir, keychain, assertOutbound, reviewImagePrompt, send = guardedFetch, timeoutMs = 90000 }) {
+   const db = new DatabaseSync(join(dataDir, 'image-jobs.sqlite'))
+   db.exec("CREATE TABLE IF NOT EXISTS outputs (scope TEXT,request_id TEXT,prompt_hash TEXT,outcome TEXT,image BLOB,PRIMARY KEY(scope,request_id));UPDATE outputs SET outcome='unknown' WHERE outcome='sending';CREATE TABLE IF NOT EXISTS provider (id INTEGER PRIMARY KEY, endpoint TEXT, model TEXT)")
+   const state = {
+-    db, keychain, assertOutbound, send, timeoutMs,
++    db, keychain, assertOutbound, reviewImagePrompt, send, timeoutMs,
+     get: () => db.prepare('SELECT endpoint,model FROM provider WHERE id=1').get(),
+     grant: null, changing: false, generation: 0, controllers: new Set(), closed: false,
+   }
+@@ -204,7 +209,7 @@ async function runImageToolAction({ ctx, jobs, materials, media }, action, args,
+ }
+
+ export function registerImageTools(ctx, { defineTool, dataDir, materials, apiRoute, json, media }) {
+-  const jobs = createImageJobs({ dataDir, keychain: ctx.keychain, assertOutbound: host => ctx.connection.assertOutbound(host) })
++  const jobs = createImageJobs({ dataDir, keychain: ctx.keychain, reviewImagePrompt: ctx.connection.reviewImagePrompt, assertOutbound: host => ctx.connection.assertOutbound(host) })
+   ctx.effect(() => () => jobs.close())
+   apiRoute('/images/settings', ['GET', 'POST'], async request => {
+     const actor = await media.owner(request) || 'local-owner'

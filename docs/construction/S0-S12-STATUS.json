@@ -1,4 +1,5 @@
 {
+ "parallelReviewAndImageJob":{"desktopChanges":"CLI shared vault state","previousFullRegression":[765,765],"syntheticBatch":"text and image disconnected after submit, third delivered","images":{"host":"e02b580","localReceiver":true,"png":true,"blocked":7}},
  "studioDrain":{"before":"response dropped after 1350 ms","change":"wait for reviewer exit after HTTP drain","preflight":["delayed 200","disconnect recovered"],"windows":"pending"},
  "mixedInspectionC90":{"product":"c90aac6f","hostPatch":"3facb871","windows":[52640921599,52642236301],"secondRun":"apply timeout","cloudRegression":[765,765]},
  "remoteLookupHeaders17":{"base":"e02b580828ccc4905f5ae89376ff9e1311b0d3dc","desktop":"c90aac6f","transport":"loopback","before":10,"after":0,"readOnlyCalls":6,"rejected":9,"fullHost":false},
