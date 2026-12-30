@@ -1,0 +1,176 @@
+{
+  "revision": "113450f3f71d90715e865525e4fb5b962d01abc6",
+  "baseline": "5dda8bd3dd92b59e0d9bb0a60b01744d94f90068",
+  "delta": {
+    "originalFiles": 13999,
+    "candidateFiles": 14006,
+    "sameFiles": 13997,
+    "unchangedGroups": {
+      "app/dist/": 137,
+      "app/rules/": 1,
+      "models/": 20,
+      "app/node_modules/": 13797,
+      "dsh-bundle/": 7
+    },
+    "added": [
+      "app/licenses/windows/GPL-3.txt",
+      "app/licenses/windows/ICU.txt",
+      "app/licenses/windows/LGPL-3.txt",
+      "app/licenses/windows/MPL-1.1.txt",
+      "app/licenses/windows/MPL-2.0.txt",
+      "app/licenses/windows/YuNet-MIT.txt",
+      "app/licenses/windows/saxes-5.0.1.txt"
+    ],
+    "removed": [],
+    "changed": [
+      "PORTABLE.json",
+      "app/THIRD_PARTY_NOTICES.md"
+    ],
+    "launcherDifferentByteCountIgnoringPETimestamp": 0,
+    "launcherSizes": [
+      74240,
+      74240
+    ]
+  },
+  "uninstallerInstructions": {
+    "fileDeletes": 14006,
+    "emptyFolderRemovals": 1551,
+    "fileAndDirectoryListMatchesTree": true,
+    "recursiveRemove": false,
+    "sha256": "d0aa87c866107e446e9e14a8b32f24f27a4c80bcafac6abf861f62cff7bebea5"
+  },
+  "npm": {
+    "entries": 296,
+    "checks": {
+      "lockedArchives": 296,
+      "omittedByPackager": 11,
+      "deliveredFiles": 13797,
+      "matchedFiles": 13797,
+      "unmatchedFiles": 0
+    },
+    "licenses": {
+      "MIT": 254,
+      "Apache-2.0": 6,
+      "Apache-2.0 AND LGPL-3.0-or-later": 1,
+      "Unlicense": 1,
+      "MIT/X11": 2,
+      "BSD-3-Clause": 7,
+      "ISC": 19,
+      "BlueOak-1.0.0": 1,
+      "BSD-2-Clause": 1,
+      "(MIT OR GPL-3.0-or-later)": 1,
+      "(MIT AND Zlib)": 1,
+      "0BSD": 1,
+      "(MIT OR CC0-1.0)": 1
+    }
+  },
+  "patternHitsBeforeTriage": {
+    "source": {
+      "stats": {
+        "files": 1827,
+        "text": 2178,
+        "binaryOrLarge": 226,
+        "expandedEntries": 577
+      },
+      "hits": {
+        "privatePath": 11,
+        "authLiteral": 3
+      }
+    },
+    "LCA-Portable-113450f3": {
+      "stats": {
+        "files": 14006,
+        "text": 13788,
+        "binaryOrLarge": 218
+      },
+      "hits": {
+        "privateKey": 1,
+        "token": 1,
+        "embeddedCredential": 2,
+        "vaultMarkers": 1
+      }
+    },
+    "LCA-DSH-113450f3": {
+      "stats": {
+        "files": 7,
+        "text": 7
+      },
+      "hits": {}
+    }
+  },
+  "localRuntime": {
+    "platform": "Linux x64, Node v26.15.1 with local platform dependencies, Chromium. Synthetic inputs only.",
+    "fromOriginalPortable": {
+      "workbench": {
+        "confirmations": 2,
+        "exactRestore": true,
+        "protectedFields": 2,
+        "removalCancelled": true,
+        "restoredSameBytes": true,
+        "maskedPassword": true,
+        "external": 0,
+        "wrongPasswordRejected": true,
+        "historyOnly": true,
+        "recoveredExactly": true
+      },
+      "downloadSHA256": "46888b91f0ee91d3302ef2c7701dcbc4b6a3a4e3ef8eaa88ed29a9d7ff90ac64",
+      "stdio": {
+        "tools": 13,
+        "preSignBlocked": true,
+        "nativeNER": true,
+        "signedCopySHA256": "6bea89d5f1562a99bd98ca083d35a833be411fac232444d831fcb1b372277cd7",
+        "maskedTargets": 2,
+        "unchangedFacts": 2,
+        "duplicateBlocked": true,
+        "inputUnchanged": true,
+        "stderrBytes": 0
+      },
+      "standaloneDSH": {
+        "mounted": "Cordis",
+        "sdk": true,
+        "browser": "Chromium",
+        "reviewed": 5,
+        "preSignDelivery": false,
+        "signedDelivery": true,
+        "signedDownload": true,
+        "exactRestore": true,
+        "folded": true,
+        "amountLexeme": true,
+        "alteredMapRejected": true,
+        "unmounted": true,
+        "externalHost": false
+      },
+      "dshTools": "0.4.0-rc.2",
+      "cordis": "4.3.0"
+    },
+    "fromCandidateTree": {
+      "cliMcp": {
+        "tools": 13,
+        "preSignBlocked": true,
+        "nativeNER": true,
+        "signedCopySHA256": "6bea89d5f1562a99bd98ca083d35a833be411fac232444d831fcb1b372277cd7",
+        "maskedTargets": 2,
+        "unchangedFacts": 2,
+        "duplicateBlocked": true,
+        "inputUnchanged": true,
+        "stderrBytes": 0
+      },
+      "scrubModelFailure": {
+        "absent": {
+          "exitCode": 5,
+          "stdoutBytes": 0,
+          "unavailable": true,
+          "privateInputOnStderr": false,
+          "privatePathOnStderr": false
+        },
+        "invalidTokenConfig": {
+          "exitCode": 5,
+          "stdoutBytes": 0,
+          "unavailable": true,
+          "privateInputOnStderr": false,
+          "privatePathOnStderr": false
+        }
+      }
+    }
+  }
+}

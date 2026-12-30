@@ -1,4 +1,5 @@
 {
+ "windows113450f3":{"product":"113450f3f71d90715e865525e4fb5b962d01abc6","run":52671288786,"stepsPassed":30,"openMs":10972,"reopenMs":749,"files":14006,"matchedNpmFiles":13797,"priorEngineRegression":52647745999,"fullRegressionRepeated":false,"distributable":false,"physicalWeakPC":false,"fullJuscite":false,"realCases":false},
  "desktopLicenseReview":{"base":"5dda8bd3","archiveFiles":13999,"dependencyEntries":296,"redistributionCleared":false},
  "windows5dda8bd3":{"product":"5dda8bd3dd92b59e0d9bb0a60b01744d94f90068","run":52647745889,"regression":52647745999,"cloudWithPrivateDraft":[767,767],"hostedWithoutDraft":{"windows":[747,749],"linux":[765,767]},"preReview":{"targetOccurrences":30,"keepLost":4,"extraMaskedCharacters":24},"sameSampleAfterFix":{"targetResidual":0,"keepLost":0,"additionalRoleWords":4},"firstWindowMs":40663,"reopenedWindowMs":700,"windowsOfficePC":false,"fullHostMerged":false},
  "untunedLetters":{"initial":{"product":"376952b1","targets":30,"additionalCharacters":24,"lost":4,"keep":57},"after":"not blind","evidence":"docs/field-trials/desktop/drain/unseen","windowsDisconnect":"prior run did not disconnect"},
