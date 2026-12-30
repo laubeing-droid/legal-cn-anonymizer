@@ -10,6 +10,7 @@ p.add_argument("out", type=Path)
 p.add_argument("--specified", action="store_true")
 p.add_argument("--extra", action="store_true")
 p.add_argument("--small", action="store_true")
+p.add_argument("--keys", action="store_true")
 a = p.parse_args()
 src = Path("in.pdf").resolve()
 spec = json.loads(Path("expect.json").read_bytes())
@@ -109,6 +110,36 @@ with tempfile.TemporaryDirectory() as private, sync_playwright() as pw:
                     assert role.evaluate("el=>el.scrollWidth<=el.clientWidth+1")
                     page.screenshot(path=a.out / "small.png")
                     page.set_viewport_size({"width": 1360, "height": 840})
+                if a.keys:
+                    role.press("Control+k")
+                    search = q("#commands input")
+                    expect(search).to_be_focused()
+                    search.fill("放大")
+                    (a.out / "command.txt").write_text(
+                        q("#commands").aria_snapshot(), encoding="utf8"
+                    )
+                    search.press("Enter")
+                    expect(q("#zoom")).to_have_text("125%")
+                    q("#zoom").press("Enter")
+                    expect(q("#zoom")).to_have_text("100%")
+                    toggle = (
+                        q("#boxes .box").filter(has_text="负责人姓名").locator("button[data-edit]")
+                    )
+
+                    def decision(label):
+                        expect(toggle).to_have_text(label)
+                        expect(button).to_be_enabled()
+
+                    toggle.press("Enter")
+                    decision("恢复遮盖")
+                    role.press("Control+z")
+                    decision("保留")
+                    role.press("Control+Shift+z")
+                    decision("恢复遮盖")
+                    role.press("Control+z")
+                    decision("保留")
+                    (a.out / "controls.txt").write_text(q("body").aria_snapshot(), encoding="utf8")
+                    mark("keys")
             page.screenshot(path=a.out / f"review{n}.png")
             if n == 1:
                 button.press("Control+Shift+Enter")
@@ -116,6 +147,12 @@ with tempfile.TemporaryDirectory() as private, sync_playwright() as pw:
                 button.click()
             mark("accepted" + str(n))
         q("#apply:enabled").click()
+        if a.keys:
+            expect(q("#question")).to_be_visible()
+            q("#dismiss").press("Enter")
+            expect(q("#question")).to_be_hidden()
+            q("#apply:enabled").press("Enter")
+            mark("dismissedAndReopened")
         with page.expect_response(lambda r: r.url.endswith("/api/apply")) as response:
             q("#accept").click()
         report["status"] = response.value.status

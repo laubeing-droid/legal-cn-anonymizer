@@ -1,0 +1,348 @@
+{
+  "platform": "linux",
+  "arch": "x64",
+  "logicalCPUs": 2,
+  "memoryMiB": 34088,
+  "runs": [
+    {
+      "label": "新版",
+      "rows": [
+        {
+          "kind": "txt",
+          "inputHash": "167eff73abb8a971ccc863523b95fc9c361a8bf1d58652add59d65aefc0827ad",
+          "passed": true,
+          "stage": "重新启动并还原",
+          "panelMs": 9598,
+          "firstReviewMs": 9745,
+          "allReadyMs": 9745,
+          "editMs": 97,
+          "confirmations": 11,
+          "spans": 121,
+          "reviewMs": 171,
+          "signAndExportMs": 87,
+          "signedMs": 10106,
+          "process": {
+            "cpuMs": 16038,
+            "peakMiB": 509,
+            "node": "v26.15.1",
+            "timing": {
+              "preloadMs": 183,
+              "powershellCalls": 0,
+              "powershellMs": 0,
+              "desktopCalls": 0,
+              "desktopMs": 0,
+              "firstWorkerMs": 452,
+              "firstReplyMs": 8905
+            }
+          },
+          "outputBytes": 5424,
+          "outputHash": "128b72f395f0f150f3c54a902fd239bb250b1f8be019a35ffeb8b7e20e9818e0",
+          "readbackMs": 5,
+          "restoreProcess": {
+            "cpuMs": 1163,
+            "peakMiB": 70,
+            "node": "v26.15.1",
+            "timing": {
+              "preloadMs": 127,
+              "powershellCalls": 0,
+              "powershellMs": 0,
+              "desktopCalls": 0,
+              "desktopMs": 0
+            }
+          },
+          "restoreMs": 1071,
+          "totalMs": 14633,
+          "sourceIntact": true
+        },
+        {
+          "kind": "docx",
+          "inputHash": "d436b797d940086347492331b74c0ca70fe8105f2ca65c0afe2766b033d8eb02",
+          "passed": true,
+          "stage": "提取正文并还原代号",
+          "panelMs": 7838,
+          "firstReviewMs": 7874,
+          "allReadyMs": 7874,
+          "confirmations": 10,
+          "spans": 240,
+          "reviewMs": 225,
+          "signAndExportMs": 106,
+          "signedMs": 8207,
+          "process": {
+            "cpuMs": 12554,
+            "peakMiB": 433,
+            "node": "v26.15.1",
+            "timing": {
+              "preloadMs": 58,
+              "powershellCalls": 0,
+              "powershellMs": 0,
+              "desktopCalls": 0,
+              "desktopMs": 0,
+              "firstWorkerMs": 594,
+              "firstReplyMs": 7614
+            }
+          },
+          "outputBytes": 1649,
+          "outputHash": "4713b1dc98257d5153286902e427abd21561993af61a1708f9eee2132f2423b3",
+          "readbackMs": 810,
+          "restoreProcess": {
+            "cpuMs": 457,
+            "peakMiB": 74,
+            "node": "v26.15.1",
+            "timing": {
+              "preloadMs": 135,
+              "powershellCalls": 0,
+              "powershellMs": 0,
+              "desktopCalls": 0,
+              "desktopMs": 0
+            }
+          },
+          "restoreMs": 443,
+          "totalMs": 13029,
+          "sourceIntact": true
+        },
+        {
+          "kind": "pdf",
+          "inputHash": "3c69243aae2fa73679a50ab757f4f6784e1cff61015fab635ba91fb8fd67b7eb",
+          "passed": true,
+          "stage": "重开副本",
+          "panelMs": 6529,
+          "firstReviewMs": 6553,
+          "allReadyMs": 8840,
+          "confirmations": 2,
+          "boxes": [
+            1,
+            1
+          ],
+          "reviewMs": 198,
+          "signAndExportMs": 4011,
+          "signedMs": 13050,
+          "process": {
+            "cpuMs": 19645,
+            "peakMiB": 1304,
+            "node": "v26.15.1",
+            "timing": {
+              "preloadMs": 69,
+              "powershellCalls": 0,
+              "powershellMs": 0,
+              "desktopCalls": 0,
+              "desktopMs": 0,
+              "firstWorkerMs": 3268,
+              "firstReplyMs": 3605
+            }
+          },
+          "outputBytes": 66284,
+          "outputHash": "d7f77cdbc4f036ce6b941aa6e224213a7668484d15c945db4484be9cd5c012e5",
+          "readbackMs": 875,
+          "totalMs": 14070,
+          "sourceIntact": true
+        }
+      ],
+      "revision": "d00f7a3f72add414946a770724993a7ca4ad2f58",
+      "studio": {
+        "readyMs": 182,
+        "empty": true,
+        "process": {
+          "cpuMs": 215,
+          "peakMiB": 75,
+          "node": "v26.15.1",
+          "timing": {
+            "preloadMs": 32,
+            "powershellCalls": 0,
+            "powershellMs": 0,
+            "desktopCalls": 0,
+            "desktopMs": 0
+          }
+        },
+        "reopened": {
+          "readyMs": 1265,
+          "empty": true,
+          "process": {
+            "cpuMs": 1394,
+            "peakMiB": 76,
+            "node": "v26.15.1",
+            "timing": {
+              "preloadMs": 172,
+              "powershellCalls": 0,
+              "powershellMs": 0,
+              "desktopCalls": 0,
+              "desktopMs": 0
+            }
+          }
+        }
+      },
+      "cliHash": "b2f086fb3e08a9f138d80ceb8803fc4b5e4d628ff75b1b85e2c94d37949d13b3",
+      "modelHash": "22182b3d3b7230ddd0a52eb4762a091466ca0493caa6e4547b465d43fde0546f"
+    },
+    {
+      "label": "旧版",
+      "rows": [
+        {
+          "kind": "txt",
+          "inputHash": "167eff73abb8a971ccc863523b95fc9c361a8bf1d58652add59d65aefc0827ad",
+          "passed": true,
+          "stage": "重新启动并还原",
+          "panelMs": 8487,
+          "firstReviewMs": 8514,
+          "allReadyMs": 8514,
+          "editMs": 24,
+          "confirmations": 11,
+          "spans": 121,
+          "reviewMs": 93,
+          "signAndExportMs": 42,
+          "signedMs": 8674,
+          "process": {
+            "cpuMs": 14214,
+            "peakMiB": 477,
+            "node": "v26.15.1",
+            "timing": {
+              "preloadMs": 84,
+              "powershellCalls": 0,
+              "powershellMs": 0,
+              "desktopCalls": 0,
+              "desktopMs": 0,
+              "firstWorkerMs": 255,
+              "firstReplyMs": 8271
+            }
+          },
+          "outputBytes": 5424,
+          "outputHash": "128b72f395f0f150f3c54a902fd239bb250b1f8be019a35ffeb8b7e20e9818e0",
+          "readbackMs": 5,
+          "restoreProcess": {
+            "cpuMs": 378,
+            "peakMiB": 74,
+            "node": "v26.15.1",
+            "timing": {
+              "preloadMs": 84,
+              "powershellCalls": 0,
+              "powershellMs": 0,
+              "desktopCalls": 0,
+              "desktopMs": 0
+            }
+          },
+          "restoreMs": 339,
+          "totalMs": 12463,
+          "sourceIntact": true
+        },
+        {
+          "kind": "docx",
+          "inputHash": "d436b797d940086347492331b74c0ca70fe8105f2ca65c0afe2766b033d8eb02",
+          "passed": true,
+          "stage": "提取正文并还原代号",
+          "panelMs": 7878,
+          "firstReviewMs": 7896,
+          "allReadyMs": 7896,
+          "confirmations": 10,
+          "spans": 240,
+          "reviewMs": 112,
+          "signAndExportMs": 68,
+          "signedMs": 8077,
+          "process": {
+            "cpuMs": 13068,
+            "peakMiB": 429,
+            "node": "v26.15.1",
+            "timing": {
+              "preloadMs": 30,
+              "powershellCalls": 0,
+              "powershellMs": 0,
+              "desktopCalls": 0,
+              "desktopMs": 0,
+              "firstWorkerMs": 412,
+              "firstReplyMs": 7766
+            }
+          },
+          "outputBytes": 1649,
+          "outputHash": "9ece34870d3157001f90abd7ad43f14f92054acb6e48edb886606cdada8d559f",
+          "readbackMs": 73,
+          "restoreProcess": {
+            "cpuMs": 518,
+            "peakMiB": 75,
+            "node": "v26.15.1",
+            "timing": {
+              "preloadMs": 129,
+              "powershellCalls": 0,
+              "powershellMs": 0,
+              "desktopCalls": 0,
+              "desktopMs": 0
+            }
+          },
+          "restoreMs": 465,
+          "totalMs": 12403,
+          "sourceIntact": true
+        },
+        {
+          "kind": "pdf",
+          "inputHash": "3c69243aae2fa73679a50ab757f4f6784e1cff61015fab635ba91fb8fd67b7eb",
+          "passed": true,
+          "stage": "重开副本",
+          "panelMs": 6627,
+          "firstReviewMs": 6659,
+          "allReadyMs": 8729,
+          "confirmations": 2,
+          "boxes": [
+            1,
+            1
+          ],
+          "reviewMs": 217,
+          "signAndExportMs": 4196,
+          "signedMs": 13144,
+          "process": {
+            "cpuMs": 21218,
+            "peakMiB": 1236,
+            "node": "v26.15.1",
+            "timing": {
+              "preloadMs": 33,
+              "powershellCalls": 0,
+              "powershellMs": 0,
+              "desktopCalls": 0,
+              "desktopMs": 0,
+              "firstWorkerMs": 2650,
+              "firstReplyMs": 5105
+            }
+          },
+          "outputBytes": 66284,
+          "outputHash": "d7f77cdbc4f036ce6b941aa6e224213a7668484d15c945db4484be9cd5c012e5",
+          "readbackMs": 1538,
+          "totalMs": 14884,
+          "sourceIntact": true
+        }
+      ],
+      "revision": "c90aac6fd917973a222d82187670cebd596444c7",
+      "studio": {
+        "readyMs": 148,
+        "empty": true,
+        "process": {
+          "cpuMs": 226,
+          "peakMiB": 94,
+          "node": "v26.15.1",
+          "timing": {
+            "preloadMs": 23,
+            "powershellCalls": 0,
+            "powershellMs": 0,
+            "desktopCalls": 0,
+            "desktopMs": 0
+          }
+        },
+        "reopened": {
+          "readyMs": 396,
+          "empty": true,
+          "process": {
+            "cpuMs": 447,
+            "peakMiB": 94,
+            "node": "v26.15.1",
+            "timing": {
+              "preloadMs": 109,
+              "powershellCalls": 0,
+              "powershellMs": 0,
+              "desktopCalls": 0,
+              "desktopMs": 0
+            }
+          }
+        }
+      },
+      "cliHash": "b2f086fb3e08a9f138d80ceb8803fc4b5e4d628ff75b1b85e2c94d37949d13b3",
+      "modelHash": "22182b3d3b7230ddd0a52eb4762a091466ca0493caa6e4547b465d43fde0546f"
+    }
+  ],
+  "failures": 0,
+  "passed": 8
+}

@@ -1,0 +1,105 @@
+[
+  {
+    "input": 1,
+    "strategy": "initial",
+    "sha256": "bc94600351f24c3eae4dd0746923dc4b57af453e1b3d1a0e77c8563207aa1ac0",
+    "remaining": [
+      1,
+      5
+    ],
+    "missingKeep": []
+  },
+  {
+    "input": 1,
+    "strategy": "counsel",
+    "sha256": "f3cdf4816a5944ffeb879cdb43995c579cbb47f7e43850d14af65a46aba4b66c",
+    "remaining": [],
+    "missingKeep": []
+  },
+  {
+    "input": 2,
+    "strategy": "initial",
+    "sha256": "1abec59fa8eb370cd45b644f1063d3e2d973b67cf236e3f3a5e13d1d0b1c95d3",
+    "remaining": [],
+    "missingKeep": []
+  },
+  {
+    "input": 3,
+    "strategy": "initial",
+    "sha256": "debaeb2aa7d60a19fbad53a5f8b0e7ef7ff6e8a63c48a7bff4236c1b7392acbe",
+    "remaining": [],
+    "missingKeep": []
+  },
+  {
+    "input": 4,
+    "strategy": "initial",
+    "sha256": "1b4d742c9ac97a3e40565d8f91d1ff464b29f74739a6c236e9c8a19244496c15",
+    "remaining": [],
+    "missingKeep": []
+  },
+  {
+    "input": 5,
+    "strategy": "initial",
+    "sha256": "9f6b42c8f9ce1ee796983a465e2b6d1a378eb13156a2a8772a3aa95c510158ba",
+    "remaining": [],
+    "missingKeep": []
+  },
+  {
+    "input": 6,
+    "strategy": "initial",
+    "sha256": "fcdee65bc7277d94589b6ba9b7e7d8f982b29321ed00310678939c28b6716a7d",
+    "remaining": [],
+    "missingKeep": []
+  },
+  {
+    "input": 7,
+    "strategy": "initial",
+    "sha256": "74b65ec5df876f9b443888ce4998af67e737b6b7d55387b8961e81f23b849da7",
+    "remaining": [],
+    "missingKeep": []
+  },
+  {
+    "input": 8,
+    "strategy": "initial",
+    "sha256": "18f06037046a2ce219dfe2a0988b2a6701919d8145e79bf1d4241db12c4c325c",
+    "remaining": [],
+    "missingKeep": []
+  },
+  {
+    "input": 9,
+    "strategy": "initial",
+    "sha256": "1403e20cc0e7802a24b23746da366d7521a4b85a8fd485ec05899f002b0be9cd",
+    "remaining": [],
+    "missingKeep": []
+  },
+  {
+    "input": 10,
+    "strategy": "initial",
+    "sha256": "35f6b15669910006bef516c6c6bbc381cb464c1837dc560f0546da800f61143d",
+    "remaining": [
+      5
+    ],
+    "missingKeep": []
+  },
+  {
+    "input": 10,
+    "strategy": "counsel",
+    "sha256": "33580f04a5da8525c7dea33b3bb78f2315e472c58acb64888fe3538ef194f494",
+    "remaining": [],
+    "missingKeep": []
+  },
+  {
+    "input": 11,
+    "strategy": "initial",
+    "sha256": "9eb0f64477b02e42086769f1eb06e33ed31fe1979cd8d090a3b9e15c7ce4460a",
+    "remaining": [],
+    "missingKeep": []
+  },
+  {
+    "input": 12,
+    "strategy": "initial",
+    "sha256": "76669a517130bf07a1f6adfb1ac617a7aae496122ab6bddf85ce39844d7b1a1c",
+    "remaining": [],
+    "missingKeep": []
+  }
+]

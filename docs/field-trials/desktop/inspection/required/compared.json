@@ -1,0 +1,20 @@
+[
+  {
+    "n": 1,
+    "changed": 0,
+    "outside": 0,
+    "recoveredFromBlack": 0
+  },
+  {
+    "n": 2,
+    "changed": 12145,
+    "outside": 0,
+    "recoveredFromBlack": 12145
+  },
+  {
+    "n": 3,
+    "changed": 0,
+    "outside": 0,
+    "recoveredFromBlack": 0
+  }
+]
