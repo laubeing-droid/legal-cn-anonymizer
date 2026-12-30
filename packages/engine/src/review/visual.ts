@@ -789,6 +789,9 @@ export async function startVisualReviewServer(options:{session:VisualReviewSessi
     if(cancelled)throw new Error('visual_session_closed');
     try{publishNewFileSync(options.outPath,result.output);}catch{throw new Error('visual_save_failed');}
     session.markApplied();
+    // Drain this response like the text panel. The manual close helper forces pending
+    // connections down and is reserved for cancellation or manual close.
+    if(studio&&process.send){res.shouldKeepAlive=false;server.close();}
     json(res,200,{schemaVersion:'visual-review-apply-v1',outputSha256:hash(result.output),pages:result.plan.pages.length,productionQualification:false,verification:result.plan.verification});
    }catch(error){session.publicationFailed();throw error;}
    return;

@@ -1,4 +1,5 @@
 {
+ "studioDrain":{"before":"response dropped after 1350 ms","change":"wait for reviewer exit after HTTP drain","preflight":["delayed 200","disconnect recovered"],"windows":"pending"},
  "mixedInspectionC90":{"product":"c90aac6f","hostPatch":"3facb871","windows":[52640921599,52642236301],"secondRun":"apply timeout","cloudRegression":[765,765]},
  "remoteLookupHeaders17":{"base":"e02b580828ccc4905f5ae89376ff9e1311b0d3dc","desktop":"c90aac6f","transport":"loopback","before":10,"after":0,"readOnlyCalls":6,"rejected":9,"fullHost":false},
  "inspectionScan17":{"prior":"d00f7a3f","targets":11,"preserved":27,"legacyMaskedKeep":[17,19],"legacyStatus":409,"legacyRepairAttempts":2,"maskedRoles":"separate-following-labels","trial":"docs/field-trials/desktop/inspection","qualified":false},

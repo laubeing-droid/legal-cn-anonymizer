@@ -172,6 +172,8 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
     child.on("error", () => {
       job.error = "start";
     });
+    // The reviewer drains the signed response before closing. A result
+    // file can appear while that response is still being written.
     child.once("close", (code) => {
       running.delete(job.id);
       if (job.state === "review" || job.state === "processing") {
@@ -193,26 +195,10 @@ export async function startStudio(cli: string, port = 0, root = defaultVaultRoot
 
   function stop() {
     closing = true;
-    clearInterval(watch);
     textModel.release();
     for (const child of running.values()) child.kill();
     server.close();
   }
-  const watch = setInterval(() => {
-    for (const [id, child] of running) {
-      const job = jobs.get(id)!;
-      if (job.state !== "review") continue;
-      try {
-        if (!existsSync(result(job))) continue;
-        finish(job);
-      } catch {
-        job.state = "invalid";
-      }
-      // Publication is atomic. Let the panel finish its HTTP response.
-      setTimeout(() => child.kill(), 700).unref();
-    }
-  }, 450);
-  watch.unref();
   async function handle(req: IncomingMessage, res: ServerResponse) {
     function reply(status: number, value: unknown) {
       res.writeHead(status, { "content-type": "application/json; charset=utf-8" });

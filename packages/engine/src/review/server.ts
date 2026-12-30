@@ -423,7 +423,15 @@ export async function startReviewServer(options: ReviewServerOptions): Promise<R
           return;
         }
         if (url === "/api/apply") {
-          sendJson(res, 200, await apply());
+          const receipt = await apply();
+          // In Studio the process owns exactly one job. Stop accepting
+          // requests after publication, but let this HTTP response drain.
+          // The parent independently verifies the output on child exit.
+          if (studio && process.send) {
+            res.shouldKeepAlive = false;
+            server.close();
+          }
+          sendJson(res, 200, receipt);
         } else if (body.image !== undefined) {
           // 票32: embedded-image decision ops (confirm/add/remove/restore),
           // revision-gated exactly like the visual track.
