@@ -1,0 +1,9 @@
+*.json -text
+*.jsonl -text
+*.log -text
+*.py -text
+*.txt -text
+*.zip -text
+*.docx -text
+*.xlsx -text
+*.pdf -text

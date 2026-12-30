@@ -1,0 +1,4 @@
+{"name":"first","ms":12365,"cpu":12945,"peak":1083}
+{"name":"ready","ms":19955,"cpu":22619,"peak":1336,"auto":[4,8,3],"states":["clean","clean","clean"],"lengths":[203,189,179]}
+{"name":"viewed","ms":20444,"cpu":23212,"peak":1343,"injectedWaitMs":0}
+{"name":"delivered","ms":36087,"cpu":41822,"peak":1423,"rescan":[["export","identical_decoded_pixels_after_pdf_render"],["export","identical_decoded_pixels_after_pdf_render"],["export","identical_decoded_pixels_after_pdf_render"]],"bytes":588273,"sourceIntact":true}

@@ -1,0 +1,23 @@
+{
+  "status":"partial",
+  "productionStatus":"NOT_RELEASABLE",
+  "ocrSourceRevision":"94b0c72",
+  "latestActualPackage":{"name":"candidate-v6RWGT","sourceRevision":"a0140566fc1c276590b7e9b4c5d9b4d029caf717","files":13951,"bytes":754962991},
+  "round15CompletedFormatRun":{"evidence":"workspace/施工门禁/production-multiformat-run-5g5W6H/failure.json","planned":18,"attempted":15,"successful":14,"failed":1,"status":"fail","failure":"visual_perception_residual_requires_review","mayNotPoolEarlierRounds":true},
+  "a014SinglePng":{"evidence":"workspace/施工门禁/production-multiformat-run-04t7q7/failure.json","input":"mf-png-0012","successful":0,"planned":1,"privacyResidualGatePassed":true,"failure":"visual_ocr_legal_facts_changed","outputProduced":false},
+  "actualUtilityFailure":{"path":"workspace/施工门禁/prod-visual-utility-a0140566/summary.json","actualInference":true,"moneyInvariantFailures":1,"legalDateInvariantFailures":1,"goldFactRegionsRgbExact":52,"goldFactRegions":52,"crossMaskOcrLinesMayNotBeClaimedUnchanged":true,"exitCloseZeroWithoutKill":true},
+  "withdrawnUtilityFallback":{"path":"workspace/施工门禁/rejected-visual-utility-pixel-fallback-20261202/disposition.json","inProduction":false,"reason":"Did not resolve actual amount row crossing a legitimate mask; original utility gate retained"},
+  "longImageDetector":{
+    "ordinaryPageUsesOriginalPath":true,
+    "firstIndependentGeometry":{"passed":12,"total":13,"status":"fail","evidence":"workspace/施工门禁/prod-det-slice-independent-btBvKb/results.json"},
+    "r3IndependentGeometry":{"passed":14,"total":14,"exit":0,"evidence":"workspace/施工门禁/prod-det-slice-independent-q2lW14/results.json","qualification":"Kernel-stub geometry only"},
+    "actualSameImagesOcr":{"evidence":"workspace/施工门禁/prod-long-image-actual-ab-20261202/evidence.json","independent":"workspace/施工门禁/prod-long-image-actual-ab-20261202/independent-review.json","tilesPerImage":5,"originalLines":141,"candidateLines":143,"utilityVerifier":"Unmodified frozen a014 verifier, not pending monetary-sign fix","moneyInvariantFailures":0,"legalDateInvariantFailures":0,"sessionDisposed":true,"actualExitCloseZeroWithoutKill":true,"qualification":"Real source OCR session only; no primary NER, full CLI, signing or quality qualification"},
+    "firstDiagnosticLaunch":{"status":"fail","reason":"ENOENT from escaped Windows path","preserved":"workspace/施工门禁/prod-long-image-actual-ab-20261202/launch-failed-escaped-path.json"},
+    "newFrozenPackageActualCli":"NOT_RUN"
+  },
+  "modelMetadataGitBytes":{"sourceRevision":"15be69b","independent":"workspace/施工门禁/model-metadata-git-bytes-independent-15be69b/evidence.json","trackedJsonFilesRestoredToExistingPins":3,"modelWeightsOrSemanticsChanged":false},
+  "fontAndNativeNotices":{"sourceRevision":"d8ec2fc","packagedFiles":13,"packagedBytes":382441,"independent":"workspace/施工门禁/prod-font-portable-byte-review-hn3udO/comparison.json"},
+  "memory":{"blocking":false,"ownerInstruction":"问题不大，以后还要蒸馏ner","actualPriorP95MiB":[764.945,732.3516],"otherFourPerformanceGatesRemainBlocking":true,"newBench":"NOT_RUN"},
+  "unclosed":["actual new frozen all-format delivery","recognition and independent final verifier qualification","clean Windows and isolated clipboard","1000 actual multiformat and eight-hour workload","final frozen regression"],
+  "releasePushOrPr":false
+}

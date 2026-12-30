@@ -1,0 +1,16 @@
+{
+  "manifest_version": "1.0",
+  "modelReleaseTag": "26.11.28",
+  "asset_id": "pdf-font-noto-sans-sc",
+  "role": "CJK font for the PDF export face (construction ticket F7): NotoSansSC-Regular subset-embedded by @cantoo/pdf-lib for the invisible sanitized text layer, page markers and classified stamps",
+  "source": {
+    "provenance": "Google official Noto Sans CJK SC release, unmodified upstream file. Previously bundled in the npm package assets (ticket 8); moved to the model-distribution master by the ticket-F7 channel-assetId ruling (the npm package stays font-free, review report E5 / ticket 25 tarball red line). SIL Open Font License 1.1 — redistribution permitted, notice carried in THIRD_PARTY_NOTICES.md.",
+    "hash_lock": "SHA-256 of every file below is pinned at install time and re-verified on every PDF export-face font resolution; any missing or mismatched file fails closed (pdf_font_absent), never a silent pass."
+  },
+  "files": {
+    "NotoSansSC-Regular.otf": {
+      "sha256": "2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b",
+      "bytes": 16437364
+    }
+  }
+}

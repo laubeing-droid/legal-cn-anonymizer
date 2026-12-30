@@ -1,0 +1,11 @@
+{"sha256": "c65afad76b45b503e10d0f943d421857b7631a7be56cb5d7c310799fe784ecd0"}
+{"expected": 7, "missed": [], "over": [], "changed": 0, "readyMs": 2301, "applied": "pass", "ner": true, "matchesPreview": true}
+{"expected": 7, "missed": [], "over": [], "changed": 0, "readyMs": 2886, "applied": "pass", "ner": true, "matchesPreview": true}
+{"expected": 8, "missed": [], "over": [], "changed": 0, "readyMs": 4640, "applied": "pass", "ner": true, "matchesPreview": true}
+{"expected": 7, "missed": [], "over": [], "changed": 0, "readyMs": 2313, "applied": "pass", "ner": true, "matchesPreview": true}
+{"expected": 7, "missed": [], "over": [], "changed": 0, "readyMs": 2224, "applied": "pass", "ner": true, "matchesPreview": true}
+{"expected": 6, "missed": [], "over": [], "changed": 0, "readyMs": 1862, "applied": "pass", "ner": true, "matchesPreview": true}
+{"expected": 8, "missed": [], "over": [], "changed": 0, "readyMs": 2021, "applied": "pass", "ner": true, "matchesPreview": true}
+{"expected": 5, "missed": [], "over": [], "changed": 0, "readyMs": 2599, "applied": "pass", "ner": true, "matchesPreview": true}
+{"expected": 8, "missed": [], "over": [8], "changed": 0, "readyMs": 2331, "applied": "pass", "ner": true, "matchesPreview": true}
+{"expected": 5, "missed": [], "over": [], "changed": 0, "readyMs": 1911, "applied": "pass", "ner": true, "matchesPreview": true}

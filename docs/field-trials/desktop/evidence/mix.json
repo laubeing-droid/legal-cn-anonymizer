@@ -1,0 +1,51 @@
+[
+  {
+    "n": 1,
+    "ext": ".pdf",
+    "sha256": "d10dca4f294c546887aa987b5f5259118d2fb2825ec0fe8b5bce91554b017fdf",
+    "targetsFound": 0,
+    "keepMissingByExtraction": 4,
+    "structure": null,
+    "pages": 2
+  },
+  {
+    "n": 2,
+    "ext": ".xlsx",
+    "sha256": "8e40a5f5aeaa2bbc3714c993c6ed281a3d8fb75dd84dbff7b6bd0af38e400da0",
+    "targetsFound": 0,
+    "keepMissingByExtraction": 0,
+    "structure": {
+      "sheets": [
+        {
+          "title": "分期付款",
+          "visibility": "visible",
+          "charts": 1
+        },
+        {
+          "title": "联系人底册",
+          "visibility": "hidden",
+          "charts": 0
+        },
+        {
+          "title": "登记备份",
+          "visibility": "veryHidden",
+          "charts": 0
+        }
+      ]
+    },
+    "pages": null
+  },
+  {
+    "n": 3,
+    "ext": ".docx",
+    "sha256": "1dd62306a9774c60ba2600fe82f396a29d72b0cbbf2084a48528d0649adaac0a",
+    "targetsFound": 0,
+    "keepMissingByExtraction": 0,
+    "structure": {
+      "tables": 1,
+      "sections": 1,
+      "comments": 0
+    },
+    "pages": null
+  }
+]

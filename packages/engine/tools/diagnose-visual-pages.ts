@@ -1,0 +1,20 @@
+import {mkdtempSync,readFileSync,writeFileSync} from 'node:fs';
+import {join,resolve} from 'node:path';
+import sharp from 'sharp';
+import {OcrSession} from '../src/ocr/pipeline.ts';
+import {FaceSession} from '../src/face/yunet.ts';
+import {SealSession} from '../src/seal/detect.ts';
+import {SignatureSession} from '../src/signature/detect.ts';
+import {detectBarcodes} from '../src/barcode/detect.ts';
+import {createEngine} from '../src/engine.ts';
+const source=resolve(process.argv[2]!),state=JSON.parse(readFileSync(join(source,'state-before-cancel.json'),'utf8')),root=mkdtempSync(resolve('施工门禁/visual-pages-diagnostic-')),engine=createEngine({mode:'full'});
+let ocr:OcrSession|undefined,face:FaceSession|undefined,seal:SealSession|undefined,signature:SignatureSession|undefined;
+try{
+ ocr=await OcrSession.create();face=await FaceSession.create();seal=await SealSession.create();signature=await SignatureSession.create();const reports=[];
+ for(let page=0;page<state.pages.length;page++){
+  const image=readFileSync(join(source,`page-${page}-candidate.png`)),original=await sharp(readFileSync(join(source,`page-${page}-original.png`))).removeAlpha().raw().toBuffer(),raw=await sharp(image).removeAlpha().raw().toBuffer({resolveWithObject:true}),boxes=state.pages[page].boxes.filter((box:any)=>box.decision==='mask'),covered=new Uint8Array(raw.info.width*raw.info.height);for(const b of boxes)for(let y=Math.floor(b.y);y<Math.ceil(b.y+b.height);y++)covered.fill(1,y*raw.info.width+Math.floor(b.x),y*raw.info.width+Math.ceil(b.x+b.width));let outsideChanged=0,uncoveredMaskPixels=0;for(let p=0;p<covered.length;p++){const i=p*3;if(covered[p]){if(raw.data[i]|raw.data[i+1]|raw.data[i+2])uncoveredMaskPixels++;}else if(raw.data[i]!==original[i]||raw.data[i+1]!==original[i+1]||raw.data[i+2]!==original[i+2])outsideChanged++;}
+  const text=await ocr.ocrImage(image),ner=await engine.detectText(text.text),faces=await face.detect(image),seals=await seal.detect(image),signatures=await signature.detect(image),barcodes=await detectBarcodes(image);
+  const report={page,width:raw.info.width,height:raw.info.height,outsideChanged,uncoveredMaskPixels,nerAvailable:ner.ner.available,nerTypes:ner.spans.map(span=>span.type),faces:faces.faces,seals:seals.regions.map(region=>({bbox:region.bbox,polygon:region.polygon})),signatures:signatures.signatures,barcodes:barcodes.symbols.map(symbol=>({bbox:symbol.bbox})),ocrLines:text.lines.map(line=>{let maskedPixels=0,insideNonBlack=0,outsideNonWhite=0;const colors=new Map<string,number>();for(let y=Math.max(0,Math.floor(line.box.y0));y<Math.min(raw.info.height,Math.ceil(line.box.y1));y++)for(let x=Math.max(0,Math.floor(line.box.x0));x<Math.min(raw.info.width,Math.ceil(line.box.x1));x++){const p=y*raw.info.width+x,at=p*3;if(covered[p]){maskedPixels++;if(raw.data[at]|raw.data[at+1]|raw.data[at+2])insideNonBlack++;}else{const color=[...raw.data.subarray(at,at+3)].join(',');colors.set(color,(colors.get(color)??0)+1);if(color!=='255,255,255')outsideNonWhite++;}}return{score:line.score,chars:line.text.length,box:line.box,maskedPixels,insideNonBlack,outsideNonWhite,outsideColors:colors.size,mostCommonColors:[...colors].sort((a,b)=>b[1]-a[1]).slice(0,5)};})};reports.push(report);writeFileSync(join(root,`page-${page}.json`),JSON.stringify(report,null,2));console.log(JSON.stringify({page,faces:report.faces.length,seals:report.seals.length,signatures:report.signatures.length,barcodes:report.barcodes.length,ocrLines:report.ocrLines,nerTypes:report.nerTypes,outsideChanged,uncoveredMaskPixels}));
+ }
+ writeFileSync(join(root,'evidence.json'),JSON.stringify({source,root,reports,originalSensitiveTextLogged:false,actualPerception:true,productionQualification:false},null,2));console.log(JSON.stringify({root,actualPages:reports.length}));
+}finally{const released=await Promise.allSettled([ocr?.dispose(),face?.dispose(),seal?.dispose(),signature?.dispose(),engine.dispose()]);if(released.some(result=>result.status==='rejected'))throw new Error('diagnostic_cleanup_failed');}

@@ -1,0 +1,231 @@
+{
+  "base": "6bbc83dff77eea39e5424a4283243d5136a5a45b",
+  "candidate": "8c5489bc68de8bf5b137296333b8b239446634bf",
+  "affinity": 2,
+  "fixtures": {
+    "xlsx": {
+      "equal": {"input": true, "output": true, "detector": true},
+      "base": {
+        "kind": "xlsx",
+        "node": "v26.15.1",
+        "parallelism": 1,
+        "stages": {
+          "import": {"ms": 2806.8, "cpuMs": 2501, "rssMiB": 205, "peakMiB": 205},
+          "read": {"ms": 0.4, "cpuMs": 0.3, "rssMiB": 205, "peakMiB": 205},
+          "first": {"ms": 3083.6, "cpuMs": 2322, "rssMiB": 473, "peakMiB": 473, "spans": 0, "consistency": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"},
+          "warm": {"ms": 81.1, "cpuMs": 58.8, "rssMiB": 474, "peakMiB": 474, "spans": 0, "consistency": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"},
+          "parse": {"ms": 3589.3, "cpuMs": 2642.2, "rssMiB": 589, "peakMiB": 589},
+          "detect": {"ms": 46995.6, "cpuMs": 38866.5, "rssMiB": 483, "peakMiB": 621, "spans": 9000, "consistency": "f3fef6518438f3c2d7c1af59e427597a0695ea9e9c9a6babde347db8ff37fabe"},
+          "review": {"ms": 271.1, "cpuMs": 269.7, "rssMiB": 493, "peakMiB": 621},
+          "snapshot": {"ms": 218, "cpuMs": 217.6, "rssMiB": 505, "peakMiB": 621},
+          "plan": {"ms": 90.9, "cpuMs": 90.8, "rssMiB": 512, "peakMiB": 621},
+          "write": {"ms": 4768.2, "cpuMs": 4403.4, "rssMiB": 607, "peakMiB": 621},
+          "readback": {"ms": 340, "cpuMs": 339.9, "rssMiB": 629, "peakMiB": 629}
+        },
+        "input": {"bytes": 91170, "sha256": "0b9f2b36f68ef1d5b5159b28e919d2cbaa1d27e38fa67885d22d4675a836c889"},
+        "model": "22182b3d3b7230ddd0a52eb4762a091466ca0493caa6e4547b465d43fde0546f",
+        "groups": 6001,
+        "work": {"ms": 55948.3, "cpuMs": 46507.3, "rssMiB": 608, "peakMiB": 621},
+        "output": {"bytes": 94757, "inputUnchanged": true, "planSpans": 9000, "sha256": "9ab726874bb1761c21d00d6ffd04244f43776b1e46d5fa66047e3558e085a6ce", "rows": 3001, "dateChanges": 0, "amountChanges": 0, "originalContacts": 0},
+        "total": {"ms": 62334.6, "cpuMs": 51792.7, "rssMiB": 629, "peakMiB": 629}
+      },
+      "candidate": {
+        "kind": "xlsx",
+        "node": "v26.15.1",
+        "parallelism": 1,
+        "stages": {
+          "import": {"ms": 3971.4, "cpuMs": 3580.3, "rssMiB": 206, "peakMiB": 206},
+          "read": {"ms": 0.2, "cpuMs": 0.1, "rssMiB": 206, "peakMiB": 206},
+          "first": {"ms": 3806, "cpuMs": 3272.9, "rssMiB": 478, "peakMiB": 478, "spans": 0, "consistency": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"},
+          "warm": {"ms": 8.3, "cpuMs": 8.3, "rssMiB": 479, "peakMiB": 479, "spans": 0, "consistency": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"},
+          "parse": {"ms": 2640.3, "cpuMs": 2601.2, "rssMiB": 599, "peakMiB": 599},
+          "detect": {"ms": 34118.3, "cpuMs": 31766.9, "rssMiB": 495, "peakMiB": 625, "spans": 9000, "consistency": "f3fef6518438f3c2d7c1af59e427597a0695ea9e9c9a6babde347db8ff37fabe"},
+          "review": {"ms": 229, "cpuMs": 226.4, "rssMiB": 503, "peakMiB": 625},
+          "snapshot": {"ms": 206.9, "cpuMs": 206.7, "rssMiB": 514, "peakMiB": 625},
+          "plan": {"ms": 105.3, "cpuMs": 104.9, "rssMiB": 520, "peakMiB": 625},
+          "write": {"ms": 3052.4, "cpuMs": 2933.9, "rssMiB": 635, "peakMiB": 635},
+          "readback": {"ms": 173.9, "cpuMs": 173.8, "rssMiB": 655, "peakMiB": 655}
+        },
+        "input": {"bytes": 91170, "sha256": "0b9f2b36f68ef1d5b5159b28e919d2cbaa1d27e38fa67885d22d4675a836c889"},
+        "model": "22182b3d3b7230ddd0a52eb4762a091466ca0493caa6e4547b465d43fde0546f",
+        "groups": 6001,
+        "work": {"ms": 40357.4, "cpuMs": 37846.5, "rssMiB": 635, "peakMiB": 635},
+        "output": {"bytes": 94757, "inputUnchanged": true, "planSpans": 9000, "sha256": "9ab726874bb1761c21d00d6ffd04244f43776b1e46d5fa66047e3558e085a6ce", "rows": 3001, "dateChanges": 0, "amountChanges": 0, "originalContacts": 0},
+        "total": {"ms": 48336.9, "cpuMs": 44901.8, "rssMiB": 655, "peakMiB": 655}
+      }
+    },
+    "docx": {
+      "equal": {"input": true, "output": true, "detector": true},
+      "base": {
+        "kind": "docx",
+        "node": "v26.15.1",
+        "parallelism": 1,
+        "stages": {
+          "import": {"ms": 4866.3, "cpuMs": 4417.5, "rssMiB": 207, "peakMiB": 207},
+          "read": {"ms": 0.3, "cpuMs": 0.2, "rssMiB": 207, "peakMiB": 207},
+          "first": {"ms": 2565, "cpuMs": 2539.9, "rssMiB": 483, "peakMiB": 483, "spans": 0, "consistency": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"},
+          "warm": {"ms": 216.6, "cpuMs": 216.6, "rssMiB": 484, "peakMiB": 484, "spans": 0, "consistency": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"},
+          "parse": {"ms": 134.9, "cpuMs": 134.9, "rssMiB": 484, "peakMiB": 484},
+          "detect": {"ms": 14976.1, "cpuMs": 14666.3, "rssMiB": 523, "peakMiB": 569, "spans": 240, "consistency": "f6e50862d348ef6f897486c685aee3bf2823cab91274831215d2b5f60e060bd8"},
+          "review": {"ms": 4.8, "cpuMs": 4.8, "rssMiB": 523, "peakMiB": 569},
+          "snapshot": {"ms": 8.2, "cpuMs": 8.2, "rssMiB": 523, "peakMiB": 569},
+          "plan": {"ms": 5.5, "cpuMs": 5.5, "rssMiB": 523, "peakMiB": 569},
+          "write": {"ms": 37.6, "cpuMs": 37.6, "rssMiB": 524, "peakMiB": 569},
+          "readback": {"ms": 18.9, "cpuMs": 18.2, "rssMiB": 524, "peakMiB": 569}
+        },
+        "input": {"bytes": 10958, "sha256": "d436b797d940086347492331b74c0ca70fe8105f2ca65c0afe2766b033d8eb02"},
+        "model": "22182b3d3b7230ddd0a52eb4762a091466ca0493caa6e4547b465d43fde0546f",
+        "groups": 10,
+        "work": {"ms": 15168.9, "cpuMs": 14859, "rssMiB": 524, "peakMiB": 569},
+        "output": {"bytes": 10694, "inputUnchanged": true, "planSpans": 240, "sha256": "e460550ca696f8a916b75512feafb4ec528d90adcf7a4f69e839122d87b1ef6b", "paragraphs": 24, "rentOccurrences": 24, "originalContacts": 0},
+        "total": {"ms": 22856.4, "cpuMs": 22072.8, "rssMiB": 524, "peakMiB": 569}
+      },
+      "candidate": {
+        "kind": "docx",
+        "node": "v26.15.1",
+        "parallelism": 1,
+        "stages": {
+          "import": {"ms": 3632, "cpuMs": 3476.5, "rssMiB": 206, "peakMiB": 206},
+          "read": {"ms": 0.1, "cpuMs": 0.1, "rssMiB": 206, "peakMiB": 206},
+          "first": {"ms": 3506.6, "cpuMs": 3010.9, "rssMiB": 477, "peakMiB": 477, "spans": 0, "consistency": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"},
+          "warm": {"ms": 6.1, "cpuMs": 6.1, "rssMiB": 478, "peakMiB": 478, "spans": 0, "consistency": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"},
+          "parse": {"ms": 40.5, "cpuMs": 40.5, "rssMiB": 480, "peakMiB": 480},
+          "detect": {"ms": 16742.8, "cpuMs": 15680.1, "rssMiB": 511, "peakMiB": 568, "spans": 240, "consistency": "f6e50862d348ef6f897486c685aee3bf2823cab91274831215d2b5f60e060bd8"},
+          "review": {"ms": 5.3, "cpuMs": 5.3, "rssMiB": 511, "peakMiB": 568},
+          "snapshot": {"ms": 8.4, "cpuMs": 8.4, "rssMiB": 511, "peakMiB": 568},
+          "plan": {"ms": 6.7, "cpuMs": 6.7, "rssMiB": 512, "peakMiB": 568},
+          "write": {"ms": 56.2, "cpuMs": 55.9, "rssMiB": 514, "peakMiB": 568},
+          "readback": {"ms": 15.2, "cpuMs": 15.2, "rssMiB": 514, "peakMiB": 568}
+        },
+        "input": {"bytes": 10958, "sha256": "d436b797d940086347492331b74c0ca70fe8105f2ca65c0afe2766b033d8eb02"},
+        "model": "22182b3d3b7230ddd0a52eb4762a091466ca0493caa6e4547b465d43fde0546f",
+        "groups": 10,
+        "work": {"ms": 16862.4, "cpuMs": 15799.8, "rssMiB": 514, "peakMiB": 568},
+        "output": {"bytes": 10694, "inputUnchanged": true, "planSpans": 240, "sha256": "e460550ca696f8a916b75512feafb4ec528d90adcf7a4f69e839122d87b1ef6b", "paragraphs": 24, "rentOccurrences": 24, "originalContacts": 0},
+        "total": {"ms": 24050.4, "cpuMs": 22336.7, "rssMiB": 514, "peakMiB": 568}
+      }
+    },
+    "short": {
+      "equal": {"input": true, "output": true, "detector": true},
+      "base": {
+        "kind": "short",
+        "node": "v26.15.1",
+        "parallelism": 1,
+        "stages": {
+          "import": {"ms": 5644, "cpuMs": 4989.6, "rssMiB": 206, "peakMiB": 206},
+          "read": {"ms": 0.5, "cpuMs": 0.5, "rssMiB": 206, "peakMiB": 206},
+          "first": {"ms": 5631.9, "cpuMs": 5095, "rssMiB": 476, "peakMiB": 476, "spans": 0, "consistency": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"},
+          "warm": {"ms": 182.4, "cpuMs": 182.3, "rssMiB": 477, "peakMiB": 477, "spans": 0, "consistency": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"},
+          "sample1": {"ms": 31.3, "cpuMs": 31.2, "rssMiB": 477, "peakMiB": 477, "spans": 0, "consistency": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945", "chars": 11, "verify": "pass", "reusedBatches": 0},
+          "sample2": {"ms": 209.5, "cpuMs": 209.5, "rssMiB": 477, "peakMiB": 477, "spans": 1, "consistency": "54a1b9c0dba5a6ba6269b13737e4fd6bdf52aacad68ac8b91ac9410d0b7bfd13", "chars": 13, "verify": "pass", "reusedBatches": 0},
+          "sample3": {"ms": 22.4, "cpuMs": 22.3, "rssMiB": 477, "peakMiB": 477, "spans": 0, "consistency": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945", "chars": 8, "verify": "pass", "reusedBatches": 0},
+          "sample4": {"ms": 30.3, "cpuMs": 29.9, "rssMiB": 477, "peakMiB": 477, "spans": 1, "consistency": "3b2cf09a4d4b0673419f03d26bdcfcd7eefb4404810f487eb71ca72f1218a4b1", "chars": 21, "verify": "pass", "reusedBatches": 0},
+          "sample5": {"ms": 26.7, "cpuMs": 26.7, "rssMiB": 477, "peakMiB": 477, "spans": 1, "consistency": "b9a644c8928695783d23cdf1f5d697d05c5b16d2302e160b849e94ba11d23d00", "chars": 14, "verify": "pass", "reusedBatches": 0},
+          "sample6": {"ms": 21.4, "cpuMs": 21.4, "rssMiB": 477, "peakMiB": 477, "spans": 0, "consistency": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945", "chars": 10, "verify": "pass", "reusedBatches": 0},
+          "sample7": {"ms": 24.1, "cpuMs": 24.1, "rssMiB": 478, "peakMiB": 478, "spans": 0, "consistency": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945", "chars": 12, "verify": "pass", "reusedBatches": 0},
+          "sample8": {"ms": 30.1, "cpuMs": 30.1, "rssMiB": 478, "peakMiB": 478, "spans": 1, "consistency": "9f401ea56bde3be765f42071617f91bab668193ed80b47528a81c272cbb0b990", "chars": 25, "verify": "pass", "reusedBatches": 0},
+          "sample9": {"ms": 25.9, "cpuMs": 25.8, "rssMiB": 478, "peakMiB": 478, "spans": 0, "consistency": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945", "chars": 10, "verify": "pass", "reusedBatches": 0},
+          "sample10": {"ms": 131.4, "cpuMs": 131.3, "rssMiB": 478, "peakMiB": 478, "spans": 0, "consistency": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945", "chars": 11, "verify": "pass", "reusedBatches": 0},
+          "sample11": {"ms": 65, "cpuMs": 65, "rssMiB": 478, "peakMiB": 478, "spans": 1, "consistency": "149bcb3e4dd178cadab51d26e5cc5a4a8c4762c15c7d5552128fdcdc4f8ea3dd", "chars": 19, "verify": "pass", "reusedBatches": 0},
+          "sample12": {"ms": 26.9, "cpuMs": 26.9, "rssMiB": 478, "peakMiB": 478, "spans": 0, "consistency": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945", "chars": 14, "verify": "pass", "reusedBatches": 0}
+        },
+        "input": {"bytes": 491, "sha256": "d93d16fdf08ada63737cf072a1dc15e3c4ee0a329fc9c08d04b57f2eb9b06c30"},
+        "model": "22182b3d3b7230ddd0a52eb4762a091466ca0493caa6e4547b465d43fde0546f",
+        "work": {"ms": 649.3, "cpuMs": 648.9, "rssMiB": 478, "peakMiB": 478},
+        "p95": 209.5,
+        "output": {"cases": 12, "sha256": "e64826aad04323a255d78d8fdc3e60a754d11eea4195c3ee03930446f473c626"},
+        "total": {"ms": 12138.1, "cpuMs": 10946.6, "rssMiB": 478, "peakMiB": 478}
+      },
+      "candidate": {
+        "kind": "short",
+        "node": "v26.15.1",
+        "parallelism": 1,
+        "stages": {
+          "import": {"ms": 5628.3, "cpuMs": 4939.2, "rssMiB": 205, "peakMiB": 205},
+          "read": {"ms": 0.3, "cpuMs": 0.2, "rssMiB": 205, "peakMiB": 205},
+          "first": {"ms": 5998.8, "cpuMs": 5570.3, "rssMiB": 479, "peakMiB": 479, "spans": 0, "consistency": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"},
+          "warm": {"ms": 19.6, "cpuMs": 19.6, "rssMiB": 480, "peakMiB": 480, "spans": 0, "consistency": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"},
+          "sample1": {"ms": 152, "cpuMs": 152, "rssMiB": 481, "peakMiB": 481, "spans": 0, "consistency": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945", "chars": 11, "verify": "pass", "reusedBatches": 0},
+          "sample2": {"ms": 29.1, "cpuMs": 29.1, "rssMiB": 481, "peakMiB": 481, "spans": 1, "consistency": "54a1b9c0dba5a6ba6269b13737e4fd6bdf52aacad68ac8b91ac9410d0b7bfd13", "chars": 13, "verify": "pass", "reusedBatches": 0},
+          "sample3": {"ms": 21.5, "cpuMs": 21.5, "rssMiB": 481, "peakMiB": 481, "spans": 0, "consistency": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945", "chars": 8, "verify": "pass", "reusedBatches": 0},
+          "sample4": {"ms": 31, "cpuMs": 30.9, "rssMiB": 481, "peakMiB": 481, "spans": 1, "consistency": "3b2cf09a4d4b0673419f03d26bdcfcd7eefb4404810f487eb71ca72f1218a4b1", "chars": 21, "verify": "pass", "reusedBatches": 0},
+          "sample5": {"ms": 26.3, "cpuMs": 26.3, "rssMiB": 481, "peakMiB": 481, "spans": 1, "consistency": "b9a644c8928695783d23cdf1f5d697d05c5b16d2302e160b849e94ba11d23d00", "chars": 14, "verify": "pass", "reusedBatches": 0},
+          "sample6": {"ms": 20.4, "cpuMs": 20.4, "rssMiB": 481, "peakMiB": 481, "spans": 0, "consistency": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945", "chars": 10, "verify": "pass", "reusedBatches": 0},
+          "sample7": {"ms": 25, "cpuMs": 24.9, "rssMiB": 481, "peakMiB": 481, "spans": 0, "consistency": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945", "chars": 12, "verify": "pass", "reusedBatches": 0},
+          "sample8": {"ms": 35.1, "cpuMs": 35.1, "rssMiB": 481, "peakMiB": 481, "spans": 1, "consistency": "9f401ea56bde3be765f42071617f91bab668193ed80b47528a81c272cbb0b990", "chars": 25, "verify": "pass", "reusedBatches": 0},
+          "sample9": {"ms": 28.5, "cpuMs": 28.5, "rssMiB": 481, "peakMiB": 481, "spans": 0, "consistency": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945", "chars": 10, "verify": "pass", "reusedBatches": 0},
+          "sample10": {"ms": 22.4, "cpuMs": 22.3, "rssMiB": 481, "peakMiB": 481, "spans": 0, "consistency": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945", "chars": 11, "verify": "pass", "reusedBatches": 0},
+          "sample11": {"ms": 24.7, "cpuMs": 24.7, "rssMiB": 481, "peakMiB": 481, "spans": 1, "consistency": "149bcb3e4dd178cadab51d26e5cc5a4a8c4762c15c7d5552128fdcdc4f8ea3dd", "chars": 19, "verify": "pass", "reusedBatches": 0},
+          "sample12": {"ms": 23.4, "cpuMs": 23.4, "rssMiB": 481, "peakMiB": 481, "spans": 0, "consistency": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945", "chars": 14, "verify": "pass", "reusedBatches": 0}
+        },
+        "input": {"bytes": 491, "sha256": "d93d16fdf08ada63737cf072a1dc15e3c4ee0a329fc9c08d04b57f2eb9b06c30"},
+        "model": "22182b3d3b7230ddd0a52eb4762a091466ca0493caa6e4547b465d43fde0546f",
+        "work": {"ms": 442.1, "cpuMs": 442.1, "rssMiB": 481, "peakMiB": 481},
+        "p95": 152,
+        "output": {"cases": 12, "sha256": "e64826aad04323a255d78d8fdc3e60a754d11eea4195c3ee03930446f473c626"},
+        "total": {"ms": 12114.2, "cpuMs": 10996.8, "rssMiB": 481, "peakMiB": 481}
+      }
+    },
+    "kilo": {
+      "equal": {"input": true, "output": true, "detector": true},
+      "base": {
+        "kind": "kilo",
+        "node": "v26.15.1",
+        "parallelism": 1,
+        "stages": {
+          "import": {"ms": 2644.5, "cpuMs": 2552.1, "rssMiB": 203, "peakMiB": 203},
+          "read": {"ms": 0.2, "cpuMs": 0.2, "rssMiB": 204, "peakMiB": 204},
+          "first": {"ms": 2654.6, "cpuMs": 2576.3, "rssMiB": 482, "peakMiB": 482, "spans": 0, "consistency": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"},
+          "warm": {"ms": 114.5, "cpuMs": 114.3, "rssMiB": 483, "peakMiB": 483, "spans": 0, "consistency": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"},
+          "sample1": {"ms": 2130.8, "cpuMs": 1898.6, "rssMiB": 485, "peakMiB": 517, "spans": 50, "consistency": "dfa58a7c1e036848c18caa1e9d68799fe2e665ce47c7304fa0631620c4f4aa7a", "chars": 1030, "verify": "pass", "reusedBatches": 0},
+          "sample2": {"ms": 1454.2, "cpuMs": 1390.6, "rssMiB": 492, "peakMiB": 521, "spans": 50, "consistency": "dfa58a7c1e036848c18caa1e9d68799fe2e665ce47c7304fa0631620c4f4aa7a", "chars": 1030, "verify": "pass", "reusedBatches": 0},
+          "sample3": {"ms": 1783.3, "cpuMs": 1551.9, "rssMiB": 521, "peakMiB": 521, "spans": 50, "consistency": "dfa58a7c1e036848c18caa1e9d68799fe2e665ce47c7304fa0631620c4f4aa7a", "chars": 1030, "verify": "pass", "reusedBatches": 0},
+          "sample4": {"ms": 2636.3, "cpuMs": 2227, "rssMiB": 517, "peakMiB": 521, "spans": 50, "consistency": "dfa58a7c1e036848c18caa1e9d68799fe2e665ce47c7304fa0631620c4f4aa7a", "chars": 1030, "verify": "pass", "reusedBatches": 0},
+          "sample5": {"ms": 1649.9, "cpuMs": 1462.4, "rssMiB": 517, "peakMiB": 521, "spans": 50, "consistency": "dfa58a7c1e036848c18caa1e9d68799fe2e665ce47c7304fa0631620c4f4aa7a", "chars": 1030, "verify": "pass", "reusedBatches": 0},
+          "sample6": {"ms": 1247.7, "cpuMs": 957.5, "rssMiB": 517, "peakMiB": 521, "spans": 50, "consistency": "dfa58a7c1e036848c18caa1e9d68799fe2e665ce47c7304fa0631620c4f4aa7a", "chars": 1030, "verify": "pass", "reusedBatches": 0},
+          "sample7": {"ms": 955.9, "cpuMs": 852, "rssMiB": 519, "peakMiB": 521, "spans": 50, "consistency": "dfa58a7c1e036848c18caa1e9d68799fe2e665ce47c7304fa0631620c4f4aa7a", "chars": 1030, "verify": "pass", "reusedBatches": 0},
+          "sample8": {"ms": 1013.5, "cpuMs": 965.7, "rssMiB": 519, "peakMiB": 521, "spans": 50, "consistency": "dfa58a7c1e036848c18caa1e9d68799fe2e665ce47c7304fa0631620c4f4aa7a", "chars": 1030, "verify": "pass", "reusedBatches": 0},
+          "sample9": {"ms": 914.1, "cpuMs": 892.7, "rssMiB": 519, "peakMiB": 521, "spans": 50, "consistency": "dfa58a7c1e036848c18caa1e9d68799fe2e665ce47c7304fa0631620c4f4aa7a", "chars": 1030, "verify": "pass", "reusedBatches": 0},
+          "sample10": {"ms": 1012.1, "cpuMs": 983.9, "rssMiB": 519, "peakMiB": 521, "spans": 50, "consistency": "dfa58a7c1e036848c18caa1e9d68799fe2e665ce47c7304fa0631620c4f4aa7a", "chars": 1030, "verify": "pass", "reusedBatches": 0},
+          "sample11": {"ms": 960.4, "cpuMs": 898.4, "rssMiB": 519, "peakMiB": 521, "spans": 50, "consistency": "dfa58a7c1e036848c18caa1e9d68799fe2e665ce47c7304fa0631620c4f4aa7a", "chars": 1030, "verify": "pass", "reusedBatches": 0},
+          "sample12": {"ms": 933.6, "cpuMs": 889.7, "rssMiB": 519, "peakMiB": 521, "spans": 50, "consistency": "dfa58a7c1e036848c18caa1e9d68799fe2e665ce47c7304fa0631620c4f4aa7a", "chars": 1030, "verify": "pass", "reusedBatches": 0}
+        },
+        "input": {"bytes": 2600, "sha256": "4756dc0303a2df8dcd8bec70a7a5f447812db37e5f3df71e77511aa902defac7"},
+        "model": "22182b3d3b7230ddd0a52eb4762a091466ca0493caa6e4547b465d43fde0546f",
+        "work": {"ms": 16697.6, "cpuMs": 14978.5, "rssMiB": 519, "peakMiB": 521},
+        "p95": 2636.3,
+        "output": {"cases": 12, "sha256": "32b0b263b3f87073703472736074078d1789a75c02d0d6dfa3f10ca400d48e4a"},
+        "total": {"ms": 22152.2, "cpuMs": 20262.4, "rssMiB": 520, "peakMiB": 521}
+      },
+      "candidate": {
+        "kind": "kilo",
+        "node": "v26.15.1",
+        "parallelism": 1,
+        "stages": {
+          "import": {"ms": 2466.4, "cpuMs": 2458, "rssMiB": 204, "peakMiB": 204},
+          "read": {"ms": 0.2, "cpuMs": 0.2, "rssMiB": 204, "peakMiB": 204},
+          "first": {"ms": 2588.5, "cpuMs": 2415.2, "rssMiB": 478, "peakMiB": 478, "spans": 0, "consistency": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"},
+          "warm": {"ms": 18.1, "cpuMs": 18, "rssMiB": 479, "peakMiB": 479, "spans": 0, "consistency": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"},
+          "sample1": {"ms": 2197.9, "cpuMs": 2132.1, "rssMiB": 518, "peakMiB": 524, "spans": 50, "consistency": "dfa58a7c1e036848c18caa1e9d68799fe2e665ce47c7304fa0631620c4f4aa7a", "chars": 1030, "verify": "pass", "reusedBatches": 0},
+          "sample2": {"ms": 11.4, "cpuMs": 11.4, "rssMiB": 518, "peakMiB": 524, "spans": 50, "consistency": "dfa58a7c1e036848c18caa1e9d68799fe2e665ce47c7304fa0631620c4f4aa7a", "chars": 1030, "verify": "pass", "reusedBatches": 2},
+          "sample3": {"ms": 10.6, "cpuMs": 10.1, "rssMiB": 518, "peakMiB": 524, "spans": 50, "consistency": "dfa58a7c1e036848c18caa1e9d68799fe2e665ce47c7304fa0631620c4f4aa7a", "chars": 1030, "verify": "pass", "reusedBatches": 2},
+          "sample4": {"ms": 6.7, "cpuMs": 6.7, "rssMiB": 518, "peakMiB": 524, "spans": 50, "consistency": "dfa58a7c1e036848c18caa1e9d68799fe2e665ce47c7304fa0631620c4f4aa7a", "chars": 1030, "verify": "pass", "reusedBatches": 2},
+          "sample5": {"ms": 10.8, "cpuMs": 10.8, "rssMiB": 518, "peakMiB": 524, "spans": 50, "consistency": "dfa58a7c1e036848c18caa1e9d68799fe2e665ce47c7304fa0631620c4f4aa7a", "chars": 1030, "verify": "pass", "reusedBatches": 2},
+          "sample6": {"ms": 7.3, "cpuMs": 7.2, "rssMiB": 518, "peakMiB": 524, "spans": 50, "consistency": "dfa58a7c1e036848c18caa1e9d68799fe2e665ce47c7304fa0631620c4f4aa7a", "chars": 1030, "verify": "pass", "reusedBatches": 2},
+          "sample7": {"ms": 9.9, "cpuMs": 9.9, "rssMiB": 519, "peakMiB": 524, "spans": 50, "consistency": "dfa58a7c1e036848c18caa1e9d68799fe2e665ce47c7304fa0631620c4f4aa7a", "chars": 1030, "verify": "pass", "reusedBatches": 2},
+          "sample8": {"ms": 11.1, "cpuMs": 11, "rssMiB": 519, "peakMiB": 524, "spans": 50, "consistency": "dfa58a7c1e036848c18caa1e9d68799fe2e665ce47c7304fa0631620c4f4aa7a", "chars": 1030, "verify": "pass", "reusedBatches": 2},
+          "sample9": {"ms": 9.2, "cpuMs": 9.2, "rssMiB": 520, "peakMiB": 524, "spans": 50, "consistency": "dfa58a7c1e036848c18caa1e9d68799fe2e665ce47c7304fa0631620c4f4aa7a", "chars": 1030, "verify": "pass", "reusedBatches": 2},
+          "sample10": {"ms": 10.5, "cpuMs": 10.5, "rssMiB": 520, "peakMiB": 524, "spans": 50, "consistency": "dfa58a7c1e036848c18caa1e9d68799fe2e665ce47c7304fa0631620c4f4aa7a", "chars": 1030, "verify": "pass", "reusedBatches": 2},
+          "sample11": {"ms": 14.1, "cpuMs": 14.1, "rssMiB": 521, "peakMiB": 524, "spans": 50, "consistency": "dfa58a7c1e036848c18caa1e9d68799fe2e665ce47c7304fa0631620c4f4aa7a", "chars": 1030, "verify": "pass", "reusedBatches": 2},
+          "sample12": {"ms": 15.9, "cpuMs": 15.9, "rssMiB": 521, "peakMiB": 524, "spans": 50, "consistency": "dfa58a7c1e036848c18caa1e9d68799fe2e665ce47c7304fa0631620c4f4aa7a", "chars": 1030, "verify": "pass", "reusedBatches": 2}
+        },
+        "input": {"bytes": 2600, "sha256": "4756dc0303a2df8dcd8bec70a7a5f447812db37e5f3df71e77511aa902defac7"},
+        "model": "22182b3d3b7230ddd0a52eb4762a091466ca0493caa6e4547b465d43fde0546f",
+        "work": {"ms": 2319.7, "cpuMs": 2253.5, "rssMiB": 521, "peakMiB": 524},
+        "p95": 2197.9,
+        "output": {"cases": 12, "sha256": "32b0b263b3f87073703472736074078d1789a75c02d0d6dfa3f10ca400d48e4a"},
+        "total": {"ms": 7424.1, "cpuMs": 7176.2, "rssMiB": 522, "peakMiB": 524}
+      }
+    }
+  }
+}

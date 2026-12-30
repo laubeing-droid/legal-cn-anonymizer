@@ -1,0 +1,9 @@
+{
+  "commit": "7f4a788ea808531f1b13aedf241d7c1fb367364e",
+  "fileDeletes": 13989,
+  "emptyFolderRemovals": 1550,
+  "deleteListMatchesTree": true,
+  "recursiveRemove": false,
+  "sha256": "199596104a2bc21afd0cdfededbeb5813941a5ab29f99fe52867f8142c40666f",
+  "scope": "Generated NSIS removal include only. Static inspection. Not an installed or upgraded instance."
+}

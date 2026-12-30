@@ -1,0 +1,2 @@
+{"first": {"manual": 1, "confirmed": true, "applied": false, "automatic": 2, "autoKept": 1, "manualOnly": true}, "reopened": {"manual": 1, "confirmed": false, "applied": false, "automatic": 2, "autoKept": 0, "manualOnly": true}, "originalIntact": true, "external": 0}
+{"outputSha": "7c52343ea76542ab6c453f8db9b46b0f49631dab518fd60a6daff3c6fe516f0c", "black": true, "factsIntact": true, "originalIntact": true, "external": 0}

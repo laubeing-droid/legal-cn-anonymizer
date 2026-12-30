@@ -1,0 +1,69 @@
+{
+  "source": "owner supplied historical draft, outside checkout",
+  "sha256": "74865a8bd818e66fcc7da3683bc60cb431acf988d9986dde185cc5d430d22201",
+  "bytes": 8385,
+  "crlf": 120,
+  "bom": false,
+  "protectedSourceIncluded": false,
+  "originalAssertions": [
+    167,
+    181
+  ],
+  "engineBase": "f762de90",
+  "linuxFirst": {
+    "success": true,
+    "counts": {
+      "tests": 711,
+      "failed": 0,
+      "passed": 711,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "topLevel": 639,
+      "suites": 21
+    },
+    "duration_ms": 576005.971486
+  },
+  "audit": {
+    "groups": 9,
+    "rows": 56,
+    "status": {
+      "rule": 42,
+      "delegated": 9,
+      "suspended": 5
+    },
+    "pass": true,
+    "missingInYaml": 0,
+    "extraInYaml": 0,
+    "uncoveredRuleFields": 0,
+    "coreWithoutCoverage": 0,
+    "suspendedWithoutReason": 0,
+    "tierStatusMismatches": 0,
+    "matrix": {
+      "pass": true,
+      "matrixCoveredFields": 44,
+      "delegatedRows": 6,
+      "lexiconRows": 1,
+      "suspendedRows": 5,
+      "unbudgetedRows": 0,
+      "provenanceMismatches": 0,
+      "defaultViolations": 0,
+      "danglingCategories": 0
+    }
+  },
+  "engineAfter": "434a358388f413c39e98a7d5001791a8a05c04b5",
+  "linuxAfter": {
+    "success": true,
+    "counts": {
+      "tests": 713,
+      "failed": 0,
+      "passed": 713,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0,
+      "topLevel": 641,
+      "suites": 21
+    },
+    "duration_ms": 636553.399688
+  }
+}

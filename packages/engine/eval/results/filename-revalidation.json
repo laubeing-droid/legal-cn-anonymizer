@@ -1,0 +1,51 @@
+{
+  "schemaVersion": "filename-revalidation-v2",
+  "ticket": "14",
+  "ledgerRow": "A14 (功能聚合台账: 文件名/目录名脱敏 — 参考方特色类目〔默认开启〕, 决策 V2 小件; 验收口径=合成文件树改名往返+回执含文件名变更记录)",
+  "implementationCommit": "789e2c4",
+  "revalidatedAt": "2026-12-01",
+  "revalidation": "third-round independent re-validation closure (orchestrator construction session for ticket 14; HEAD at session start = 0c88e2b, the ticket-13 closure commit; working tree clean except the transient crashpad debug.log). merge-base --is-ancestor verified for 789e2c4 — ancestor-ok; ticket-face files (src/writeback/filenames.ts, test/filename.test.ts, tools/verify-legacy-com.ps1) git diff 789e2c4 HEAD empty. ZERO product-code changes this session; all acceptance assertions re-run by hand at HEAD with dist rebuilt from HEAD source.",
+  "v1Lineage": "v1 (this file, 2026-11-30) = second-round closure by the prior re-validation session (48-check probe, 400-test regression at d1d3022); its probe pool and honest notes carry over — this v2 refresh adds the r2 probe with fresh surfaces and the current 401-test baseline.",
+  "wiring": {
+    "canonSwitch": "rules/cn-canon-v1.yaml filename_redact (label 文件名, track mask, enabled true, skeleton true, layer files) — off = feature no-op with receipt enabled:false",
+    "exports": "scanTreeNames/splitStemExt/sanitizeTreeNames/restoreTreeNames/matterRenameMapPath + receipt/map types re-exported from src/index.ts",
+    "detectorSeam": "injectable NameDetector; default rulesNameDetector (deterministic rules), engine.detectText plugs in structurally unchanged"
+  },
+  "suite": {
+    "command": "node --test --test-reporter=tap test/filename.test.ts (hermes node v26.13.1)",
+    "tests": 7,
+    "pass": 7,
+    "fail": 0,
+    "exitCode": 0,
+    "durationMs": 1413,
+    "covers": "alias rename round-trip with full receipt records (tree + contents byte-identical after restore, receipt carries per-span type/action/provenance/code/rendered and zero original surfaces), engine.detectText detector seam, partial/full fullwidth-filler rendering and round-trip, keep-track case number stays + structural extension guard (ASCII trailing segment structural; non-ASCII pseudo-extension stays in the scan surface), fail-closed (unreadable root / rename conflict / erased-empty name / map schema / path escape / state mismatch / target exists), canon switch off = no-op"
+  },
+  "probe": {
+    "command": "staging-ticket14-filenames-v2/probe.mjs (outside the repo; engine imported from the dist build face by absolute file URL; three runs, stdout byte-identical — 174B x 3 cmp clean, stderr 0B x 3)",
+    "fixture": "fresh synthetic tree overlapping NEITHER the suite pool (13800138000/110105199003074210/某某股份有限公司/张三/李四/（2024）京01民终123号判决) NOR the r1 pool (17763201985/嵩阳规划勘察设计有限公司/440301198911156024/（2026）沪0107民初8765号): phone 15901342768; org 临江安泰物流股份有限公司 (12 chars); id 370202198506120987 (17-char body 37020219850612098 + script-computed GB11643 check digit 7); keep-track case number （2025）粤03民终456号; 5 files + 2 nested PII directories (卷宗<phone>/卷内<org> two-level chain) + one file stem carrying TWO spans (org+phone)",
+    "runsIdentical": true,
+    "numbers": {
+      "aliasRoundtrip": { "scannedFiles": 5, "scannedDirectories": 2, "changes": 5, "unchanged": 2, "countsCode": 6, "countsKeep": 1, "residualHits": 0, "mapEntries": 5, "restored": 5, "nameTreeIdentical": true, "contentsByteIdentical": true },
+      "newAngle_nestedPiiDirChain": "two-level PII directory chain (phone dir containing org dir) renamed deepest-first and fully reachable in sanitized coordinates 卷宗【手机号A】/【机构名A】/…; restore replays shallowest-first back to the exact original tree",
+      "newAngle_twoSpanStem": "one file stem carrying org+phone spans → ONE change record with 2 typed code spans (org 【机构名B】 + phone 【手机号A】), offsets in the original stem, both renamed in one pass",
+      "c1CrossSurface": "id writing pre-booked on the matter ledger the way a content run would → id filename span reuses the code; the SAME phone writing shares one code across 3 surfaces (L1 dir + two-span stem + root file); two DIFFERENT org writings hold two codes (writing-level C1, not type-level) — ledger codeEntries=4, keepRecords=1",
+      "receiptHonesty": "receipt JSON carries zero original surfaces (phone/org/id strings absent) and no originalName field; originals live only in the vault-side rename map under matterRenameMapPath (map[0]=deepest entry two-span file, map[4]=root-level phone dir — deepest-first order verified on the map)",
+      "diskSafety": "all sanitized name components free of Windows reserved characters < > : \" / \\ | ? * and control chars; case-number file untouched (keep track); renamed two-level chain reachable with children",
+      "partial": { "phone": "159＊＊＊＊2768", "org": "临江安＊＊＊＊限公司 (head ceil(12/4)=3 + 4 fillers + tail 3 = 10 chars)", "restored": 2 },
+      "failClosed": "pre-existing target name → filename_rename_conflict named rejection, tree untouched; switch off → enabled:false, changes 0, tree untouched",
+      "probeChecks": { "checks": 56, "failed": 0, "probePass": true }
+    },
+    "honestNotes": [
+      "probe round-1 run: 8 failures, ALL probe-side expectation bugs, zero engine defects — (1) the org_suffix rule takes the L2 dir's WHOLE 14-char name 卷内临江安泰物流股份有限公司 as one org writing (diag-verified span [0,14)), so the sanitized name is 【机构名A】 with no 卷内 prefix kept (unlike the phone rule which leaves the 卷宗 prefix — span semantics are rule-layer, not filename-layer); (2) that 14-char writing and the two-span stem's bare 12-char writing are DIFFERENT org writings → legitimately two codes 机构名A/机构名B (C1 is writing-level, not type-level; ledger codeEntries=4 not 3); all remaining 6 failures were downstream of these two wrong expectations",
+      "probe exit code is 0 by construction (assertions report through PROBE_PASS/checks/failed, not process exit) — pass/fail reads from the printed counters"
+    ]
+  },
+  "gates": {
+    "build": { "command": "npm run build (tsc -p tsconfig.json, hermes npm channel)", "exitCode": 0, "distRebuiltFromHeadSource": true },
+    "canonGate": { "command": "npm run gate", "exitCode": 0, "v42": { "contact": "15/15", "id": "3/3", "fpr": 0, "fixtures": "87/87 + 28/28", "coreRecall": "42/42", "defaultMatrix": "87/87 (disabled 0)" } },
+    "verifyDist": { "command": "npm run verify:dist", "exitCode": 0, "checks": 10, "modelReleaseTag": "26.11.28", "nerFiles": 6, "fontFiles": 2, "zipBytes": 154518856 },
+    "fullRegression": { "command": "node --test test/ (hermes node v26.13.1)", "tests": 401, "suites": 21, "pass": 401, "fail": 0, "exitCode": 0, "durationMs": 355310, "note": "401 = HEAD baseline (0c88e2b ticket-13 closure); this session adds no tests (zero product changes) — zero regressions" },
+    "brandScan": { "command": "node gate.mjs brands legal-cn-anonymizer (workspace root, hermes node channel)", "scannedFiles": 417, "hitCount": 7, "ticketArtifactsHits": 0, "note": "7 hits all in known-legacy /eval/results/ revalidation artifacts of earlier tickets (docx-revalidation.json 5 + image-revalidation.json 1 + ner-revalidation.json 1, source-label provenance prose) — recorded, not fixed, per established ticket rule; this ticket's own files (filenames.ts/filename.test.ts/filename-revalidation.json) zero hits" }
+  },
+  "material": "synthetic file trees only — zero real case data; rename maps written to probe tmpdirs"
+}

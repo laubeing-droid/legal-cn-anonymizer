@@ -1,0 +1,89 @@
+[
+  {
+    "relativePath": "ONNXRuntime-1.24.3/LICENSE",
+    "byteLength": 1094,
+    "sha256": "c250d6278f0b47a6439fb7592b08b58a55eb9f535aa49a1db63211c3f982b674",
+    "primaryUrl": "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.24.3/microsoft.ml.onnxruntime.1.24.3.nupkg",
+    "archiveEntry": "LICENSE",
+    "scope": "NPM declared MIT primary grant; complete same-version upstream MIT text from official NuGet; not whole-binary identity proof"
+  },
+  {
+    "relativePath": "ONNXRuntime-1.24.3/ThirdPartyNotices.txt",
+    "byteLength": 331175,
+    "sha256": "fb0af774b4d7cffc5b9d046f2aaeade2f37df2f80abf8033c95dfffcc77a8866",
+    "primaryUrl": "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.24.3/microsoft.ml.onnxruntime.1.24.3.nupkg",
+    "archiveEntry": "ThirdPartyNotices.txt",
+    "scope": "Same bytes in CPU and DirectML NuGet1.24.3; includes Dawn/Tint; association-only to different NPM ORT build"
+  },
+  {
+    "relativePath": "DirectML-1.15.4/LICENSE.txt",
+    "byteLength": 10439,
+    "sha256": "a05138e3a085ff60a44881eedfa58dccb03ecc1d7b1f6ae888418e8c2fec4b8d",
+    "primaryUrl": "https://api.nuget.org/v3-flatcontainer/microsoft.ai.directml/1.15.4/microsoft.ai.directml.1.15.4.nupkg",
+    "archiveEntry": "LICENSE.txt",
+    "scope": "Primary binary software terms selected by nuspec"
+  },
+  {
+    "relativePath": "DirectML-1.15.4/LICENSE-CODE.txt",
+    "byteLength": 1093,
+    "sha256": "903df5512f7d02609fed0c780a9b704f5a3eeb6e4d84ebe42a29845c81899a3c",
+    "primaryUrl": "https://api.nuget.org/v3-flatcontainer/microsoft.ai.directml/1.15.4/microsoft.ai.directml.1.15.4.nupkg",
+    "archiveEntry": "LICENSE-CODE.txt",
+    "scope": "Preserve upstream code-license sidecar; does not replace binary terms"
+  },
+  {
+    "relativePath": "DirectML-1.15.4/ThirdPartyNotices.txt",
+    "byteLength": 4577,
+    "sha256": "2c95795c13ff48a58b6ed916f37901c23d964b5d9d601af422f17ad2172e7950",
+    "primaryUrl": "https://api.nuget.org/v3-flatcontainer/microsoft.ai.directml/1.15.4/microsoft.ai.directml.1.15.4.nupkg",
+    "archiveEntry": "ThirdPartyNotices.txt",
+    "scope": "Complete upstream third-party notices"
+  },
+  {
+    "relativePath": "DXC-1.8.2502.8/LICENSE-LLVM.txt",
+    "byteLength": 1979,
+    "sha256": "729615317e28dd03907e46f0fc3b5e88f7853cee61d1a1471d2749335516b46f",
+    "primaryUrl": "https://api.nuget.org/v3-flatcontainer/microsoft.direct3d.dxc/1.8.2502.8/microsoft.direct3d.dxc.1.8.2502.8.nupkg",
+    "archiveEntry": "LICENSE-LLVM.txt",
+    "scope": "NuGet nuspec license; release notes assign all files except d3d12shader.h to LLVM license"
+  },
+  {
+    "relativePath": "DXC-1.8.2502.8/LICENSE-MIT.txt",
+    "byteLength": 1093,
+    "sha256": "903df5512f7d02609fed0c780a9b704f5a3eeb6e4d84ebe42a29845c81899a3c",
+    "primaryUrl": "https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.8.2502/dxc_2025_02_20.zip",
+    "archiveEntry": "LICENSE-MIT.txt",
+    "scope": "Preserve official release sidecar; release notes assign to d3d12shader.h, not sole license for DLLs"
+  },
+  {
+    "relativePath": "DXC-1.8.2502.8/LICENSE-MS.txt",
+    "byteLength": 13163,
+    "sha256": "734f72f239fe7b07b4c7203f294c1a7ce27095687278bab7e56d630d7c672963",
+    "primaryUrl": "https://api.nuget.org/v3-flatcontainer/microsoft.direct3d.dxc/1.8.2502.8/microsoft.direct3d.dxc.1.8.2502.8.nupkg",
+    "archiveEntry": "LICENSE-MS.txt",
+    "scope": "Conservatively retain additional upstream MS terms; not interpreted as overriding explicit LLVM DLL mapping"
+  },
+  {
+    "relativePath": "DXC-1.8.2502.8/ReleaseNotes.md",
+    "byteLength": 10406,
+    "sha256": "6b936ea201429298d1e7b4ffa1ab670a4c3776a34c2ab0d6e901775916b77641",
+    "primaryUrl": "https://api.nuget.org/v3-flatcontainer/microsoft.direct3d.dxc/1.8.2502.8/microsoft.direct3d.dxc.1.8.2502.8.nupkg",
+    "archiveEntry": "ReleaseNotes.md",
+    "scope": "Preserves exact upstream license scope table",
+    "byteExactArchiveCopy": true
+  },
+  {
+    "relativePath": "ONNXRuntime-1.24.3/NPM-MIT-DECLARATIONS.json",
+    "byteLength": 1191,
+    "sha256": "0491a6a7311d092dcd4a437117aaad3b5a9055a402d2e249d3b88054a49218fc",
+    "primaryUrl": "https://registry.npmjs.org/onnxruntime-node/1.24.3",
+    "scope": "Primary npm/package MIT declaration and actual shipped copyright/license header; full pinned archives and SRI retained in previous corpus evidence"
+  },
+  {
+    "relativePath": "node-addon-api-6.x-LICENSE.md",
+    "byteLength": 1245,
+    "sha256": "4fcf69bbecb999ec8fa0ece62bc8934b7cdd45061ac1a8b1939a09be64cd4352",
+    "primaryUrl": "https://raw.githubusercontent.com/nodejs/node-addon-api/v6.0.0/LICENSE.md",
+    "scope": "Conservative complete MIT notice for header-only N-API binding dependency ^6.0.0 declared by actual NPM onnxruntime-node 1.24.3; v6.0.0 and v6.1.0 license bytes identical. Exact resolved headers and inclusion in the precise native binary remain unverified."
+  }
+]

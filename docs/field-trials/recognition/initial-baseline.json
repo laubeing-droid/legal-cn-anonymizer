@@ -1,0 +1,89 @@
+{
+  "node": "v26.15.1",
+  "sha": "22182b3d3b7230ddd0a52eb4762a091466ca0493caa6e4547b465d43fde0546f",
+  "rows": [
+    {
+      "stage": "cold-question",
+      "chars": 15,
+      "ms": 2482.2,
+      "cpuMs": 2390.841,
+      "inferenceBatches": 1,
+      "peakMiB": 368,
+      "spans": 0,
+      "verify": "pass",
+      "decision": "review_required",
+      "consistency": "ed232ac20f5ea094e07dcca2085df4599e10abe6047af7d6d9cf7df25030a47f"
+    },
+    {
+      "stage": "first",
+      "chars": 1260,
+      "ms": 6745.6,
+      "cpuMs": 6662.35,
+      "inferenceBatches": 6,
+      "peakMiB": 454,
+      "spans": 144,
+      "verify": "pass",
+      "decision": "review_required",
+      "consistency": "cad2266261d8221bd0a82444ca70df5e02d1cae10cdb7259a05583b48b9b8a3b"
+    },
+    {
+      "stage": "unchanged",
+      "chars": 1260,
+      "ms": 4677.2,
+      "cpuMs": 4664.04,
+      "inferenceBatches": 6,
+      "peakMiB": 454,
+      "spans": 144,
+      "verify": "pass",
+      "decision": "review_required",
+      "consistency": "cad2266261d8221bd0a82444ca70df5e02d1cae10cdb7259a05583b48b9b8a3b"
+    },
+    {
+      "stage": "edited",
+      "chars": 1260,
+      "ms": 5920.8,
+      "cpuMs": 5808.852,
+      "inferenceBatches": 6,
+      "peakMiB": 454,
+      "spans": 144,
+      "verify": "pass",
+      "decision": "review_required",
+      "consistency": "92f797ee7ddcc45aba10523c262959f6682f7eadef1362bb740a20edca002daa"
+    },
+    {
+      "stage": "reopened",
+      "chars": 1260,
+      "ms": 6246,
+      "cpuMs": 6019.711,
+      "inferenceBatches": 6,
+      "peakMiB": 454,
+      "spans": 144,
+      "verify": "pass",
+      "decision": "review_required",
+      "consistency": "92f797ee7ddcc45aba10523c262959f6682f7eadef1362bb740a20edca002daa"
+    },
+    {
+      "stage": "previous",
+      "chars": 1260,
+      "ms": 4674.1,
+      "cpuMs": 4592.489,
+      "inferenceBatches": 6,
+      "peakMiB": 454,
+      "spans": 144,
+      "verify": "pass",
+      "decision": "review_required",
+      "consistency": "cad2266261d8221bd0a82444ca70df5e02d1cae10cdb7259a05583b48b9b8a3b"
+    }
+  ],
+  "quality": {
+    "required": 8,
+    "complete": 6,
+    "partial": 0,
+    "miss": 2,
+    "unintendedEdits": 0,
+    "blocked": 0,
+    "unresolved": 8,
+    "ready": 0,
+    "restored": 1
+  }
+}

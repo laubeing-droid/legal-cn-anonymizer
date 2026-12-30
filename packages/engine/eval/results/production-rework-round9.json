@@ -1,0 +1,40 @@
+{
+  "date":"2026-12-02",
+  "status":"partial",
+  "productionRelease":false,
+  "syntheticOnly":true,
+  "utilityConservation":{
+    "defect":"The old multiset check ignored additions, allowing new money or legal dates introduced by an edited alias.",
+    "basicBefore":{"log":"workspace/施工门禁/prod-utility-conservation-before-r2.log","cases":16,"wronglyPassed":7,"exit":1},
+    "basicAfter":{"log":"workspace/施工门禁/prod-utility-conservation-after-r2.log","cases":16,"violationsBlocked":11,"ordinaryAndDobPassed":5,"exit":0},
+    "expandedSourceFreeze":"workspace/施工门禁/utility-conservation-expanded/freeze.json",
+    "supportedFormatCases":169,"oldCompiledVerifierMismatches":93,"currentMismatches":0,
+    "formatFamilies":"Declared Chinese financial numerals, Arabic amounts, supported currency codes/symbols and English legal dates, occurrence counts and birth-date exclusions.",
+    "implementation":"Independent final-text extraction and bidirectional multiset comparison; replacements still count once. No alias-edit prohibition or model threshold reduction.",
+    "rootRegression":{"log":"workspace/施工门禁/prod-utility-expanded-root-regression.log","pass":4,"fail":0,"overlapsWorkerSevenTestRound":true},
+    "rootTypecheck":{"log":"workspace/施工门禁/prod-utility-expanded-root-typecheck.log","exit":0}
+  },
+  "actualCompiledCliBrowser":{
+    "source":"3770d41 plus first bidirectional-conservation revision verify.ts SHA4403b013e2ee175849994c100a33993c7986116ac3f325d10a5326db360773ac",
+    "root":"workspace/施工门禁/utility-cli-native-20261201T185022782Z",
+    "actualPrimaryNer":true,
+    "actualEnterCommittedRenamesBeforeConfirmations":true,
+    "addedChineseMoneyUiRefused":true,"moneyStageOutputAndApprovalsAbsent":true,
+    "addedChineseLegalDateUiRefused":true,"dateStageOutputAndApprovalsAbsent":true,
+    "ordinaryAliasUiSignedAndPublished":true,"moneyAndLegalDatePreserved":true,"phoneAndDobRemoved":true,
+    "wholePlanInputOutputAndEd25519Verified":true,"actualCliNormalExit":0,
+    "broaderExpandedFormatsInstalledBrowser":"not_run",
+    "retainedDiagnosticCorrections":["first UI fill+Tab did not commit a rename; the resulting ordinary signed output is not a negative control", "first signed witness incorrectly counted the final apply event as an edit; original helper retained, same signed bytes rechecked against the actual pre-apply confirmation sequence without rerunning inference"]
+  },
+  "currentTextAdmission":{
+    "api":"verifyTextReviewApproval",
+    "requirements":["authentic exact input/output/plan signature", "complete plan and old passing verification", "fresh current pure utility recount"],
+    "oldWrongReportFixtures":3,"fixturesActuallyGeneratedByOldVerifier":true,
+    "signatures":"Explicit synthetic test signatures, no natural-person review claim",
+    "historicalAuthenticityRetainedButCurrentAdmissionRefused":true,
+    "reviewedCliClipboardWiring":true,"actualOsClipboardAcceptance":"not_run in the shared interactive desktop",
+    "mcpConsumerWiring":"separate construction checkpoint"
+  },
+  "ui":{"aliasFieldsExplainEnterToSave":true,"accessibleAliasLabelsRetained":true},
+  "unclosed":["MCP and final source-frozen complete regression", "four-page visual positive failed rescan under rework", "nondefault OOXML image parts under repair", "independent recognition qualification", "clean Windows and isolated clipboard", "realistic multiformat 1000-document and eight-hour run"]
+}

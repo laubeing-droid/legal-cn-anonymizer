@@ -1,0 +1,9 @@
+{
+  "ticket": "F23",
+  "commits": [
+    "f0ba652",
+    "df6fe9f"
+  ],
+  "tests": "NER candidate boundary 13/13; final full409/409",
+  "independentFindings": "fixed: internal role prefix, unlabelled PER boundary, true-company preservation"
+}

@@ -1,0 +1,105 @@
+[
+  {
+    "path": "copies/ledger.xlsx",
+    "original": "ledger.xlsx",
+    "structure": {
+      "sheets": [
+        {
+          "title": "分期付款",
+          "visibility": "visible",
+          "charts": 1
+        },
+        {
+          "title": "联系人底册",
+          "visibility": "hidden",
+          "charts": 0
+        },
+        {
+          "title": "登记备份",
+          "visibility": "veryHidden",
+          "charts": 0
+        }
+      ]
+    },
+    "retained_markers": [],
+    "keep_missing_or_changed": []
+  },
+  {
+    "path": "copies/handover.docx",
+    "original": "handover.docx",
+    "structure": {
+      "tables": 1,
+      "sections": 1,
+      "comments": 0
+    },
+    "retained_markers": [],
+    "keep_missing_or_changed": []
+  },
+  {
+    "path": "copies/receipt.pdf",
+    "original": "receipt.pdf",
+    "page_count": 2,
+    "retained_markers": [],
+    "keep_missing_or_changed": [
+      {
+        "where": "p1",
+        "occurrence": 1
+      },
+      {
+        "where": "p1",
+        "occurrence": 2
+      },
+      {
+        "where": "p1",
+        "occurrence": 3
+      },
+      {
+        "where": "p1",
+        "occurrence": 4
+      }
+    ],
+    "scan": {
+      "page_dimensions_match": true,
+      "original_scan_embedded_on_pages": [],
+      "original_scan_stream_xrefs": [],
+      "pixel_review": [
+        {
+          "expected": "hide",
+          "original_ink_changed_fraction": 0.13548,
+          "area_changed_fraction": 0.7387,
+          "occurrence": 1
+        },
+        {
+          "expected": "hide",
+          "original_ink_changed_fraction": 0.15353,
+          "area_changed_fraction": 0.75798,
+          "occurrence": 2
+        },
+        {
+          "expected": "hide",
+          "original_ink_changed_fraction": 0.21976,
+          "area_changed_fraction": 0.77458,
+          "occurrence": 3
+        },
+        {
+          "expected": "hide",
+          "original_ink_changed_fraction": 0.13785,
+          "area_changed_fraction": 0.82763,
+          "occurrence": 4
+        },
+        {
+          "expected": "preserve",
+          "original_ink_changed_fraction": 0.20909,
+          "area_changed_fraction": 0.08983,
+          "occurrence": 5
+        },
+        {
+          "expected": "preserve",
+          "original_ink_changed_fraction": 0.17292,
+          "area_changed_fraction": 0.07473,
+          "occurrence": 6
+        }
+      ]
+    }
+  }
+]

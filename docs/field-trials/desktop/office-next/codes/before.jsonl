@@ -1,0 +1,2 @@
+{"name": "labels.docx", "specified": false, "stage": "downloaded_twice", "readyMs": 12221, "suggestedImageRegions": 14, "decisions": 2, "copySha256": "fd1b4219cb7d0da708fc265b60e7b55eb3c6538f92bef98fd449dfc81037bb27", "signedMs": 20516, "redownloadIdentical": true, "sourceUnchanged": true}
+{"name": "labels.xlsx", "specified": false, "stage": "downloaded_twice", "readyMs": 11997, "suggestedImageRegions": 14, "decisions": 1, "copySha256": "9ff197ff9eeebe54268e1de358783d95ddd54dd2576bcb3de502c4adf28b3353", "signedMs": 17650, "redownloadIdentical": true, "sourceUnchanged": true}

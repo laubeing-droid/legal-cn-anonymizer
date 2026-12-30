@@ -1,0 +1,6 @@
+{
+  "ticket": "F20",
+  "deleted": 3,
+  "fixtureReferences": "legacy-formats.test.ts:235,446 read committed synthetic fixtures; zero references to deleted scripts",
+  "regression": "round2 409/409"
+}

@@ -1,0 +1,4 @@
+freeze.py -text
+fixed.json -text
+frozen.sha256 -text
+*.xlsx binary

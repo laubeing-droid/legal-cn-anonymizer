@@ -1,0 +1,88 @@
+{
+  "name": "legal-cn-anonymizer",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "TypeScript engine for legal-cn-anonymizer. Single package, faces (ticket 25 双形态定版 + ticket F16 MCP 入口): bin = the standalone CLI (下载即用; `lca mcp` spawns the stdio MCP service), exports[\"./dsh\"] = the DSH plugin entry (仓库/npm 拉取即是插件), exports[\"./mcp\"] = the direct stdio MCP service entry. Sources run directly on node 26 (type stripping); build artifacts land in dist/ (git-ignored).",
+  "engines": {
+    "node": ">=26"
+  },
+  "main": "./dist/index.js",
+  "exports": {
+    ".": "./dist/index.js",
+    "./dsh": "./dist/dsh.js",
+    "./mcp": "./dist/mcp/stdio.js",
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "lca": "./dist/cli/lca.js",
+    "legal-cn-anonymizer": "./dist/cli/lca.js"
+  },
+  "files": [
+    "dist",
+    "!dist/release",
+    "dsh",
+    "rules",
+    "licenses",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "dsh": {
+    "channel": "public",
+    "bundle": {
+      "patch": "./dsh/cordis.patch.yml"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "node --test --test-timeout=180000 --test-force-exit test/",
+    "gate": "node tools/canon-gate.ts",
+    "v42": "node tools/v42-contact-id.ts",
+    "eval:v42": "node eval/run-v42.ts --stack engine",
+    "eval:parity": "node eval/run-v42.ts --stack cnrules --compare eval/results/v42-parity-python.json",
+    "bench": "node --expose-gc tools/bench.ts",
+    "smoke:ner": "node src/ner/smoke.ts",
+    "test:iso": "node tools/test-iso.mjs",
+    "test:serial": "node --test --test-concurrency=1 --test-timeout=180000 --test-force-exit test/",
+    "bench:ep": "node src/ner/ep-bench.ts",
+    "verify:dist": "node src/dist/verify-dist.ts",
+    "verify:docx-word": "node tools/verify-docx-word.ts",
+    "verify:dualform": "node tools/verify-dualform.ts",
+    "bench:ner": "node tools/bench-ner.ts"
+  },
+  "dependencies": {
+    "@cantoo/fontkit": "^2.0.12",
+    "@cantoo/pdf-lib": "^2.11.1",
+    "@huggingface/tokenizers": "0.2.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@napi-rs/canvas": "^1.2.1",
+    "adm-zip": "0.6.1",
+    "exceljs": "4.4.0",
+    "jszip": "3.10.2",
+    "pdfjs-dist": "^6.5.438",
+    "saxes": "5.0.1",
+    "sharp": "^0.35.5",
+    "yaml": "2.9.1",
+    "zxing-wasm": "3.1.8"
+  },
+  "optionalDependencies": {
+    "onnxruntime-node": "1.24.3"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-tools": "*"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-tools": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/adm-zip": "0.5.8",
+    "@types/node": "26.6.11",
+    "typescript": "5.9.3"
+  },
+  "overrides": {
+    "exceljs": {
+      "uuid": "11.1.1"
+    }
+  }
+}

@@ -1,0 +1,119 @@
+{
+  "schemaVersion": "signature-revalidation-v2",
+  "ticket": "18",
+  "ledgerRow": "A5 (功能聚合台账: 视觉:手写签名 — RT-DETR 80MB 自训件为对拍候选; YOLOv8s/StabRise AGPL 禁用 per 资产台账 2026-11-25 许可审查)",
+  "implementationCommit": "773c252",
+  "revalidatedAt": "2026-12-01",
+  "revalidation": "independent re-run in the ticket-18 acceptance session (fourth re-verification, after d4e460c, 3621040, and the v1 archive revalidation @ 2026-11-30); zero code changes, zero new dependencies; HEAD at session start = 15cfa7d (ticket-17 收口)",
+  "priorRounds": [
+    "d4e460c",
+    "3621040",
+    "signature-revalidation-v1 @ 2026-11-30"
+  ],
+  "provenance": {
+    "note": "hash cross-check recomputed this session (sha256sum, hash-only, binaries never read): repo master model vs manifest pin vs the model-line ONNX export in the ticket-18 staging area vs the staged intake safetensors (HF Git-LFS OID recorded in the manifest) and the staged vendor RT-DETR whole-file copy",
+    "installedModel": {
+      "file": "models/signature/signature_detection_yolos_tiny.onnx",
+      "manifestPin": "65c57ba21957e6e364baca1f94ead350cd341aa45f00a51f827305c3eb260d2b",
+      "recomputedSha256": "65c57ba21957e6e364baca1f94ead350cd341aa45f00a51f827305c3eb260d2b",
+      "stagingExportSha256": "65c57ba21957e6e364baca1f94ead350cd341aa45f00a51f827305c3eb260d2b",
+      "intakeSafetensorsSha256": "fe95c5b4651a826f2ce3e4fb21e62445f943eac34950ba87abe5e9e3602b3897",
+      "manifestRecordedLfsOid": "fe95c5b4651a826f2ce3e4fb21e62445f943eac34950ba87abe5e9e3602b3897",
+      "bytes": 26090660
+    },
+    "runnerUp": {
+      "file": "staging fromvendor/rtdetr_signature.onnx (whole-file copy, never loaded into the engine)",
+      "archiveSha256": "d315cb1d17423744dc44fb8127c3b41562d495e071c9f44fada2dedf50d70a92",
+      "recomputedSha256": "d315cb1d17423744dc44fb8127c3b41562d495e071c9f44fada2dedf50d70a92",
+      "bytes": 80742533
+    },
+    "agplExclusion": "models/signature/ contains exactly one asset (the YOLOS-tiny ONNX); repo-wide case-insensitive scan for stabrise and yolov8 over all 431 tracked files this session (git grep -Iil) → the only hit for both terms is this archive itself (eval/results/signature-revalidation.json), i.e. the self-referential note recording the ban, not an asset; zero AGPL signature assets in the repo — AGPL candidates (YOLOv8s/StabRise) excluded per the workspace asset-ledger license review (2026-11-25), declared in models/manifest.json note + THIRD_PARTY_NOTICES.md"
+  },
+  "comparisonRepro": {
+    "command": "node eval/signature-compare.ts --model yolos yolos ../../models/signature/signature_detection_yolos_tiny.onnx --model rtdetr rtdetr <workspace>/staging-ticket18-signature/fromvendor/rtdetr_signature.onnx --out <temp>/signature-compare-rerun.json --reps 5 (hermes node 26.13.1)",
+    "deterministicFieldsIdentical": true,
+    "identicalFields": [
+      "winner",
+      "winnerReason",
+      "decisionRule",
+      "fixtureSet (10 positives + 4 negatives, GT boxes)",
+      "thresholds (0.20..0.90 step 0.05)",
+      "perThreshold curves (tp/fp/fn per step)",
+      "best operating point",
+      "detectionsAtOperating at archive granularity — full precision max |Δscore| = 2.04e-6, max |Δbox| = 1.8e-4 px across all operating-point detections (yolos 7, rtdetr 0), i.e. onnxruntime cross-session float epsilon; detection sets identical (same fixtures, same counts)",
+      "sha256",
+      "bytes",
+      "license/source strings"
+    ],
+    "archiveNumbers": {
+      "yolos": "F1 0.778 @thr 0.55 (P 1.000 R 0.636), p95 319.295ms, 26090660B",
+      "rtdetr": "F1 0.000, p95 265.340ms, 80742533B",
+      "winner": "yolos (ΔF1 0.778)"
+    },
+    "rerunNumbers": {
+      "yolos": "F1 0.778 @thr 0.55 (P 1.000 R 0.636), p95 301.913ms mean 277.425ms, 26090660B",
+      "rtdetr": "F1 0.000, p95 220.668ms mean 199.863ms, 80742533B",
+      "winner": "yolos (ΔF1 0.778)"
+    },
+    "archiveUntouched": "eval/results/signature-comparison.json not rewritten; rerun output written to a temp dir outside the repo"
+  },
+  "suite": {
+    "command": "node --test test/signature-detect.test.ts",
+    "tests": 8,
+    "pass": 8,
+    "fail": 0,
+    "durationMs": 5275,
+    "material": "the shared synthetic comparison fixture set (eval/signature-fixtures.ts) — zero real-signature pixels",
+    "covered": [
+      "p1-baseline IoU≥0.5 score≥0.5",
+      "p2-name-overlap IoU≥0.5",
+      "p9-two-signatures both matched",
+      "n1/n2/n3/n4 negatives → 0",
+      "threshold gate honor",
+      "scrubImageSignatures burn+receipt+blank byte-identical pass-through",
+      "pin missing/tampered named rejection",
+      "defaults = comparison operating point"
+    ]
+  },
+  "gates": {
+    "fullSuite": {
+      "command": "node --test test/ (hermes node 26.13.1)",
+      "tests": 401,
+      "pass": 401,
+      "fail": 0,
+      "durationMs": 348699,
+      "note": "401 = ticket-17 收口基线, zero regression"
+    },
+    "tsc": {
+      "command": "npm run build (tsc -p tsconfig.json)",
+      "exit": 0
+    },
+    "canonGate": {
+      "command": "npm run gate (tools/canon-gate.ts)",
+      "exit": 0,
+      "pass": true,
+      "v42": {
+        "contact": "15/15",
+        "id": "3/3",
+        "fpr": 0,
+        "defaultMatrix": "87/87"
+      }
+    },
+    "verifyDist": {
+      "command": "npm run verify:dist (src/dist/verify-dist.ts)",
+      "exit": 0,
+      "ok": true,
+      "checks": 10,
+      "modelReleaseTag": "26.11.28",
+      "zipBytes": 154518856
+    },
+    "brandScan": {
+      "command": "node 施工门禁/gate.mjs brands legal-cn-anonymizer (workspace root)",
+      "scannedFiles": 417,
+      "hitCount": 7,
+      "legacyHitsInEvalResults": 7,
+      "newHits": 0,
+      "note": "all 7 hits sit in /eval/results/ known-legacy revalidation archives (docx 5 + image 1 + ner 1) — 票面口径记录不修; this ticket face (src/signature, eval/signature-*, test/signature-detect.test.ts, manifest signature section) zero hits; same 417/7 state as the HEAD-recorded ticket 17 revalidation"
+    }
+  }
+}

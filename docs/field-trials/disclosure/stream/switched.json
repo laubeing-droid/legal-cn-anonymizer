@@ -1,0 +1,40 @@
+{
+  "control": {
+    "chromium": "156.0.8078.79",
+    "aiortc": "1.14.0",
+    "localImportStatus": [
+      415,
+      201
+    ],
+    "localRows": 1,
+    "originalsUnchanged": true,
+    "nonLoopbackHTTP": 0,
+    "byConnection": [
+      "C",
+      "R",
+      "IC"
+    ],
+    "staleDelivered": 2,
+    "issuedBytes": 4,
+    "mediaTransceivers": 0
+  },
+  "bound": {
+    "chromium": "156.0.8078.79",
+    "aiortc": "1.14.0",
+    "localImportStatus": [
+      415,
+      201
+    ],
+    "localRows": 1,
+    "originalsUnchanged": true,
+    "nonLoopbackHTTP": 0,
+    "byConnection": [
+      "C",
+      "",
+      "C"
+    ],
+    "staleDelivered": 0,
+    "issuedBytes": 2,
+    "mediaTransceivers": 0
+  }
+}

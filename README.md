@@ -1,4 +1,18 @@
-# vault-engine
+# Legal-CN-Anonymizer · 法律文书脱敏
+
+[使用方法与还原](docs/LOCAL-WORKBENCH.md) · [DSH 插件](dsh-bundle/README.md) · [工作台实测、样本和限制](docs/field-trials/README.md) · [设计规范](DESIGN.md) · [Juscite 接入](integrations/juscite/README.md)
+
+**Windows 桌面版**　运行安装程序，从桌面打开「法律文书脱敏」。可粘贴文字或截图，拖入 Word、Excel、PDF 和图片。默认在本机处理，使用者无需配置模型或服务器。旧网页和 Linux 包保留为历史资料，本轮只提供 Windows 产品。
+
+**多份材料**　需要统一代号时先新建项目，选择给谁。逐份核对后可打包签署副本，原件和个人备份另存。暂停后若有草稿，可点「恢复补遮并核对」，重新确认后签署。参见[本轮实测与限制](docs/field-trials/desktop/turns/README.md)。
+
+本分支为内部候选。签署前请检查误遮、漏遮、金额、日期、附件和图像边缘。原始交接见[交接记录](docs/CLOUD-HANDOFF.md)。
+
+Use the [offline workbench](docs/LOCAL-WORKBENCH.md) for this branch. The earlier Python project notes below describe a separate implementation. Do not follow its installation steps for the TypeScript application.
+
+---
+
+## vault-engine
 
 **English** · [简体中文](README.zh-CN.md)
 

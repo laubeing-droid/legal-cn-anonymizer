@@ -1,0 +1,104 @@
+{
+  "attempts": [
+    {
+      "path": "manual",
+      "reason": "initial",
+      "ms": 18,
+      "delivered": 1
+    },
+    {
+      "path": "manual",
+      "reason": "other_thread",
+      "ms": 5,
+      "delivered": 0
+    },
+    {
+      "path": "manual",
+      "reason": "changed_amount",
+      "ms": 5,
+      "delivered": 0
+    },
+    {
+      "path": "manual",
+      "reason": "resume",
+      "ms": 7,
+      "delivered": 1
+    },
+    {
+      "path": "pi",
+      "reason": "initial",
+      "ms": 5,
+      "delivered": 1
+    },
+    {
+      "path": "pi",
+      "reason": "other_thread",
+      "ms": 1,
+      "delivered": 0
+    },
+    {
+      "path": "pi",
+      "reason": "changed_amount",
+      "ms": 1,
+      "delivered": 0
+    },
+    {
+      "path": "pi",
+      "reason": "resume",
+      "ms": 4,
+      "delivered": 1
+    },
+    {
+      "path": "proxy",
+      "reason": "initial",
+      "ms": 6,
+      "delivered": 1
+    },
+    {
+      "path": "proxy",
+      "reason": "other_thread",
+      "ms": 1,
+      "delivered": 0
+    },
+    {
+      "path": "proxy",
+      "reason": "changed_amount",
+      "ms": 1,
+      "delivered": 0
+    },
+    {
+      "path": "proxy",
+      "reason": "resume",
+      "ms": 4,
+      "delivered": 1
+    },
+    {
+      "path": "manual",
+      "reason": "revoked",
+      "ms": 3,
+      "delivered": 0
+    },
+    {
+      "path": "pi",
+      "reason": "revoked",
+      "ms": 1,
+      "delivered": 0
+    },
+    {
+      "path": "proxy",
+      "reason": "revoked",
+      "ms": 1,
+      "delivered": 0
+    }
+  ],
+  "calls": 6,
+  "exact": 6,
+  "posted": 9,
+  "auth": 9,
+  "headersLeaked": 0,
+  "assigned": 8,
+  "nonPost": 1,
+  "otherLeaks": 0,
+  "disclosed": 0,
+  "localValues": true
+}

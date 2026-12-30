@@ -1,0 +1,5 @@
+{"stage": "signed", "steps": 3, "ms": 7233}
+{"stage": "signed", "steps": 3, "ms": 9708}
+{"stage": "signed", "steps": 3, "ms": 22478}
+{"stage": "signed", "steps": 3, "ms": 28040}
+{"sameProject": true, "differentRecipients": true, "differentProjects": true, "restored": true, "originalUnchanged": true, "external": 0, "zipEntries": 2, "sha256": "bc4c94ffd8265c6d94a95b7e10416a6755f07a18d8631090a1204ee9b8efd97a"}

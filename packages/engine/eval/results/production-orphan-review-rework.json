@@ -1,0 +1,21 @@
+{
+  "status":"partial",
+  "productionQualification":false,
+  "date":"2026-12-02",
+  "syntheticOnly":true,
+  "actualNativeRun":"workspace/施工门禁/primary-orphan-i-2026-12-01T17-21-47.331Z/report.json",
+  "actualEngineReceipts":"workspace/施工门禁/primary-orphan-review-integration-2026-12-01T17-23-35.646Z",
+  "sameReceiptAcceptanceCorrection":"workspace/施工门禁/primary-orphan-review-integration-2026-12-01T17-25-46.053Z/report.json",
+  "actualDocuments":5,
+  "recoveredFragmentsRequiringReview":2,
+  "recoveredFragmentCoverage":[{"entityCharacters":4,"recoveredCharacters":2},{"entityCharacters":12,"recoveredCharacters":6}],
+  "candidateCoveredByStrongerWholeFieldRule":1,
+  "otherCandidatesRejectedByUnchangedPurity":2,
+  "automaticallyDeliverableDocuments":0,
+  "fullEntityRecoveryClaimed":false,
+  "mandatoryReviewPropagation":["native offset decoder","pipeline projection","continuation merge","engine priority review-candidate/defaultMasked"],
+  "nativeFrameReplayAndContinuationRegression":{"evidence":"workspace/施工门禁/prod-primary-orphan-root-regression.log","pass":2,"fail":0,"actualInferenceDuringReplay":false},
+  "buildEvidence":"workspace/施工门禁/prod-primary-orphan-i-integrated-build.log",
+  "retainedFailure":"First acceptance wrongly required an orphan candidate to remain separate from a stronger named whole-field protection rule. Rechecked the same saved real receipts without changing producer bytes, priority logic or rerunning inference.",
+  "unclosed":["core and semantic recall/false positives","independent final verifier qualification","all frozen full-system acceptance"]
+}

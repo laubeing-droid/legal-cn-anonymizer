@@ -1,0 +1,21 @@
+{
+  "synthetic": true,
+  "driver": "chromium",
+  "attempts": 4,
+  "distinctSyntheticPDFs": 2,
+  "correctLocalDrops": 3,
+  "cancels": 1,
+  "controlPackets": 9,
+  "controlBytes": 817,
+  "uniqueEphemeralHandles": 3,
+  "expiredAfterDrag": 4,
+  "visibleInLocalAccessibility": true,
+  "visibleInLocalDragTypes": 4,
+  "attachmentBytesAtReceiver": 0,
+  "network": 0,
+  "roundtripMs": {
+    "n": 9,
+    "p50": 17.8,
+    "p95": 123.2
+  }
+}

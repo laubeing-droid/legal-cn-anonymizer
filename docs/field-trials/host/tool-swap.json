@@ -1,0 +1,29 @@
+{
+  "input": "same filename, changed revision before dispatch",
+  "turns": [
+    {
+      "status": "failed",
+      "requests": 1,
+      "ms": 1044
+    }
+  ],
+  "events": [
+    [
+      "pi",
+      "ok"
+    ],
+    [
+      "pi-payload",
+      "ok"
+    ],
+    [
+      "tool",
+      "blocked"
+    ],
+    [
+      "pi",
+      "outbound_stale"
+    ]
+  ],
+  "originalsUnchanged": true
+}

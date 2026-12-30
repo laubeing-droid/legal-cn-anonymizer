@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "matter_id": "compat-receipt-0001",
+  "profile_id": "cn-ai-safe-v1",
+  "provider_id": "legal-cn-anonymizer",
+  "provider_build_digest": "sha256:e36f7749764fafaa0a83565e41c86925fee167e71dbf97bb83a1b31d047c371e",
+  "created_at": "2026-11-28T21:53:00Z",
+  "status": "REVIEW_REQUIRED",
+  "sanitized_bundle_hash": "sha256:688496a3b1cdf01517dac4e0d652559e530cbbc7713456441d09b4972e102289",
+  "artifact_hashes": {
+    "sanitized/doc-001.ai.md": "7d97742e92ed035ee83417bd9ebc9c23add21eadec0ed302d767af3b541612d0"
+  },
+  "mapping_commitment": "d982807f465a9f857ab0b64a723e790db8651d087b40a4aa04a181ac9832bb6a",
+  "source_set_commitment": "f6aa10997cce6b69d8f22fa92dc65c196f381f44237cbc3b07801673a5be3984",
+  "invariants": {
+    "entity_mapping_injective": true,
+    "money_multiset_preserved": true,
+    "legal_event_date_multiset_preserved": true,
+    "mapping_excluded_from_public_bundle": true
+  },
+  "review": null,
+  "signature": {
+    "algorithm": "Ed25519",
+    "key_id": "880b7dd44c76e41c",
+    "signature": "gpFG50KoLPeiPJr447RqTGZIqwmuYD34E9Btdo0QETAfROm0Kmm9A1r+0wv5eHYX05acayC6G6Zu6JtE5TvbCA=="
+  }
+}

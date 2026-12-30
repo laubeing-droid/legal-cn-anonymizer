@@ -1,0 +1,325 @@
+{
+  "twoLogicalCpus": true,
+  "stages": [
+    {
+      "phase": "import-inference",
+      "ms": 186
+    },
+    {
+      "phase": "import-inference",
+      "ms": 424
+    },
+    {
+      "phase": "import-pipeline",
+      "ms": 478
+    },
+    {
+      "phase": "import-worker",
+      "ms": 479
+    },
+    {
+      "phase": "session",
+      "ms": 707
+    },
+    {
+      "phase": "session-ready",
+      "ms": 2466
+    },
+    {
+      "phase": "pipeline",
+      "ms": 2467,
+      "len": 2540
+    },
+    {
+      "phase": "classify",
+      "ms": 2476,
+      "lengths": [
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        7,
+        35,
+        37,
+        37
+      ]
+    },
+    {
+      "phase": "classified",
+      "ms": 3081
+    },
+    {
+      "phase": "classify",
+      "ms": 3086,
+      "lengths": [
+        38,
+        45
+      ]
+    },
+    {
+      "phase": "classified",
+      "ms": 3172
+    },
+    {
+      "phase": "classify",
+      "ms": 3206,
+      "lengths": [
+        93,
+        171,
+        171,
+        172,
+        172,
+        172,
+        197,
+        200,
+        200,
+        200,
+        200,
+        200,
+        207,
+        207,
+        207,
+        207
+      ]
+    },
+    {
+      "phase": "classified",
+      "ms": 10620
+    },
+    {
+      "phase": "classify",
+      "ms": 10640,
+      "lengths": [
+        207,
+        207
+      ]
+    },
+    {
+      "phase": "classified",
+      "ms": 11261
+    },
+    {
+      "phase": "pipeline-result",
+      "ms": 11272,
+      "p1": {
+        "segments": 73,
+        "batches": 2,
+        "spans": 60,
+        "inferMs": 691.714
+      },
+      "p2": {
+        "windows": 18,
+        "batches": 2,
+        "spans": 81,
+        "inferMs": 8040.416
+      }
+    },
+    {
+      "phase": "import-inference",
+      "ms": 162
+    },
+    {
+      "phase": "import-inference",
+      "ms": 548
+    },
+    {
+      "phase": "import-pipeline",
+      "ms": 585
+    },
+    {
+      "phase": "import-worker",
+      "ms": 586
+    },
+    {
+      "phase": "session",
+      "ms": 1461
+    },
+    {
+      "phase": "session-ready",
+      "ms": 2491
+    },
+    {
+      "phase": "pipeline",
+      "ms": 2491,
+      "len": 3818
+    },
+    {
+      "phase": "classify",
+      "ms": 2515,
+      "lengths": [
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6
+      ]
+    },
+    {
+      "phase": "classified",
+      "ms": 2636
+    },
+    {
+      "phase": "classify",
+      "ms": 2638,
+      "lengths": [
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        9,
+        63,
+        70
+      ]
+    },
+    {
+      "phase": "classified",
+      "ms": 4140
+    },
+    {
+      "phase": "classify",
+      "ms": 4174,
+      "lengths": [
+        53,
+        59,
+        102,
+        103,
+        103,
+        103,
+        103,
+        103,
+        103,
+        103,
+        103,
+        103,
+        103,
+        103,
+        103,
+        103
+      ]
+    },
+    {
+      "phase": "classified",
+      "ms": 6858
+    },
+    {
+      "phase": "classify",
+      "ms": 6874,
+      "lengths": [
+        103,
+        103,
+        103,
+        103,
+        103,
+        103,
+        103,
+        103,
+        103,
+        103
+      ]
+    },
+    {
+      "phase": "classified",
+      "ms": 8384
+    },
+    {
+      "phase": "pipeline-result",
+      "ms": 8398,
+      "p1": {
+        "segments": 73,
+        "batches": 2,
+        "spans": 120,
+        "inferMs": 1625.472
+      },
+      "p2": {
+        "windows": 49,
+        "batches": 2,
+        "spans": 144,
+        "inferMs": 4204.294
+      }
+    }
+  ],
+  "time": [
+    {
+      "kind": "txt",
+      "inputHash": "167eff73abb8a971ccc863523b95fc9c361a8bf1d58652add59d65aefc0827ad",
+      "passed": true,
+      "stage": "重新启动并还原",
+      "firstReviewMs": 11636,
+      "allReadyMs": 11636,
+      "editMs": 70,
+      "confirmations": 11,
+      "spans": 121,
+      "reviewMs": 607,
+      "signAndExportMs": 183,
+      "signedMs": 12499,
+      "process": {
+        "cpuMs": 12668,
+        "peakMiB": 478,
+        "node": "v26.15.1"
+      },
+      "outputBytes": 5424,
+      "outputHash": "128b72f395f0f150f3c54a902fd239bb250b1f8be019a35ffeb8b7e20e9818e0",
+      "readbackMs": 4,
+      "restoreProcess": {
+        "cpuMs": 368,
+        "peakMiB": 74,
+        "node": "v26.15.1"
+      },
+      "restoreMs": 339,
+      "totalMs": 16261,
+      "sourceIntact": true
+    },
+    {
+      "kind": "docx",
+      "inputHash": "d436b797d940086347492331b74c0ca70fe8105f2ca65c0afe2766b033d8eb02",
+      "passed": true,
+      "stage": "提取正文并还原代号",
+      "firstReviewMs": 8543,
+      "allReadyMs": 8543,
+      "confirmations": 10,
+      "spans": 240,
+      "reviewMs": 136,
+      "signAndExportMs": 65,
+      "signedMs": 8745,
+      "process": {
+        "cpuMs": 9469,
+        "peakMiB": 427,
+        "node": "v26.15.1"
+      },
+      "outputBytes": 1642,
+      "outputHash": "6289907307850f1c58869bf02197daac6bf26d1011066b0f6d050ec770adef02",
+      "readbackMs": 132,
+      "restoreProcess": {
+        "cpuMs": 313,
+        "peakMiB": 74,
+        "node": "v26.15.1"
+      },
+      "restoreMs": 300,
+      "totalMs": 13014,
+      "sourceIntact": true
+    }
+  ]
+}

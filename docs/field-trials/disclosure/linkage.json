@@ -1,0 +1,56 @@
+{
+  "synthetic": true,
+  "registry": 209,
+  "paths": {
+    "onlyNewMessage": 104,
+    "plusSummary": 8,
+    "plusEarlierAttachment": 1,
+    "newChatSameRecipientWithPrior": 1,
+    "otherRecipientNoPrior": 104
+  },
+  "results": [
+    {
+      "strategy": "individual",
+      "unique": 176,
+      "missed": 176,
+      "stopped": 1,
+      "falseStops": 0,
+      "followupsBlocked": 0,
+      "useful": 208,
+      "external": 1044,
+      "bytes": 27758
+    },
+    {
+      "strategy": "cumulative",
+      "unique": 0,
+      "missed": 0,
+      "stopped": 177,
+      "falseStops": 0,
+      "followupsBlocked": 0,
+      "useful": 32,
+      "external": 868,
+      "bytes": 20982
+    },
+    {
+      "strategy": "minimized",
+      "unique": 0,
+      "missed": 0,
+      "stopped": 0,
+      "falseStops": 0,
+      "followupsBlocked": 0,
+      "useful": 209,
+      "external": 626,
+      "bytes": 18876
+    }
+  ],
+  "control": {
+    "noNewInformation": 209,
+    "historicalUniqueBlocked": 177,
+    "incrementalBlocked": 0
+  },
+  "localExactCheckMs": {
+    "n": 2926,
+    "p50": 0.0183,
+    "p95": 0.1539
+  }
+}

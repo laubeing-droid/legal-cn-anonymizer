@@ -1,0 +1,10 @@
+{"name":"first","ms":14084,"cpu":18063,"peak":1075}
+{"name":"ready","ms":20746,"cpu":28882,"peak":1303,"auto":[4,8,3],"states":["clean","clean","clean"],"lengths":[203,189,179]}
+{"name":"view-1","ms":20942,"cpu":29092,"peak":1314,"afterConfirm":187,"lag":22}
+{"name":"confirm-1","ms":26945,"cpu":29161,"peak":1314,"lag":17}
+{"name":"view-2","ms":27107,"cpu":29327,"peak":1328,"afterConfirm":161,"lag":12}
+{"name":"confirm-2","ms":33108,"cpu":33779,"peak":1343,"lag":697}
+{"name":"view-3","ms":33211,"cpu":33923,"peak":1343,"afterConfirm":102,"lag":20}
+{"name":"confirm-3","ms":39265,"cpu":39360,"peak":1343,"lag":1247}
+{"name":"viewed","ms":39291,"cpu":39388,"peak":1343,"injectedWaitMs":18000}
+{"name":"delivered","ms":44090,"cpu":46527,"peak":1380,"rescan":[["same_revision_identical_render","identical_decoded_pixels_after_pdf_render"],["same_revision_identical_render","identical_decoded_pixels_after_pdf_render"],["export","identical_decoded_pixels_after_pdf_render"]],"bytes":589752,"sourceIntact":true}

@@ -1,0 +1,234 @@
+{
+  "arbitration.docx": {
+    "hide": [
+      {
+        "where": "core.creator",
+        "value": "巩秋梨",
+        "fragments": []
+      },
+      {
+        "where": "header",
+        "value": "段秋砚",
+        "fragments": []
+      },
+      {
+        "where": "footer",
+        "value": "note65@pavilion.example.invalid",
+        "fragments": []
+      },
+      {
+        "where": "body.run-break",
+        "value": "泽涧川晖精工设备有限公司",
+        "fragments": [
+          "泽涧川晖",
+          "精工设备"
+        ]
+      },
+      {
+        "where": "body",
+        "value": "佟见南",
+        "fragments": []
+      },
+      {
+        "where": "table",
+        "value": "梅照亭",
+        "fragments": []
+      },
+      {
+        "where": "comment",
+        "value": "云溪茹",
+        "fragments": []
+      },
+      {
+        "where": "comment.author",
+        "value": "封书音",
+        "fragments": []
+      },
+      {
+        "where": "hidden",
+        "value": "卓雁薇",
+        "fragments": []
+      },
+      {
+        "where": "png.iTXt",
+        "value": "柳欣笙",
+        "fragments": []
+      },
+      {
+        "where": "picture.alt",
+        "value": "尹春珑",
+        "fragments": []
+      }
+    ],
+    "keep": [
+      {
+        "where": "body",
+        "value": "（2025）沙洲仲字第147号"
+      },
+      {
+        "where": "body",
+        "value": "申请人："
+      },
+      {
+        "where": "body",
+        "value": "2025年5月28日"
+      },
+      {
+        "where": "body",
+        "value": "83,025.60元"
+      },
+      {
+        "where": "table",
+        "value": "3,500.00元"
+      }
+    ],
+    "png": {
+      "hide": "沈心苒",
+      "box": [
+        246,
+        29,
+        387,
+        74
+      ],
+      "keep": [
+        "21,250.00元",
+        "2025年5月18日"
+      ],
+      "keepBox": [
+        36,
+        103,
+        1095,
+        295
+      ],
+      "size": [
+        1120,
+        300
+      ]
+    },
+    "sha256": "28bcb507ca0c35d02bde660515971e06744d8fc41efe3f8b7049de9550255d36"
+  },
+  "retainer.xlsx": {
+    "hide": [
+      {
+        "where": "core.creator",
+        "value": "桂漪澄",
+        "fragments": []
+      },
+      {
+        "where": "A2+B2",
+        "value": "听泉翠汀营造工程有限公司",
+        "fragments": [
+          "听泉翠汀",
+          "营造工程"
+        ]
+      },
+      {
+        "where": "A3",
+        "value": "晏清庐",
+        "fragments": []
+      },
+      {
+        "where": "B3",
+        "value": "霍暄舟",
+        "fragments": []
+      },
+      {
+        "where": "note",
+        "value": "顾旭笙",
+        "fragments": []
+      },
+      {
+        "where": "note.author",
+        "value": "舒秋宜",
+        "fragments": []
+      },
+      {
+        "where": "hidden.column",
+        "value": "stone.18@gate.example.invalid",
+        "fragments": []
+      },
+      {
+        "where": "print.header",
+        "value": "苗采云",
+        "fragments": []
+      },
+      {
+        "where": "veryHidden!A1",
+        "value": "席知晴",
+        "fragments": []
+      },
+      {
+        "where": "png.iTXt",
+        "value": "尹檐杉",
+        "fragments": []
+      },
+      {
+        "where": "picture.alt",
+        "value": "湛孤松",
+        "fragments": []
+      }
+    ],
+    "keep": [
+      {
+        "where": "C2",
+        "value": "2025-04-19"
+      },
+      {
+        "where": "C3",
+        "value": "2025-05-09"
+      },
+      {
+        "where": "D2",
+        "value": 127500.42
+      },
+      {
+        "where": "D3",
+        "value": 14704.16
+      },
+      {
+        "where": "D4",
+        "value": "=SUM(D2:D3)"
+      },
+      {
+        "where": "D4.cache",
+        "value": 142204.58
+      },
+      {
+        "where": "A5",
+        "value": "9,307.40元"
+      },
+      {
+        "where": "C5",
+        "value": "2025年6月11日"
+      },
+      {
+        "where": "veryHidden!B1",
+        "value": "2025年5月13日"
+      }
+    ],
+    "png": {
+      "hide": "阮栖雯",
+      "box": [
+        246,
+        29,
+        387,
+        74
+      ],
+      "keep": [
+        "14,704.16元",
+        "2025年5月9日"
+      ],
+      "keepBox": [
+        36,
+        103,
+        1095,
+        295
+      ],
+      "size": [
+        1120,
+        300
+      ]
+    },
+    "sha256": "54f0f77ea6ebb9d07e638686f52f68278a9b650ebc25f8992dbc46eb151163fa"
+  }
+}

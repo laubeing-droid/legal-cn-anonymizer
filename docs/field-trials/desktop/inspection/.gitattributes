@@ -1,0 +1,3 @@
+*.pdf binary
+freeze.py text eol=lf
+expect.json text eol=lf

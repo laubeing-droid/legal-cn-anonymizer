@@ -1,0 +1,52 @@
+[
+  {
+    "case": "TXT with automatic attachment context",
+    "status": "failed",
+    "events": [
+      [
+        "pi",
+        "outbound_review_new_text"
+      ]
+    ],
+    "requests": 0
+  },
+  {
+    "case": "TXT after matching context and omitting tool details",
+    "status": "failed",
+    "events": [
+      [
+        "pi",
+        "ok"
+      ],
+      [
+        "pi-payload",
+        "ok"
+      ],
+      [
+        "tool",
+        true
+      ],
+      [
+        "realResult",
+        true,
+        true
+      ],
+      [
+        "pi",
+        "outbound_unknown_field"
+      ]
+    ],
+    "requests": 1
+  },
+  {
+    "case": "DOCX with cached-only envelope matcher",
+    "status": "failed",
+    "events": [
+      [
+        "pi",
+        "outbound_review_new_text"
+      ]
+    ],
+    "requests": 0
+  }
+]

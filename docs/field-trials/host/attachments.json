@@ -1,0 +1,94 @@
+{
+  "platform": "linux",
+  "node": "v26.15.1",
+  "loopback": true,
+  "entry": "startReviewedRuntime",
+  "userClicks": false,
+  "toolPolicy": "none",
+  "memoryPolicy": "none",
+  "turns": [
+    {
+      "status": "completed",
+      "elapsedMs": 746,
+      "bytes": 125230,
+      "images": 2
+    },
+    {
+      "status": "completed",
+      "elapsedMs": 218,
+      "bytes": 125360,
+      "images": 2
+    },
+    {
+      "status": "completed",
+      "elapsedMs": 215,
+      "bytes": 148943,
+      "images": 3
+    },
+    {
+      "status": "completed",
+      "elapsedMs": 828,
+      "bytes": 125536,
+      "images": 2
+    }
+  ],
+  "readyMs": 17583,
+  "electron": "45.5.0",
+  "restartMs": 15743,
+  "clipboardIPC": true,
+  "sourcePixelsUnchanged": true,
+  "explicitReattachment": true,
+  "changedImageBlocked": true,
+  "unreviewedPosts": 0,
+  "opaqueMasks": true,
+  "otherPixelsExact": true,
+  "originalInPackets": false,
+  "checkedStages": [
+    [
+      "juscite-pi",
+      "pi",
+      "ok"
+    ],
+    [
+      "juscite-pi",
+      "pi-payload",
+      "ok"
+    ],
+    [
+      "juscite-pi",
+      "pi",
+      "ok"
+    ],
+    [
+      "juscite-pi",
+      "pi-payload",
+      "ok"
+    ],
+    [
+      "juscite-pi",
+      "pi",
+      "ok"
+    ],
+    [
+      "juscite-pi",
+      "pi-payload",
+      "ok"
+    ],
+    [
+      "juscite-pi",
+      "pi",
+      "ok"
+    ],
+    [
+      "juscite-pi",
+      "pi-payload",
+      "ok"
+    ],
+    [
+      "juscite-pi",
+      "pi",
+      "outbound_image_review"
+    ]
+  ],
+  "elapsedMs": 37437
+}

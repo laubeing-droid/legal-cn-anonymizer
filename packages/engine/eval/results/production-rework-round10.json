@@ -1,0 +1,28 @@
+{
+  "date":"2026-12-02",
+  "status":"partial",
+  "productionRelease":false,
+  "syntheticOnly":true,
+  "ooxmlImageAdmission":{
+    "before":"Relocated or misleadingly declared PNG parts could pass text-only DOCX review while retaining identical image bytes.",
+    "change":"Read existing namespace-normalized Relationship and ContentTypes declarations, then recognize common image headers before admitting a text-only review.",
+    "imageFamilies":["PNG","JPEG","GIF","BMP","TIFF","ICO","WebP"],
+    "evidence":"workspace/施工门禁/prod-format-summary.json",
+    "targetedAndExistingDocx":{"pass":45,"total":45,"exit":0,"composition":"22 image-part tests plus 23 existing DOCX tests","log":"workspace/施工门禁/prod-format-final-tests.log"},
+    "actualCompiledCli":{"pass":12,"total":12,"exit":0,"evidence":"workspace/施工门禁/prod-format-cli/results.json","assertions":"Each actual child exits 1 with a named visual-review refusal; no output, no stdout, source bytes unchanged."},
+    "limits":"Header recognition is not universal binary classification; unsupported visual documents are refused rather than silently approved."
+  },
+  "xlsxHyperlinkWriteback":{
+    "baseline":"71daa606562e6d22472fca57d261aa31e1318f5f",
+    "actualOldOwningSource":"workspace/施工门禁/prod-format-xlsx-link-owning-baseline.json",
+    "rootCause":"ExcelJS removes the worksheet relationship part when its final hyperlink is removed; the strict package verifier then reports entries_lost.",
+    "change":"Retain an empty relationship part only when a hyperlink was actually removed and every original relation in that part was a standard hyperlink. Structural validation remains unchanged.",
+    "actualEnginePlanRender":{"pass":5,"total":5,"evidence":"workspace/施工门禁/prod-format-xlsx-links/results.json","includes":["ordinary URL explicitly kept","PII URL removed","mixed kept and removed links","unsafe protocol refused","unknown part refused"]},
+    "affectedRegression":{"pass":44,"total":44,"exit":0,"composition":"5 new link tests + 16 table-engine + 22 image-part + 1 hidden-document test","log":"workspace/施工门禁/prod-format-xlsx-link-regression.log"},
+    "modelAssertions":"Reloaded workbook retains sheets, merges, fonts, fills, number formats, amounts and legal-event dates; inputs unchanged.",
+    "actualOfficeAndSignedInstalledEntryForNewCases":"not_run"
+  },
+  "build":{"exit":0,"log":"workspace/施工门禁/prod-format-xlsx-link-build.log"},
+  "composition":"45-test and 44-test rounds overlap on the 22 image-part tests. They are separate rounds, never 89 independent tests. CLI refusals and actual Engine plan rendering are distinct evidence; NER, natural-person review and Office were not run in these format checks.",
+  "unclosed":["vault junction admission repair", "final frozen full regression and package chain", "recognition and independent verifier quality", "clean Windows and isolated clipboard", "1000 realistic multiformat documents and eight-hour endurance"]
+}

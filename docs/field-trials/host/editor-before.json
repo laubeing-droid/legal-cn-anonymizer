@@ -1,0 +1,52 @@
+{
+  "platform": "linux",
+  "node": "v26.15.1",
+  "electron": "45.5.0",
+  "entry": "startReviewedRuntime",
+  "turns": [
+    {
+      "elapsedMs": 9462,
+      "bytes": 45931,
+      "privatePixels": 6523,
+      "factPixels": 9876
+    },
+    {
+      "elapsedMs": 75,
+      "bytes": 46065,
+      "privatePixels": 6523,
+      "factPixels": 9876
+    },
+    {
+      "elapsedMs": 6566,
+      "bytes": 46140,
+      "privatePixels": 6523,
+      "factPixels": 9876
+    }
+  ],
+  "readyMs": 17037,
+  "restartMs": 18092,
+  "previewPixelsExact": true,
+  "storedBytesExact": true,
+  "beforeEnterPosts": 0,
+  "changedPhotoBlocked": true,
+  "posts": 3,
+  "elapsedMs": 62473,
+  "imageWriter": "review/visual.ts renderVisualPage",
+  "ocrEvents": [
+    [
+      "ocr",
+      6994,
+      3,
+      19756,
+      863108
+    ],
+    [
+      "ocr",
+      5786,
+      3,
+      19756,
+      906824
+    ]
+  ],
+  "receivedSha256": "f8fffc6bbbd0fe0e4d10dca0f5e8dfe738eda1dacc84b2e1a6f7bcfbdccd3279"
+}

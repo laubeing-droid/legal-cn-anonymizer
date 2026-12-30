@@ -1,0 +1,21 @@
+{
+  "success": true,
+  "counts": {
+    "tests": 765,
+    "failed": 0,
+    "passed": 765,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0,
+    "topLevel": 693,
+    "suites": 21
+  },
+  "duration_ms": 485095.380493,
+  "version": "c90aac6fd917973a222d82187670cebd596444c7",
+  "command": "LCA_TEST_XVFB=1 taskset -c 0-2 node --test --test-concurrency=2 --test-timeout=180000 --test-force-exit test/*.test.ts",
+  "runtime": "Linux / Node 26.15.1",
+  "exitCode": 0,
+  "sourceBefore": "4dccaf2c05ac1df4f5394179f0f3b9992b18fc9baf5f3c4462669a0310e47a28",
+  "sourceAfter": "4dccaf2c05ac1df4f5394179f0f3b9992b18fc9baf5f3c4462669a0310e47a28",
+  "historicalDraft": "outside repository, supplied length, UTF-8/CRLF and hash match"
+}

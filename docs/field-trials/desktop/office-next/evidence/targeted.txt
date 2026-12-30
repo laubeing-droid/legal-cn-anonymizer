@@ -1,0 +1,31 @@
+✔ mandatory terms keep physical layout, UTF-16 positions, facts and reversibility (354.539404ms)
+✔ overlapping required terms cover the entire union, including repeated hits (2.398307ms)
+✔ independent output scan catches changes even when first detection missed everything (2.291526ms)
+✔ adjacent XLSX terms are projected only to their physical rows/columns, then checked on reopen (272.289571ms)
+✔ a required homonym keeps opposing roles separate and a single confirmation covers all physical parts (4.975775ms)
+✔ unlisted compounds and organizations require review, including otherwise missed reflowed occurrences (6.579262ms)
+✔ recipient checks hidden text, fields, relationships, archive comments and names independently (13.155064ms)
+✔ worksheet pictures require review and preserve anchor coordinates, unsupported shapes remain blocked (1966.570067ms)
+✔ BIFF adjacent LABEL and LABELSST fragments both take the same user-required term (169.393212ms)
+✔ 33-1 · same-text cells share one detection run; every cell keeps its own boxes (1690.641978ms)
+✔ 33-2 · reviewed plan renders every duplicate cell through the native writer (593.868869ms)
+✔ 33-3 · per-cell disposition survives the shared detection (occurrenceReview semantics) (131.513061ms)
+✔ 33-4 · a span without stable dedup geometry falls back to the full-text detection (70.904035ms)
+✔ 33-5 · non-xlsx document review keeps the old detection call (no dedupe hook) (27.34499ms)
+✔ 40-1 · region lookup and rescan windows never cross a field edge (2.748455ms)
+✔ 40-2 · real model: one detection run, every span inside one cell, names still found (2713.7513ms)
+✔ 40-3 · a field without a single letter is not sent to the model (1981.437281ms)
+✔ 40-4 · rules and same-writing propagation never act on locator headings (111.979842ms)
+✔ reviewed XLSX restores nonzero transform, without carrying picture metadata (275.810115ms)
+✔ restoration refuses changed anchors, invalid extents, extra attributes, rotation and malformed transforms (57.964421ms)
+✔ paired labels follow contiguous records only, without crossing fact, table, sheet or contact boundaries (7.265862ms)
+✔ fill only uncovered characters and leave literal rules, local detections and keeps in place (2.088099ms)
+✔ real workbook keeps suggestions local to paired rows and respects an individual exemption on reopen (1034.115042ms)
+ℹ tests 23
+ℹ suites 0
+ℹ pass 23
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 24446.355409

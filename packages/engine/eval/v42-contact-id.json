@@ -1,0 +1,55 @@
+{
+  "contact": {
+    "hitCount": 15,
+    "groundTruthCount": 15,
+    "value": 1,
+    "baseline": {
+      "hitCount": 9,
+      "groundTruthCount": 15,
+      "value": 0.6
+    },
+    "strictlyAboveBaseline": true,
+    "hits": [
+      "1:lin@xinglan.vc",
+      "1:13800002222",
+      "2:010-12345678",
+      "3:https://yuntu.example",
+      "5:chenjing_vc",
+      "6:zhaolei@weidu.example",
+      "7:e.carter@stanford.example",
+      "7:+1 650 555 0142",
+      "8:415-555-0199",
+      "9:priya.sharma@acme.example",
+      "10:02-7946-0123",
+      "11:@deep-founder",
+      "12:@quantdev_",
+      "112:13900001111",
+      "112:qinlang@project.test"
+    ],
+    "misses": []
+  },
+  "id": {
+    "hitCount": 3,
+    "groundTruthCount": 3,
+    "value": 1,
+    "baseline": {
+      "hitCount": 0,
+      "groundTruthCount": 3,
+      "value": 0
+    },
+    "strictlyAboveBaseline": true,
+    "hits": [
+      "2:110101199003078888",
+      "14:EMP-4471",
+      "15:京A·88888"
+    ],
+    "misses": []
+  },
+  "falsePositiveRate": {
+    "maskedNonSensitiveCharCount": 0,
+    "nonSensitiveCharCount": 870,
+    "value": 0,
+    "note": "non-keep-track predicted chars only; frozen ruler counted every detection incl. keep/classify spans"
+  },
+  "pass": true
+}

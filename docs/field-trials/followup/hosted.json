@@ -1,0 +1,328 @@
+{
+  "52559935982": {
+    "conclusion": "success",
+    "headSha": "ff0badd3790d3b225f65132107358cf317c5b8ac",
+    "jobs": [
+      {
+        "conclusion": "success",
+        "databaseId": 162624186128,
+        "name": "product (ubuntu-latest, linux-x64)",
+        "status": "completed",
+        "steps": [
+          {
+            "conclusion": "success",
+            "name": "Set up job"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run npm ci --ignore-scripts --include=optional --no-audit --no-fund"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run npm run build"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run node tools/build-dsh-bundle.ts"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run git diff --exit-code -- ../../dsh-bundle"
+          },
+          {
+            "conclusion": "success",
+            "name": "Use a short native build root"
+          },
+          {
+            "conclusion": "success",
+            "name": "Package locked runtime and model assets"
+          },
+          {
+            "conclusion": "success",
+            "name": "Extract and test offline inference, PDF and MCP"
+          },
+          {
+            "conclusion": "skipped",
+            "name": "Run Windows launcher without system Node"
+          },
+          {
+            "conclusion": "skipped",
+            "name": "Sign, download and restore using Windows portable in Chrome"
+          },
+          {
+            "conclusion": "success",
+            "name": "Mount DSH plugin and exercise signed review in Chrome"
+          },
+          {
+            "conclusion": "success",
+            "name": "Open extracted HTML without a server or network and inspect recipient copies"
+          },
+          {
+            "conclusion": "skipped",
+            "name": "Test Windows clipboard on a separate window station"
+          },
+          {
+            "conclusion": "success",
+            "name": "Post Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020"
+          },
+          {
+            "conclusion": "success",
+            "name": "Post Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683"
+          },
+          {
+            "conclusion": "success",
+            "name": "Complete job"
+          }
+        ],
+        "offline": {
+          "browser": "159.0.8154.58",
+          "offline": true,
+          "openMs": 162,
+          "coldTextMs": 3345,
+          "synthetic.txtMs": 204,
+          "warmTextMs": 53,
+          "chatImageMs": 5354,
+          "chat.pngMs": 4208,
+          "contractMs": 5241,
+          "contract.pdfMs": 6082,
+          "longTextMs": 8134,
+          "outsideRequests": 0
+        }
+      },
+      {
+        "conclusion": "success",
+        "databaseId": 162624186542,
+        "name": "product (windows-latest, win32-x64)",
+        "status": "completed",
+        "steps": [
+          {
+            "conclusion": "success",
+            "name": "Set up job"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run npm ci --ignore-scripts --include=optional --no-audit --no-fund"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run npm run build"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run node tools/build-dsh-bundle.ts"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run git diff --exit-code -- ../../dsh-bundle"
+          },
+          {
+            "conclusion": "success",
+            "name": "Use a short native build root"
+          },
+          {
+            "conclusion": "success",
+            "name": "Package locked runtime and model assets"
+          },
+          {
+            "conclusion": "success",
+            "name": "Extract and test offline inference, PDF and MCP"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run Windows launcher without system Node"
+          },
+          {
+            "conclusion": "success",
+            "name": "Sign, download and restore using Windows portable in Chrome"
+          },
+          {
+            "conclusion": "skipped",
+            "name": "Mount DSH plugin and exercise signed review in Chrome"
+          },
+          {
+            "conclusion": "success",
+            "name": "Open extracted HTML without a server or network and inspect recipient copies"
+          },
+          {
+            "conclusion": "success",
+            "name": "Test Windows clipboard on a separate window station"
+          },
+          {
+            "conclusion": "success",
+            "name": "Post Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020"
+          },
+          {
+            "conclusion": "success",
+            "name": "Post Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683"
+          },
+          {
+            "conclusion": "success",
+            "name": "Complete job"
+          }
+        ],
+        "offline": {
+          "browser": "159.0.8154.59",
+          "offline": true,
+          "openMs": 889,
+          "coldTextMs": 2854,
+          "synthetic.txtMs": 254,
+          "warmTextMs": 60,
+          "chatImageMs": 5866,
+          "chat.pngMs": 4372,
+          "contractMs": 5207,
+          "contract.pdfMs": 6954,
+          "longTextMs": 9023,
+          "outsideRequests": 0
+        }
+      }
+    ],
+    "status": "completed",
+    "url": "https://github.com/laubeing-droid/legal-cn-anonymizer/actions/runs/52559935982"
+  },
+  "52559935975": {
+    "conclusion": "failure",
+    "headSha": "ff0badd3790d3b225f65132107358cf317c5b8ac",
+    "jobs": [
+      {
+        "conclusion": "failure",
+        "databaseId": 162624186360,
+        "name": "regression (ubuntu-latest, linux-x64)",
+        "status": "completed",
+        "steps": [
+          {
+            "conclusion": "success",
+            "name": "Set up job"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020"
+          },
+          {
+            "conclusion": "success",
+            "name": "Install isolated Linux clipboard dependencies"
+          },
+          {
+            "conclusion": "success",
+            "name": "Install Python transfer dependencies for Linux"
+          },
+          {
+            "conclusion": "skipped",
+            "name": "Install legacy importer dependencies under the Windows Python launcher"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run npm ci --ignore-scripts --include=optional --no-audit --no-fund"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run npm run build"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run node --test --test-reporter=spec test/ledger_properties.test.ts test/priority_chain.test.ts"
+          },
+          {
+            "conclusion": "failure",
+            "name": "Run all suites except the separately isolated Windows CLI suite"
+          },
+          {
+            "conclusion": "skipped",
+            "name": "Post Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020"
+          },
+          {
+            "conclusion": "success",
+            "name": "Post Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683"
+          },
+          {
+            "conclusion": "success",
+            "name": "Complete job"
+          }
+        ],
+        "engine": "713/711/2/0/0 (total/pass/fail/cancel/skip) rules-canon.test.ts:167 rules-canon.test.ts:181"
+      },
+      {
+        "conclusion": "failure",
+        "databaseId": 162624186884,
+        "name": "regression (windows-latest, win32-x64)",
+        "status": "completed",
+        "steps": [
+          {
+            "conclusion": "success",
+            "name": "Set up job"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020"
+          },
+          {
+            "conclusion": "skipped",
+            "name": "Install isolated Linux clipboard dependencies"
+          },
+          {
+            "conclusion": "skipped",
+            "name": "Install Python transfer dependencies for Linux"
+          },
+          {
+            "conclusion": "success",
+            "name": "Install legacy importer dependencies under the Windows Python launcher"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run npm ci --ignore-scripts --include=optional --no-audit --no-fund"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run npm run build"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run node --test --test-reporter=spec test/ledger_properties.test.ts test/priority_chain.test.ts"
+          },
+          {
+            "conclusion": "failure",
+            "name": "Run all suites except the separately isolated Windows CLI suite"
+          },
+          {
+            "conclusion": "skipped",
+            "name": "Post Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020"
+          },
+          {
+            "conclusion": "success",
+            "name": "Post Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683"
+          },
+          {
+            "conclusion": "success",
+            "name": "Complete job"
+          }
+        ],
+        "engine": "695/693/2/0/0 (total/pass/fail/cancel/skip) rules-canon.test.ts:167 rules-canon.test.ts:181"
+      }
+    ],
+    "status": "completed",
+    "url": "https://github.com/laubeing-droid/legal-cn-anonymizer/actions/runs/52559935975"
+  }
+}

@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import {spawn,spawnSync} from 'node:child_process';
+import {existsSync,mkdtempSync,readFileSync,writeFileSync} from 'node:fs';
+import {join,resolve} from 'node:path';
+import {verifyReviewApproval} from '../src/review/approval.ts';
+import {CodeLedger,matterLedgerPath} from '../src/ledger/ledger.ts';
+import {parseCfb,rootStream} from '../src/writeback/cfb.ts';
+import {extractCellText} from '../src/writeback/xls97.ts';
+import {checkXlsIndexes} from './check-xls-index.ts';
+
+const input=resolve(process.argv[2]??'');assert.ok(input.endsWith('.xls')&&existsSync(input),'provide the archived synthetic.metadata-clean.xls fixture');
+const evidence=resolve('施工门禁'),root=mkdtempSync(join(evidence,'xls-cli-review-')),vault=join(root,'vault'),output=join(root,'synthetic.sanitized.xls');
+const original=readFileSync(input);let stderr='';
+const child=spawn(process.execPath,[resolve(import.meta.dirname,'../dist/cli/lca.js'),'review','--matter','xls-review','--in',input,'--out',output,'--mode','alias'],{env:{...process.env,LCA_VAULT_ROOT:vault},stdio:['ignore','pipe','pipe'],windowsHide:true});child.stderr!.on('data',chunk=>stderr+=String(chunk));
+try {
+ const url=await new Promise<string>((resolve,reject)=>{let stdout='';const timer=setTimeout(()=>reject(Error('xls_review_start_timeout')),60000);child.stdout!.on('data',chunk=>{stdout+=String(chunk);const match=/review panel: (http:\/\/127\.0\.0\.1:\d+)/.exec(stdout);if(match){clearTimeout(timer);resolve(match[1]);}});child.once('exit',code=>{clearTimeout(timer);reject(Error(`xls_review_early_exit_${code}:${stderr}`));});});
+ const state=await(await fetch(url+'/api/state')).json(),start=state.text.indexOf('【工作表 2!A1 单元格文本】'),end=state.text.indexOf('【',start+1);assert.ok(start>=0);
+ const keep=state.spans.find((span:{start:number;end:number})=>span.start>start&&span.end<=end);assert.ok(keep);
+ const pending=await fetch(url+'/api/apply',{method:'POST',headers:{'content-type':'application/json','x-lca-review':'1'},body:'{}'});assert.equal(pending.status,422);assert.equal(existsSync(output),false);
+ writeFileSync(join(evidence,'prod-xls-cli-review-ui-session.json'),JSON.stringify({root,vault,input,output,url,keepIndex:keep.index,indices:state.spans.map((span:{index:number})=>span.index)}));
+ console.log(JSON.stringify({phase:'awaiting-in-app-browser',url,root,spans:state.spans.length,keepIndex:keep.index,otherActions:'code'}));
+ const deadline=Date.now()+600000;while(!existsSync(join(root,'ui-observed.flag'))){if(Date.now()>deadline)throw Error('xls_browser_review_timeout');await new Promise(resolve=>setTimeout(resolve,500));}
+ const bytes=readFileSync(output),approval=verifyReviewApproval(vault,original,bytes,undefined,'xls-review');assert.equal(approval.body.verification?.status,'pass');assert.deepEqual(readFileSync(input),original);
+ const corrupted=Buffer.from(bytes);corrupted[corrupted.length-1]^=1;assert.throws(()=>verifyReviewApproval(vault,original,corrupted,undefined,'xls-review'));
+ const stream=rootStream(parseCfb(bytes).root,'Workbook')!,cells=extractCellText(stream).split(/[\t\n]/);assert.equal(cells.filter(value=>value.includes('13812345678')).length,1);
+ const ledger=CodeLedger.load(matterLedgerPath(vault,'xls-review'));assert.ok(cells.some(value=>value.includes('<')&&ledger.restore(value).text.includes('13812345678')));
+ const index=checkXlsIndexes(bytes);for(const key of ['ibXFUnresolved','indexDbInvalid','dbRowInvalid','cellPointersInvalid','rowCoordinateMismatch'] as const)assert.equal(index[key],0,key);
+ for(const phone of ['13912345678','13712345678','13612345678','13512345678','13412345678','13312345678','13212345678','13112345678','13012345678','13899999999','13999999999'])assert.equal(Buffer.from(bytes).includes(Buffer.from(phone))||Buffer.from(bytes).includes(Buffer.from(phone,'utf16le')),false);
+ const q=output.replace(/'/g,"''");
+ const script=`$ErrorActionPreference='Stop';$r=@{ok=$false;desktopOperations=$false;clipboardOperations=$false};$e=$null;$d=$null;$owned=$false;Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class OfficeOwner{[DllImport("user32.dll")]public static extern uint GetWindowThreadProcessId(IntPtr window,out uint process);}';$before=@(Get-Process et,EXCEL -ErrorAction SilentlyContinue|ForEach-Object{$_.Id});try{$e=New-Object -ComObject Excel.Application;[uint32]$pidOwned=0;[OfficeOwner]::GetWindowThreadProcessId([IntPtr]$e.Hwnd,[ref]$pidOwned)|Out-Null;if($pidOwned -eq 0 -or $before -contains $pidOwned){throw 'office_instance_not_owned'};$owned=$true;$e.Visible=$false;$e.DisplayAlerts=$false;$e.AutomationSecurity=3;$r.application=@{path=$e.Path;version=$e.Version};$d=$e.Workbooks.Open('${q}',0,$true);$s=$d.Worksheets.Item('Synthetic');$r.kept=$s.Cells.Item(1,1).Text.Contains('13812345678');$r.coded=($s.Cells.Item(1,2).Text.Contains('<') -and -not $s.Cells.Item(1,2).Text.Contains('13812345678'));$r.money=($s.Cells.Item(1,4).Value2 -eq 100.25 -and $s.Cells.Item(1,4).NumberFormat -eq '0.00');$r.date=($s.Cells.Item(1,6).Value2 -eq 45292 -and $s.Cells.Item(1,6).NumberFormat -eq 'yyyy-mm-dd');$r.formula=($s.Cells.Item(1,5).Formula -eq '=1+1' -and $s.Cells.Item(1,5).Value2 -eq 2);$r.reference=($s.Cells.Item(1,9).Formula -eq '=B1' -and $s.Cells.Item(1,9).Text -eq $s.Cells.Item(1,2).Text);$r.bold=[bool]$s.Cells.Item(1,2).Font.Bold;$r.italic=[bool]$s.Cells.Item(1,3).Font.Italic;$r.comment=($null -ne $s.Cells.Item(2,2).Comment -and -not $s.Cells.Item(2,2).Comment.Text().Contains('13712345678'));$r.blocks=(-not $s.Cells.Item(70,1).Text.Contains('13812345678') -and $s.Cells.Item(70,4).Value2 -eq 100.25);$r.ok=$true}catch{$r.errorType=$_.Exception.GetType().FullName}finally{if($owned){if($null -ne $d){try{$d.Close($false)}catch{$r.closeFailed=$true}};try{$e.Quit()}catch{$r.quitFailed=$true}}};$r|ConvertTo-Json -Compress`;
+ const office=spawnSync(join(process.env.SystemRoot!,'System32/WindowsPowerShell/v1.0/powershell.exe'),['-NoProfile','-NonInteractive','-Command',script],{encoding:'utf8',windowsHide:true,timeout:60000});assert.equal(office.status,0);const opened=JSON.parse(office.stdout.trim().split(/\r?\n/).findLast(line=>line.startsWith('{'))!);
+ for(const key of ['ok','kept','coded','money','date','formula','reference','bold','italic','comment','blocks'])assert.equal(opened[key],true,key);
+ const exited=new Promise<number|null>(resolve=>child.once('exit',resolve));assert.equal((await fetch(url+'/api/shutdown',{method:'POST',headers:{'x-lca-review':'1'},body:'{}'})).status,200);assert.equal(await exited,0);
+ const result={actualCompiledCli:true,actualInAppBrowser:true,actualPrimaryNer:true,wholeBinaryApprovalVerified:true,tamperedBinaryRefused:true,actualCompatibleOfficeReopened:true,sourceUnchanged:true,protectedHiddenValuesAbsent:11,checks:opened,index,productionRelease:false};writeFileSync(join(root,'evidence.json'),JSON.stringify(result,null,2));console.log(JSON.stringify(result));
+}finally{if(child.exitCode===null)child.kill();child.stdout?.destroy();child.stderr?.destroy();child.unref();}

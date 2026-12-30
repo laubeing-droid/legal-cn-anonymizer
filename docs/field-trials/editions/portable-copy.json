@@ -1,0 +1,24 @@
+{
+  "synthetic": true,
+  "revision": "a1b55eef8c2645d267c1f66541e72ba78e7b482b",
+  "platform": "linux",
+  "homes": 3,
+  "realAccounts": false,
+  "program": {
+    "files": 13973,
+    "bytes": 620728178,
+    "digest": "226b1159d365a6056ebd56e681cd80f36f08e2502b6881dacc969fea9b4f1a48"
+  },
+  "newProgramUnchanged": true,
+  "cleanCopyRows": 0,
+  "wrongPasswordNoRecord": true,
+  "encryptedRestoreAsHistory": true,
+  "cleanupPreservedSource": true,
+  "ownerHistoryAfterReinstall": true,
+  "legacyPrecedence": true,
+  "legacyCopyRows": 1,
+  "legacyCopyExposesOriginal": true,
+  "legacyCopyIncludesPrivateKey": true,
+  "explicitOverride": true,
+  "externalRequests": 0
+}

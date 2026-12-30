@@ -1,0 +1,56 @@
+{
+  "status":"partial",
+  "productionStatus":"NOT_RELEASABLE",
+  "sourceParent":"1a0088e2413fd394bb76e633774bb34aadf785ae",
+  "actualFrozenPackage":{
+    "directory":"workspace/施工门禁/windows-portable/candidate-fpru9L/portable",
+    "files":13936,"bytes":754564255,"runtime":"onnxruntime-node/common 1.24.3",
+    "actualSmoke":"workspace/施工门禁/production-multiformat-run-qbXxpn",
+    "completed":4,"planned":18,
+    "passedFormats":["doc","docx","xls","xlsx"],
+    "failure":"fifth PDF apply HTTP409 visual_perception_residual_requires_review",
+    "recognitionQualification":false
+  },
+  "visualFault":{
+    "diagnostic":"workspace/施工门禁/prod-visual-residual-zDZcPR",
+    "observation":"After gold masks, the sole new address_label observation was ordinary payment-request text following a blank address label",
+    "instrumentation":"In-memory diagnostic error observations only; package file, gate and thresholds unchanged",
+    "pureRuleReproduction":"workspace/施工门禁/rule-fix-R01-R07-20261202/before-pdf-empty-address/reproduction.json",
+    "fix":"Horizontal whitespace and nonblank same-line address value; no weakening of visual residual gate",
+    "firstExtendedRulesRound":{"passed":23,"total":24,"exit":1,"failure":"NEL whitespace boundary"},
+    "correctedRulesRound":{"passed":24,"total":24,"exit":0},
+    "independentBoundaryReview":{"firstRawPassed":14,"firstPriorityPassed":18,"total":26,"finalRawPassed":24,"finalPriorityPassed":24,"knownUnresolved":2,"oracleUnchanged":true,"evidence":"workspace/施工门禁/prod-rules-independent-review-YUAHXR/results-r3.json","remaining":"genuine next-line and wrapped addresses require other structural/NER paths; not yet qualified"},
+    "finalRulesRound":{"passed":27,"total":27,"exit":0,"evidence":"workspace/施工门禁/rule-fix-R01-R07-20261202/evidence.json"},
+    "actualFixedPackagePdf":"NOT_RUN"
+  },
+  "inflightEof":{
+    "actualEvidence":"workspace/施工门禁/prod-packaged-inflight-eof-first-20261202/evidence.json",
+    "scenarioPassed":0,"scenarioTotal":1,"checksPassed":5,"checksTotal":18,
+    "requestPendingAndOwnedLockBeforeAnyJob":true,
+    "originalUnchanged":true,"outputPublished":false,"cleanupRequiredKill":true,
+    "failure":"inflight_eof_process_did_not_close",
+    "fix":"Drain already accepted tool handlers before closing registered panels/engines/locks; refuse new handlers during close",
+    "actualFixedPackageFault":{"package":"candidate-8m5dQ8, ce27576840ef2e24d66d692018e72bb299261517","secondRun":{"passed":14,"total":18,"scenario":"fail","evidence":"workspace/施工门禁/prod-packaged-inflight-eof-second-20261202/evidence.json","normalProcessExits":2,"failure":"controller omitted required pii_continue_review adoption before receive; fixed controller only, production unchanged"},"thirdRun":{"passed":19,"total":19,"scenario":"pass","evidence":"workspace/施工门禁/prod-packaged-inflight-eof-third-20261202/evidence.json","normalProcessExits":2,"forcedKills":0,"sameJobResumed":true,"actualNerAndSignature":true,"originalUnchanged":true}}
+  },
+  "affectedChecks":{
+    "firstTargetedRound":{"passed":25,"total":26,"exit":1,"log":"workspace/施工门禁/prod-pending-core-targeted.log"},
+    "failureDisposition":"Unknown-job continue_review returns job_not_found since persistent visual/text routing was introduced; correct the precise obsolete expectation. A real persisted job with no live session separately must return job_session_closed_use_resume and resume successfully.",
+    "correctionRound":{"passed":3,"total":3,"exit":0,"log":"workspace/施工门禁/prod-pending-core-correction.log"},
+    "secondTargetedRound":{"passed":27,"total":27,"exit":0,"log":"workspace/施工门禁/prod-pending-core-targeted-r2.log"},
+    "strictNoEmit":{"exit":0,"log":"workspace/施工门禁/prod-round14-strict.log"}
+  },
+  "nativeNotices":{
+    "copiedFiles":10,"copiedBytes":376210,"copyHashVerified":true,
+    "packageDirectory":"packages/engine/licenses/native-runtime",
+    "provenance":"packages/engine/licenses/native-runtime/provenance.json",
+    "portableAndNpmFileListsIncludeLicenses":true,
+    "exactNpmOrtBuildThirdPartyCompleteness":"UNKNOWN",
+    "notAllNativeComponentsMit":true
+  },
+  "enduranceDriver":"Record actual persistent MCP child exit and close zero without kill; SDK close alone is insufficient",
+  "cancelRecoveryFault":{"evidence":"workspace/施工门禁/prod-packaged-review-recovery-first-20261202/evidence.json","scenario":"fail","passedChecksBeforeFailure":6,"failure":"unsigned HTTP shutdown, same-process resume reports reviewing, state HTTP200, subsequent actual confirmation fails; exact code under investigation","originalUnchanged":true,"normalProcessExits":1,"forcedKills":0,"fix":"in progress"},
+  "memory":"Owner accepts measured ~765MiB; stop tuning; NER distillation later; recognition qualification not waived",
+  "windowsVm":"EULA acceptance approval pending; not accepted or installed",
+  "unclosed":["fixed immutable package actual faults and all formats","1000 actual multiformat and eight-hour workload","recognition and independent verifier qualification","clean Windows and isolated clipboard","final frozen full regression"],
+  "releasePushOrPr":false
+}

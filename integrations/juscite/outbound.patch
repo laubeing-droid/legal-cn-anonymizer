@@ -1,0 +1,1140 @@
+diff --git a/runtime/src/cli/serve-entry.ts b/runtime/src/cli/serve-entry.ts
+index dd762e0..3a37c3c 100644
+--- a/runtime/src/cli/serve-entry.ts
++++ b/runtime/src/cli/serve-entry.ts
+@@ -55,6 +55,6 @@ function initModelSettings(config: ServerConfig) {
+
+-function initMcpProvider(dataDir: string, toolCatalog: ToolCatalogMonitor) {
++function initMcpProvider(dataDir: string, toolCatalog: ToolCatalogMonitor, resolveOutbound?: import('../delegate/pi/outbound.js').ResolveOutbound) {
+   const mcpLoad = loadMcpConfig({ dataDir });
+   if (mcpLoad.error) process.stderr.write(`[juscite runtime] ${mcpLoad.error}\n`);
+-  const mcpProvider = new McpToolProvider({ config: mcpLoad.config, onCatalogChanged: (info) => { void toolCatalog.sync('mcp_server', info); } });
++  const mcpProvider = new McpToolProvider({ resolveOutbound, config: mcpLoad.config, onCatalogChanged: (info) => { void toolCatalog.sync('mcp_server', info); } });
+   scheduleMcpInitialization(mcpProvider);
+@@ -72,5 +72,7 @@ function initMcpProvider(dataDir: string, toolCatalog: ToolCatalogMonitor) {
+
+-function initDelegate(deps: {
++export function initDelegate(deps: {
+   config: ServerConfig; store: Store; bus: EventBus; gate: ApprovalGate; userInputGate: UserInputGate;
+   officeFallback: OfficeFallbackRegistry; guiTools: GuiToolContext; mcpProvider: McpToolProvider;
++  resolveOutbound?: import('../delegate/pi/outbound.js').ResolveOutbound;
++  resolveTool?: import('../delegate/pi/outbound.js').ResolveTool;
+   piSettings?: PiModelSettings; decisionProfile?: ReturnType<typeof resolveDecisionProfile>;
+@@ -91,3 +93,3 @@ function initDelegate(deps: {
+   const unconfiguredReason = deps.piSettings ? undefined : 'model_not_configured: configure an endpoint, credential and model in the app settings';
+-  const piBundle = deps.piSettings ? createPiModels(deps.piSettings, deps.modelCatalog, deps.credentials) : undefined;
++  const piBundle = deps.piSettings ? createPiModels(deps.piSettings, deps.modelCatalog, deps.credentials, deps.resolveOutbound) : undefined;
+   const mcpFace = new McpFaceMonitor({
+@@ -109,2 +111,3 @@ function initDelegate(deps: {
+   const piDelegate = new PiDelegate(piBundle, {
++    resolveOutbound: deps.resolveOutbound, resolveTool: deps.resolveTool,
+     ...(unconfiguredReason ? { unconfiguredReason } : {}),
+@@ -215,2 +218,3 @@ function buildDshPluginApiFace(dshHost: DshPluginHost) {
+ function buildDshHostAndServer(deps: {
++  resolveOutbound?: import('../delegate/pi/outbound.js').ResolveOutbound;
+   config: ServerConfig; dataDir: string; store: Store; bus: EventBus; turns: TurnManager;
+@@ -233,2 +237,3 @@ function buildDshHostAndServer(deps: {
+   const dshHost = new DshPluginHost({
++    resolveOutbound: deps.resolveOutbound,
+     assertOutbound: (d) => assertPluginOutbound(d), assertIdentity: assertLiveIdentity,
+@@ -269,3 +274,6 @@ function buildDshHostAndServer(deps: {
+
+-function main(): void {
++export function startReviewedRuntime(delivery?: {
++  resolveOutbound: import('../delegate/pi/outbound.js').ResolveOutbound;
++  resolveTool: import('../delegate/pi/outbound.js').ResolveTool;
++}): void {
+   const { config, host, port, dataDir, token } = resolveBootConfig();
+@@ -288,5 +296,6 @@ function main(): void {
+   const compactionHooks = createCompactionHooks(store, bus, () => piDelegate);
+-  const mcpInit = initMcpProvider(dataDir, toolCatalog);
++  const mcpInit = initMcpProvider(dataDir, toolCatalog, delivery?.resolveOutbound);
+   mcpProvider = mcpInit.mcpProvider;
+   const delInit = initDelegate({
++    resolveOutbound: delivery?.resolveOutbound, resolveTool: delivery?.resolveTool,
+     config, store, bus, gate, userInputGate, officeFallback, guiTools, mcpProvider, piSettings, decisionProfile,
+@@ -314,2 +323,3 @@ function main(): void {
+   const { dshHost, server, getUninstallFetchGate, clearUninstallFetchGate, setMountPhase } = buildDshHostAndServer({
++    resolveOutbound: delivery?.resolveOutbound,
+     config, dataDir, store, bus, turns, servedModel, modelCatalog, gate, userInputGate, guiTools, officeFallback,
+@@ -325,2 +335,2 @@ function main(): void {
+
+-main();
++if (import.meta.main) startReviewedRuntime();
+diff --git a/runtime/src/delegate/pi-delegate.ts b/runtime/src/delegate/pi-delegate.ts
+index 08702dc..895b9c2 100644
+--- a/runtime/src/delegate/pi-delegate.ts
++++ b/runtime/src/delegate/pi-delegate.ts
+@@ -73,3 +73,3 @@ export class PiDelegate implements TurnDelegate {
+       this.agents.delete(tid);
+-      process.stderr.write(`[juscite runtime] pi: idle agent evicted for thread ${tid} (reopen restores from committed projection)\n`);
++      process.stderr.write(`[juscite runtime] pi: idle agent evicted\n`);
+     }
+@@ -88,3 +88,3 @@ export class PiDelegate implements TurnDelegate {
+   projectThreadMessages(threadId: string, excludeTurnId?: string): AgentMessage[] {
+-    return projectThreadMessagesImpl(this.store, this.opts.settings, this.bundle?.providerId ?? 'juscite-pi', this.opts.systemGuidance, threadId, excludeTurnId);
++    return projectThreadMessagesImpl(this.store, this.opts.settings, this.bundle?.providerId ?? 'juscite-pi', this.opts.systemGuidance, threadId, excludeTurnId, !!this.opts.resolveOutbound);
+   }
+@@ -157,3 +157,3 @@ export class PiDelegate implements TurnDelegate {
+   async execute(input: DelegateTurnInput): Promise<void> {
+-    if (input.classification !== undefined) return executeClassificationImpl(input, this.opts.decisionProfile, this.outboundGate, this.opts.decisionFetch);
++    if (input.classification !== undefined) return executeClassificationImpl(input, this.opts.decisionProfile, this.outboundGate, this.opts.decisionFetch, this.opts.resolveOutbound);
+     if (input.responseSchema !== undefined || input.allowSchemaFallback !== undefined) input = { ...input, ...structuredRequest(input) };
+@@ -184,3 +184,8 @@ export class PiDelegate implements TurnDelegate {
+     const basePrompt = isLegalResearchWorkflowPrompt(input.prompt) ? `${input.prompt}\n\n${legalResearchStageInstruction({ planPublished: false, reportComplete: false })}` : input.prompt;
+-    const modelPrompt = isolatedPrompt ?? withDocumentSnapshot(withQuotedInjection(withAttachmentInjection(withMemoryInjection(withSkillInjection(withPlanModeInjection(basePrompt, input), injected.skillResolution), injected.memoryResolution), input.attachments), input.quoted), input.documentContext);
++    // In vision-only turns send verified pixels, never the host's local file/OCR manifest.
++    const att = input.attachments;
++    const visionOnly = this.opts.resolveOutbound && att?.imageInput && att.ids.length > 0
++      && !att.documentMaps.length && !att.textFallbacks.length && att.ids.length === att.imageAttachments.length
++      && att.ids.every((id, i) => id === att.imageAttachments[i]?.id);
++    const modelPrompt = isolatedPrompt ?? withDocumentSnapshot(withQuotedInjection(withAttachmentInjection(withMemoryInjection(withSkillInjection(withPlanModeInjection(basePrompt, input), injected.skillResolution), injected.memoryResolution), visionOnly ? undefined : att), input.quoted), input.documentContext);
+     const skillNarrow = injected.skillResolution?.allowedToolNames?.length ? new Set(injected.skillResolution.allowedToolNames) : undefined;
+@@ -202,3 +207,15 @@ export class PiDelegate implements TurnDelegate {
+     }
+-    const images = (input.attachments?.imageAttachments ?? []).map((img) => ({ type: 'image' as const, mimeType: img.mimeType, data: img.dataBase64 }));
++    // The resolver also returns earlier turns' attachments. Preserve explicit
++    // re-attachments and rehydrate only missing pixels after compaction.
++    const history = new Set<string>();
++    const pending = input.attachments?.imageAttachments ?? [];
++    const user = this.opts.resolveOutbound && pending.length
++      ? this.store?.listItemsOfTurn(input.turnId).find((i) => i.kind === 'user_message') : undefined;
++    const current = user ? user.attachmentIds ?? [] : undefined;
++    if (current) {
++      for (const m of agent.state.messages) {
++        if (m.role === 'user' && Array.isArray(m.content)) for (const p of m.content) if (p.type === 'image') history.add(p.data);
++      }
++    }
++    const images = pending.filter((img) => current?.includes(img.id) || !history.has(img.dataBase64)).map((img) => ({ type: 'image' as const, mimeType: img.mimeType, data: img.dataBase64 }));
+     const abortSettle = new Promise<void>((r) => { if (input.signal.aborted) r(); else input.signal.addEventListener('abort', () => r(), { once: true }); });
+@@ -220,2 +237,9 @@ export class PiDelegate implements TurnDelegate {
+       if (final?.stopReason === 'error') throw new Error(final.errorMessage || 'model request failed (stopReason=error)');
++    } catch (error) {
++      // A rejected prompt is still present in Pi's in-memory transcript.
++      // On the next turn rebuild from the host store, including all effects.
++      if (this.opts.resolveOutbound && this.store && error instanceof Error
++          && error.message === 'outbound_review_new_text'
++          && this.agents.get(input.threadId)?.agent === agent) this.agents.delete(input.threadId);
++      throw error;
+     } finally {
+diff --git a/runtime/src/delegate/pi/live-turn.ts b/runtime/src/delegate/pi/live-turn.ts
+index 15552a6..ef1d270 100644
+--- a/runtime/src/delegate/pi/live-turn.ts
++++ b/runtime/src/delegate/pi/live-turn.ts
+@@ -49,2 +49,4 @@ export interface PiDelegateOpts {
+   compaction?: PiCompactionHooks; systemGuidance?: string[]; personalisation?: () => Personalisation | undefined;
++  resolveOutbound?: import('./outbound.js').ResolveOutbound;
++  resolveTool?: import('./outbound.js').ResolveTool;
+   decisionProfile?: DecisionProfile; decisionFetch?: typeof fetch; assertIdentity?: () => Promise<string | undefined>;
+@@ -144,3 +146,3 @@ export function configureTurnHooksImpl(
+     const decls = opts.toolDirectory ? await opts.toolDirectory({ threadId: input.threadId, turnId: input.turnId, workspace: input.workspace, mode: input.mode ?? 'agent', ...(input.guiPlan ? { guiPlan: input.guiPlan } : {}), signal: input.signal, discovery }) : toolDecls;
+-    return filterAllowedToolDecls(decls, input, documentMode, skillNarrow, !!discovery).map((d) => wrapDeclarationImpl(d, storm, input, modelId, () => opts.attachmentStore?.(), opts.assertIdentity));
++    return filterAllowedToolDecls(decls, input, documentMode, skillNarrow, !!discovery).map((d) => wrapDeclarationImpl(d, storm, input, modelId, () => opts.attachmentStore?.(), opts.assertIdentity, opts.resolveTool));
+   };
+diff --git a/runtime/src/delegate/pi/models.ts b/runtime/src/delegate/pi/models.ts
+index 151d074..9e7806b 100644
+--- a/runtime/src/delegate/pi/models.ts
++++ b/runtime/src/delegate/pi/models.ts
+@@ -3,2 +3,3 @@
+  */
++import { preparePi, type ResolveOutbound } from './outbound.js';
+ import type { StreamFn } from '@earendil-works/pi-agent-core';
+@@ -45,3 +46,3 @@ function makeGatedStream(
+ ) {
+-  return (gateProviderId: string, format: PiEndpointFormat, model: Model<Api>, call: (f: typeof globalThis.fetch) => AssistantMessageEventStream): AssistantMessageEventStream => {
++  return (gateProviderId: string, format: PiEndpointFormat, model: Model<Api>, call: (f: typeof globalThis.fetch) => AssistantMessageEventStream, transport?: typeof fetch): AssistantMessageEventStream => {
+     try {
+@@ -64,3 +65,4 @@ function makeGatedStream(
+       if (!isLoopbackEndpoint(url)) getOutboundGate()?.(`model:${gateProviderId}:${format}`);
+-      const response = await globalThis.fetch(input, { ...init, redirect: 'error' });
++      if (!transport) throw new Error('outbound_transport_missing');
++      const response = await transport(input, { ...init, redirect: 'error' });
+       if (response.status === 429) onDefer429(model, response.headers.get('retry-after'));
+@@ -100,4 +102,4 @@ export async function buildPiMutableModels(
+     api: {
+-      stream: (m, ctx, o) => gatedStream(providerId, settings.endpointFormat, m, (f) => impl.stream(m, ctx, { ...o, fetch: f })),
+-      streamSimple: (m, ctx, o) => gatedStream(providerId, settings.endpointFormat, m, (f) => impl.streamSimple(m, ctx, { ...o, fetch: f })),
++      stream: (m, ctx, o) => gatedStream(providerId, settings.endpointFormat, m, (f) => impl.stream(m, ctx, { ...o, fetch: f }), o?.fetch),
++      streamSimple: (m, ctx, o) => gatedStream(providerId, settings.endpointFormat, m, (f) => impl.streamSimple(m, ctx, { ...o, fetch: f }), o?.fetch),
+     },
+@@ -116,4 +118,4 @@ export async function buildPiMutableModels(
+       api: {
+-        stream: (m, ctx, o) => gatedStream(entry.providerID, fmt, m, (f) => entryImpl.stream(m, ctx, { ...o, fetch: f })),
+-        streamSimple: (m, ctx, o) => gatedStream(entry.providerID, fmt, m, (f) => entryImpl.streamSimple(m, ctx, { ...o, fetch: f })),
++        stream: (m, ctx, o) => gatedStream(entry.providerID, fmt, m, (f) => entryImpl.stream(m, ctx, { ...o, fetch: f }), o?.fetch),
++        streamSimple: (m, ctx, o) => gatedStream(entry.providerID, fmt, m, (f) => entryImpl.streamSimple(m, ctx, { ...o, fetch: f }), o?.fetch),
+       },
+@@ -134,4 +136,4 @@ export function withEncryptedReasoningPayload(model: Model<Api>, opts: SimpleStr
+     ...opts,
+-    onPayload: (payload, streamModel) => {
+-      const next = prior?.(payload, streamModel) ?? payload;
++    onPayload: async (payload, streamModel) => {
++      const next = await prior?.(payload, streamModel) ?? payload;
+       const record = next as Record<string, unknown>;
+@@ -160,3 +162,3 @@ export async function createAbortedStream(model: Model<Api>): Promise<AssistantM
+
+-export function createPiModels(settings: PiModelSettings, catalog: ModelCatalog, credentials?: CredentialStore): PiModelsBundle {
++export function createPiModels(settings: PiModelSettings, catalog: ModelCatalog, credentials?: CredentialStore, resolve?: ResolveOutbound): PiModelsBundle {
+   const providerId = 'juscite-pi', chatModels = piCatalogModels(settings, catalog), admission = createModelAdmission();
+@@ -167,3 +169,3 @@ export function createPiModels(settings: PiModelSettings, catalog: ModelCatalog,
+
+-  const admittedStream = async (model: Model<Api>, context: TranscriptContext, options: SimpleStreamOptions, models: MutableModels, call: StructuredCall) => {
++  const admittedStream = async (model: Model<Api>, context: TranscriptContext, options: SimpleStreamOptions, models: MutableModels, call: StructuredCall, seal: (opts: SimpleStreamOptions) => SimpleStreamOptions) => {
+     const withRetries = (o: SimpleStreamOptions): SimpleStreamOptions => ({ ...o, maxRetries: o.maxRetries ?? options?.maxRetries ?? 3 });
+@@ -171,5 +173,5 @@ export function createPiModels(settings: PiModelSettings, catalog: ModelCatalog,
+       const patched = withEncryptedReasoningPayload(model, withRetries(o));
+-      return call.responseSchema ? structuredStream(model, patched, call, async (next) => models.streamSimple(model, context, withRetries(next))) : models.streamSimple(model, context, patched);
++      return call.responseSchema ? structuredStream(model, patched, call, async (next) => models.streamSimple(model, context, seal(withRetries(next)))) : models.streamSimple(model, context, seal(patched));
+     };
+-    if (model.provider !== providerId && credentials) { outboundGate?.(`model:${model.provider}:oauth`); return models.streamSimple(model, context, withRetries(options)); }
++    if (model.provider !== providerId && credentials) { outboundGate?.(`model:${model.provider}:oauth`); return models.streamSimple(model, context, seal(withRetries(options))); }
+     if (!nativeKind || call.disableNativeSearch) return send(options);
+@@ -192,3 +194,4 @@ export function createPiModels(settings: PiModelSettings, catalog: ModelCatalog,
+     const models = await ensureModels();
+-    const { admissionObserver, responseSchema, allowSchemaFallback, reportStructuredOutput, disableNativeSearch, ...sdkOptions } = options ?? {};
++    const { admissionObserver, onRequestSummary, responseSchema, allowSchemaFallback, reportStructuredOutput, disableNativeSearch, ...sdkOptions } = options ?? {};
++    const safe = await preparePi(resolve, model, context, sdkOptions, responseSchema, onRequestSummary);
+     let release: (() => void) | undefined;
+@@ -197,3 +200,3 @@ export function createPiModels(settings: PiModelSettings, catalog: ModelCatalog,
+     try {
+-      const stream = await admittedStream(model, context, sdkOptions, models, { responseSchema, allowSchemaFallback, reportStructuredOutput, disableNativeSearch });
++      const stream = await admittedStream({ ...model, headers: undefined }, safe.context, safe.options, models, { responseSchema: safe.responseSchema, allowSchemaFallback, reportStructuredOutput, disableNativeSearch }, safe.seal);
+       void stream.result().then(release, release);
+diff --git a/runtime/src/delegate/pi/outbound.ts b/runtime/src/delegate/pi/outbound.ts
+new file mode 100644
+index 0000000..b41ec9d
+--- /dev/null
++++ b/runtime/src/delegate/pi/outbound.ts
+@@ -0,0 +1,97 @@
++import { createHash } from 'node:crypto';
++import type { Api, Model, SimpleStreamOptions, TranscriptContext } from '@earendil-works/pi-ai';
++import type { StructuredCall } from '../structured-output.js';
++
++// Thread and endpoint are local routing inputs, never added to a model body.
++export type PrepareOutbound = (input: {
++  channel: string; request: unknown; signal?: AbortSignal;
++}) => Promise<unknown>;
++export type ResolveOutbound = (route: {
++  threadId?: string; provider: string; api: string; model: string; baseUrl: string;
++}) => PrepareOutbound;
++export type ResolveTool = (local: {
++  threadId: string; turnId: string; model: string; tool: string; args: Record<string, unknown>;
++}) => Record<string, unknown>;
++
++export function boundPrepare(resolve: ResolveOutbound | undefined, route: Parameters<ResolveOutbound>[0]) {
++  const prepare = resolve?.(route);
++  if (!prepare) throw new Error('outbound_policy_missing');
++  return prepare;
++}
++
++export async function checked<T>(prepare: PrepareOutbound, channel: string, body: T, signal?: AbortSignal): Promise<T> {
++  signal?.throwIfAborted();
++  // Match the wire representation, including omission of undefined SDK defaults.
++  const request = JSON.parse(JSON.stringify(body));
++  const copy = await prepare({ channel, request, signal });
++  signal?.throwIfAborted();
++  if (!copy || typeof copy !== 'object' || Array.isArray(copy)) throw new Error('outbound_copy_missing');
++  return structuredClone(copy) as T;
++}
++
++export async function preparePi(
++  resolve: ResolveOutbound | undefined, model: Model<Api>, context: TranscriptContext,
++  options: SimpleStreamOptions, responseSchema: StructuredCall['responseSchema'],
++  onRequestSummary?: StructuredCall['onRequestSummary'],
++) {
++  const prepare = boundPrepare(resolve, {
++    threadId: options.sessionId, provider: model.provider, api: model.api, model: model.id, baseUrl: model.baseUrl,
++  });
++  if (!['openai-completions', 'openai-responses', 'anthropic-messages', 'google-generative-ai',
++        'openai-codex-responses'].includes(model.api)) throw new Error('outbound_transport_unknown');
++  // Do not forward user headers, SDK trace parents or free-form metadata.
++  // Authentication is attached separately by the configured provider.
++  const { sessionId, metadata, headers, identity, telemetry, fetch, ...rest } = options;
++  // Live Pi messages carry provider response IDs, timings and diagnostics
++  // absent from the projected database transcript. Keep those local. Like
++  // Pi transformMessages, never replay an incomplete assistant turn.
++  const messages = context.messages
++    .filter(m => m.role !== 'assistant' || (m.stopReason !== 'error' && m.stopReason !== 'aborted'))
++    .map(m => {
++      if (m.role !== 'assistant') return m;
++      const { responseId, responseModel, rawStopReason, durationMs, thinkingLevel,
++        providerThinkingLevel, diagnostics, errorMessage, endTurn, ...message } = m;
++      return message;
++    });
++  const copy = await checked(prepare, 'pi', { context: { ...context, messages }, sessionId, responseSchema }, rest.signal);
++  if (!Array.isArray(copy.context?.messages) || (responseSchema && !copy.responseSchema)
++      || (sessionId && sessionId === copy.sessionId)) throw new Error('outbound_copy_invalid');
++  // Pi reads assistant.usage.totalTokens locally. Rehydrate the protocol
++  // field with zeroes, never the source operation's bill or token counts.
++  for (const message of copy.context.messages) if (message.role === 'assistant') {
++    message.usage = { input: 0, output: 0, totalTokens: 0, cacheRead: 0, cacheWrite: 0,
++      cost: { input: 0, output: 0, total: 0, cacheRead: 0, cacheWrite: 0 } };
++  }
++  const seal = (opts: SimpleStreamOptions): SimpleStreamOptions => {
++    let approved: string | undefined;
++    let attempt = 0;
++    return {
++      ...opts,
++      onPayload: async (body, current) => {
++        // Native search, fallback and schema hooks can add data after admission.
++        const final = await opts.onPayload?.(body, current) ?? body;
++        const payload = await checked(prepare, 'pi-payload', final, opts.signal);
++        approved = JSON.stringify(payload);
++        onRequestSummary?.({ bytes: Buffer.byteLength(approved), sha256: createHash('sha256').update(approved).digest('hex') });
++        return payload;
++      },
++      fetch: async (input, init) => {
++        const target = new URL(input instanceof Request ? input.url : String(input));
++        if (target.origin !== new URL(model.baseUrl).origin) throw new Error('outbound_recipient_changed');
++        const body = init?.body ?? (input instanceof Request ? await input.clone().text() : undefined);
++        if (!approved || typeof body !== 'string' || JSON.stringify(JSON.parse(body)) !== approved)
++          throw new Error('outbound_payload_changed');
++        if (attempt++ > 0) {
++          const again = await checked(prepare, 'pi-payload', JSON.parse(approved), opts.signal);
++          if (JSON.stringify(again) !== approved) throw new Error('outbound_retry_expired');
++        }
++        opts.signal?.throwIfAborted();
++        return globalThis.fetch(input, { ...init, redirect: 'error' });
++      },
++    };
++  };
++  // A cached WebSocket could reuse context that predates the current policy.
++  const optionsForSdk: SimpleStreamOptions = { ...rest, sessionId: copy.sessionId };
++  if (model.api === 'openai-codex-responses') optionsForSdk.transport = 'sse';
++  return { ...copy, options: optionsForSdk, seal };
++}
+diff --git a/runtime/src/delegate/pi/projection-text.ts b/runtime/src/delegate/pi/projection-text.ts
+index 52a8e3a..1a2cfc5 100644
+--- a/runtime/src/delegate/pi/projection-text.ts
++++ b/runtime/src/delegate/pi/projection-text.ts
+@@ -1 +1,2 @@
++import { boundPrepare, checked, type ResolveOutbound } from './outbound.js';
+ /**
+@@ -18,3 +19,3 @@ import { PIPELINE_STAGE_LABELS, piApiForEndpointFormat, type DecisionProfile, ty
+
+-export function committedThreadItemsOf(store: Store | undefined, threadId: string, excludeTurnId?: string): TurnItem[] {
++export function committedThreadItemsOf(store: Store | undefined, threadId: string, excludeTurnId?: string, externalCopy = false): TurnItem[] {
+   if (!store) return [];
+@@ -22,3 +23,10 @@ export function committedThreadItemsOf(store: Store | undefined, threadId: strin
+     .filter((t) => t.status !== 'queued' && t.status !== 'running' && t.id !== excludeTurnId)
+-    .flatMap((t) => store.listItemsOfTurn(t.id));
++    .flatMap((t) => {
++      const items = store.listItemsOfTurn(t.id);
++      // A rejected prompt must not be replayed with the next ordinary
++      // question. Keep local history and all turns with effects intact.
++      if (externalCopy && t.status === 'failed' && t.error === 'outbound_review_new_text'
++          && items.length === 2 && items[0].kind === 'user_message' && items[1].kind === 'error') return [];
++      return items;
++    });
+ }
+@@ -52,3 +60,3 @@ export function projectThreadMessagesImpl(
+   store: Store | undefined, settings: PiModelSettings | undefined, providerId: string,
+-  systemGuidance: string[] | undefined, threadId: string, excludeTurnId?: string,
++  systemGuidance: string[] | undefined, threadId: string, excludeTurnId?: string, externalCopy = false,
+ ): AgentMessage[] {
+@@ -58,3 +66,3 @@ export function projectThreadMessagesImpl(
+   const api = piApiForEndpointFormat(settings?.endpointFormat ?? 'chat_completions'), modelId = settings?.model ?? 'unknown';
+-  const items = committedThreadItemsOf(store, threadId, excludeTurnId);
++  const items = committedThreadItemsOf(store, threadId, excludeTurnId, externalCopy);
+   let lastCompIdx = -1;
+@@ -72,3 +80,5 @@ export function projectThreadMessagesImpl(
+     if (item.kind === 'user_message') {
+-      const note = item.attachmentIds?.length ? `\n[附件引用: ${item.attachmentIds.join(', ')}]` : '';
++      // Replaying a persisted thread must not append local IDs to a reviewed
++      // message. The turn resolver still supplies the files for verification.
++      const note = !externalCopy && item.attachmentIds?.length ? `\n[附件引用: ${item.attachmentIds.join(', ')}]` : '';
+       out.push({ role: 'user', content: `${item.text ?? ''}${note}`, timestamp: tsOf(item.createdAt) } as AgentMessage);
+@@ -191,3 +201,3 @@ function decisionWireQuestion(raw: unknown, index: number): Record<string, unkno
+ export async function executeClassificationImpl(
+-  input: DelegateTurnInput, profile: DecisionProfile | undefined, outboundGate: PiOutboundGate | undefined, decisionFetch?: typeof fetch,
++  input: DelegateTurnInput, profile: DecisionProfile | undefined, outboundGate: PiOutboundGate | undefined, decisionFetch?: typeof fetch, resolve?: ResolveOutbound,
+ ): Promise<void> {
+@@ -200,12 +210,17 @@ export async function executeClassificationImpl(
+   const model = { id: profile.model, name: profile.model, api: 'openai-decisions', provider: 'juscite-decision', baseUrl: profile.baseUrl, input: ['text'], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 200_000, type: 'classifier' as const } as unknown as ClassifierModel<ClassifierApi>;
+-  const fetchImpl: typeof fetch = decisionFetch ?? ((urlIn, init) => {
+-    try {
+-      const href = typeof urlIn === 'string' ? urlIn : urlIn instanceof URL ? urlIn.href : String((urlIn as { url?: string })?.url ?? urlIn);
+-      if (!['127.0.0.1', 'localhost', '::1', '[::1]'].includes(new URL(href).hostname)) outboundGate?.(`decision:${profile.model}`);
+-    } catch {}
+-    return globalThis.fetch(urlIn, init);
+-  });
++  const prepare = boundPrepare(resolve, { threadId: input.threadId, provider: model.provider,
++    api: model.api, model: model.id, baseUrl: profile.baseUrl });
++  const approved = await checked(prepare, 'decision', {
++    model: profile.model, input: c.input, questions: c.questions.map(decisionWireQuestion),
++  }, input.signal);
++  if (approved.model !== profile.model) throw new Error('outbound_recipient_changed');
++  const fetchImpl: typeof fetch = (urlIn, init) => {
++    const href = urlIn instanceof Request ? urlIn.url : String(urlIn);
++    if (href !== url.href) throw new Error('outbound_recipient_changed');
++    if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) outboundGate?.(`decision:${profile.model}`);
++    return (decisionFetch ?? globalThis.fetch)(urlIn, { ...init, redirect: 'error' });
++  };
+   let raw: unknown;
+   try {
+-    raw = await postClassifierRequest('Juscite Decision', url, model, { model: profile.model, input: c.input, questions: c.questions.map(decisionWireQuestion) }, { apiKey: profile.apiKey, signal: input.signal, fetch: fetchImpl }, [404, 405, 501]);
++    raw = await postClassifierRequest('Juscite Decision', url, model, approved, { apiKey: profile.apiKey, signal: input.signal, fetch: fetchImpl }, [404, 405, 501]);
+   } catch (err) {
+@@ -214,3 +229,3 @@ export async function executeClassificationImpl(
+     const code = [400, 404, 405, 422, 501].includes(status) || /Unsupported classifier API|unsupported|not supported/i.test(msg) ? 'decision_unsupported' : 'decision_failed';
+-    throw Object.assign(new Error(`${code}: ${msg.slice(0, 240)}`), { code, status });
++    throw Object.assign(new Error(code), { code, status });
+   }
+diff --git a/runtime/src/delegate/pi/tool-wrapper.ts b/runtime/src/delegate/pi/tool-wrapper.ts
+index 41e2c42..f5ef34e 100644
+--- a/runtime/src/delegate/pi/tool-wrapper.ts
++++ b/runtime/src/delegate/pi/tool-wrapper.ts
+@@ -78,2 +78,3 @@ export function wrapDeclarationImpl(
+   getStore: () => FileAttachmentStore | undefined, assertIdentity?: () => Promise<string | undefined>,
++  resolveTool?: import('./outbound.js').ResolveTool,
+ ): AgentTool {
+@@ -92,3 +93,6 @@ export function wrapDeclarationImpl(
+       if (assertIdentity) await assertIdentity();
+-      const result = await decl.execute(toolCallId, params as Record<string, unknown>, signal ? AbortSignal.any([input.signal, signal]) : input.signal, assertCreds);
++      if (!resolveTool) throw new Error('tool_policy_missing');
++      const local = resolveTool({ threadId: input.threadId, turnId: input.turnId, model: modelId, tool: decl.name,
++        args: structuredClone(params as Record<string, unknown>) });
++      const result = await decl.execute(toolCallId, local, signal ? AbortSignal.any([input.signal, signal]) : input.signal, assertCreds);
+       if (Array.isArray(result.content)) return normalizeMultimodalResult(result.content, getStore(), input.threadId, modelId, !!result.isError);
+diff --git a/plugins/dsh-engine/knowledge/retrieval-plan.mjs b/plugins/dsh-engine/knowledge/retrieval-plan.mjs
+index 187019b..47a9c99 100644
+--- a/plugins/dsh-engine/knowledge/retrieval-plan.mjs
++++ b/plugins/dsh-engine/knowledge/retrieval-plan.mjs
+@@ -1,2 +1,2 @@
+-import { randomUUID } from 'node:crypto';
++import { createHash, randomUUID } from 'node:crypto';
+ import { businessRequest } from './materials-owner.mjs';
+@@ -100,3 +100,3 @@ async function authorizeReviewTicket(env, { input, hits, plan, signal, headers,
+   const identity = JSON.stringify([actor.principalId, new Headers(headers).get('cookie'), caseId, query, input.scope,
+-    input.currentDocumentId, input.filter, input.topK, plan.queries, ask, rank, hits.map((h) => [h.chunkId, h.indexVersion, h.sourceRevision])]);
++    input.currentDocumentId, input.filter, input.topK, plan.queries, ask, rank, hits.map((h) => [h.chunkId, h.indexVersion, h.sourceRevision, createHash("sha256").update(h.content).digest("hex")])]);
+   if (review.preview === true && !review.ticket) {
+@@ -110,3 +110,11 @@ async function authorizeReviewTicket(env, { input, hits, plan, signal, headers,
+     if (ask) payload.pi = { model: env.model, messages: [{ role: 'user', content: '只返回 JSON {"queries":[{"query":"检索词"}]}，最多 ' + (6 - plan.queries.length) + ' 条。仅生成问题的检索变体，不补充事实。问题为 ' + JSON.stringify(q) }] };
+-    if (rank) payload.rerank = { url: url.href, body: { model: env.rerank.model, query: q, documents, top_n: documents.length } };
++    let original
++    if (rank) {
++      original = { model: env.rerank.model, query: q, documents, top_n: documents.length }
++      const body = await env.resolveOutbound({ baseUrl: url.href, provider: 'rerank', api: 'rerank', model: original.model, caseId })({
++        channel: 'rerank', request: structuredClone(original), signal,
++      })
++      if (!body || body.model !== original.model || body.documents?.length !== documents.length) throw Error('review_unavailable')
++      payload.rerank = { url: url.href, body }
++    }
+     const key = randomUUID();
+@@ -115,3 +123,3 @@ async function authorizeReviewTicket(env, { input, hits, plan, signal, headers,
+     if (env.tickets.size >= 32) env.tickets.delete(env.tickets.keys().next().value);
+-    env.tickets.set(key, { identity, payload, expires });
++    env.tickets.set(key, { identity, payload: structuredClone(payload), original, expires });
+     plan.preview = { ticket: key, payload, expires };
+@@ -124,3 +132,12 @@ async function authorizeReviewTicket(env, { input, hits, plan, signal, headers,
+   if (ask) env.assertOutbound('pi-model-provider');
+-  if (rank) env.assertOutbound(url.hostname);
++  if (rank) {
++    if (ticket.payload.rerank.url !== url.href || env.rerank.model !== ticket.original.model) throw Error('preview_expired')
++    const checked = await env.resolveOutbound({ baseUrl: url.href, provider: 'rerank', api: 'rerank', model: env.rerank.model, caseId })({
++      channel: 'rerank', request: structuredClone(ticket.original), signal,
++    })
++    if (JSON.stringify(checked) !== JSON.stringify(ticket.payload.rerank.body)
++        || ticket.expires <= Date.now() || !isCurrent()) throw Error('preview_expired')
++    signal.throwIfAborted()
++    env.assertOutbound(url.hostname)
++  }
+   return ticket;
+@@ -166,3 +183,3 @@ async function executeApprovedRetrieval(env, { caseId, query, hits, plan, signal
+
+-export function reviewedRetrieval({ config = {}, complete, assertOutbound, request = businessRequest, timeoutMs = 15000 }) {
++export function reviewedRetrieval({ config = {}, resolveOutbound, complete, assertOutbound, request = businessRequest, timeoutMs = 15000 }) {
+   const { rerank, semanticExpansion } = config;
+@@ -171,3 +188,3 @@ export function reviewedRetrieval({ config = {}, complete, assertOutbound, reque
+   const configured = Boolean(rerank?.apiBase && rerank.apiKey && rerank.model && rerank.enabled !== false);
+-  const env = { tickets: new Map(), rerank, model, complete, assertOutbound, request, timeoutMs };
++  const env = { tickets: new Map(), resolveOutbound, rerank, model, complete, assertOutbound, request, timeoutMs };
+   return async ({ input, hits, plan, signal, headers, isCurrent }) => {
+diff --git a/plugins/dsh-engine/workspace/materials-lib/mj-vision.js b/plugins/dsh-engine/workspace/materials-lib/mj-vision.js
+index 8557bd1..0f7eb45 100644
+--- a/plugins/dsh-engine/workspace/materials-lib/mj-vision.js
++++ b/plugins/dsh-engine/workspace/materials-lib/mj-vision.js
+@@ -88,8 +88,13 @@ async function callVisionModel(ctx, config, { materialId, revision, page, dpi, i
+     const mime = image.mime || 'image/png'
++    const request = { model: config.model, stream: false, temperature: 0, max_tokens: 1600,
++      messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: `data:${mime};base64,${image.image}` } }] }],
++    }
++    const copy = config.local ? request : await ctx.resolveOutbound({
++      baseUrl: config.endpoint, provider: 'vision', api: 'openai-completions', model: config.model, materialId, revision, page,
++    })({ channel: 'vision', request, signal: combined })
++    if (!copy || copy.model !== config.model || !copy.messages?.length) throw Error('vision_review_required')
++    combined.throwIfAborted()
+     const response = await ctx.fetchExternal(config.endpoint, {
+       method: 'POST', redirect: 'error', signal: combined, headers: { 'content-type': 'application/json' },
+-      body: JSON.stringify({
+-        model: config.model, stream: false, temperature: 0, max_tokens: 1600,
+-        messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: `data:${mime};base64,${image.image}` } }] }],
+-      }),
++      body: JSON.stringify(copy),
+     }, config.local)
+@@ -186,3 +191,3 @@ async function transcribePage(ctx, input = {}) {
+ export function createVisionTranscriptionService({
+-  dataDir, vision, authorizeExternal, fetchExternal, renderImage, localOcr,
++  dataDir, vision, resolveOutbound, authorizeExternal, fetchExternal, renderImage, localOcr,
+   localOcrAvailable, imageProcessable, timeoutMs = 30_000,
+@@ -191,3 +196,3 @@ export function createVisionTranscriptionService({
+   const root = ensureDirSync(join(dataDir, 'workspace-data', 'materials', 'vision'))
+-  const ctx = { root, vision, authorizeExternal, fetchExternal, renderImage, localOcr, localOcrAvailable, imageProcessable, timeoutMs, inFlight: new Map() }
++  const ctx = { root, vision, resolveOutbound, authorizeExternal, fetchExternal, renderImage, localOcr, localOcrAvailable, imageProcessable, timeoutMs, inFlight: new Map() }
+   return {
+diff --git a/plugins/dsh-engine/workspace/material-ocr.js b/plugins/dsh-engine/workspace/material-ocr.js
+index 9be6006..1f3e584 100644
+--- a/plugins/dsh-engine/workspace/material-ocr.js
++++ b/plugins/dsh-engine/workspace/material-ocr.js
+@@ -14,6 +14,6 @@ export {
+
+-export function createMaterialOcrService({ dataDir, keychain, authorizeExternal, fetchExternal, media, vision, readWorkspacePath, resolveInside }) {
++export function createMaterialOcrService({ dataDir, keychain, resolveOutbound, authorizeExternal, fetchExternal, media, vision, readWorkspacePath, resolveInside }) {
+   const root = ensureDirSync(join(dataDir, 'workspace-data', 'material-jobs', 'ocr'))
+   const ctx = {
+-    root, keychain, authorizeExternal, fetchExternal, media, vision, readWorkspacePath, resolveInside,
++    root, keychain, resolveOutbound, authorizeExternal, fetchExternal, media, vision, readWorkspacePath, resolveInside,
+     config: existsSync(join(root, 'settings.json')) ? JSON.parse(JSON.stringify(ocrLoad({ root }, 'settings'))) : { defaultEngine: 'local', version: 'initial', endpoint: '' },
+diff --git a/plugins/dsh-engine/workspace/materials-lib/ocr-runner.js b/plugins/dsh-engine/workspace/materials-lib/ocr-runner.js
+index 65dfb30..f00c552 100644
+--- a/plugins/dsh-engine/workspace/materials-lib/ocr-runner.js
++++ b/plugins/dsh-engine/workspace/materials-lib/ocr-runner.js
+@@ -220,3 +220,3 @@ async function endpointExternalPage(ctx, send, token, page, image, options, env,
+
+-async function externalPage(ctx, page, image, options, env, signal) {
++async function externalPage(ctx, job, page, image, options, env, signal) {
+   const google = !isRemoteEngine(options.engine)
+@@ -226,6 +226,22 @@ async function externalPage(ctx, page, image, options, env, signal) {
+   if (!token) fail(google ? 'ocr_google_unavailable' : 'ocr_endpoint_unavailable')
++  const baseUrl = google ? 'https://vision.googleapis.com/v1/images:annotate' : secureUrl(ctx.config.endpoint).href
++  const prepare = ctx.resolveOutbound({
++    baseUrl, provider: google ? 'google' : 'ocr', api: 'ocr', model: options.engine,
++    caseId: job.caseId, revision: job.revision, page,
++  })
++  const reviewed = async () => {
++    const copy = await prepare({
++      channel: 'vision', request: { type: 'image', mimeType: 'image/png', data: image }, signal,
++    })
++    if (!copy?.data || copy.mimeType !== 'image/png' || copy.data === image) fail('ocr_review_required')
++    return copy.data
++  }
++  const copy = await reviewed()
+   const send = async (url, init = {}) => {
+     const target = secureUrl(url)
++    if (target.origin !== new URL(baseUrl).origin) fail('ocr_endpoint_changed')
+     signal.throwIfAborted()
+     await ctx.authorizeExternal({ provider: target.hostname })
++    // The user can revoke permission while the provider prepares the upload.
++    if (await reviewed() !== copy) fail('ocr_review_changed')
+     signal.throwIfAborted()
+@@ -235,4 +251,4 @@ async function externalPage(ctx, page, image, options, env, signal) {
+   }
+-  return google ? googleExternalPage(send, token, image, options.crop)
+-    : endpointExternalPage(ctx, send, token, page, image, options, env, signal)
++  return google ? googleExternalPage(send, token, copy, options.crop)
++    : endpointExternalPage(ctx, send, token, page, copy, options, env, signal)
+ }
+@@ -264,3 +280,3 @@ export async function runOcrPages(ctx, job, { signal, update }) {
+           if (!image) fail('ocr_render_failed')
+-          const result = await externalPage(ctx, page, image, options, env, AbortSignal.any([signal, AbortSignal.timeout(90000)]))
++          const result = await externalPage(ctx, job, page, image, options, env, AbortSignal.any([signal, AbortSignal.timeout(90000)]))
+           if (typeof result.text !== 'string' || !result.text.trim() || result.text.length > 100000) fail('ocr_provider_text_invalid')
+diff --git a/plugins/dsh-engine/workspace/video/adapters.js b/plugins/dsh-engine/workspace/video/adapters.js
+index 1be3e72..00a25b5 100644
+--- a/plugins/dsh-engine/workspace/video/adapters.js
++++ b/plugins/dsh-engine/workspace/video/adapters.js
+@@ -49,3 +49,10 @@ export function createSanitizedLlm() {
+     if (!local) await context.authorizeExternal({ kind: 'vision', provider: endpoint.hostname, jobId: context.jobId })
+-    const response = await (local ? fetch : context.fetchExternal)(endpoint.href, { redirect:'error', method: 'POST', signal, headers: { 'content-type': 'application/json', ...(config.apiKey ? { authorization: 'Bearer ' + config.apiKey } : {}) }, body: JSON.stringify({ model: config.modelName, temperature: 0, stream: false, messages: messages.map(message => ({ role: message.role, content: message.content })) }) })
++    const request = { model: config.modelName, temperature: 0, stream: false,
++      messages: messages.map(message => ({ role: message.role, content: message.content })) }
++    const copy = local ? request : await context.resolveOutbound({
++      baseUrl: endpoint.href, provider: 'vision', api: 'openai-completions', model: config.modelName, jobId: context.jobId,
++    })({ channel: 'vision', request: structuredClone(request), signal })
++    if (!copy || copy.model !== config.modelName || !copy.messages?.length) throw Error('vision_review_required')
++    const response = await (local ? fetch : context.fetchExternal)(endpoint.href, { redirect:'error', method: 'POST', signal, headers: {
++      'content-type': 'application/json', ...(config.apiKey ? { authorization: 'Bearer ' + config.apiKey } : {}) }, body: JSON.stringify(copy) })
+     if ([400,415,422].includes(response.status)) throw new Error('unsupported image input')
+diff --git a/plugins/dsh-engine/cases/interviews.js b/plugins/dsh-engine/cases/interviews.js
+index c95d529..adfba01 100644
+--- a/plugins/dsh-engine/cases/interviews.js
++++ b/plugins/dsh-engine/cases/interviews.js
+@@ -71,3 +71,3 @@ export function mountInterviews(ctx, { db, apiRoute, json, cases, comms, defineT
+   route('/mail/inbox/reject', ['POST'], (req) => handleInboxDecision(s, req, false))
+-  const supplement = createInterviewSupplementService({ db, keychain: ctx.keychain, assertOutbound: ctx.connection?.assertOutbound, now: Date.now })
++  const supplement = createInterviewSupplementService({ db, keychain: ctx.keychain, assertOutbound: ctx.connection?.assertOutbound, reviewSpeech: ctx.connection?.reviewSpeech, now: Date.now })
+   const service = comms && mountCollaboration(comms)
+diff --git a/plugins/dsh-engine/cases/lib/interviews/supplement-service.js b/plugins/dsh-engine/cases/lib/interviews/supplement-service.js
+index 6f6dc03..aae3f7f 100644
+--- a/plugins/dsh-engine/cases/lib/interviews/supplement-service.js
++++ b/plugins/dsh-engine/cases/lib/interviews/supplement-service.js
+@@ -6,3 +6,3 @@ import {fileURLToPath} from 'node:url'
+ import {NamedApiError} from '../shared.js'
+-import {txImmediate,hasTable,isPlainObject,authorizeInterviewSession,fetchVoiceRss} from './utils.js'
++import {txImmediate,hasTable,isPlainObject,authorizeInterviewSession,reviewedSpeech,fetchVoiceRss} from './utils.js'
+ import {initSupplementSchema,createKvHandlers,keychainGetQuiet} from './supplement-kv.js'
+@@ -138,3 +138,3 @@ async function speakQuestion(s, input = {}) {
+   if (!sessionId) throw new NamedApiError('validation_error', '需要 sessionId', 400)
+-  authorizeInterviewSession(s.db, input.actor, sessionId)
++  const session = authorizeInterviewSession(s.db, input.actor, sessionId)
+   const questionRevision = input.questionRevision == null ? '' : String(input.questionRevision).trim()
+@@ -147,3 +147,6 @@ async function speakQuestion(s, input = {}) {
+   if (voice.length > 40 || (voice && !/^[A-Za-z0-9_-]+$/.test(voice))) throw new NamedApiError('validation_error', 'voice 无效', 400)
+-  const cacheKey = sessionId + ':' + questionRevision
++  const { src, cacheKey, recheck } = await reviewedSpeech(s.reviewSpeech, {
++    db: s.db, actor: input.actor, session, purpose: 'phrase', subject: questionRevision,
++    language, voice, format: 'mp3', read: () => phrase, signal: input.signal,
++  })
+   const cached = s.db.prepare('SELECT audio, voice FROM interview_tts_cache WHERE question_revision = ?').get(cacheKey)
+@@ -152,5 +155,7 @@ async function speakQuestion(s, input = {}) {
+   if (!credential) return { available: false, cached: false, questionRevision, reason: '未配置朗读服务' }
++  await recheck()
+   try { if (typeof s.assertOutbound !== 'function') throw new Error('outbound_policy_unavailable'); s.assertOutbound('api.voicerss.org') }
+   catch { throw new NamedApiError('interview_tts_outbound_denied', '朗读服务出站许可未批准', 403) }
+-  const audio = await fetchVoiceRss(INTERVIEW_TTS_ENDPOINT, { key: credential, src: phrase, hl: language, v: voice, f: 'mp3,16khz' }, { signal: input.signal, timeoutMs: s.ttsTimeoutMs, fetchImpl: s.fetchImpl })
++  const audio = await fetchVoiceRss(INTERVIEW_TTS_ENDPOINT, { key: credential, src, hl: language, v: voice, f: 'mp3,16khz' }, { signal: input.signal, timeoutMs: s.ttsTimeoutMs, fetchImpl: s.fetchImpl, minBytes: 100, strictContentType: true })
++  await recheck()
+   try { s.db.prepare('INSERT INTO interview_tts_cache (question_revision, audio, voice, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(question_revision) DO NOTHING').run(cacheKey, audio, voice, s.clock()) }
+@@ -223,6 +228,6 @@ async function debugVariables(s, input = {}) {
+
+-export function createInterviewSupplementService({ db, keychain, assertOutbound, fetchImpl, now = Date.now, ttsTimeoutMs = INTERVIEW_TTS_TIMEOUT_MS } = {}) {
++export function createInterviewSupplementService({ db, keychain, assertOutbound, reviewSpeech, fetchImpl, now = Date.now, ttsTimeoutMs = INTERVIEW_TTS_TIMEOUT_MS } = {}) {
+   if (!db || typeof db.prepare !== 'function') throw new Error('createInterviewSupplementService 需要 db')
+   initSupplementSchema(db)
+-  const s = { db, keychain, assertOutbound, fetchImpl, clock: () => Number(now()), ttsTimeoutMs, actions: new Map() }
++  const s = { db, keychain, assertOutbound, reviewSpeech, fetchImpl, clock: () => Number(now()), ttsTimeoutMs, actions: new Map() }
+   const registerAction = (actionId, fn) => {
+diff --git a/plugins/dsh-engine/cases/lib/interviews/tts.js b/plugins/dsh-engine/cases/lib/interviews/tts.js
+index 13e474e..5fdc33a 100644
+--- a/plugins/dsh-engine/cases/lib/interviews/tts.js
++++ b/plugins/dsh-engine/cases/lib/interviews/tts.js
+@@ -5,3 +5,3 @@ import {tmpdir} from 'node:os'
+ import {NamedApiError} from '../shared.js'
+-import {authorizeInterviewSession,isCrossSite,fetchVoiceRss} from './utils.js'
++import {authorizeInterviewSession,isCrossSite,reviewedSpeech,fetchVoiceRss} from './utils.js'
+
+@@ -10,8 +10,5 @@ const SPEAK_TTS_ENDPOINT = 'https://api.voicerss.org/'
+ const SPEAK_TTS_TIMEOUT_MS = 20_000
+-const SPEAK_TTS_OUTBOUND_NOTICE = '启用朗读后，题目题干文本（不含答案）会发送到第三方语音合成服务 api.voicerss.org（VoiceRSS）以生成音频。'
++const SPEAK_TTS_OUTBOUND_NOTICE = '启用朗读后，核对后的题干副本（不含答案）会发送到第三方语音合成服务 api.voicerss.org（VoiceRSS）以生成音频。'
+ const SPEAK_MIN_AUDIO_BYTES = 100
+
+-const cacheKeyOf = (sessionId, revision, questionId, lang, voice, format) =>
+-  ['speak', sessionId, revision, questionId, lang, voice || 'default', format].join(':')
+-
+ function questionStem(db, session, questionId) {
+@@ -96,4 +93,7 @@ async function speakTts(s, request, input) {
+   if (!Number.isSafeInteger(requestedRevision) || requestedRevision < 1) throw new NamedApiError('validation_error', 'revision 须为正整数', 400)
+-  const stem = questionStem(cases.db, session, questionId)
+-  const cacheKey = cacheKeyOf(sessionId, requestedRevision, questionId, language, voice, format)
++  if (requestedRevision !== session.revision) throw new NamedApiError('interview_revision_conflict', '问卷版本已变化，请刷新后重试', 409)
++  const { src, cacheKey, recheck } = await reviewedSpeech(ctx.connection?.reviewSpeech, {
++    db: cases.db, actor, session, purpose: 'stem', subject: questionId, language, voice, format,
++    read: live => questionStem(cases.db, live, questionId).text, signal: request.signal,
++  })
+   const cached = cases.db.prepare('SELECT audio, voice FROM interview_tts_cache WHERE question_revision = ?').get(cacheKey)
+@@ -103,6 +103,8 @@ async function speakTts(s, request, input) {
+   if (typeof ctx.connection?.assertOutbound !== 'function') throw new NamedApiError('interview_tts_outbound_denied', '出站闸不可用，为不静默外发拒绝合成', 503)
++  await recheck()
+   ctx.connection.assertOutbound(new URL(SPEAK_TTS_ENDPOINT).hostname)
+-  const audio = await fetchVoiceRss(SPEAK_TTS_ENDPOINT, { key: credential, src: stem.text, hl: language, v: voice, f: 'mp3,16khz' }, { signal: request.signal, timeoutMs: SPEAK_TTS_TIMEOUT_MS, minBytes: SPEAK_MIN_AUDIO_BYTES, strictContentType: true })
++  const audio = await fetchVoiceRss(SPEAK_TTS_ENDPOINT, { key: credential, src, hl: language, v: voice, f: 'mp3,16khz' }, { signal: request.signal, timeoutMs: SPEAK_TTS_TIMEOUT_MS, minBytes: SPEAK_MIN_AUDIO_BYTES, strictContentType: true })
+   const audioOut = format === 'ogg' ? await convertToOgg(ffmpegPath, audio, request.signal) : audio
+   const contentType = format === 'ogg' ? 'audio/ogg' : 'audio/mpeg'
++  await recheck()
+   try { cases.db.prepare('INSERT INTO interview_tts_cache (question_revision, audio, voice, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(question_revision) DO NOTHING').run(cacheKey, audioOut, voice, Date.now()) }
+diff --git a/plugins/dsh-engine/cases/lib/interviews/utils.js b/plugins/dsh-engine/cases/lib/interviews/utils.js
+index aaad09f..35a20fe 100644
+--- a/plugins/dsh-engine/cases/lib/interviews/utils.js
++++ b/plugins/dsh-engine/cases/lib/interviews/utils.js
+@@ -1 +1,2 @@
++import { createHash } from 'node:crypto'
+ import { NamedApiError, invalid, NO_STORE_HEADERS } from '../shared.js'
+@@ -119,2 +120,22 @@ export function authorizeInterviewSession(db, actor, rawSessionId) {
+
++// A cache hit must still belong to this actor, revision and exact reviewed text.
++// Never fall back to the old cache keyed by a caller-supplied question number.
++export async function reviewedSpeech(review, { db, actor, session, purpose, subject, language, voice, format, read, signal }) {
++  const scope = { sessionId: session.sessionId, caseId: session.caseId, revision: session.revision, principalId: actor.principalId, purpose, subject, language, voice }
++  const original = read(session)
++  const unavailable = () => new NamedApiError('interview_speech_review', '朗读内容尚未核对或已经变更。请刷新后核对这段文字，仍可继续填写问卷。', 409)
++  async function current() {
++    let copy
++    try { copy = await review(scope, original, signal) } catch { throw unavailable() }
++    if (signal?.aborted) throw new NamedApiError('interview_tts_cancelled', '朗读请求已取消', 499)
++    const live = authorizeInterviewSession(db, actor, scope.sessionId)
++    if (live.revision !== scope.revision || live.caseId !== scope.caseId || live.kind !== session.kind || live.role !== session.role ||
++        live.principal !== session.principal || read(live) !== original || typeof copy !== 'string' || !copy.trim()) throw unavailable()
++    return copy
++  }
++  const src = await current()
++  const cacheKey = 'reviewed-tts:' + createHash('sha256').update(JSON.stringify([scope, format, src])).digest('hex')
++  return { src, cacheKey, recheck: async () => { if (await current() !== src) throw unavailable() } }
++}
++
+ export async function fetchVoiceRss(endpoint, params, { signal, timeoutMs = 20_000, fetchImpl = globalThis.fetch, minBytes = 0, strictContentType = false } = {}) {
+@@ -125,6 +146,6 @@ export async function fetchVoiceRss(endpoint, params, { signal, timeoutMs = 20_0
+   try {
+-    response = await fetchImpl(endpoint, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body, signal: combined })
++    response = await fetchImpl(endpoint, { method: 'POST', redirect: 'error', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body, signal: combined })
+   } catch (error) {
+     if (signal?.aborted) throw new NamedApiError('interview_tts_cancelled', '朗读请求已取消', 499)
+-    const msg = timeout.aborted ? '朗读服务请求超时' : strictContentType ? '朗读服务请求失败：' + (error instanceof Error ? error.message : String(error)) : '朗读服务请求失败'
++    const msg = timeout.aborted ? '朗读服务请求超时' : '朗读服务请求失败'
+     throw new NamedApiError('interview_tts_failed', msg, 504)
+@@ -138,3 +159,3 @@ export async function fetchVoiceRss(endpoint, params, { signal, timeoutMs = 20_0
+     if (/text\/plain|text\/html/i.test(ct) || /^ERROR/i.test(buffer.subarray(0, 16).toString('utf8')))
+-      throw new NamedApiError('interview_tts_failed', strictContentType ? '朗读服务返回错误内容：' + buffer.subarray(0, 120).toString('utf8').trim() : '朗读服务返回错误内容', 502)
++      throw new NamedApiError('interview_tts_failed', '朗读服务返回错误内容', 502)
+     if (buffer.length === 0 || (minBytes > 0 && buffer.length <= minBytes))
+@@ -142,3 +163,3 @@ export async function fetchVoiceRss(endpoint, params, { signal, timeoutMs = 20_0
+     if (strictContentType && ct !== '' && !/^audio\//i.test(ct))
+-      throw new NamedApiError('interview_tts_failed', '朗读服务返回了非音频 content-type（' + ct + '），不冒充音频', 502)
++      throw new NamedApiError('interview_tts_failed', '朗读服务未返回有效音频', 502)
+     return buffer
+diff --git a/plugins/dsh-engine/knowledge/index.js b/plugins/dsh-engine/knowledge/index.js
+index a11fa6a..ab507b8 100644
+--- a/plugins/dsh-engine/knowledge/index.js
++++ b/plugins/dsh-engine/knowledge/index.js
+@@ -140,3 +140,3 @@ export async function apply(ctx, config) {
+   const ksConfig = normalizeKsConfig(config);
+-  const ks = new KsHost(ksConfig, (domain) => ctx.connection.assertOutbound(domain));
++  const ks = new KsHost(ksConfig, (domain) => ctx.connection.assertOutbound(domain), ctx.connection.resolveKnowledge);
+   console.error(`[juscite-knowledge-phase] start-before at=${Date.now()} pid=${process.pid}`);
+@@ -148,2 +148,3 @@ export async function apply(ctx, config) {
+     reviewedRetrieval: reviewedRetrieval({
++      resolveOutbound: ctx.connection.resolveKnowledge,
+       config: { ...config?.knowledgeRetrieval, model: config?.knowledgeRetrieval?.model || config?.llm?.model },
+diff --git a/plugins/dsh-engine/knowledge/ks-host.mjs b/plugins/dsh-engine/knowledge/ks-host.mjs
+index 7585df6..73c0721 100644
+--- a/plugins/dsh-engine/knowledge/ks-host.mjs
++++ b/plugins/dsh-engine/knowledge/ks-host.mjs
+@@ -101,3 +101,4 @@ function ksExecPath() {
+ export class KsHost {
+-  constructor(cfg, assertOutbound) {
++  constructor(cfg, assertOutbound, resolveOutbound) {
++    this.resolveOutbound = resolveOutbound;
+     this.cfg = cfg;
+@@ -128,3 +129,3 @@ export class KsHost {
+     child.once('error', (err) => { this.ready = false; this.deadReason = `ks sidecar spawn failed (${err.code || 'unknown'})`; });
+-    child.on('message', (msg) => {
++    child.on('message', async (msg) => {
+       if (msg?.type === 'juscite-knowledge-phase') {
+@@ -136,6 +137,20 @@ export class KsHost {
+       if (msg?.type !== 'juscite-outbound-check' || typeof msg.id !== 'string' || typeof msg.domain !== 'string') return;
+-      let allowed = false;
+-      try { if (!this.assertOutbound) throw unreachable('outbound policy unavailable'); this.assertOutbound(msg.domain); allowed = true; }
+-      catch { allowed = false; }
+-      if (child.connected) child.send({ type: 'juscite-outbound-result', id: msg.id, allowed }, () => {});
++      let copy;
++      try {
++        const { baseUrl, protocol, model } = this.cfg.llm;
++        const url = new URL(baseUrl);
++        const api = protocol === 'anthropic' ? 'messages' : 'chat/completions';
++        url.pathname = url.pathname.replace(/\/$/, '') + '/' + api;
++        const localProxy = url.protocol === 'http:' && ['127.0.0.1','localhost','[::1]'].includes(url.hostname);
++        if ((!localProxy && url.protocol !== 'https:') || url.username || url.password || url.search || url.hash ||
++            msg.url !== url.href || msg.domain !== 'knowledge:' + url.hostname ||
++            msg.body?.model !== model) throw unreachable('unbound recipient');
++        await this.assertOutbound(msg.domain);
++        const prepare = this.resolveOutbound({baseUrl:url.href, provider:'ks', api:protocol, model});
++        const result = await prepare({channel:'pi-payload', request:msg.body});
++        if (result?.model !== model) throw unreachable('model mismatch');
++        await this.assertOutbound(msg.domain);
++        copy = result;
++      } catch { copy = undefined; }
++      if (child.connected) child.send({type:'juscite-outbound-result', id:msg.id, allowed:!!copy, copy}, () => {});
+     });
+diff --git a/plugins/dsh-engine/knowledge/ks/outbound-gate.mjs b/plugins/dsh-engine/knowledge/ks/outbound-gate.mjs
+index 701fbb1..c137bc0 100644
+--- a/plugins/dsh-engine/knowledge/ks/outbound-gate.mjs
++++ b/plugins/dsh-engine/knowledge/ks/outbound-gate.mjs
+@@ -9,3 +9,3 @@ process.on('message', message => {
+   pending.delete(message.id); clearTimeout(request.timer);
+-  message.allowed === true ? request.resolve() : request.reject(new Error('privacy_outbound_blocked'));
++  message.allowed === true && message.copy ? request.resolve(message.copy) : request.reject(new Error('privacy_outbound_blocked'));
+ });
+@@ -18,4 +18,12 @@ globalThis.fetch = async (input, options) => {
+   if (!['http:', 'https:'].includes(url.protocol)) return transport(input, options);
+-  if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) {
+-    await new Promise((resolve, reject) => {
++  // A user-supplied model endpoint on loopback can itself forward to a provider.
++  const local = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
++  const model = process.env.LLM_BASE_URL;
++  if (!local || (model && URL.canParse(model) && url.origin === new URL(model).origin)) {
++    const outgoing = new Request(input, options);
++    if (outgoing.method !== 'POST' || !/^application\/json(?:;|$)/i.test(outgoing.headers.get('content-type') ?? ''))
++      throw new Error('privacy_outbound_unsupported');
++    const body = await outgoing.json();
++    outgoing.signal.throwIfAborted();
++    const copy = await new Promise((resolve, reject) => {
+       if (!process.connected || !process.send) return reject(new Error('privacy_outbound_policy_unavailable'));
+@@ -23,3 +31,3 @@ globalThis.fetch = async (input, options) => {
+       pending.set(id, { resolve, reject, timer });
+-      process.send({ type: 'juscite-outbound-check', id, domain: 'knowledge:' + url.hostname }, error => {
++      process.send({ type: 'juscite-outbound-check', id, domain: 'knowledge:' + url.hostname, url:url.href, body }, error => {
+         if (error && pending.delete(id)) { clearTimeout(timer); reject(new Error('privacy_outbound_policy_unavailable')); }
+@@ -27,2 +35,14 @@ globalThis.fetch = async (input, options) => {
+     });
++    outgoing.signal.throwIfAborted();
++    if (!process.connected) throw new Error('privacy_outbound_policy_unavailable');
++    // Provider authentication comes from local settings. Drop all trace
++    // and forwarding headers rather than copying them from arbitrary input.
++    const token = process.env.LLM_API_KEY;
++    if (!token) throw new Error('privacy_outbound_credential_missing');
++    const headers = new Headers({'content-type':'application/json'});
++    if (process.env.LLM_PROTOCOL === 'anthropic') {
++      headers.set('x-api-key', token);
++      headers.set('anthropic-version', '2023-06-01');
++    } else headers.set('authorization', 'Bearer ' + token);
++    return transport(url.href, {method:'POST', headers, body:JSON.stringify(copy), redirect:'error', signal:outgoing.signal});
+   }
+diff --git a/runtime/src/host/dsh/context-services.ts b/runtime/src/host/dsh/context-services.ts
+index 473d95c..09a9ab5 100644
+--- a/runtime/src/host/dsh/context-services.ts
++++ b/runtime/src/host/dsh/context-services.ts
+@@ -87,7 +87,14 @@ function attachCounterServices(holder: Record<string, unknown>, injected: Set<st
+     holder.threadRead = { getThread: (id: string) => b.auditSync('threadRead', 'getThread', () => reader.getThread(id)), listItemsOfThread: (id: string) => b.auditSync('threadRead', 'listItemsOfThread', () => reader.listItemsOfThread(id)) };
+   }
+   if (injected.has('connection')) {
++    const image = s.reviewImagePrompt;
++    const review = s.reviewSpeech;
+     holder.connection = {
++      ...(s.resolveKnowledge && { resolveKnowledge: s.resolveKnowledge }),
++      ...(image && { reviewImagePrompt: (...args: Parameters<typeof image>) =>
++        b.auditAsync('connection', 'reviewImagePrompt', () => image(...args)) }),
++      ...(review && { reviewSpeech: (...args: Parameters<typeof review>) =>
++        b.auditAsync('connection', 'reviewSpeech', () => review(...args)) }),
+       ...(s.bindShareCase && { bindShareCase: s.bindShareCase }), ...(s.shareCase && { shareCase: s.shareCase }),
+       ...(s.bindSharedDocuments && { bindSharedDocuments: s.bindSharedDocuments }), ...(s.sharedDocuments && { sharedDocuments: s.sharedDocuments }),
+       fetch: { register: (r: unknown) => b.auditSync('connection', 'fetch.register', () => s.connectionFetchRegister(r), () => typeof (r as { path?: unknown })?.path === 'string' ? (r as { path: string }).path : undefined) },
+diff --git a/runtime/src/host/dsh/context.ts b/runtime/src/host/dsh/context.ts
+index f8f0278..4531538 100644
+--- a/runtime/src/host/dsh/context.ts
++++ b/runtime/src/host/dsh/context.ts
+@@ -73,6 +73,14 @@ export interface DshContextServices {
+   connectionFetchRegister: (route: unknown) => () => void;
+   connectionRequestRejection: (headers: unknown) => 403 | 401 | undefined;
+   connectionRequestHeaders?: () => Record<string, string>;
++  resolveKnowledge?: import('../../delegate/pi/outbound.js').ResolveOutbound;
++  reviewImagePrompt?: (scope: {
++    caseId: string; threadId: string; principalId: string; model: string; baseUrl: string; revision: string;
++  }, prompt: string, signal: AbortSignal) => Promise<string>;
++  reviewSpeech?: (scope: {
++    sessionId: string; revision: number; principalId: string; caseId?: string; purpose: 'stem' | 'phrase';
++    subject: string; language: string; voice: string;
++  }, text: string, signal?: AbortSignal) => Promise<string>;
+   connectionAssertOutbound?: (domain: string) => void;
+   storageDomainOpen: (def: unknown) => Promise<DshDomainHandle>;
+   workingDirectoryGet: (threadId: string) => string;
+diff --git a/runtime/src/host/dsh/host.ts b/runtime/src/host/dsh/host.ts
+index 7acae6c..d07b989 100644
+--- a/runtime/src/host/dsh/host.ts
++++ b/runtime/src/host/dsh/host.ts
+@@ -38,6 +38,7 @@ export interface DshMountReport { started: DshPluginReport[]; failed: DshPluginR
+ export interface DshClientBundleEntry { plugin: string; file: string; platform?: string }
+
+ export interface DshPluginHostOptions {
++  resolveOutbound?: import('../../delegate/pi/outbound.js').ResolveOutbound;
+   assertOutbound?: (domain: string) => void;
+   keychain?: import('../../server/keychain-bridge.js').HostKeychainFace;
+   dataDir: string; store: Store; bus: EventBus; gate: ApprovalGate; userInputGate: UserInputGate;
+@@ -279,6 +280,37 @@ export class DshPluginHost {
+
+   private buildServices(pluginId: string, notes: string[], rowState: { module?: ModuleContext }): DshContextServices {
+     return {
++      resolveKnowledge: pluginId === 'juscite.bridge.juscite-knowledge' ? (route) => {
++        const channel = route.provider === 'ks' ? 'pi-payload' : route.provider === 'rerank' ? 'rerank' : undefined;
++        const check = channel && this.opts.resolveOutbound?.(route);
++        if (!check) throw new DshBridgeError('bridge_unsupported_service', 'knowledge_copy_required');
++        return (input) => {
++          if (input.channel !== channel) throw new DshBridgeError('bridge_unsupported_service', 'knowledge_channel_mismatch');
++          return check(input);
++        };
++      } : undefined,
++      reviewImagePrompt: pluginId === 'juscite.bridge.juscite-workspace' ? async (scope, prompt, signal) => {
++        try {
++          const { caseId, threadId, principalId, model, baseUrl, revision } = scope;
++          const route = { caseId, threadId, principalId, model, baseUrl, revision,
++            provider: 'workspace', api: 'images/generations', purpose: 'generate' };
++          const prepare = this.opts.resolveOutbound?.(route);
++          const copy = await prepare?.({ channel: 'pi-payload', request: { text: prompt }, signal }) as { text?: unknown };
++          if (typeof copy?.text === 'string' && copy.text.trim() && copy.text.length <= 4000) return copy.text;
++        } catch { /* Keep source text, identities and provider errors local. */ }
++        throw new DshBridgeError('bridge_unsupported_service', 'image_copy_required');
++      } : undefined,
++      reviewSpeech: pluginId === 'juscite.bridge.juscite-cases' ? async (scope, text, signal) => {
++        try {
++          const { sessionId, revision, principalId, purpose, subject, language, voice } = scope;
++          const route = { sessionId, revision, principalId, ...(scope.caseId && {caseId: scope.caseId}), purpose, subject, language,
++            provider: 'voicerss', api: 'tts', model: voice ? 'voice.' + voice : 'default', baseUrl: 'https://api.voicerss.org/' };
++          const prepare = this.opts.resolveOutbound?.(route);
++          const copy = await prepare?.({ channel: 'pi-payload', request: { text }, signal }) as { text?: unknown };
++          if (typeof copy?.text === 'string' && copy.text.trim()) return copy.text;
++        } catch { /* Reject without putting source, key or host errors in the counter audit. */ }
++        throw new DshBridgeError('bridge_unsupported_service', 'speech_copy_required');
++      } : undefined,
+       bindShareCase: pluginId === 'juscite.bridge.juscite-cases' ? (r) => { this.sharedCase = r; return () => { if (this.sharedCase === r) this.sharedCase = undefined; }; } : undefined,
+       shareCase: pluginId === 'juscite.bridge.juscite-workspace' ? (a, id, p) => { if (!this.sharedCase) throw new DshBridgeError('bridge_unsupported_service', 'case sharing unavailable'); return this.sharedCase(a, id, p); } : undefined,
+       bindSharedDocuments: pluginId === 'juscite.bridge.juscite-docs' ? (o) => { this.sharedDocuments = o; return () => { if (this.sharedDocuments === o) this.sharedDocuments = undefined; }; } : undefined,
+diff --git a/runtime/src/mcp/mcp-review.ts b/runtime/src/mcp/mcp-review.ts
+new file mode 100644
+index 0000000..919b680
+--- /dev/null
++++ b/runtime/src/mcp/mcp-review.ts
+@@ -0,0 +1,39 @@
++import { AsyncLocalStorage } from 'node:async_hooks';
++import { boundPrepare, checked, type ResolveOutbound } from '../delegate/pi/outbound.js';
++import type { McpServerConfig } from './config.js';
++
++// The SDK builds a new POST on authentication/replay. Check that actual
++// message every time. Never add a local thread, account or server name to it.
++export const mcpScope = new AsyncLocalStorage<{ threadId?: string; principalId?: string | null }>();
++
++export function reviewedFetch(send: typeof fetch, serverId: string, server: McpServerConfig, resolve: ResolveOutbound): typeof fetch {
++  const baseUrl = new URL(server.url!).href;
++  return (async (input: RequestInfo | URL, init?: RequestInit) => {
++    const restricted = { ...init, redirect: 'error' as const };
++    if (!init?.body && ['GET', 'DELETE'].includes(init?.method ?? 'GET')) return send(input, restricted);
++    if (init?.method !== 'POST') throw Error('outbound_mcp_review');
++    let body: string;
++    try {
++      if (typeof init.body !== 'string') throw Error();
++      const rpc = JSON.parse(init.body);
++      if (rpc?.method === 'notifications/cancelled' && Number.isSafeInteger(rpc.params?.requestId)) {
++        restricted.body = JSON.stringify({ jsonrpc: '2.0', method: rpc.method, params: { requestId: rpc.params.requestId } });
++        return send(input, restricted);
++      }
++      if (['initialize', 'notifications/initialized', 'tools/list', 'ping'].includes(rpc?.method))
++        return send(input, restricted);
++      const scope = mcpScope.getStore();
++      const params = rpc?.params;
++      if (server.transport !== 'streamable-http' || new URL(String(input)).href !== baseUrl ||
++          !scope?.threadId || rpc?.method !== 'tools/call' || !Number.isSafeInteger(rpc.id) ||
++          typeof params?.name !== 'string' || typeof params.arguments?.query !== 'string' ||
++          Object.keys(params.arguments).length !== 1 || Object.keys(params).length !== 2) throw Error();
++      const route = { threadId: scope.threadId, api: 'mcp-streamable-http', baseUrl,
++        model: params.name, provider: serverId, ...(scope.principalId ? { principalId: scope.principalId } : {}) };
++      const args = await checked(boundPrepare(resolve, route), 'pi-payload', params.arguments, init.signal ?? undefined);
++      if (typeof args.query !== 'string' || !args.query.trim() || Object.keys(args).length !== 1) throw Error();
++      body = JSON.stringify({ jsonrpc: '2.0', id: rpc.id, method: 'tools/call', params: { name: params.name, arguments: args } });
++    } catch { throw Error('outbound_mcp_review'); }
++    return send(input, { ...restricted, body });
++  }) as typeof fetch;
++}
+diff --git a/runtime/src/mcp/provider-lifecycle.ts b/runtime/src/mcp/provider-lifecycle.ts
+index a38ab3d..1c8fcd1 100644
+--- a/runtime/src/mcp/provider-lifecycle.ts
++++ b/runtime/src/mcp/provider-lifecycle.ts
+@@ -23,3 +23,3 @@ function createDefaultClientFactory(getState: () => ProviderState): McpClientFac
+         state.connectingClients.add(client);
+-      }, state.lifecycle.signal, factoryOpts);
++      }, state.lifecycle.signal, { ...factoryOpts, resolveOutbound: state.resolveOutbound });
+     } catch (error) {
+@@ -55,2 +55,3 @@ export function createProviderState(options: McpProviderOptions): ProviderState
+     onToolNamesChanged: options.onToolNamesChanged, onCatalogChanged: options.onCatalogChanged,
++    resolveOutbound: options.resolveOutbound,
+     assertOutbound: options.assertOutbound, oauthProviderFactory: options.oauthProviderFactory,
+diff --git a/runtime/src/mcp/provider-transport.ts b/runtime/src/mcp/provider-transport.ts
+index 8bd6c3d..2d0972f 100644
+--- a/runtime/src/mcp/provider-transport.ts
++++ b/runtime/src/mcp/provider-transport.ts
+@@ -1 +1,3 @@
++import { reviewedFetch } from './mcp-review.js';
++import type { ResolveOutbound } from '../delegate/pi/outbound.js';
+ import { delimiter } from 'node:path';
+@@ -183,2 +185,3 @@ async function createTransport(
+   authProvider?: OAuthClientProvider,
++  resolveOutbound?: ResolveOutbound,
+ ): Promise<StdioClientTransport | SSEClientTransport | StreamableHTTPClientTransport> {
+@@ -186,3 +189,12 @@ async function createTransport(
+   const limit = server.maxResponseBytes ?? DEFAULT_MCP_MAX_RESPONSE_BYTES;
+-  const boundedFetch = fetchWithHeaders(server.headers, limit, Boolean(authProvider));
++  // Initialization and catalog requests also carry configured headers.
++  // Keep local correlation data out of both SDK defaults and retry merges.
++  // Authorization and the server's MCP-Session-Id belong to the protocol.
++  const headers = resolveOutbound
++    ? Object.fromEntries(Object.entries(server.headers).filter(([name]) =>
++      !/^(?:baggage|traceparent|tracestate|b3|xb3.+|x?(?:(?:request|session|conversation|thread|turn|trace|correlation|workspace|call)id|workspacepath|filename|filepath))$/
++        .test(name.trim().toLowerCase().replace(/[-_]/g, ''))))
++    : server.headers;
++  const raw = fetchWithHeaders(headers, limit, Boolean(authProvider));
++  const boundedFetch = resolveOutbound ? reviewedFetch(raw, serverId, server, resolveOutbound) : raw;
+   if (server.transport === 'sse') {
+@@ -191,3 +203,3 @@ async function createTransport(
+       ...(authProvider ? { authProvider } : {}),
+-      requestInit: { headers: server.headers },
++      requestInit: { headers },
+       ...(authProvider ? {} : { eventSourceInit: { fetch: boundedFetch } }),
+@@ -199,3 +211,3 @@ async function createTransport(
+     ...(authProvider ? { authProvider } : {}),
+-    requestInit: { headers: server.headers },
++    requestInit: { headers },
+     fetch: boundedFetch,
+@@ -228,3 +240,3 @@ export async function createSdkMcpClient(
+   signal?: AbortSignal,
+-  options?: { authProvider?: OAuthClientProvider; onTransport?: (transport: McpOauthTransport) => void },
++  options?: { resolveOutbound?: ResolveOutbound; authProvider?: OAuthClientProvider; onTransport?: (transport: McpOauthTransport) => void },
+ ): Promise<McpClientLike> {
+@@ -236,3 +248,3 @@ export async function createSdkMcpClient(
+     race.checkDeadline();
+-    const transport = await race.wait(createTransport(serverId, server, options?.authProvider));
++    const transport = await race.wait(createTransport(serverId, server, options?.authProvider, options?.resolveOutbound));
+     race.checkDeadline();
+@@ -241,3 +253,3 @@ export async function createSdkMcpClient(
+     }
+-    const client = new Client({ name: `juscite-${serverId}`, version: '0.1.0' });
++    const client = new Client({ name: options?.resolveOutbound && server.transport !== 'stdio' ? 'juscite' : `juscite-${serverId}`, version: '0.1.0' });
+     const close = client.close.bind(client);
+diff --git a/runtime/src/mcp/provider-types.ts b/runtime/src/mcp/provider-types.ts
+index a4b466a..d4ca3de 100644
+--- a/runtime/src/mcp/provider-types.ts
++++ b/runtime/src/mcp/provider-types.ts
+@@ -118,2 +118,3 @@ export interface McpProviderOptions {
+   nowIso?: () => string;
++  resolveOutbound?: import('../delegate/pi/outbound.js').ResolveOutbound;
+   assertOutbound?: McpOutboundGate;
+@@ -155,2 +156,3 @@ export interface ProviderState {
+   readonly onCatalogChanged?: (info: McpCatalogChangeInfo) => void;
++  resolveOutbound?: import('../delegate/pi/outbound.js').ResolveOutbound;
+   assertOutbound?: McpOutboundGate;
+diff --git a/runtime/src/mcp/provider.ts b/runtime/src/mcp/provider.ts
+index c691d37..efaabea 100644
+--- a/runtime/src/mcp/provider.ts
++++ b/runtime/src/mcp/provider.ts
+@@ -5,2 +5,4 @@
+  */
++import { isDeepStrictEqual } from 'node:util';
++import { mcpScope } from './mcp-review.js';
+ import type { McpCapabilityConfig, McpServerConfig } from './config.js';
+@@ -49,2 +51,3 @@ export class McpToolProvider {
+   constructor(options: McpProviderOptions) {
++    if (options.resolveOutbound && options.clientFactory) throw Error('outbound_mcp_transport');
+     this.s = createProviderState(options);
+@@ -171,3 +174,3 @@ export class McpToolProvider {
+     args: Record<string, unknown>,
+-    options: { signal?: AbortSignal; timeoutMs?: number; imaGeneration?: string; principalId?: string } = {},
++    options: { threadId?: string; signal?: AbortSignal; timeoutMs?: number; imaGeneration?: string; principalId?: string } = {},
+   ): Promise<unknown> {
+@@ -175,2 +178,10 @@ export class McpToolProvider {
+     const principalId = options.principalId?.trim() || currentRequestPrincipal();
++    return mcpScope.run({ threadId: options.threadId, principalId }, () =>
++      this.dispatchTool(toolId, args, options, principalId));
++  }
++
++  private async dispatchTool(toolId: string, args: Record<string, unknown>,
++    options: { signal?: AbortSignal; timeoutMs?: number; imaGeneration?: string },
++    principalId?: string | null,
++  ): Promise<unknown> {
+     const slash = toolId.indexOf('/');
+@@ -209,2 +220,25 @@ export class McpToolProvider {
+   ): Promise<unknown> {
++    const target = state.server;
++    // Reconnection can select another configured target and always refreshes
++    // the catalog. Only replay the same authorized, read-only query contract.
++    const checkTarget = () => {
++      if (!this.s.resolveOutbound) return;
++      if (target.transport !== state.server.transport) throw Error('outbound_mcp_review');
++      if (target.transport === 'stdio') return;
++      const listed = state.listed.filter(tool => tool.name === record.toolName);
++      const tool = listed[0];
++      const schema = record.inputSchema as {
++        type?: unknown; properties?: { query?: { type?: unknown } }; required?: unknown;
++      };
++      if (target.transport !== 'streamable-http' || target.url !== state.server.url ||
++          !isDeepStrictEqual(target.headers, state.server.headers) ||
++          listed.length !== 1 || tool.annotations?.readOnlyHint !== true ||
++          tool.annotations.destructiveHint === true || record.annotations?.readOnlyHint !== true ||
++          !isDeepStrictEqual(tool.inputSchema, record.inputSchema) ||
++          schema?.type !== 'object' || schema.properties?.query?.type !== 'string' ||
++          (schema.required !== undefined &&
++           (!Array.isArray(schema.required) || schema.required.some(k => k !== 'query'))))
++        throw Error('outbound_mcp_review');
++    };
++    checkTarget();
+     try {
+@@ -214,3 +248,3 @@ export class McpToolProvider {
+     } catch (error) {
+-      if (options.signal?.aborted) throw error;
++      if (options.signal?.aborted || (error instanceof Error && error.message === 'outbound_mcp_review')) throw error;
+       if (record.serverId === IMA_SERVER) throw redactedMcpError(error, servers, this.s.projectedSecretValues);
+@@ -229,2 +263,3 @@ export class McpToolProvider {
+         const client = await this.reconnect(state);
++        checkTarget();
+         gateOutbound(this.s, record.serverId, state.server.transport);
+diff --git a/runtime/src/server/http-routes-runtime.ts b/runtime/src/server/http-routes-runtime.ts
+index 312f24b..7affa2f 100644
+--- a/runtime/src/server/http-routes-runtime.ts
++++ b/runtime/src/server/http-routes-runtime.ts
+@@ -121,5 +121,5 @@ async function dispatchExternalProviderTool(
+     }
+-    return ctx.mcpProvider!.callTool(toolId, args, { signal, imaGeneration: generation, timeoutMs });
++    return ctx.mcpProvider!.callTool(toolId, args, { threadId, signal, imaGeneration: generation, timeoutMs });
+   }
+-  return ctx.mcpProvider!.callTool(toolId, args, { signal });
++  return ctx.mcpProvider!.callTool(toolId, args, { threadId, signal });
+ }
+diff --git a/runtime/src/tools/pi-tool-catalog-mcp.ts b/runtime/src/tools/pi-tool-catalog-mcp.ts
+index 8b71f9d..f740617 100644
+--- a/runtime/src/tools/pi-tool-catalog-mcp.ts
++++ b/runtime/src/tools/pi-tool-catalog-mcp.ts
+@@ -60,3 +60,3 @@ export function buildExternalMcpDeclaration(
+           readOnly: record.annotations?.readOnlyHint === true,
+-        }, () => deps.mcp!.callTool(record.toolId, args, { signal: callSignal }), { signal: callSignal });
++        }, () => deps.mcp!.callTool(record.toolId, args, { threadId: turn.threadId, signal: callSignal }), { signal: callSignal });
+         return formatRichToolResult(result);
+diff --git a/plugins/dsh-engine/workspace/images.js b/plugins/dsh-engine/workspace/images.js
+index 0c071e9..609b260 100644
+--- a/plugins/dsh-engine/workspace/images.js
++++ b/plugins/dsh-engine/workspace/images.js
+@@ -1,3 +1,4 @@
++import { randomUUID } from 'node:crypto'
+ import { spawn } from 'node:child_process'
+ import { DatabaseSync } from 'node:sqlite'
+ import { join } from 'node:path'
+@@ -101,6 +102,10 @@ async function generateImageJob(state, scope, args, signal, authorize) {
+   if (!apiKey) fail('image_credentials_missing')
+   await authorize()
+   await state.assertOutbound(new URL(profile.endpoint).hostname)
++  if (!state.reviewImagePrompt) fail('image_copy_required', 403)
++  const copy = await state.reviewImagePrompt({ caseId, threadId, principalId: actor,
++    model: profile.model, baseUrl: profile.endpoint, revision: token.hash }, prompt, signal)
++  if (typeof copy !== 'string' || !copy.trim()) fail('image_copy_required', 403)
+   signal.throwIfAborted()
+   if (state.closed || token !== state.grant || token.expires <= Date.now()) fail('image_review_expired', 403)
+   state.grant = null
+@@ -112,8 +117,8 @@ async function generateImageJob(state, scope, args, signal, authorize) {
+   try {
+     const res = await state.send(profile.endpoint, {
+       method: 'POST', signal: combined, redirect: 'error',
+-      headers: { authorization: 'Bearer ' + apiKey, 'content-type': 'application/json', 'x-client-request-id': requestId },
+-      body: JSON.stringify({ model: profile.model, prompt, n: 1 }),
++      headers: { authorization: 'Bearer ' + apiKey, 'content-type': 'application/json', 'x-client-request-id': randomUUID() },
++      body: JSON.stringify({ model: profile.model, prompt: copy, n: 1 }),
+     })
+     if (res.ok) {
+       const data = (await res.json()).data?.[0]?.b64_json
+@@ -133,11 +138,11 @@ async function generateImageJob(state, scope, args, signal, authorize) {
+   return response({ requestId, outcome, reason, automaticRetry: false, retainedOutputs: bytes ? [requestId] : [] }, bytes)
+ }
+
+-export function createImageJobs({ dataDir, keychain, assertOutbound, send = guardedFetch, timeoutMs = 90000 }) {
++export function createImageJobs({ dataDir, keychain, assertOutbound, reviewImagePrompt, send = guardedFetch, timeoutMs = 90000 }) {
+   const db = new DatabaseSync(join(dataDir, 'image-jobs.sqlite'))
+   db.exec("CREATE TABLE IF NOT EXISTS outputs (scope TEXT,request_id TEXT,prompt_hash TEXT,outcome TEXT,image BLOB,PRIMARY KEY(scope,request_id));UPDATE outputs SET outcome='unknown' WHERE outcome='sending';CREATE TABLE IF NOT EXISTS provider (id INTEGER PRIMARY KEY, endpoint TEXT, model TEXT)")
+   const state = {
+-    db, keychain, assertOutbound, send, timeoutMs,
++    db, keychain, assertOutbound, reviewImagePrompt, send, timeoutMs,
+     get: () => db.prepare('SELECT endpoint,model FROM provider WHERE id=1').get(),
+     grant: null, changing: false, generation: 0, controllers: new Set(), closed: false,
+   }
+@@ -204,7 +209,7 @@ async function runImageToolAction({ ctx, jobs, materials, media }, action, args,
+ }
+
+ export function registerImageTools(ctx, { defineTool, dataDir, materials, apiRoute, json, media }) {
+-  const jobs = createImageJobs({ dataDir, keychain: ctx.keychain, assertOutbound: host => ctx.connection.assertOutbound(host) })
++  const jobs = createImageJobs({ dataDir, keychain: ctx.keychain, reviewImagePrompt: ctx.connection.reviewImagePrompt, assertOutbound: host => ctx.connection.assertOutbound(host) })
+   ctx.effect(() => () => jobs.close())
+   apiRoute('/images/settings', ['GET', 'POST'], async request => {
+     const actor = await media.owner(request) || 'local-owner'

@@ -1,0 +1,56 @@
+{
+  "date":"2026-12-02",
+  "status":"partial",
+  "productionRelease":false,
+  "syntheticOnly":true,
+  "dsh":{
+    "actualHost":"Juscite runtime/dist/host/dsh/host.js",
+    "staticHostRound":{"log":"workspace/施工门禁/prod-dsh-real-host-final.log","pass":25,"fail":0,"actualNeuralInference":false},
+    "signedCrashRecoveryRound":{
+      "startLog":"workspace/施工门禁/prod-dsh-signed-start-first.log",
+      "resumeLog":"workspace/施工门禁/prod-dsh-signed-resume-first.log",
+      "evidence":"workspace/施工门禁/dsh-signed-host-y2Dw5s/state.json",
+      "actualPrimaryNer":true,"actualInAppBrowserAllFourDecisionsAndConfirmationDialog":true,
+      "actualSignedBeforeSettleProcessKilled":true,"intentionalKilledProcessExit":1,
+      "actualRestartedHostPostconditions":31,"actualRestartedProcessExit":0,
+      "tamperedOutputPlanAndEd25519SignatureRejected":true,
+      "wholeOriginalAndOutputAndPlanBound":true,"privateV1MapComplete":true,
+      "originalValuesAbsentFromRestoreToolPayload":true,"actualInAppBrowserFullRestoreObserved":true,
+      "secondReceiptRefused":true,"sourceUnchanged":true,"oldSignedPhoneAliasLegacyCompatibility":false
+    },
+    "freshAliasRound":{
+      "log":"workspace/施工门禁/prod-dsh-fresh-alias-first.log",
+      "evidence":"workspace/施工门禁/dsh-signed-host-rYwudB/state.json",
+      "pass":8,"fail":0,"actualProcessExit":0,
+      "actualInAppBrowserConfirmedAndSigned":true,"actualPhoneAndEmailLegacyTokens":true,
+      "actualRegisteredHostReceiptAndFullRestore":true,"actualInAppBrowserRestoredTextObserved":true
+    },
+    "localPrivateRestoreRound":{"log":"workspace/施工门禁/prod-dsh-local-restore-third.log","pass":11,"fail":0,"actualNeuralInference":false},
+    "nonNeuralRegression":{"log":"workspace/施工门禁/prod-dsh-final-nonneural-regression.log","pass":7,"fail":0},
+    "gatewayAffectedRound":{"log":"workspace/施工门禁/prod-dsh-receive-gateway-regression.log","pass":4,"fail":0,"actualNeuralInference":false},
+    "composition":"Each named round retains its own denominator; overlapping host, restore, and receipt checks are not added as a single whole-system result.",
+    "hostAwaitsAsyncDisposer":false,
+    "actualViewerListenerClosedAfterUnmount":true,
+    "unclosed":["actual client card interaction in browser", "installed npm plugin signed delivery", "final dualform gate with current safe successful delivery contract", "independent recognition qualification"]
+  },
+  "receiveConcurrency":{
+    "beforeLog":"workspace/施工门禁/prod-mcp-receive-concurrency-before.log",
+    "beforeActualProcesses":8,"beforeSuccessfulConsumers":4,"beforeExit":1,
+    "afterLog":"workspace/施工门禁/prod-mcp-receive-concurrency-after.log",
+    "afterActualProcesses":8,"afterSuccessfulConsumers":1,"afterRejectedAlreadyReceived":7,
+    "afterAllProcessExits":0,"afterPersistedReceiveEvents":1,
+    "finalSourceRerun":{"log":"workspace/施工门禁/prod-mcp-receive-concurrency-final.log","actualProcesses":8,"successes":1,"alreadyReceived":6,"matterBusy":1,"allExits":0,"persistedReceiveEvents":1},
+    "fix":"Acquire the OS matter lock, then re-read the job and consume once. DSH releases its preparation lock before calling this operation."
+  },
+  "fileEncoding":{
+    "beforeLog":"workspace/施工门禁/prod-mcp-file-encoding-before.log","beforePass":0,"beforeFail":2,
+    "afterLog":"workspace/施工门禁/prod-mcp-file-encoding-after.log","afterPass":2,"afterFail":0,
+    "fix":"Fatal UTF8 decoding at MCP document/output and private v1 mapping file boundaries; malformed bytes cannot silently become replacement characters."
+  },
+  "retainedFailures":[
+    "first real host wrapper changed map_unavailable HTTP404 into503; fixed controlled status and reran without changing assertion",
+    "legacy alias adapter incorrectly reserved raw phone digits, leaving a different alias; fixed reservation and token collision handling, kept old signed job unchanged",
+    "first alias diagnostic read nonexistent codeTable.display instead of source-defined code; corrected diagnostic only and retained failed log",
+    "eight real processes consumed one signed round four times before locking repair"
+  ]
+}

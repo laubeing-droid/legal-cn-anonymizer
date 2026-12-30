@@ -1,0 +1,100 @@
+{
+  "schemaVersion": "barcode-revalidation-v1",
+  "ticket": "20",
+  "ledgerRow": "A7 (功能聚合台账: 视觉:二维码/条码 — V2, 复用 zxing; 字段宇宙 §8 二维码/条码(可能编码身份)→遮, 视觉 zxing; 站2 路C 感知五路之一)",
+  "implementationCommit": "a4a5c41",
+  "revalidatedAt": "2026-12-01",
+  "revalidation": "independent re-run in the orchestrator re-dispatch closure round (fourth re-verification, after afaf6e7 / c06e847 / af0b7e9); zero code changes, zero new dependencies",
+  "lineage": {
+    "implementationCommit": "a4a5c41 (feat(engine): 二维码票 — zxing-wasm@3.1.8, src/barcode detect+redact, suite, THIRD_PARTY_NOTICES)",
+    "firstRevalidation": "afaf6e7 (2026-11-29)",
+    "secondRevalidation": "c06e847 (2026-11-30, ran at HEAD=4181c44)",
+    "thirdRevalidation": "af0b7e9 (2026-11-30, ran at HEAD=b50fe20)",
+    "ancestryCheck": "git merge-base --is-ancestor: a4a5c41 → HEAD(301063e, 票19 第四轮收口) YES; working tree clean at session start (only the transient untracked packages/engine/debug.log crashpad file, per convention never committed); zxing-wasm re-read at node_modules/zxing-wasm/package.json → 3.1.8"
+  },
+  "provenance": {
+    "npmPackage": {
+      "name": "zxing-wasm",
+      "version": "3.1.8",
+      "installedVersionChecked": "node_modules/zxing-wasm/package.json → version=3.1.8 (re-read in this session); package-lock integrity sha512-FpxLK7/lfZrlnmqoRUZd+4qpVlYabsuPx6tRxzN7V/E9IwijQ1dOJSlJGHoA2Yc62hkdvzDD8+qjRPGUx+5j+g==",
+      "pinned": "packages/engine/package.json dependencies \"zxing-wasm\": \"3.1.8\" (exact pin)",
+      "note": "ticket-pinned npm name (the literal npm name `zxing-cpp` does not exist on npm — verified at install in a4a5c41); wrapper MIT, the bound zxing-cpp library Apache-2.0 — THIRD_PARTY_NOTICES.md",
+      "pureLibrary": "no model asset, no session, no download — the wasm instantiates in-process on first call, so no hash-pin provenance applies (unlike tickets 16-19 model assets)"
+    }
+  },
+  "suite": {
+    "command": "node --test --test-reporter=tap test/barcode-detect.test.ts (packages/engine) → SUITE_EXIT=0",
+    "tests": 19,
+    "pass": 19,
+    "fail": 0,
+    "durationMs": 3010.4766,
+    "coverage": [
+      "six-symbology synthetic encode/decode roundtrip identity (QR CJK / DataMatrix / Code128 / Aztec / PDF417 / EAN-13)",
+      "page-level detection GT IoU >= 0.6; two symbols on one page; symbology filter formats:['QRCode']",
+      "inverted-reflectance recall (tryInvert, isInverted=true)",
+      "redaction kill measured by actual decode attempts on masked output: 0 decodes under default AND generous reader options, PNG and JPEG 0.85 containers",
+      "margin quiet-zone annihilation; custom mask color honored; clean page byte-identical passthrough; GIF page named image_unsupported_format; receipt JSON zero payload leakage"
+    ]
+  },
+  "fullRegression": {
+    "command": "node --test test/ (packages/engine)",
+    "tests": 401,
+    "suites": 21,
+    "pass": 401,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "durationMs": 433980.1869,
+    "exitCode": 0,
+    "note": "401/401 matches the ticket-16/17/18/19 closure baseline; duration inside the observed 345-481s band of prior sessions"
+  },
+  "gates": {
+    "tsc": "npm run build (tsc -p tsconfig.json) → TSC_EXIT=0",
+    "canonGate": "tools/canon-gate.ts → GATE_EXIT=0; v42 contact 15/15 (baseline 9/15), id 3/3 (baseline 0/3), fpr 0 — matches pinned values recorded through the 16/17/18/19 closure chain",
+    "verifyDist": "src/dist/verify-dist.ts → VERIFY_DIST_EXIT=0, ok:true, nerFiles 6, fontFiles 2, fontBytes 16438472, zipBytes 154518856"
+  },
+  "probe": {
+    "command": "staging-ticket20-barcode-r4/probe-barcode-r4.mjs (workspace staging, OUTSIDE the repo; engine src imported by absolute file URL; sharp/zxing-wasm resolved via createRequire anchored at packages/engine) → EXIT=0 run1 and run2",
+    "fixtures": "freshly generated and disjoint from the suite fixtures (SYN-TICKET20-*) AND all three prior probes (REVAL-T20-* / PROBE20-*): payloads RND4-QR-探针R4-c81e7d / RND4-P417-合成-r4-2026 / EAN 5901234123457 (valid check digit) / RND4-DM-INV-4488; three-symbol page 960x1320 (suite: two-symbol 800x1100 & 1400x1200; probes: 1000x1400 & 1300x1100); symbology mix QR+PDF417+EAN-13 (suite page: QR+Code128; probe3: QR+DataMatrix+Code39), PDF417/EAN stretched vertically (fit:fill — decodability unchanged, thin-axis GT IoU sensitivity removed); placements (600,90)/(80,760)/(80,1120); QR rotated -25deg (probe3: +30deg, suite: none); INVERTED DataMatrix recall scene (suite inverted: QRCode only; prior probes: none); JPEG q92 (suite 85, probe3 88); margin runs default-2 and 10 (suite 12, probe3 6); mask color #3465a4 (suite #ff0000, probe3 #0055aa); symbology filter formats:['PDF417'] (suite & probe3: 'QRCode'); zero real-case pixels",
+    "checksTotal": 52,
+    "checksFailed": 0,
+    "determinism": "two runs EXIT=0 both; stdout byte-identical across runs (cmp), stderr 0 bytes both runs; probe-results.json 52 ok:true / 0 ok:false",
+    "roundtrip": {
+      "QR-CJK": { "payloadIdentity": true },
+      "PDF417-stretched": { "payloadIdentity": true },
+      "EAN13-stretched": { "payloadIdentity": true }
+    },
+    "pageDetection": {
+      "threeSymbolsFound": 3,
+      "iou": { "qr": 1.0, "p417": 1.0, "ean": 1.0 },
+      "symbologyFilterPDF417Only": true,
+      "rotatedQr": { "found": true, "rotationReported": -25 },
+      "invertedDataMatrix": { "found": true, "isInverted": true, "payloadIdentity": true }
+    },
+    "kill": {
+      "measured": "after scrubImageBarcodes the masked output is fed back through zxing's own reader with default options AND generous recall knobs (tryHarder/tryRotate/tryInvert all on) — the undecodable claim is measured, never assumed",
+      "png": { "detected": 3, "masked": 3, "pixelsMasked": 149473, "decodeDefault": 0, "decodeGenerous": 0 },
+      "jpeg092": { "masked": 3, "decodeGenerous": 0 },
+      "rotatedPage": { "masked": 1, "decodeGenerous": 0 },
+      "invertedPage": { "masked": 1, "decodeGenerous": 0 },
+      "margin10": { "pixelsMasked": 173089, "decodeGenerous": 0 },
+      "customColor3465a4": { "burnCenter": "[52,101,164]", "decodeGenerous": 0 },
+      "receiptPayloadLeak": false,
+      "receiptSchema": "barcode-redaction-receipt-v1",
+      "spansFormatExact": ["EAN13", "PDF417", "QRCode"],
+      "outputSha256MatchesOutput": true,
+      "cleanPassthroughByteIdentical": true,
+      "pixelPlane": "all three burn centers [0,0,0]; far corner (5,5) untouched [255,255,255]"
+    },
+    "ok": true,
+    "capabilityBoundary": "honest annotation measured this session: zxing-wasm@3.1.8 decodes inverted reflectance for QRCode/DataMatrix/Aztec ONLY — PDF417 and 1D linear codes do not decode inverted (diagnostic: negate() then readBarcodes with generous knobs → 0 decodes). The engine's recall knobs are all ON; the ceiling is the pinned upstream library. Consequence: an inverted-print linear/PDF417 symbol is not recalled and therefore not burned. Whether to add an engine-side negate-retry second pass is a ticket-unspecified design decision, recorded as a design question for the owner (not built, anti-overengineering default).",
+    "note": "first probe attempt of this session had a probe-side fixture choice the library could not satisfy (inverted PDF417 scene → 0 detections, TypeError in the probe's own assertion line); a 7-symbology diagnostic identified the inverted-decodable set and the fixture moved to inverted DataMatrix. Probe-script fix only; zero engine code touched."
+  },
+  "brandScan": {
+    "command": "\"C:/Users/being/AppData/Local/hermes/node/node.exe\" 施工门禁/gate.mjs brands legal-cn-anonymizer (workspace root)",
+    "scannedFiles": 417,
+    "hitCount": 7,
+    "newCodeHits": 0,
+    "note": "all 7 hits live in /eval/results/ revalidation-record files refreshed by OTHER tickets' closure sessions (docx-revalidation.json ×5, image-revalidation.json ×1, ner-revalidation.json ×1, all carrying source-attribution texts) — the ticket-ruled known-legacy class (记录不修); zero hits on any ticket-20 surface (src/barcode, test/barcode-detect.test.ts, package.json, package-lock, THIRD_PARTY_NOTICES, index.ts). File-count reconciliation: 417 now vs 415 in the previous record because other tickets' closure rounds have since added their own record files under /eval/results/."
+  }
+}

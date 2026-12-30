@@ -1,0 +1,272 @@
+{
+  "candidate": "097db8393fefb029d3ac0b110f28acc6f632ba52",
+  "base": "a839db2f13847a4af8cfd7d3b482b5ba4cd22417",
+  "cpu": 2,
+  "node": "v26.15.1",
+  "input": {
+    "bytes": 10958,
+    "sha256": "d436b797d940086347492331b74c0ca70fe8105f2ca65c0afe2766b033d8eb02"
+  },
+  "model": "22182b3d3b7230ddd0a52eb4762a091466ca0493caa6e4547b465d43fde0546f",
+  "spans": 240,
+  "spanAndScoreDigest": "f6e50862d348ef6f897486c685aee3bf2823cab91274831215d2b5f60e060bd8",
+  "output": {
+    "bytes": 10694,
+    "inputUnchanged": true,
+    "planSpans": 240,
+    "sha256": "e460550ca696f8a916b75512feafb4ec528d90adcf7a4f69e839122d87b1ef6b",
+    "paragraphs": 24,
+    "rentOccurrences": 24,
+    "originalContacts": 0
+  },
+  "panelParts": {
+    "[Content_Types].xml": "be93955457110f3ebc23e1adae61d6f74f304482e1a2de069aa44e7804fcd0c6",
+    "_rels/.rels": "22c01d12e912dc45bdf191c382dd5b80cdeca1a9e95af86a477798a9f7e541e9",
+    "word/document.xml": "e460550ca696f8a916b75512feafb4ec528d90adcf7a4f69e839122d87b1ef6b"
+  },
+  "panelSpans": "8c95a81775a1d94c32d0a563062aac3d17d336ff948394f6d774299c9d07ae13",
+  "baseRuns": {
+    "publicApi": {
+      "parse": {
+        "ms": 569.7,
+        "cpuMs": 555.8,
+        "rssMiB": 484,
+        "peakMiB": 484
+      },
+      "detect": {
+        "ms": 10624.1,
+        "cpuMs": 9687.8,
+        "rssMiB": 520,
+        "peakMiB": 570,
+        "spans": 240,
+        "consistency": "f6e50862d348ef6f897486c685aee3bf2823cab91274831215d2b5f60e060bd8"
+      },
+      "write": {
+        "ms": 38.5,
+        "cpuMs": 38.4,
+        "rssMiB": 521,
+        "peakMiB": 570
+      },
+      "readback": {
+        "ms": 5.8,
+        "cpuMs": 5.8,
+        "rssMiB": 521,
+        "peakMiB": 570
+      }
+    },
+    "work": {
+      "ms": 11251.2,
+      "cpuMs": 10300.9,
+      "rssMiB": 521,
+      "peakMiB": 570
+    },
+    "total": {
+      "ms": 16413.4,
+      "cpuMs": 15243.7,
+      "rssMiB": 521,
+      "peakMiB": 570
+    },
+    "cli": [
+      {
+        "readyMs": 17444,
+        "signedMs": 17687,
+        "cpuMs": 17425,
+        "peakMiB": 558
+      },
+      {
+        "readyMs": 22002,
+        "signedMs": 22417,
+        "cpuMs": 21399,
+        "peakMiB": 557
+      },
+      {
+        "readyMs": 23573,
+        "signedMs": 24063,
+        "cpuMs": 23592,
+        "peakMiB": 558
+      }
+    ],
+    "median": {
+      "readyMs": 22002,
+      "signedMs": 22417,
+      "cpuMs": 21399,
+      "peakMiB": 558
+    },
+    "loadedCommonJsSample": [
+      "@napi-rs/canvas",
+      "exceljs"
+    ],
+    "beforeInference": [
+      {
+        "total": {
+          "ms": 2432.1,
+          "cpuMs": 2386.6,
+          "rssMiB": 211,
+          "peakMiB": 211
+        },
+        "documentImportMs": 1905.7,
+        "parseMs": 284.4
+      },
+      {
+        "total": {
+          "ms": 3079.4,
+          "cpuMs": 2977.3,
+          "rssMiB": 209,
+          "peakMiB": 209
+        },
+        "documentImportMs": 2525.1,
+        "parseMs": 287.3
+      },
+      {
+        "total": {
+          "ms": 3322.5,
+          "cpuMs": 3321.8,
+          "rssMiB": 210,
+          "peakMiB": 210
+        },
+        "documentImportMs": 2699.1,
+        "parseMs": 290.6
+      }
+    ]
+  },
+  "candidateRuns": {
+    "publicApi": {
+      "parse": {
+        "ms": 181,
+        "cpuMs": 172.6,
+        "rssMiB": 485,
+        "peakMiB": 485
+      },
+      "detect": {
+        "ms": 10688.2,
+        "cpuMs": 10523.6,
+        "rssMiB": 524,
+        "peakMiB": 574,
+        "spans": 240,
+        "consistency": "f6e50862d348ef6f897486c685aee3bf2823cab91274831215d2b5f60e060bd8"
+      },
+      "write": {
+        "ms": 56,
+        "cpuMs": 53.5,
+        "rssMiB": 525,
+        "peakMiB": 574
+      },
+      "readback": {
+        "ms": 12.1,
+        "cpuMs": 9.7,
+        "rssMiB": 525,
+        "peakMiB": 574
+      }
+    },
+    "work": {
+      "ms": 10943.9,
+      "cpuMs": 10771,
+      "rssMiB": 525,
+      "peakMiB": 574
+    },
+    "total": {
+      "ms": 15966.2,
+      "cpuMs": 15562.4,
+      "rssMiB": 525,
+      "peakMiB": 574
+    },
+    "cli": [
+      {
+        "readyMs": 18294,
+        "signedMs": 18570,
+        "cpuMs": 17678,
+        "peakMiB": 473
+      },
+      {
+        "readyMs": 24761,
+        "signedMs": 25053,
+        "cpuMs": 23363,
+        "peakMiB": 468
+      },
+      {
+        "readyMs": 14958,
+        "signedMs": 15397,
+        "cpuMs": 15066,
+        "peakMiB": 466
+      }
+    ],
+    "median": {
+      "readyMs": 18294,
+      "signedMs": 18570,
+      "cpuMs": 17678,
+      "peakMiB": 468
+    },
+    "loadedCommonJsSample": [],
+    "beforeInference": [
+      {
+        "total": {
+          "ms": 529.3,
+          "cpuMs": 528.7,
+          "rssMiB": 103,
+          "peakMiB": 103
+        },
+        "documentImportMs": 64.6,
+        "parseMs": 184.9
+      },
+      {
+        "total": {
+          "ms": 660.5,
+          "cpuMs": 657.6,
+          "rssMiB": 102,
+          "peakMiB": 102
+        },
+        "documentImportMs": 66.6,
+        "parseMs": 203.8
+      },
+      {
+        "total": {
+          "ms": 472.1,
+          "cpuMs": 472.1,
+          "rssMiB": 103,
+          "peakMiB": 103
+        },
+        "documentImportMs": 61.9,
+        "parseMs": 168.6
+      }
+    ]
+  },
+  "workerCpuProfile": {
+    "samples": 9211,
+    "nativeRunSamples": 7565,
+    "sessionInitSamples": 718
+  },
+  "fixtureGeometry": {
+    "sentences": 73,
+    "distinctFirstPass": 27,
+    "boundaryWindows": 95,
+    "distinctSecondPass": 72,
+    "differentTokenSequences": 99
+  },
+  "runtimeExperiments": {
+    "arena": {
+      "ms": 10728.8,
+      "cpuMs": 10698.5,
+      "rssMiB": 590,
+      "peakMiB": 590,
+      "spans": 240,
+      "consistency": "f6e50862d348ef6f897486c685aee3bf2823cab91274831215d2b5f60e060bd8"
+    },
+    "fastmem": {
+      "ms": 12778.3,
+      "cpuMs": 12706,
+      "rssMiB": 519,
+      "peakMiB": 557,
+      "spans": 240,
+      "consistency": "f6e50862d348ef6f897486c685aee3bf2823cab91274831215d2b5f60e060bd8"
+    },
+    "extended": {
+      "ms": 12057,
+      "cpuMs": 12043.3,
+      "rssMiB": 515,
+      "peakMiB": 575,
+      "spans": 240,
+      "consistency": "f6e50862d348ef6f897486c685aee3bf2823cab91274831215d2b5f60e060bd8"
+    }
+  },
+  "reviewText": "b1549a13988f8ba06e4613e6ec46a737448237c9729066f092f8d98a270ed1ec"
+}

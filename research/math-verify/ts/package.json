@@ -1,0 +1,13 @@
+{
+  "name": "legal-cn-anonymizer-math-verify",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "T1/T3 可执行 TypeScript 属性测试与断言套件（零外部依赖，Node 26 原生运行）",
+  "engines": {
+    "node": ">=26.0.0"
+  },
+  "scripts": {
+    "test": "node --test test/ledger_properties.test.ts test/priority_chain.test.ts"
+  }
+}

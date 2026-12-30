@@ -1,0 +1,40 @@
+{
+  "schemaVersion": "md-revalidation-v2",
+  "ticket": "11",
+  "ledgerRow": "B5 (功能聚合台账: Markdown — MD 脱敏+导出+锚点回写+MD 导出残留校验+假名稿 MD 失败时备用视觉稿交付 | 入口面 CLI --format markdown 归票23 全量命令面 | fence 围栏保护〔上游遗产〕)",
+  "implementationCommits": "a0a8db5 (票11本体: scrubMd 围栏保护+逐替换点锚回写+verifyMdExport 导出级残留校验+deliverMd 备用视觉稿兜底+restoreMd 往返) + 0d0f10d (票F13 行内语法感知锚注入: scanMdInlineUnsafeZones+nearestSafeAnchorOffset+anchorsDisplaced) + aeb8f36 (第一轮复验收口: 未闭合围栏 EOF 边界修复+回归钉死)",
+  "revalidatedAt": "2026-12-01",
+  "revalidation": "second-round independent re-validation closure (orchestrator re-dispatched construction session; HEAD 29c25e9 ticket-10 second closure at session start, working tree clean except transient crashpad debug.log). One minimal root-cause fix to src/writeback/md.ts found by the new out-of-repo r2 probe (fixInThisSession); everything else re-verified unchanged.",
+  "fixInThisSession": {
+    "file": "packages/engine/src/writeback/md.ts",
+    "found": "CRLF fence recognition: line.text in walkFences excludes only the \\n, and FENCE_OPEN_RE used (.*)$ — JS `.` never matches \\r, so a CRLF-authored fence (```text\\r) was NOT recognized at all: fences=0, fenced sites took prose anchors as literal text INSIDE the rendered code block (violating the fence-protection design intent 'a code block receives no inline anchor'), and the delimiter-survival check was silently skipped. CommonMark defines \\r\\n as a line ending; CRLF is the Windows-native encoding for a Windows-first MD pipeline. Found by the r2 probe's CRLF roundtrip section (assert fences 0 !== expected 1); LF behavior byte-identical pre/post fix.",
+    "fix": "FENCE_OPEN_RE (.*)$ -> (.*)\\r?$ (+4 comment lines; single regex line, md.ts diff +6/-1). FENCE_CLOSE_RE already tolerated \\r via \\s*. Delimiter comparison unaffected (input/output delimiters processed by the same pipeline).",
+    "regressionTest": "test/md-writeback.test.ts 'md CRLF roundtrip: fence recognized, site skipped, byte-exact restore' (suite 13 -> 14)"
+  },
+  "ticketSuite": { "command": "node --test test/md-writeback.test.ts (hermes node 26.13.1)", "tests": 14, "pass": 14, "fail": 0 },
+  "fullRegression": { "command": "node --test test/ (hermes node 26.13.1)", "tests": 401, "pass": 401, "fail": 0, "exitCode": 0, "durationMs": 348603, "note": "401 = 400 HEAD baseline (29c25e9 ticket-10 second closure; pre-fix run this session also 400/400 exit 0 347533ms) + 1 new CRLF regression test from this session; zero regressions" },
+  "build": { "command": "node_modules/typescript/bin/tsc --noEmit -p tsconfig.json (hermes node channel)", "exitCode": 0 },
+  "canonGate": { "command": "node tools/canon-gate.ts", "exitCode": 0, "v42": "contact 15/15 (baseline 9/15), id 3/3, fpr 0", "defaultMatrix": "87/87 (disabled 0)" },
+  "brandScan": { "command": "node gate.mjs brands legal-cn-anonymizer (from workspace root)", "scannedFiles": 417, "hitCount": 7, "ticketArtifactsHits": 0, "note": "7 hits all in known-legacy /eval/results/ revalidation artifacts (docx-revalidation.json 5 + image-revalidation.json 1 + ner-revalidation.json 1, source-label provenance prose) — recorded, not fixed, per established ticket rule; this ticket's own files (md.ts, md-writeback.test.ts, md-revalidation.json) zero hits" },
+  "r1ProbeRepro": { "location": "staging-ticket11-md/probe.ts (out-of-repo, unchanged)", "command": "node probe.ts > run4.txt (hermes node 26.13.1)", "exitCode": 0, "stdoutBytes": 808, "stderrBytes": 0, "byteIdenticalToRun1": true },
+  "independentProbeR2": {
+    "location": "out-of-repo staging (staging-ticket11-md/probe2.ts), fresh synthetic material zero overlap with the suite and r1 probe (all-new phone/id surface values; GB11643 check digits computed programmatically)",
+    "command": "node probe2.ts, two runs, stdout byte-compared",
+    "runs": 2,
+    "runsByteIdentical": true,
+    "bytesPerRun": 929,
+    "newQuadrants": [
+      "N1 mode-matrix completion: full (surface-length stars, anchors injected, restore keeps mask, restored=0) and blank/erase (empty replacement — surface fully gone, no stars, anchor still injected at the site byte-exact '涉密<!--lca:1-->存档。'; blank-emptied link dest '[](tel:)<!--lca:1-->' with the anchor displaced out of the paren, displaced=1) — suite and r1 only ever ran alias/partial",
+      "N5 shared-ledger cross-file consistency (C1 seam): one CodeLedger across two engines, same surface -> same alias code, ledger.codeEntryCount=1, both drafts restoreMd byte-exact",
+      "N3 fence-walk variants: closed ``` fence at EOF (end===text.length, content sanitized+skipped, roundtrip restored=1); longer closing run (```js opened, ```` closed); <=3-space indented fence; info-string-with-backtick line is NOT a fence (CommonMark) -> its prose anchored, line byte-exact; plain-prose EOF anchor (document ends with alias+anchor, no fence)",
+      "N4 inline-syntax new constructs: quoted-title image dest ![函](img/P.png \"加急\") (quote-guard path, anchor after the paren, displaced=1); bold-emphasis anchor **<alias><!--lca:N-->**; autolink <tel:P> replacement site — functional invariants pinned (no leak, anchor right after the alias closing angle inside the mangled construct <tel:<alias><!--lca:N-->>, roundtrip byte-exact, residual pass); the F13 cosmetic zone invariant regexes are not applicable to a pre-mangled construct (observation, recorded honestly)",
+      "N4b CRLF full-document roundtrip byte-exact (the fix driver; now also a suite regression test)",
+      "N6 residual triggers with a new surface class: program-checksummed fresh id -> blocked ruleResidual=1 ledgerSurfaceResidual=0; ledger-known id re-entering -> blocked ledgerSurfaceResidual=1",
+      "N7 empty visual bytes (Uint8Array length 0) + no text layer -> md_delivery_no_visual_fallback named rejection (empty artifact is no fallback)",
+      "N8 deliverMd success path: delivered md === result.md, receipt mode=alias and spans passthrough"
+    ],
+    "r2FixtureAChecks": "anchorsInjected=9 anchorsSkippedInFence=3 anchorsDisplaced=1 fences=3 restored=12 roundtripByteExact=true sameSurfaceSameCode=true residual 0/0; anchors seq->input-offsets all 9 verified incl twice-occurrence and EOF site",
+    "probeSideDeviations": "two assertion bugs in the probe itself, both caught by the probe's own asserts and fixed probe-side, engine correct in both: (a) hand-computed GB11643 expected literal '7' was wrong (correct '4' at map index 8) — the anti-hand-math pre-assert flagged it; (b) the autolink template literal had a doubled '>' after the alias code that the real output does not have. Recorded per the honest-deviation convention."
+  },
+  "verdict": "pass"
+}

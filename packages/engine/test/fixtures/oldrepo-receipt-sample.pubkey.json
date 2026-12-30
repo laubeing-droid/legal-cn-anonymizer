@@ -1,0 +1,9 @@
+{
+  "schema_version": "1.0",
+  "key_id": "880b7dd44c76e41c",
+  "fingerprint": "sha256:880b7dd44c76e41ce23ce8a36b6d6941cb2641b56d48eff9832296a24c17c5ee",
+  "algorithm": "Ed25519",
+  "created_at": "2026-11-28T21:53:00Z",
+  "public_key_b64": "ISEr7aCYAzFwVWwyMiCRiGgjIwCQsr1tKjPzrRrU8bc=",
+  "rotation": {}
+}

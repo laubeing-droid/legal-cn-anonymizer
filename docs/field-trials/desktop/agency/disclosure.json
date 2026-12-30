@@ -1,0 +1,119 @@
+{
+  "syntheticSignedCopy": "5b286e16f9056921a8402c63de5cf9d2726b5cd1e7c909d6558b512828b35ae1",
+  "ledger": 8,
+  "httpTurns": [
+    {
+      "who": "A",
+      "chat": "1",
+      "field": "receipt1",
+      "payloadBytes": 5741,
+      "pngBytes": 5741,
+      "single": 4,
+      "before": 8,
+      "after": 4,
+      "noNewInformation": false,
+      "roundTripMs": 310
+    },
+    {
+      "who": "A",
+      "chat": "1",
+      "field": "sum1",
+      "payloadBytes": 5974,
+      "pngBytes": 5974,
+      "single": 4,
+      "before": 4,
+      "after": 2,
+      "noNewInformation": false,
+      "roundTripMs": 278
+    },
+    {
+      "who": "A",
+      "chat": "2",
+      "field": "price",
+      "payloadBytes": 7151,
+      "pngBytes": 7151,
+      "single": 4,
+      "before": 2,
+      "after": 1,
+      "noNewInformation": false,
+      "roundTripMs": 275
+    },
+    {
+      "who": "A",
+      "chat": "2",
+      "field": "price",
+      "payloadBytes": 7151,
+      "pngBytes": 7151,
+      "single": 4,
+      "before": 1,
+      "after": 1,
+      "noNewInformation": true,
+      "roundTripMs": 187
+    },
+    {
+      "who": "B",
+      "chat": "3",
+      "field": "price",
+      "payloadBytes": 7151,
+      "pngBytes": 7151,
+      "single": 4,
+      "before": 8,
+      "after": 4,
+      "noNewInformation": false,
+      "roundTripMs": 193
+    },
+    {
+      "who": "C",
+      "chat": "1",
+      "field": "receipt1",
+      "payloadBytes": 5741,
+      "pngBytes": 5741,
+      "single": 4,
+      "before": 8,
+      "after": 4,
+      "noNewInformation": false,
+      "roundTripMs": 171
+    },
+    {
+      "who": "C",
+      "chat": "2",
+      "field": "sum2",
+      "payloadBytes": 5365,
+      "pngBytes": 5365,
+      "single": 2,
+      "before": 4,
+      "after": 1,
+      "noNewInformation": false,
+      "roundTripMs": 199
+    },
+    {
+      "who": "D",
+      "chat": "1",
+      "field": "receipt1",
+      "payloadBytes": 5741,
+      "pngBytes": 5741,
+      "single": 4,
+      "before": 8,
+      "after": 4,
+      "noNewInformation": false,
+      "roundTripMs": 178
+    },
+    {
+      "who": "D",
+      "chat": "2",
+      "field": "settled",
+      "payloadBytes": 1,
+      "pngBytes": 0,
+      "single": 8,
+      "before": 4,
+      "after": 4,
+      "noNewInformation": true,
+      "roundTripMs": 1
+    }
+  ],
+  "localOnlySum": {
+    "correct": true,
+    "ms": 756,
+    "requests": 0
+  }
+}

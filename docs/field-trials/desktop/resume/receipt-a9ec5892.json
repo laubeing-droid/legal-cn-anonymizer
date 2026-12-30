@@ -1,0 +1,73 @@
+{
+  "scope": "Offline Linux inspection only. No Windows execution, install, uninstall or OS signature check.",
+  "stage": "finished",
+  "commit": "a9ec5892334cb676f57341892143b4e61974b80f",
+  "source": {
+    "files": 13995,
+    "bytes": 598751736,
+    "manifestSha256": "c5f94f0fe3d2cf19d064da0743a0c4619644d33a12247749a98d81476b778ee6"
+  },
+  "payloadChecks": {
+    "nerBytes": 152835832,
+    "nerSha256": "22182b3d3b7230ddd0a52eb4762a091466ca0493caa6e4547b465d43fde0546f",
+    "pinnedModelAndFontFiles": 18,
+    "nodeVersion": "v26.15.1",
+    "nodeBinarySha256": "b1ace379282a421fdd144e7b4b6870bec23daba268f8919e3405b307d7c5500e",
+    "dependencyVersions": 296,
+    "x64Gui": true,
+    "sdkVersion": "1.0.3537.50",
+    "sdkMembersIdentical": 5,
+    "privateNameAndOwnerDocumentHashHits": 0
+  },
+  "portable": {
+    "bytes": 342432810,
+    "sha256": "1d54f36b8f206082adef7475c3e967331502ac2b54b1b94d9f86d8c3ffbff251",
+    "uncompressed": {
+      "files": 13995,
+      "bytes": 598751736,
+      "manifestSha256": "c5f94f0fe3d2cf19d064da0743a0c4619644d33a12247749a98d81476b778ee6"
+    },
+    "desktopHostIncluded": true,
+    "differences": {
+      "missing": 0,
+      "extra": 0,
+      "changed": 0
+    }
+  },
+  "dsh": {
+    "bytes": 15603,
+    "sha256": "1eb73544fbf296fc968331bc160fb57878d8028c4d5435debe3dc72820dacd3c",
+    "uncompressed": {
+      "files": 7,
+      "bytes": 39916,
+      "manifestSha256": "c7606e7ae0f5e9a895442794f789b0bfc8681c529ac84092e651660d4b921781"
+    },
+    "differences": {
+      "missing": 0,
+      "extra": 0,
+      "changed": 0
+    }
+  },
+  "installer": {
+    "bytes": 334951242,
+    "sha256": "5014588b9062bc8e64ed473a998c8a10d03382423cdc305d0e873121449cf333",
+    "listedFiles": 13998,
+    "uncompressedPayload": {
+      "files": 13995,
+      "bytes": 598751736,
+      "manifestSha256": "c5f94f0fe3d2cf19d064da0743a0c4619644d33a12247749a98d81476b778ee6"
+    },
+    "installerHelperFiles": {
+      "files": 3,
+      "bytes": 69502,
+      "manifestSha256": "8880edc298719bd5eca8f6113d097d96a606c24345a3a5454e787b4d1d5eb943"
+    },
+    "differences": {
+      "missing": 0,
+      "extra": 0,
+      "changed": 0
+    }
+  },
+  "privateCheckScope": "Known vault, mapping, signing key, backup, database and log file names; owner-supplied private draft SHA-256. Not a semantic scan of arbitrary dependencies.",
+  "pass": true
+}

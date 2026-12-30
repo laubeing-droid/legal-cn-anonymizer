@@ -1,0 +1,55 @@
+{
+  "date":"2026-12-02",
+  "status":"partial",
+  "productionRelease":false,
+  "immutablePortable":{
+    "source":"86ccde48980afdd998f29fa4abfb2e5604144e69",
+    "candidate":"workspace/施工门禁/windows-portable/candidate-7lmWtr/portable",
+    "files":13839,"bytes":841626509,"dependencyRecords":288,"unknownLicenseRecords":0,
+    "perceptionWeightFiles":10,"perceptionWeightBytes":63522902,
+    "buildLog":"workspace/施工门禁/prod-windows-portable-round11-build.log",
+    "sameHostRuntimeLog":"workspace/施工门禁/prod-round11-portable-same-host-runtime.log",
+    "actualMinimalPathChecks":["own packaged Node","packaged model bytes","four perception resolver pins","CLI help and doctor","native ORT load","missing model refusal","CJK font install and actual two-page PDF write/read","official SDK starts packaged MCP with 13 tools"],
+    "actualCmdLauncher":"workspace/施工门禁/prod-portable-launcher-2026-12-01T19-55-54-023Z.json",
+    "launcherCases":"Actual cmd.exe -> packaged lca.cmd -> own node.exe: help0, doctor0, absent model5 with empty stdout; all hidden and bounded. No normal NER inference in launcher checks.",
+    "retainedLauncherFailure":"First test-only cmd quoting failed; repaired with the actual Windows spawn contract. Both artifacts retained. Later tool relocation only changed its own session-path lookup, not a rerun.",
+    "cleanWindows":"not_run"
+  },
+  "frozenMultiformatCorpus":{
+    "root":"workspace/施工门禁/prod-multiformat-corpus-full-Zd9pAr",
+    "uniqueInputs":1000,"uniqueBodies":1000,"bytes":507354883,
+    "formats":{"doc":100,"docx":200,"xls":100,"xlsx":200,"pdf":150,"png":100,"jpeg":50,"md":50,"txt":50},
+    "families":6,"sizeClasses":{"short":337,"medium":334,"long":329},"maximumPdfPages":12,
+    "protectedLocations":7550,"visualRegions":25866,
+    "rootIndependentReview":"workspace/施工门禁/prod-corpus-full-root-review-first.json",
+    "rootChecks":"Every actual byte digest/size and gold identity, distinct bodies, declared target existence, visual bounds and protect/keep disjointness. Not a universal format, legal or recognition qualification.",
+    "reusedUnchangedFiles":550,"newlyConstructedFiles":450,
+    "provenance":"Every reused own synthetic file was reparsed and compared byte-for-byte; original generator identity and source path are recorded. The old bad DOCX namespace batch is retained with REJECTED.json, not overwritten.",
+    "separatePayloadNegativeFixtures":4,
+    "limits":"DOC/XLS use existing supported synthetic binary subsets; no Office or NER was used to generate/validate this corpus. Generation is not actual workload acceptance."
+  },
+  "actualPackageMultiformatSmoke":{
+    "root":"workspace/施工门禁/production-multiformat-run-lQvqPL",
+    "completed":2,"planned":18,"status":"partial",
+    "completedFormats":["doc","docx"],
+    "actualPrimaryForwardBatchesInBothSignedPlans":true,
+    "failure":"Third file XLS actual review apply returned422; no eighteenth-file or endurance pass claimed.",
+    "operator":"Automated local HTTP operator uses frozen synthetic gold to correct proposals; never recognition scoring or natural-person proof.",
+    "enduranceEightHours":"not_run",
+    "driverReview":"Independent review identified omitted XML attributes, insufficient pixel dimensions, global rather than occurrence checks and cleanup/status gaps; driver repair is separate and not yet accepted."
+  },
+  "xlsCrossOccurrenceRework":{
+    "rootCause":"Explicit drop produces an exemption over the review's joined text. A real NER false positive crossed native cell/locator fragments; the writer rejected that exemption as if it were an active replacement.",
+    "actualFrozenPackageDiagnosis":"workspace/施工门禁/prod-xls-package-diagnostic-second.log",
+    "wholeJoinedTextVerification":"pass",
+    "nativeError":"xls97_review_cross_occurrence_span",
+    "change":"Only exemptions map to half-open intersections with actual fragments. All active spans including keep retain the previous complete-single-fragment restriction; drift/structure/residual gates unchanged.",
+    "beforeNewRegression":{"pass":0,"fail":1,"log":"workspace/施工门禁/prod-xls-cross-exemption-before.log"},
+    "finalAffectedRegression":{"pass":6,"fail":0,"exit":0,"log":"workspace/施工门禁/prod-xls-cross-exemption-final.log","assertions":"Two explicitly kept same-SST occurrences remain, a third is masked; partial exemptions cannot excuse entire cells; locator-only ranges create no exemption; active replacement/keep crossing still refuse."},
+    "sameActualRecordedPlanReplay":"workspace/施工门禁/prod-xls-recorded-plan-after.log",
+    "replayResult":"Same actual earlier NER plan + original frozen Engine/ledger + new mapping renders successfully; gold protection/facts and structure pass, residual0. No fresh inference or signature in this mechanism replay.",
+    "freshCompiledPackageAcceptance":"pending"
+  },
+  "composition":"Package startup, generated corpus, actual two-file smoke and unsigned mechanism replay are distinct evidence. None is summed into production or eight-hour qualification.",
+  "unclosed":["fresh package after XLS repair and completed multiformat smoke", "actual thousand-file/eight-hour/fault workload", "clean Windows and isolated clipboard", "recognition and independent verifier qualification", "complete format and final frozen full regression"]
+}

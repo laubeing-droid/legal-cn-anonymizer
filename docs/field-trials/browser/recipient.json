@@ -1,0 +1,59 @@
+{
+  "synthetic.txt": "c26e6910ba43a3e751fece39a7b2cbd8c6224f3045c72bf1be6172215f90eeb8",
+  "chat.png": "9bef7c02f6a23337c0b3d4ad273b0a49add247143a73a59462d608af85174459",
+  "contract.pdf": "d15c7df37e1651762c07317cf55a968407488f79e59cb16f7c9fb0339d704467",
+  "longScreenshot": {
+    "size": [
+      700,
+      2490
+    ],
+    "opaquePhoneRegion": [
+      286,
+      669,
+      472,
+      695
+    ],
+    "amountRegionContrast": 195
+  },
+  "pageImages": [
+    {
+      "size": [
+        1120,
+        560
+      ],
+      "opaquePhoneRegion": [
+        237,
+        186,
+        500,
+        223
+      ],
+      "amountRegionContrast": 255
+    },
+    {
+      "size": [
+        1120,
+        560
+      ],
+      "opaquePhoneRegion": [
+        237,
+        186,
+        500,
+        223
+      ],
+      "amountRegionContrast": 255
+    },
+    {
+      "size": [
+        563,
+        2000
+      ],
+      "opaquePhoneRegion": [
+        230,
+        537,
+        379,
+        560
+      ],
+      "amountRegionContrast": 195
+    }
+  ]
+}

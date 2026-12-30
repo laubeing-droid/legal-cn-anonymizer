@@ -1,0 +1,74 @@
+{
+  "schemaVersion": "ticket1-skeleton-revalidation-v1",
+  "ranAt": "2026-11-30",
+  "session": "票1 引擎骨架 独立复验（复验留数刷新，零代码改动零新增依赖）",
+  "implementationProvenance": {
+    "ticket1Commit": "2d3922d",
+    "ticket1CommitFull": "2d3922d0ec03c92dae7eb096c46678b65425aa7a",
+    "isAncestorOfHead": true,
+    "headAtRevalidation": "812628f",
+    "followUpCommits": {
+      "ticket2_rules_canon": "05bb1d6",
+      "ticket3_ner_wiring": "8295af9",
+      "ticket5_ledger": "8686ce2",
+      "ticket7_delivery_check": "6deee19"
+    },
+    "allAncestorsOfHead": true,
+    "note": "骨架面在其后各票按既定缝位扩展（规则正典挂点、NER 真推理、账本顶槽、交付检查），主结构缝位未改名"
+  },
+  "ticketFace": {
+    "structure": "main (src/engine.ts createEngine) + ner-worker (src/ner/worker.ts, worker_threads parentPort) + rules mount (src/rules/engine.ts runRules) + review mount (src/review/hook.ts ReviewSink, engine calls reviewSink.onSpans)",
+    "fourModeSlots": "src/modes.ts Mode = alias | partial | full | blank (MODES closed set)",
+    "trackMapping": "alias -> replace track (ledger code, reversible); partial/full/blank -> mask track (irreversible at type level); keep spans -> leave track (amounts/legal dates/case numbers/court actors) — src/modes.ts header comment + actionFor decision table",
+    "cliEntry": "bin dual name lca + legal-cn-anonymizer -> dist/cli/lca.js (package.json bin, lines 17-20)",
+    "scriptsFinal": "build / test / bench present; bench:ep and verify:dist retained from tickets 0b/0c (package.json scripts, lines 33-47)",
+    "packageRequireFace": "exports['.'] -> dist/index.js; require smoke runs on node 26 (require-of-ESM)"
+  },
+  "acceptanceRuns": {
+    "build": {
+      "command": "npm run build (tsc -p tsconfig.json) via hermes node 26 npm-cli",
+      "exit": 0
+    },
+    "requireSmoke": {
+      "command": "node -e \"require('./dist/index.js'); require('<repo>/packages/engine')\"",
+      "exit": 0,
+      "output": "require-dist-index OK createEngine=function MODES=[\"alias\",\"partial\",\"full\",\"blank\"]; require-package-root OK createEngine=function actionFor(alias,mask)=code actionFor(partial,keep)=keep"
+    },
+    "cliHelp": {
+      "command": "node dist/cli/lca.js --help (the program the lca / legal-cn-anonymizer bin shims exec)",
+      "exit": 0,
+      "output": "legal-cn-anonymizer engine CLI usage printed (scrub/restore/review/clip/mask-image/mcp/rules/lapx commands + exit-code contract)"
+    },
+    "syntheticScrubSmoke": {
+      "command": "printf '<synthetic text: phone+case_no+id_card+two names>' | node dist/cli/lca.js scrub --mode partial",
+      "exit": 0,
+      "stdoutMasked": "联系电话138****5678。案号（2026）海民初1024号。证件号110105********4210。原告张****三诉被告李****四离婚纠纷一案。",
+      "receipt": {
+        "schemaVersion": "sanitization-report-v1",
+        "mode": "partial",
+        "creator": "legal-cn-anonymizer@0.0.0",
+        "nerAvailable": true,
+        "counts": { "code": 0, "partialMask": 4, "fullMask": 0, "erase": 0, "keep": 1 },
+        "verifyStatus": "pass",
+        "spans": 5,
+        "outputSha256HexLen": 64
+      },
+      "note": "synthetic material only; case number stays (leave track), phone/id masked, NER-wired engine resolved the model through the vault; receipt carries no original surfaces"
+    },
+    "skeletonSuite": {
+      "command": "node --test test/skeleton.test.ts",
+      "tests": 12,
+      "pass": 12,
+      "fail": 0,
+      "durationMs": 5331,
+      "coverage": "four-mode slot + actionFor decision table + ledger codes + rules canon scan + merge + review sink hook + mask render purity + ner-worker ping/infer + CLI subprocess end-to-end + usage exit 2"
+    }
+  },
+  "brandGate": {
+    "command": "node 施工门禁/gate.mjs brands legal-cn-anonymizer (workspace root)",
+    "scannedFiles": 402,
+    "hitCount": 0,
+    "exit": 0
+  },
+  "notes": "本会话零产品代码改动零新增依赖；验收断言全部本会话实跑留数（命令+输出数字）。CLI bin 双名映射经 package.json bin 字段核读（本机未走全局安装路，--help 与冒烟均直跑 bin 指向的同一入口文件）。"
+}

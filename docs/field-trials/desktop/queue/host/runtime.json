@@ -1,0 +1,90 @@
+{
+  "platform": "linux",
+  "node": "v26.15.1",
+  "loopback": true,
+  "entry": "startReviewedRuntime",
+  "userClicks": false,
+  "toolPolicy": "none",
+  "memoryPolicy": "none",
+  "turns": [
+    {
+      "elapsedMs": 225,
+      "status": "completed",
+      "messageCount": 2,
+      "bytes": 718
+    },
+    {
+      "elapsedMs": 111,
+      "status": "completed",
+      "messageCount": 4,
+      "bytes": 848
+    },
+    {
+      "elapsedMs": 107,
+      "status": "completed",
+      "messageCount": 6,
+      "bytes": 969
+    }
+  ],
+  "readyMs": 10493,
+  "electron": "45.5.0",
+  "blockedOtherThread": true,
+  "knowledge": {
+    "rawUnchanged": true,
+    "generatedPageReopened": true,
+    "bytes": [
+      3931,
+      5272
+    ],
+    "changedLocalOnly": true
+  },
+  "revoked": true,
+  "completedChecks": [
+    [
+      "juscite-pi",
+      "pi",
+      "ok"
+    ],
+    [
+      "juscite-pi",
+      "pi-payload",
+      "ok"
+    ],
+    [
+      "juscite-pi",
+      "pi",
+      "ok"
+    ],
+    [
+      "juscite-pi",
+      "pi-payload",
+      "ok"
+    ],
+    [
+      "juscite-pi",
+      "pi",
+      "ok"
+    ],
+    [
+      "juscite-pi",
+      "pi-payload",
+      "ok"
+    ],
+    [
+      "ks",
+      "pi-payload",
+      "ok"
+    ],
+    [
+      "ks",
+      "pi-payload",
+      "ok"
+    ]
+  ],
+  "dshServices": 10,
+  "shellLogContainsName": false,
+  "piPosts": 3,
+  "ksPosts": 2,
+  "originalInPackets": false,
+  "elapsedMs": 11282
+}

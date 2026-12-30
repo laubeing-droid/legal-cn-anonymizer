@@ -1,0 +1,159 @@
+- banner:
+  - heading "材料脱敏 · 复核台" [level=1]
+  - text: 原件 等待人工复核
+  - paragraph: 事项 77dd0b1d · 代号模式 · 代号 1 处 · 保留 1 处
+  - button "命令 Ctrl K"
+  - button "撤销" [disabled]
+  - button "重做" [disabled]
+  - button "签署并导出" [disabled]
+  - text: 还有 2 项未确认
+- text: 显示
+- radiogroup "显示哪些窗格":
+  - radio "原件和结果" [checked]
+  - radio "只看结果"
+- text: 未确认项的处置
+- radiogroup "未确认的身份信息统一采用的处置":
+  - radio "代号" [checked]
+  - radio "掩码"
+- main:
+  - region "原件":
+    - heading "原件" [level=2]
+    - text: 只读 合成签收记录。联系电话：
+    - mark: "13812345678"
+    - text: 。核定金额
+    - mark: 980 元
+    - text: 。
+  - region "脱敏结果":
+    - heading "脱敏结果" [level=2]
+    - text: 随确认实时更新 合成签收记录。联系电话： <手机号A> 。核定金额 980 元。
+  - complementary "复核面板":
+    - tablist "复核面板":
+      - tab "脱敏项" [selected]
+      - tab "代号表"
+      - tab "记录"
+    - tabpanel:
+      - text: 待确认 2 项 · 共 2 项 · 2 处
+      - progressbar "复核进度"
+      - searchbox "搜索脱敏项"
+      - region "复核当前项":
+        - text: 13812345678 等待确认 手机号 来源 规则 第 1 处，共 1 处
+        - radiogroup "处置方式":
+          - radio "代号（可还原） 替换为 <手机号A> ，可还原" [checked]
+          - radio "完全掩码 替换为等长星号，不可还原"
+          - radio "部分掩码 保留首尾，中间用星号"
+          - radio "擦除 从副本中删除，不可还原"
+          - radio "保留不动 原样保留在副本中"
+        - button "保留全部同写法"
+        - button "移除此处"
+        - button "确认并下一项"
+      - text: 按类型默认处置 类型
+      - combobox "类型":
+        - option "身份证号" [selected]
+        - option "护照号"
+        - option "港澳台通行证"
+        - option "其他证件号"
+        - option "性别"
+        - option "年龄"
+        - option "民族"
+        - option "国籍"
+        - option "出生日期"
+        - option "住址"
+        - option "邮编"
+        - option "机构名"
+        - option "法院"
+        - option "检察院"
+        - option "公安机关"
+        - option "行政机关"
+        - option "公证处"
+        - option "仲裁机构"
+        - option "司法鉴定机构"
+        - option "律师事务所"
+        - option "会计师事务所"
+        - option "保险公司"
+        - option "证券机构"
+        - option "银行"
+        - option "医疗机构"
+        - option "学校"
+        - option "统一社会信用代码"
+        - option "法定代表人"
+        - option "案号"
+        - option "发文字号"
+        - option "法律日期"
+        - option "法官书记员"
+        - option "手机号"
+        - option "座机"
+        - option "热线号码"
+        - option "国际电话"
+        - option "传真"
+        - option "邮箱"
+        - option "网址"
+        - option "微信号"
+        - option "QQ号"
+        - option "社交账号"
+        - option "银行账号"
+        - option "银行卡号"
+        - option "支付账号"
+        - option "发票号"
+        - option "保单号"
+        - option "股票代码"
+        - option "金额"
+        - option "利率"
+        - option "合同编号"
+        - option "工商注册号"
+        - option "标准号"
+        - option "车牌号"
+        - option "车架号"
+        - option "发动机号"
+        - option "不动产证号"
+        - option "不动产单元号"
+        - option "宗地号"
+        - option "土地证号"
+        - option "规划许可号"
+        - option "施工许可号"
+        - option "专利号"
+        - option "著作权号"
+        - option "商标号"
+        - option "IPv4地址"
+        - option "IPv6地址"
+        - option "MAC地址"
+        - option "病历号"
+        - option "社会保障号"
+        - option "港澳身份证号"
+        - option "英文案号"
+        - option "快递单号"
+        - option "工号"
+        - option "其他编号"
+        - option "银行路由号"
+        - option "邮政信箱"
+        - option "驾驶证号"
+        - option "对公账户"
+        - option "印章"
+        - option "人脸"
+        - option "二维码"
+        - option "文件名"
+        - option "页眉页脚"
+        - option "批注注释"
+        - option "水印"
+        - option "自定义规则"
+        - option "姓名"
+        - option "项目"
+      - text: 处置
+      - combobox "处置":
+        - option "代号（可还原）" [selected]
+        - option "完全掩码"
+        - option "部分掩码"
+        - option "擦除"
+      - button "应用到该类型未确认处"
+      - text: 只改该类型还没确认的处；已确认的不动。
+      - group:
+        - text: 身份信息 · 1
+        - group:
+          - text: 13812345678 等待确认 <手机号A> 手机号 · 来源 规则
+          - button "第 1 处 · [12,23) 等待确认 <手机号A>"
+      - group:
+        - text: 保留的事实 · 1
+        - group: 980 元 等待确认 金额 · 来源 规则
+- button "上一项"
+- text: 第 1 项 · 共 2 项
+- button "下一项"
+- text: ↑ ↓ 切换 1 – 5 选择处置 Enter 确认并下一项 Esc 取消选择

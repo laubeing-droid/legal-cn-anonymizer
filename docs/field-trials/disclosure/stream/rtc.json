@@ -1,0 +1,86 @@
+{
+  "aiortc": "1.14.0",
+  "av": "16.1.0",
+  "iceServers": 0,
+  "rows": [
+    {
+      "mode": "desk",
+      "inboundPackets": {
+        "video": 48,
+        "audio": 191
+      },
+      "tracks": [
+        "video",
+        "audio"
+      ],
+      "input": 28,
+      "decoded": 27,
+      "missing": [
+        27
+      ],
+      "marked": 27,
+      "notifications": 1,
+      "qr": 4,
+      "correct": 27,
+      "finalSeen": true,
+      "systemSoundCorrelation": 0.966,
+      "decodedAudioBlocks": 187,
+      "delayMsP50P95": [
+        132.3,
+        154.1
+      ]
+    },
+    {
+      "mode": "crop",
+      "inboundPackets": {
+        "video": 38,
+        "audio": 191
+      },
+      "tracks": [
+        "video",
+        "audio"
+      ],
+      "input": 28,
+      "decoded": 27,
+      "missing": [
+        27
+      ],
+      "marked": 14,
+      "notifications": 1,
+      "qr": 4,
+      "correct": 27,
+      "finalSeen": true,
+      "systemSoundCorrelation": 0.966,
+      "decodedAudioBlocks": 187,
+      "delayMsP50P95": [
+        129.7,
+        171.4
+      ]
+    },
+    {
+      "mode": "controls",
+      "inboundPackets": {
+        "video": 29
+      },
+      "tracks": [
+        "video"
+      ],
+      "input": 28,
+      "decoded": 27,
+      "missing": [
+        27
+      ],
+      "marked": 0,
+      "notifications": 0,
+      "qr": 0,
+      "correct": 27,
+      "finalSeen": true,
+      "systemSoundCorrelation": null,
+      "decodedAudioBlocks": 0,
+      "delayMsP50P95": [
+        132.3,
+        268.7
+      ]
+    }
+  ]
+}

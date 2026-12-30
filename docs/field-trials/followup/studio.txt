@@ -1,0 +1,18 @@
+first view ms 1679
+text, undo, signature, download, restore OK
+checking docx
+native verification OK
+checking xlsx
+native verification OK
+checking md
+native verification OK
+checking doc
+native verification OK
+checking xls
+native verification OK
+checking visual jpg
+visual signed download verified
+checking visual pdf
+visual signed download verified
+altered ledger rejected
+restart, history and signed download OK

@@ -1,0 +1,132 @@
+{
+  "sha256": "fbfe5b7fb5e78156a1b36b897fb11e7caff7767d31d77d11b158cdc9c93afe76",
+  "browser": "156.0.8078.79",
+  "cases": [
+    {
+      "id": "service_change",
+      "ms": 10443,
+      "auto": {
+        "expected": 4,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 87,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      },
+      "manualTerms": 0,
+      "download": {
+        "expected": 4,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 87,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      }
+    },
+    {
+      "id": "refund_confirmation",
+      "ms": 2528,
+      "auto": {
+        "expected": 3,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 94,
+        "overmasked": 1,
+        "preservedTermsChanged": 0
+      },
+      "manualTerms": 0,
+      "download": {
+        "expected": 3,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 94,
+        "overmasked": 1,
+        "preservedTermsChanged": 0
+      }
+    },
+    {
+      "id": "estate_inventory",
+      "ms": 2532,
+      "auto": {
+        "expected": 3,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 107,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      },
+      "manualTerms": 0,
+      "download": {
+        "expected": 3,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 107,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      }
+    },
+    {
+      "id": "file_checkout",
+      "ms": 2652,
+      "auto": {
+        "expected": 3,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 89,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      },
+      "manualTerms": 0,
+      "download": {
+        "expected": 3,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 89,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      }
+    },
+    {
+      "id": "repair_reply",
+      "ms": 3150,
+      "auto": {
+        "expected": 5,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 83,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      },
+      "manualTerms": 0,
+      "download": {
+        "expected": 5,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 83,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      }
+    },
+    {
+      "id": "evidence_transfer",
+      "ms": 2476,
+      "auto": {
+        "expected": 4,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 87,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      },
+      "manualTerms": 0,
+      "download": {
+        "expected": 4,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 87,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      }
+    }
+  ]
+}

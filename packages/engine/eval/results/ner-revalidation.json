@@ -1,0 +1,120 @@
+{
+  "schemaVersion": "ticket3-ner-wiring-revalidation-v1",
+  "ranAt": "2026-11-30",
+  "session": "票3 NER 接线 独立复验（复验留数刷新，零代码改动零新增依赖）",
+  "implementationProvenance": {
+    "ticket3Commit": "8295af9",
+    "ticket3CommitFull": "8295af9a2feb077990f1102d24b7f1e0d832846c",
+    "isAncestorOfHead": true,
+    "headAtRevalidation": "2636347",
+    "verificationCommand": "git merge-base --is-ancestor 8295af9 HEAD && echo ancestor",
+    "note": "NER 面在其后各票按既定缝位扩展（账本顶槽/交付检查/感知件等），ner 模块缝位未改名；worktree at start: clean"
+  },
+  "ticketFace": {
+    "modelSlot": "ner-cn-v3 经票0c vault 机制解析（vault 安装优先+仓内 master 兜底，逐文件 SHA256 钉指纹 fail-closed，缺失=model_unavailable 具名失败非静默）— src/ner/model-source.ts",
+    "sentenceSplit": "句切分 。！？；+换行（台账 A12 行机制捐赠方口径，精确偏移）— src/ner/segment.ts splitSentences",
+    "overlongFallback": "512 超长前向切点回退（次级标点前向装箱+无切点硬切，token≤char 性质保证精确）— src/ner/segment.ts splitOverlong",
+    "batching": "批16 动态 padding（批内最长对齐，PAD 行 attention_mask=0）— src/ner/inference.ts",
+    "purityGate": "实体纯度闸（内点标点/PER 数字/长度上下限，中点豁免）— src/ner/purity.ts",
+    "secondPass": "全文档二次回扫（台账 A11 防分段漏报；F5 后=边界邻域窗收敛扫描面：句界+声明 page seam 开窗）— src/ner/pipeline.ts boundaryNeighborhoodWindows",
+    "continuation": "续行归并（单换行缝+双碎块纯度判据）与跨页缝合（声明 seam 零缝拼合同判据；两完整名不合并）— src/ner/continuation.ts mergeContinuations",
+    "classScope": "NER 守 PER/ORG/address 三类不扩类（字段宇宙分界）；PER→name(replace)/ORG→org_suffix/address→address_label 按正典 track — src/engine.ts mergeRuleAndNerSpans",
+    "arbitration": "合并仲裁=最小确定性形态（规则赢重叠 provenance=ruleOverride + NER 补余 modelConfirmed/defaultMasked），模型不可用走 rules-only 并在回执具名 reason",
+    "receipt": "回执新增 ner.available/modelSource/modelReleaseTag/nerMeta 管道数字（零原文表面）"
+  },
+  "acceptanceRuns": {
+    "ancestorCheck": {
+      "command": "git merge-base --is-ancestor 8295af9 HEAD && echo ancestor",
+      "exit": 0,
+      "output": "ancestor"
+    },
+    "ticketSuite": {
+      "command": "node --test test/ner-pipeline.test.ts (hermes node 26.13.1)",
+      "tests": 27,
+      "pass": 27,
+      "fail": 0,
+      "exit": 0,
+      "keyAssertions": [
+        "折行名不丢 ORG：折行 北京宏图科技有\\n限公司 跨换行整名 span 命中（meta.pass2 二扫在场）",
+        "折行名不丢 PER：折行 林晓\\n梅 整名 PER span 命中",
+        "折行名不丢 引擎端到端：scrubText 后输出不含折行整名、回执含整名替换 span",
+        "续行归并 F4 收紧判据：两完整名隔单换行不合并/单字碎块真折行合并/混合对不合并/标点与空行缝拒拼",
+        "跨页缝合：声明 seam 单字碎块拼合+无 seam 声明零缝不拼+两完整名 seam 不合并",
+        "512 超长前向切点回退：次级标点装箱逐段≤预算、并集精确覆盖、长文档偏移保真",
+        "句切分：。！？；+换行精确偏移",
+        "二次回扫 A11/F5：窗只落句界切点、折行名整名入窗、声明 page seam 开窗、窗宽可调常量、聚类边界并窗",
+        "纯度闸：PER 数字/内点标点/长度上限拒、中点豁免、address/ORG/未知类各形状",
+        "批16：≥16 段长文拆多批（meta.pass1.batches≥2）",
+        "三类不扩类：模型 span 全落 PER/ORG/address；合并面 PER→name/replace"
+      ]
+    },
+    "thousandCharBench": {
+      "command": "node tools/bench-ner.ts（npm run bench:ner 同面）",
+      "exit": 0,
+      "document": { "chars": 1030, "synthetic": true },
+      "engineEndToEnd": { "p50Ms": 682.748, "p95Ms": 789.656, "meanMs": 709.745, "maxMs": 789.656, "runs": 12, "warmup": 3, "nerAvailable": true, "modelSource": "master", "spansPerCall": 50 },
+      "pipelineOnly": { "p50Ms": 677.559, "p95Ms": 774.468, "spansPerCall": 25 },
+      "gate": { "definition": "千字 p95 ≤ 2s（波末验收把关，开发期只记录不判卡）", "withinGate": true },
+      "artifact": "packages/engine/eval/ner-bench.json（本次实跑刷新，随票入库）"
+    },
+    "cliEndToEnd": {
+      "command": "printf '<synthetic folded-name text>' | node dist/cli/lca.js scrub --mode partial（stdout=掩文，stderr=回执 receipt.tmp 临时件已删）",
+      "exit": 0,
+      "stdoutMasked": "本院经审理查明，原告张****三与被告李****四签订房屋租赁合同，委托代理人系北京宏****限公司职员林****梅。联系电话138****5678，案号（2026）海民初1024号。",
+      "foldedNameEvidence": "折行机构名整名入遮：北京宏图科技有\\n限公司 → 北京宏****限公司（掩码含折行点内字符，整名一个 span）；折行人名 林晓梅 → 林****梅",
+      "receipt": {
+        "ner": { "available": true, "modelSource": "master", "modelReleaseTag": "26.11.28" },
+        "counts": { "code": 0, "partialMask": 5, "fullMask": 0, "erase": 0, "keep": 1 },
+        "modelSpans": ["name", "name", "org_suffix", "name"],
+        "spansTotal": 6,
+        "verifyStatus": "pass",
+        "receiptSurfaceLeak": false
+      },
+      "note": "synthetic material only; case number stays (leave track); receipt carries no original surfaces"
+    },
+    "fullRegression": {
+      "command": "node --test test/",
+      "tests": 398,
+      "suites": 21,
+      "pass": 398,
+      "fail": 0,
+      "exit": 0,
+      "durationMs": 362078
+    },
+    "build": {
+      "command": "npm run build (tsc -p tsconfig.json) via hermes node 26 npm-cli",
+      "exit": 0
+    },
+    "canonGate": {
+      "command": "node tools/canon-gate.ts",
+      "exit": 0,
+      "fixtures": { "positives": "87/87", "negatives": "28/28 (fpRate 0)", "coreRecall": "42/42", "defaultMatrix": "87/87 (disabled 0)" },
+      "v42": { "contact": "15/15 (baseline 9/15)", "id": "3/3 (baseline 0/3)", "fpr": 0 },
+      "note": "钉值与 4181c44/2636347 记录一致"
+    },
+    "verifyDist": {
+      "command": "node src/dist/verify-dist.ts",
+      "exit": 0,
+      "ok": true,
+      "checks": 10,
+      "modelReleaseTag": "26.11.28",
+      "assets": ["ner-cn-v3 (6 files)", "pdf-font-noto-sans-sc (2 files)"],
+      "note": "票3 模型槽依赖的 0c 分发机制三路机测（拉取/校验/离线）随验在场"
+    },
+    "brandScan": {
+      "command": "node 施工门禁/gate.mjs brands legal-cn-anonymizer（工作区根执行）",
+      "exit": 0,
+      "scannedFiles": 404,
+      "hitCount": 0
+    }
+  },
+  "modelLoadFace": {
+    "thisRunModelSource": "master",
+    "meaning": "票0c 解析器 vault 优先+master 兜底；本机 vault 无装态时走仓内 master（钉指纹校验后加载）；模型不可用=engine 具名 model_unavailable 走 rules-only（套件 fail-closed 断言在场且绿）"
+  },
+  "honestNotes": [
+    "千字 p95 为本会话实测数（789.656ms），门 2s 只在波末验收把关（施工单 §0 铁律 7/§4），开发期留数不设卡",
+    "本会话零代码改动零新增依赖：仅 ner-bench.json 留数刷新与本复验档两件入库",
+    "历史 F4/F5 票对续行归并判据与二次回扫的收紧（两完整名不合并、边界邻域窗收敛面）已在套件内成文，随本票一并复验绿"
+  ]
+}

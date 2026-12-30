@@ -1,0 +1,6 @@
+- dialog "工作台命令":
+  - strong: 常用操作
+  - button "关闭"
+  - searchbox "查找命令": 粘贴文字
+  - button "粘贴文字"
+  - text: ↑ ↓ 选择 回车执行 Esc 返回

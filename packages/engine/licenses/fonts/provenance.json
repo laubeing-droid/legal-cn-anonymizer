@@ -1,0 +1,24 @@
+{
+  "font": {
+    "bundledFilename": "NotoSansSC-Regular.otf",
+    "sha256": "2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b",
+    "upstreamUrl": "https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf"
+  },
+  "files": [
+    {
+      "path": "NotoSansCJKsc-2.004-OFL.txt",
+      "bytes": 4301,
+      "sha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2",
+      "upstreamUrl": "https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/LICENSE",
+      "upstreamOriginal": true
+    },
+    {
+      "path": "NotoSansCJKsc-2.004-NOTICE.txt",
+      "bytes": 685,
+      "sha256": "42c2bc7f4491d318845aa8dda6e3dfcf534e26213b692b4f62cdb93b07a9bc1c",
+      "upstreamOriginal": false,
+      "generatedFrom": "Font name-table copyright/trademark lines and the font/source/license identity recorded above; prepared in prod-font-license-r15 and copied byte-for-byte."
+    }
+  ],
+  "scope": "Local portable package containing the app and font together; independent model-release channels not verified."
+}

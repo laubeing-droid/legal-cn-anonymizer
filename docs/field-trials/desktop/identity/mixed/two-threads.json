@@ -1,0 +1,427 @@
+{
+  "twoLogicalCpus": true,
+  "stages": [
+    {
+      "phase": "import-inference",
+      "ms": 207
+    },
+    {
+      "phase": "import-inference",
+      "ms": 368
+    },
+    {
+      "phase": "import-pipeline",
+      "ms": 414
+    },
+    {
+      "phase": "import-worker",
+      "ms": 414
+    },
+    {
+      "phase": "session",
+      "ms": 1098
+    },
+    {
+      "phase": "session-ready",
+      "ms": 2170
+    },
+    {
+      "phase": "pipeline",
+      "ms": 2170,
+      "len": 2540
+    },
+    {
+      "phase": "classify",
+      "ms": 2189,
+      "lengths": [
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        7,
+        35,
+        37,
+        37
+      ]
+    },
+    {
+      "phase": "classified",
+      "ms": 2564
+    },
+    {
+      "phase": "classify",
+      "ms": 2565,
+      "lengths": [
+        38,
+        45
+      ]
+    },
+    {
+      "phase": "classified",
+      "ms": 2620
+    },
+    {
+      "phase": "classify",
+      "ms": 2642,
+      "lengths": [
+        93,
+        171,
+        171,
+        172,
+        172,
+        172,
+        197,
+        200,
+        200,
+        200,
+        200,
+        200,
+        207,
+        207,
+        207,
+        207
+      ]
+    },
+    {
+      "phase": "classified",
+      "ms": 6411
+    },
+    {
+      "phase": "classify",
+      "ms": 6418,
+      "lengths": [
+        207,
+        207
+      ]
+    },
+    {
+      "phase": "classified",
+      "ms": 6689
+    },
+    {
+      "phase": "pipeline-result",
+      "ms": 6693,
+      "p1": {
+        "segments": 73,
+        "batches": 2,
+        "spans": 60,
+        "inferMs": 430.033
+      },
+      "p2": {
+        "windows": 18,
+        "batches": 2,
+        "spans": 81,
+        "inferMs": 4041.075
+      }
+    },
+    {
+      "phase": "import-inference",
+      "ms": 169
+    },
+    {
+      "phase": "import-inference",
+      "ms": 648
+    },
+    {
+      "phase": "import-pipeline",
+      "ms": 688
+    },
+    {
+      "phase": "import-worker",
+      "ms": 688
+    },
+    {
+      "phase": "session",
+      "ms": 904
+    },
+    {
+      "phase": "session-ready",
+      "ms": 2314
+    },
+    {
+      "phase": "pipeline",
+      "ms": 2317,
+      "len": 3818
+    },
+    {
+      "phase": "classify",
+      "ms": 2330,
+      "lengths": [
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6
+      ]
+    },
+    {
+      "phase": "classified",
+      "ms": 2390
+    },
+    {
+      "phase": "classify",
+      "ms": 2393,
+      "lengths": [
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        6,
+        9,
+        63,
+        70
+      ]
+    },
+    {
+      "phase": "classified",
+      "ms": 2927
+    },
+    {
+      "phase": "classify",
+      "ms": 2943,
+      "lengths": [
+        53,
+        59,
+        102,
+        103,
+        103,
+        103,
+        103,
+        103,
+        103,
+        103,
+        103,
+        103,
+        103,
+        103,
+        103,
+        103
+      ]
+    },
+    {
+      "phase": "classified",
+      "ms": 4445
+    },
+    {
+      "phase": "classify",
+      "ms": 4449,
+      "lengths": [
+        103,
+        103,
+        103,
+        103,
+        103,
+        103,
+        103,
+        103,
+        103,
+        103
+      ]
+    },
+    {
+      "phase": "classified",
+      "ms": 5114
+    },
+    {
+      "phase": "pipeline-result",
+      "ms": 5117,
+      "p1": {
+        "segments": 73,
+        "batches": 2,
+        "spans": 120,
+        "inferMs": 594.406
+      },
+      "p2": {
+        "windows": 49,
+        "batches": 2,
+        "spans": 144,
+        "inferMs": 2167.533
+      }
+    }
+  ],
+  "time": [
+    {
+      "kind": "txt",
+      "inputHash": "167eff73abb8a971ccc863523b95fc9c361a8bf1d58652add59d65aefc0827ad",
+      "passed": true,
+      "stage": "重新启动并还原",
+      "firstReviewMs": 7347,
+      "allReadyMs": 7347,
+      "editMs": 126,
+      "confirmations": 11,
+      "spans": 121,
+      "reviewMs": 221,
+      "signAndExportMs": 105,
+      "signedMs": 7805,
+      "process": {
+        "cpuMs": 12631,
+        "peakMiB": 510,
+        "node": "v26.15.1"
+      },
+      "outputBytes": 5424,
+      "outputHash": "128b72f395f0f150f3c54a902fd239bb250b1f8be019a35ffeb8b7e20e9818e0",
+      "readbackMs": 13,
+      "restoreProcess": {
+        "cpuMs": 480,
+        "peakMiB": 74,
+        "node": "v26.15.1"
+      },
+      "restoreMs": 431,
+      "totalMs": 12464,
+      "sourceIntact": true
+    },
+    {
+      "kind": "docx",
+      "inputHash": "d436b797d940086347492331b74c0ca70fe8105f2ca65c0afe2766b033d8eb02",
+      "passed": true,
+      "stage": "提取正文并还原代号",
+      "firstReviewMs": 5234,
+      "allReadyMs": 5234,
+      "confirmations": 10,
+      "spans": 240,
+      "reviewMs": 160,
+      "signAndExportMs": 78,
+      "signedMs": 5473,
+      "process": {
+        "cpuMs": 8700,
+        "peakMiB": 430,
+        "node": "v26.15.1"
+      },
+      "outputBytes": 1642,
+      "outputHash": "dc82c56b52486c3b5052bf25d90a6da2e1e9401b05c975118dab1606210249e6",
+      "readbackMs": 120,
+      "restoreProcess": {
+        "cpuMs": 259,
+        "peakMiB": 74,
+        "node": "v26.15.1"
+      },
+      "restoreMs": 246,
+      "totalMs": 9192,
+      "sourceIntact": true
+    }
+  ],
+  "mixed": {
+    "totals": {
+      "wall": 8767,
+      "cpu": 15631,
+      "peakMiB": 595
+    },
+    "stages": [
+      {
+        "phase": "import-inference",
+        "ms": 115
+      },
+      {
+        "phase": "import-inference",
+        "ms": 262
+      },
+      {
+        "phase": "import-pipeline",
+        "ms": 295
+      },
+      {
+        "phase": "import-worker",
+        "ms": 295
+      },
+      {
+        "phase": "session",
+        "ms": 479
+      },
+      {
+        "phase": "session-ready",
+        "ms": 1299
+      },
+      {
+        "phase": "pipeline",
+        "ms": 1299,
+        "len": 416
+      },
+      {
+        "phase": "classify",
+        "ms": 1320,
+        "lengths": [
+          4,
+          4,
+          5,
+          6,
+          6,
+          6,
+          6,
+          6,
+          6,
+          6,
+          6,
+          6,
+          6,
+          7,
+          9,
+          324
+        ]
+      },
+      {
+        "phase": "classified",
+        "ms": 8053
+      },
+      {
+        "phase": "classify",
+        "ms": 8064,
+        "lengths": [
+          55,
+          121
+        ]
+      },
+      {
+        "phase": "classified",
+        "ms": 8209
+      },
+      {
+        "phase": "pipeline-result",
+        "ms": 8211,
+        "p1": {
+          "segments": 16,
+          "batches": 1,
+          "spans": 2,
+          "inferMs": 6735.536
+        },
+        "p2": {
+          "windows": 2,
+          "batches": 1,
+          "spans": 2,
+          "inferMs": 145.309
+        }
+      }
+    ],
+    "result": {
+      "expected": 2,
+      "missed": [],
+      "over": [],
+      "changed": 0,
+      "readyMs": 8462,
+      "applied": "pass",
+      "ner": true,
+      "matchesPreview": true
+    }
+  }
+}

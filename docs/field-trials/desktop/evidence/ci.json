@@ -1,0 +1,749 @@
+{
+  "52566153393": {
+    "conclusion": "failure",
+    "headSha": "a877911e965fd5ab6d869837806226249b67b14c",
+    "jobs": [
+      {
+        "conclusion": "failure",
+        "databaseId": 162645851756,
+        "name": "product (windows-latest, win32-x64)",
+        "status": "completed",
+        "steps": [
+          {
+            "conclusion": "success",
+            "name": "Run npm ci --ignore-scripts --include=optional --no-audit --no-fund"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run npm run build"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run node tools/build-dsh-bundle.ts"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run git diff --exit-code -- ../../dsh-bundle"
+          },
+          {
+            "conclusion": "success",
+            "name": "Use a short native build root"
+          },
+          {
+            "conclusion": "success",
+            "name": "Package locked runtime and model assets"
+          },
+          {
+            "conclusion": "success",
+            "name": "Extract and test offline inference, PDF and MCP"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run Windows launcher without system Node"
+          },
+          {
+            "conclusion": "success",
+            "name": "Sign, download and restore using Windows portable in Chrome"
+          },
+          {
+            "conclusion": "success",
+            "name": "Mount DSH plugin and exercise signed review in Chrome"
+          },
+          {
+            "conclusion": "failure",
+            "name": "Install, open the native window, upgrade, remove and check retention"
+          },
+          {
+            "conclusion": "skipped",
+            "name": "Keep the two synthetic WebView2 screenshots only"
+          },
+          {
+            "conclusion": "failure",
+            "name": "Exercise the home measurement kit"
+          },
+          {
+            "conclusion": "success",
+            "name": "Test Windows clipboard on a separate window station"
+          }
+        ],
+        "diagnostics": []
+      }
+    ],
+    "status": "completed",
+    "url": "https://github.com/laubeing-droid/legal-cn-anonymizer/actions/runs/52566153393"
+  },
+  "52568121274": {
+    "conclusion": "failure",
+    "headSha": "7c7d3ac5f8283c3b32beb4da9226ab31dde02faa",
+    "jobs": [
+      {
+        "conclusion": "failure",
+        "databaseId": 162652719710,
+        "name": "product (windows-latest, win32-x64)",
+        "status": "completed",
+        "steps": [
+          {
+            "conclusion": "success",
+            "name": "Run npm ci --ignore-scripts --include=optional --no-audit --no-fund"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run npm run build"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run node tools/build-dsh-bundle.ts"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run git diff --exit-code -- ../../dsh-bundle"
+          },
+          {
+            "conclusion": "success",
+            "name": "Use a short native build root"
+          },
+          {
+            "conclusion": "success",
+            "name": "Package locked runtime and model assets"
+          },
+          {
+            "conclusion": "success",
+            "name": "Extract and test offline inference, PDF and MCP"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run Windows launcher without system Node"
+          },
+          {
+            "conclusion": "success",
+            "name": "Sign, download and restore using Windows portable in Chrome"
+          },
+          {
+            "conclusion": "success",
+            "name": "Mount DSH plugin and exercise signed review in Chrome"
+          },
+          {
+            "conclusion": "failure",
+            "name": "Compile WebView2 desktop host"
+          },
+          {
+            "conclusion": "failure",
+            "name": "Build Windows installer"
+          },
+          {
+            "conclusion": "failure",
+            "name": "Install, open the native window, upgrade, remove and check retention"
+          },
+          {
+            "conclusion": "skipped",
+            "name": "Keep the two synthetic WebView2 screenshots only"
+          },
+          {
+            "conclusion": "success",
+            "name": "Exercise the home measurement kit"
+          },
+          {
+            "conclusion": "success",
+            "name": "Test Windows clipboard on a separate window station"
+          }
+        ],
+        "diagnostics": [
+          {
+            "message": "新版 PDF　通过。可开始核对 25400 毫秒，签署写出累计 29484 毫秒，CPU 13140 毫秒，峰值 1089 MiB。 line=0",
+            "title": "Machine pdf"
+          },
+          {
+            "message": "新版 DOCX　通过。可开始核对 30878 毫秒，签署写出累计 31135 毫秒，CPU 15593 毫秒，峰值 332 MiB。 line=0",
+            "title": "Machine docx"
+          },
+          {
+            "message": "新版 TXT　通过。可开始核对 30150 毫秒，签署写出累计 30439 毫秒，CPU 14171 毫秒，峰值 315 MiB。 line=0",
+            "title": "Machine txt"
+          },
+          {
+            "message": " line 14 ItemNotFoundException",
+            "title": "Desktop actions"
+          },
+          {
+            "message": "missing",
+            "title": "Desktop installer"
+          },
+          {
+            "message": "KeyError",
+            "title": "Desktop compiler"
+          }
+        ]
+      }
+    ],
+    "status": "completed",
+    "url": "https://github.com/laubeing-droid/legal-cn-anonymizer/actions/runs/52568121274"
+  },
+  "52569729638": {
+    "conclusion": "failure",
+    "headSha": "7f4a788ea808531f1b13aedf241d7c1fb367364e",
+    "jobs": [
+      {
+        "conclusion": "failure",
+        "databaseId": 162658377959,
+        "name": "product (windows-latest, win32-x64)",
+        "status": "completed",
+        "steps": [
+          {
+            "conclusion": "success",
+            "name": "Run npm ci --ignore-scripts --include=optional --no-audit --no-fund"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run npm run build"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run node tools/build-dsh-bundle.ts"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run git diff --exit-code -- ../../dsh-bundle"
+          },
+          {
+            "conclusion": "success",
+            "name": "Use a short native build root"
+          },
+          {
+            "conclusion": "success",
+            "name": "Package locked runtime and model assets"
+          },
+          {
+            "conclusion": "success",
+            "name": "Extract and test offline inference, PDF and MCP"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run Windows launcher without system Node"
+          },
+          {
+            "conclusion": "success",
+            "name": "Sign, download and restore using Windows portable in Chrome"
+          },
+          {
+            "conclusion": "success",
+            "name": "Mount DSH plugin and exercise signed review in Chrome"
+          },
+          {
+            "conclusion": "success",
+            "name": "Compile WebView2 desktop host"
+          },
+          {
+            "conclusion": "success",
+            "name": "Build Windows installer"
+          },
+          {
+            "conclusion": "failure",
+            "name": "Install, open the native window, upgrade, remove and check retention"
+          },
+          {
+            "conclusion": "skipped",
+            "name": "Keep the two synthetic WebView2 screenshots only"
+          },
+          {
+            "conclusion": "success",
+            "name": "Exercise the home measurement kit"
+          },
+          {
+            "conclusion": "success",
+            "name": "Test Windows clipboard on a separate window station"
+          }
+        ],
+        "diagnostics": [
+          {
+            "message": "新版 PDF　通过。可开始核对 14339 毫秒，签署写出累计 16833 毫秒，CPU 8046 毫秒，峰值 1049 MiB。 line=0",
+            "title": "Machine pdf"
+          },
+          {
+            "message": "新版 DOCX　通过。可开始核对 15478 毫秒，签署写出累计 15663 毫秒，CPU 5655 毫秒，峰值 333 MiB。 line=0",
+            "title": "Machine docx"
+          },
+          {
+            "message": "新版 TXT　通过。可开始核对 15176 毫秒，签署写出累计 15380 毫秒，CPU 5406 毫秒，峰值 315 MiB。 line=0",
+            "title": "Machine txt"
+          },
+          {
+            "message": "desktop_bad_shortcut line 58 RuntimeException",
+            "title": "Desktop actions"
+          }
+        ]
+      }
+    ],
+    "status": "completed",
+    "url": "https://github.com/laubeing-droid/legal-cn-anonymizer/actions/runs/52569729638"
+  },
+  "52571268641": {
+    "conclusion": "failure",
+    "headSha": "bf8fe2f9a8f126a2789275dce4e7baabb2d8daaf",
+    "jobs": [
+      {
+        "conclusion": "failure",
+        "databaseId": 162663699695,
+        "name": "product (windows-latest, win32-x64)",
+        "status": "completed",
+        "steps": [
+          {
+            "conclusion": "success",
+            "name": "Run npm ci --ignore-scripts --include=optional --no-audit --no-fund"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run npm run build"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run node tools/build-dsh-bundle.ts"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run git diff --exit-code -- ../../dsh-bundle"
+          },
+          {
+            "conclusion": "success",
+            "name": "Use a short native build root"
+          },
+          {
+            "conclusion": "success",
+            "name": "Package locked runtime and model assets"
+          },
+          {
+            "conclusion": "success",
+            "name": "Extract and test offline inference, PDF and MCP"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run Windows launcher without system Node"
+          },
+          {
+            "conclusion": "success",
+            "name": "Sign, download and restore using Windows portable in Chrome"
+          },
+          {
+            "conclusion": "success",
+            "name": "Mount DSH plugin and exercise signed review in Chrome"
+          },
+          {
+            "conclusion": "success",
+            "name": "Compile WebView2 desktop host"
+          },
+          {
+            "conclusion": "success",
+            "name": "Build Windows installer"
+          },
+          {
+            "conclusion": "failure",
+            "name": "Install, open the native window, upgrade, remove and check retention"
+          },
+          {
+            "conclusion": "skipped",
+            "name": "Keep the two synthetic WebView2 screenshots only"
+          },
+          {
+            "conclusion": "success",
+            "name": "Exercise the home measurement kit"
+          },
+          {
+            "conclusion": "success",
+            "name": "Test Windows clipboard on a separate window station"
+          }
+        ],
+        "diagnostics": [
+          {
+            "message": "新版 PDF　通过。可开始核对 25473 毫秒，签署写出累计 29565 毫秒，CPU 13453 毫秒，峰值 1072 MiB。 line=0",
+            "title": "Machine pdf"
+          },
+          {
+            "message": "新版 DOCX　通过。可开始核对 31038 毫秒，签署写出累计 31302 毫秒，CPU 15796 毫秒，峰值 333 MiB。 line=0",
+            "title": "Machine docx"
+          },
+          {
+            "message": "新版 TXT　通过。可开始核对 30219 毫秒，签署写出累计 30493 毫秒，CPU 14265 毫秒，峰值 314 MiB。 line=0",
+            "title": "Machine txt"
+          },
+          {
+            "message": "desktop_webview_failed_26 line 39 RuntimeException",
+            "title": "Desktop actions"
+          }
+        ]
+      }
+    ],
+    "status": "completed",
+    "url": "https://github.com/laubeing-droid/legal-cn-anonymizer/actions/runs/52571268641"
+  },
+  "52571268680": {
+    "conclusion": "failure",
+    "headSha": "bf8fe2f9a8f126a2789275dce4e7baabb2d8daaf",
+    "jobs": [
+      {
+        "conclusion": "failure",
+        "databaseId": 162663699890,
+        "name": "regression (windows-latest, win32-x64)",
+        "status": "completed",
+        "steps": [
+          {
+            "conclusion": "skipped",
+            "name": "Install isolated Linux clipboard dependencies"
+          },
+          {
+            "conclusion": "skipped",
+            "name": "Install Python transfer dependencies for Linux"
+          },
+          {
+            "conclusion": "success",
+            "name": "Install legacy importer dependencies under the Windows Python launcher"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run npm ci --ignore-scripts --include=optional --no-audit --no-fund"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run npm run build"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run node --test --test-reporter=spec test/ledger_properties.test.ts test/priority_chain.test.ts"
+          },
+          {
+            "conclusion": "failure",
+            "name": "Run all suites except the separately isolated Windows CLI suite"
+          }
+        ],
+        "diagnostics": [
+          {
+            "message": "699/697/2/0/0 (total/pass/fail/cancel/skip) rules-canon.test.ts:167 rules-canon.test.ts:181",
+            "title": "Engine results"
+          }
+        ]
+      },
+      {
+        "conclusion": "failure",
+        "databaseId": 162663700762,
+        "name": "regression (ubuntu-latest, linux-x64)",
+        "status": "completed",
+        "steps": [
+          {
+            "conclusion": "success",
+            "name": "Install isolated Linux clipboard dependencies"
+          },
+          {
+            "conclusion": "success",
+            "name": "Install Python transfer dependencies for Linux"
+          },
+          {
+            "conclusion": "skipped",
+            "name": "Install legacy importer dependencies under the Windows Python launcher"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run npm ci --ignore-scripts --include=optional --no-audit --no-fund"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run npm run build"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run node --test --test-reporter=spec test/ledger_properties.test.ts test/priority_chain.test.ts"
+          },
+          {
+            "conclusion": "failure",
+            "name": "Run all suites except the separately isolated Windows CLI suite"
+          }
+        ],
+        "diagnostics": [
+          {
+            "message": "717/715/2/0/0 (total/pass/fail/cancel/skip) rules-canon.test.ts:167 rules-canon.test.ts:181",
+            "title": "Engine results"
+          }
+        ]
+      }
+    ],
+    "status": "completed",
+    "url": "https://github.com/laubeing-droid/legal-cn-anonymizer/actions/runs/52571268680"
+  },
+  "52573528358": {
+    "conclusion": "success",
+    "headSha": "d37ee0735bcc0725ba7a1a1ded900e23f199d98a",
+    "jobs": [
+      {
+        "conclusion": "success",
+        "databaseId": 162671564305,
+        "name": "product (windows-latest, win32-x64)",
+        "status": "completed",
+        "steps": [
+          {
+            "conclusion": "success",
+            "name": "Run npm ci --ignore-scripts --include=optional --no-audit --no-fund"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run npm run build"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run node tools/build-dsh-bundle.ts"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run git diff --exit-code -- ../../dsh-bundle"
+          },
+          {
+            "conclusion": "success",
+            "name": "Use a short native build root"
+          },
+          {
+            "conclusion": "success",
+            "name": "Package locked runtime and model assets"
+          },
+          {
+            "conclusion": "success",
+            "name": "Extract and test offline inference, PDF and MCP"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run Windows launcher without system Node"
+          },
+          {
+            "conclusion": "success",
+            "name": "Sign, download and restore using Windows portable in Chrome"
+          },
+          {
+            "conclusion": "success",
+            "name": "Mount DSH plugin and exercise signed review in Chrome"
+          },
+          {
+            "conclusion": "success",
+            "name": "Compile WebView2 desktop host"
+          },
+          {
+            "conclusion": "success",
+            "name": "Build Windows installer"
+          },
+          {
+            "conclusion": "success",
+            "name": "Install, open the native window, upgrade, remove and check retention"
+          },
+          {
+            "conclusion": "success",
+            "name": "Keep the two synthetic WebView2 screenshots only"
+          },
+          {
+            "conclusion": "success",
+            "name": "Exercise the home measurement kit"
+          },
+          {
+            "conclusion": "success",
+            "name": "Test Windows clipboard on a separate window station"
+          }
+        ],
+        "diagnostics": [
+          {
+            "message": "新版 PDF　通过。可开始核对 14783 毫秒，签署写出累计 17391 毫秒，CPU 8265 毫秒，峰值 1104 MiB。 line=0",
+            "title": "Machine pdf"
+          },
+          {
+            "message": "新版 DOCX　通过。可开始核对 16107 毫秒，签署写出累计 16328 毫秒，CPU 5921 毫秒，峰值 333 MiB。 line=0",
+            "title": "Machine docx"
+          },
+          {
+            "message": "新版 TXT　通过。可开始核对 16130 毫秒，签署写出累计 16397 毫秒，CPU 5593 毫秒，峰值 315 MiB。 line=0",
+            "title": "Machine txt"
+          }
+        ]
+      }
+    ],
+    "status": "completed",
+    "url": "https://github.com/laubeing-droid/legal-cn-anonymizer/actions/runs/52573528358"
+  },
+  "52573528849": {
+    "conclusion": "failure",
+    "headSha": "d37ee0735bcc0725ba7a1a1ded900e23f199d98a",
+    "jobs": [
+      {
+        "conclusion": "failure",
+        "databaseId": 162671567332,
+        "name": "regression (ubuntu-latest, linux-x64)",
+        "status": "completed",
+        "steps": [
+          {
+            "conclusion": "success",
+            "name": "Install isolated Linux clipboard dependencies"
+          },
+          {
+            "conclusion": "success",
+            "name": "Install Python transfer dependencies for Linux"
+          },
+          {
+            "conclusion": "skipped",
+            "name": "Install legacy importer dependencies under the Windows Python launcher"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run npm ci --ignore-scripts --include=optional --no-audit --no-fund"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run npm run build"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run node --test --test-reporter=spec test/ledger_properties.test.ts test/priority_chain.test.ts"
+          },
+          {
+            "conclusion": "failure",
+            "name": "Run all suites except the separately isolated Windows CLI suite"
+          }
+        ],
+        "diagnostics": [
+          {
+            "message": "717/715/2/0/0 (total/pass/fail/cancel/skip) rules-canon.test.ts:167 rules-canon.test.ts:181",
+            "title": "Engine results"
+          }
+        ]
+      },
+      {
+        "conclusion": "failure",
+        "databaseId": 162671567836,
+        "name": "regression (windows-latest, win32-x64)",
+        "status": "completed",
+        "steps": [
+          {
+            "conclusion": "skipped",
+            "name": "Install isolated Linux clipboard dependencies"
+          },
+          {
+            "conclusion": "skipped",
+            "name": "Install Python transfer dependencies for Linux"
+          },
+          {
+            "conclusion": "success",
+            "name": "Install legacy importer dependencies under the Windows Python launcher"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run npm ci --ignore-scripts --include=optional --no-audit --no-fund"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run npm run build"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run node --test --test-reporter=spec test/ledger_properties.test.ts test/priority_chain.test.ts"
+          },
+          {
+            "conclusion": "failure",
+            "name": "Run all suites except the separately isolated Windows CLI suite"
+          }
+        ],
+        "diagnostics": [
+          {
+            "message": "699/697/2/0/0 (total/pass/fail/cancel/skip) rules-canon.test.ts:167 rules-canon.test.ts:181",
+            "title": "Engine results"
+          }
+        ]
+      }
+    ],
+    "status": "completed",
+    "url": "https://github.com/laubeing-droid/legal-cn-anonymizer/actions/runs/52573528849"
+  },
+  "52575219592": {
+    "conclusion": "success",
+    "headSha": "5629afa9d86348e0bcfe49c4749b219fbcf2fc8e",
+    "jobs": [
+      {
+        "conclusion": "success",
+        "databaseId": 162677522388,
+        "name": "product (windows-latest, win32-x64)",
+        "status": "completed",
+        "steps": [
+          {
+            "conclusion": "success",
+            "name": "Run npm ci --ignore-scripts --include=optional --no-audit --no-fund"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run npm run build"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run node tools/build-dsh-bundle.ts"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run git diff --exit-code -- ../../dsh-bundle"
+          },
+          {
+            "conclusion": "success",
+            "name": "Use a short native build root"
+          },
+          {
+            "conclusion": "success",
+            "name": "Package locked runtime and model assets"
+          },
+          {
+            "conclusion": "success",
+            "name": "Extract and test offline inference, PDF and MCP"
+          },
+          {
+            "conclusion": "success",
+            "name": "Run Windows launcher without system Node"
+          },
+          {
+            "conclusion": "success",
+            "name": "Sign, download and restore using Windows portable in Chrome"
+          },
+          {
+            "conclusion": "success",
+            "name": "Mount DSH plugin and exercise signed review in Chrome"
+          },
+          {
+            "conclusion": "success",
+            "name": "Compile WebView2 desktop host"
+          },
+          {
+            "conclusion": "success",
+            "name": "Build Windows installer"
+          },
+          {
+            "conclusion": "success",
+            "name": "Install, open the native window, upgrade, remove and check retention"
+          },
+          {
+            "conclusion": "success",
+            "name": "Keep the two synthetic WebView2 screenshots only"
+          },
+          {
+            "conclusion": "success",
+            "name": "Exercise the home measurement kit"
+          },
+          {
+            "conclusion": "success",
+            "name": "Test Windows clipboard on a separate window station"
+          }
+        ],
+        "diagnostics": [
+          {
+            "message": "新版 PDF　通过。可开始核对 21547 毫秒，签署写出累计 25878 毫秒，CPU 10968 毫秒，峰值 1077 MiB。 line=0",
+            "title": "Machine pdf"
+          },
+          {
+            "message": "新版 DOCX　通过。可开始核对 23169 毫秒，签署写出累计 23453 毫秒，CPU 8936 毫秒，峰值 333 MiB。 line=0",
+            "title": "Machine docx"
+          },
+          {
+            "message": "新版 TXT　通过。可开始核对 21888 毫秒，签署写出累计 22124 毫秒，CPU 7608 毫秒，峰值 316 MiB。 line=0",
+            "title": "Machine txt"
+          }
+        ]
+      }
+    ],
+    "status": "completed",
+    "url": "https://github.com/laubeing-droid/legal-cn-anonymizer/actions/runs/52575219592"
+  }
+}

@@ -15,12 +15,12 @@
 {"id": 15, "lang": "zh", "text": "京A·88888 那辆车登记在弘毅资本名下，司机是郑伟，常跑亦庄。", "entities": [{"surface": "京A·88888", "category": "id"}, {"surface": "弘毅资本", "category": "org"}, {"surface": "郑伟", "category": "person"}, {"surface": "亦庄", "category": "location"}]}
 {"id": 101, "lang": "zh", "kind": "adversarial-novel-surname", "text": "澹台明远与尉迟霜于2022年4月3日签订借款合同，约定还款期限为一年。", "entities": [{"surface": "澹台明远", "category": "person"}, {"surface": "尉迟霜", "category": "person"}]}
 {"id": 102, "lang": "zh", "kind": "adversarial-single-given-name", "text": "审判长：沈雪，书记员：高翔，原告代理人何明。", "entities": [{"surface": "沈雪", "category": "person"}, {"surface": "高翔", "category": "person"}, {"surface": "何明", "category": "person"}]}
-{"id": 103, "lang": "zh", "kind": "adversarial-org-shortname", "text": "原告向海城中院起诉，被告为宏远建材集团，第三人系华宇建工。", "entities": [{"surface": "海城中院", "category": "org"}, {"surface": "宏远建材集团", "category": "org"}, {"surface": "华宇建工", "category": "org"}]}
+{"id": 103, "lang": "zh", "kind": "adversarial-org-shortname", "text": "原告向海城中院起诉，被告为宏远建材集团，第三人系云岭建工。", "entities": [{"surface": "海城中院", "category": "org"}, {"surface": "宏远建材集团", "category": "org"}, {"surface": "云岭建工", "category": "org"}]}
 {"id": 104, "lang": "zh", "kind": "adversarial-address", "text": "被告住所地在河北省石家庄市桥西区中山西路166号，经常居住地同上。", "entities": [{"surface": "河北省石家庄市桥西区中山西路166号", "category": "location"}]}
 {"id": 105, "lang": "zh", "kind": "adversarial-no-entity", "text": "本协议自双方签署之日起生效，有效期两年，未尽事宜另行协商。", "entities": []}
 {"id": 106, "lang": "zh", "kind": "adversarial-money-date-only", "text": "借款本金人民币1,200,000.00元于2021年3月15日到期，利息按年利率百分之六计算。", "entities": []}
 {"id": 107, "lang": "zh", "kind": "adversarial-quoted-speech", "text": "起诉状提交了通话记录文字整理：喂，是张伟吗？我是刘芳，那笔钱说好下月还你。", "entities": [{"surface": "张伟", "category": "person"}, {"surface": "刘芳", "category": "person"}]}
-{"id": 108, "lang": "zh", "kind": "adversarial-nested-org", "text": "深圳华宇科技集团有限公司北京分公司作为签约主体，其母公司注册于开曼群岛。", "entities": [{"surface": "深圳华宇科技集团有限公司北京分公司", "category": "org"}]}
+{"id": 108, "lang": "zh", "kind": "adversarial-nested-org", "text": "苏州云岭科技集团有限公司无锡分公司作为签约主体，其母公司注册于开曼群岛。", "entities": [{"surface": "苏州云岭科技集团有限公司无锡分公司", "category": "org"}]}
 {"id": 109, "lang": "zh", "kind": "adversarial-nested-location", "text": "标的物坐落于河北省保定市容城县（雄安新区范围内），面积八十九亩。", "entities": [{"surface": "河北省保定市容城县", "category": "location"}, {"surface": "雄安新区", "category": "location"}]}
 {"id": 110, "lang": "zh", "kind": "adversarial-anonymized-party", "text": "王某与赵某均经本院合法传唤无正当理由拒不到庭。", "entities": [{"surface": "王某", "category": "person"}, {"surface": "赵某", "category": "person"}]}
 {"id": 111, "lang": "zh", "kind": "adversarial-negation-phone-segment", "text": "客服解释：130、131、132均为号段前缀，并非完整的十一位手机号码。", "entities": []}

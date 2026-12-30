@@ -1,0 +1,189 @@
+{
+  "source": "7e235a32bd83e736a9fc05b0b12c0f5699b07fab1fc5c2e43cd74bab7ddf54bb",
+  "revision": "d00f7a3f72add414946a770724993a7ca4ad2f58",
+  "browser": "156.0.8078.79",
+  "specified": true,
+  "extra": true,
+  "events": [
+    {
+      "event": "studio",
+      "ms": 4000
+    },
+    {
+      "event": "chosen",
+      "ms": 5429
+    },
+    {
+      "event": "first",
+      "ms": 37015
+    },
+    {
+      "event": "reviewing",
+      "ms": 46068
+    },
+    {
+      "event": "accepted1",
+      "ms": 47383
+    },
+    {
+      "event": "accepted2",
+      "ms": 49797
+    },
+    {
+      "event": "accepted3",
+      "ms": 52493
+    },
+    {
+      "event": "recovered",
+      "ms": 69830
+    },
+    {
+      "event": "recovered2",
+      "ms": 75541
+    },
+    {
+      "event": "signed",
+      "ms": 83872
+    },
+    {
+      "event": "downloaded",
+      "ms": 86427
+    },
+    {
+      "event": "closed",
+      "ms": 92561
+    }
+  ],
+  "boxes": [
+    4,
+    4,
+    3
+  ],
+  "rects": [
+    [
+      [
+        204,
+        300,
+        368,
+        35
+      ],
+      [
+        203,
+        372,
+        90,
+        38
+      ],
+      [
+        247,
+        448,
+        164,
+        35
+      ],
+      [
+        288,
+        1112,
+        90,
+        39
+      ]
+    ],
+    [
+      [
+        259,
+        384,
+        369,
+        31
+      ],
+      [
+        289,
+        512,
+        88,
+        35
+      ],
+      [
+        260,
+        643,
+        177,
+        35
+      ],
+      [
+        232,
+        1222,
+        91,
+        39
+      ]
+    ],
+    [
+      [
+        296,
+        745,
+        103,
+        46
+      ],
+      [
+        264,
+        840,
+        204,
+        42
+      ],
+      [
+        233,
+        1239,
+        91,
+        42
+      ]
+    ]
+  ],
+  "status": 409,
+  "keys": [
+    "error",
+    "pages"
+  ],
+  "error": "visual_perception_residual_requires_review",
+  "pages": [
+    {
+      "page": 2,
+      "kind": "ocr",
+      "residuals": 1,
+      "money": 0,
+      "dates": 0,
+      "boxes": [
+        {
+          "kind": "ocr",
+          "x": 116,
+          "y": 637,
+          "width": 145,
+          "height": 45
+        }
+      ]
+    }
+  ],
+  "retry": 409,
+  "retryPages": [
+    {
+      "page": 2,
+      "kind": "ocr",
+      "residuals": 1,
+      "money": 0,
+      "dates": 0,
+      "boxes": [
+        {
+          "kind": "ocr",
+          "x": 117,
+          "y": 780,
+          "width": 145,
+          "height": 39
+        }
+      ]
+    }
+  ],
+  "subsequent": [
+    {
+      "status": 200,
+      "pages": 3
+    }
+  ],
+  "downloaded": "1f9d34bb9b49067453879474b7a2189c19612d927db0dfa7f1bb6507d4cc50d3",
+  "unchanged": true,
+  "external": 0,
+  "pageErrors": 0
+}

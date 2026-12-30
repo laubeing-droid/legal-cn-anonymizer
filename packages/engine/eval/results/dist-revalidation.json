@@ -1,0 +1,49 @@
+{
+  "schemaVersion": "ticket0c-dist-revalidation-v1",
+  "ranAt": "2026-11-30",
+  "session": "票0c 独立复验（复验留数刷新，零代码改动零新增依赖）",
+  "implementationProvenance": {
+    "ticket0cCommit": "48d9ad2",
+    "isAncestorOfHead": true,
+    "headAtRevalidation": "ecf7729",
+    "followUpCommits": { "F7_multiAssetFontSlot": "324391d", "ticket25_dualFormIdentity": "cadf113" },
+    "allAncestorsOfHead": true
+  },
+  "ticketFace": {
+    "modelReleaseTag": "26.11.28",
+    "singleJsonManifest": "release-manifest.json (assets: ner-cn-v3 + pdf-font-noto-sans-sc, per-file SHA-256+bytes pins)",
+    "firstRunPullTarget": "~/.legal-cn-anonymizer/vault/ (LCA_VAULT_ROOT override for hermetic tests), stage-then-rename, tag-current skip",
+    "masterPinnedAt": "models/ner-cn-v3 (manifest + SHA-256 pins; 152MB binary excluded from npm package)",
+    "offlineBundle": "one zip carrying manifest + every pinned entry; per-entry SHA-256 verify before anything lands in the vault; single mismatched byte rejects the whole bundle",
+    "vaultBoundary": "distribution module writes nothing outside the resolved vault root"
+  },
+  "acceptanceThreePaths": {
+    "command": "node \"C:/Users/being/AppData/Local/hermes/node/node_modules/npm/bin/npm-cli.js\" run verify:dist (npm script verify:dist → node src/dist/verify-dist.ts)",
+    "fixture": "local channel = OS-temp directory standing in for the remote source (no network); real pinned master binaries flow every path",
+    "exit": 0,
+    "ok": true,
+    "paths": 3,
+    "checks": 10,
+    "elapsedMs": 30741,
+    "pullPath": "pull.first-run 8 files / 169390862 bytes stream-copied with on-the-fly SHA-256 verification across both slots (vault-side re-verified); pull.current-skip second pull pulled=false 0 bytes recopied; pull.tampered-channel flipped channel byte → named rejection, vault left with zero installed tags and no staging leftover",
+    "verifyPath": "master.pins all pinned master files re-hashed (ner-cn-v3 6 files + pdf-font-noto-sans-sc 2 files, 169390862 bytes, tag 26.11.28); verify.tamper one flipped byte in vault copy (NER vocab.txt and font otf) → named rejection per slot, other slot stays verifiable",
+    "offlinePath": "fonts.offline-entry zip carries pdf-font-noto-sans-sc/NotoSansSC-Regular.otf beside the NER slot (9 entries); offline.install 154518856-byte zip (8 pinned entries) unpacked into vault with per-entry SHA-256 verification; offline.tamper bundle pinned against wrong digest → named rejection, vault left with zero installed tags"
+  },
+  "masterFingerprintIndependentRehash": {
+    "method": "sha256sum on models/ner-cn-v3 (hash only, binary content never read)",
+    "pins": {
+      "model_int8pc.onnx": "22182b3d3b7230ddd0a52eb4762a091466ca0493caa6e4547b465d43fde0546f (152835832 bytes)",
+      "config.json": "374e4c6ef295a02cdbde90b7c9e94fd27c517899f17f261d6a589bb4726d51b4",
+      "tokenizer_config.json": "88bf3e06f2ecf0718edb91e5436de17114d9560bf75cc6b474d75e657d4ec213",
+      "special_tokens_map.json": "5aa43c2f985a25296d5a5ce621c2f77376ca8091a47993c492fd5460b895b140",
+      "vocab.txt": "45bbac6b341c319adc98a532532882e91a9cefc0329aa57bac9ae761c27b291c"
+    },
+    "allMatchManifest": true
+  },
+  "suiteRuns": {
+    "channelLayerSuites": { "command": "node --test test/pdf-font.test.ts test/ner-pipeline.test.ts", "tests": 35, "pass": 35, "fail": 0, "durationMs": 9252 },
+    "tscBuild": { "command": "npm run build (tsc -p tsconfig.json)", "exit": 0 }
+  },
+  "brandGate": { "command": "node 施工门禁/gate.mjs brands legal-cn-anonymizer (workspace root)", "scannedFiles": 401, "hitCount": 0, "exit": 0 },
+  "notes": "本会话零产品代码改动零新增依赖；工作树含一处会话前遗留留数刷新（票0b bench 留数 ep-bench.json，上会话实测刷新），随 git add -A 入账，非本票产生"
+}

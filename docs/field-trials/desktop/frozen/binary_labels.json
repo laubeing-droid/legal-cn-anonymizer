@@ -1,0 +1,244 @@
+{
+  "receipt.pdf": {
+    "targets": [
+      {
+        "surface": "韩澄杉",
+        "where": "p1"
+      },
+      {
+        "surface": "丰雨萤石展陈有限公司",
+        "where": "p1"
+      },
+      {
+        "surface": "pay7@exhibit.example.invalid",
+        "where": "p1"
+      },
+      {
+        "surface": "严松岚",
+        "where": "metadata.author"
+      },
+      {
+        "surface": "季砚蕊",
+        "where": "p2",
+        "box_px": [
+          586,
+          486,
+          739,
+          535
+        ]
+      },
+      {
+        "surface": "岚沚乐器修复有限公司",
+        "where": "p2",
+        "box_px": [
+          586,
+          702,
+          1096,
+          751
+        ]
+      },
+      {
+        "surface": "沈初杭",
+        "where": "p2",
+        "box_px": [
+          586,
+          918,
+          739,
+          967
+        ]
+      },
+      {
+        "surface": "bill82@cello.example.invalid",
+        "where": "p2",
+        "box_px": [
+          586,
+          1136,
+          1268,
+          1190
+        ]
+      }
+    ],
+    "keep": [
+      {
+        "surface": "（2025）晴06民终177号",
+        "where": "p1"
+      },
+      {
+        "surface": "2025年7月19日",
+        "where": "p1"
+      },
+      {
+        "surface": "18,720.00元",
+        "where": "p1"
+      },
+      {
+        "surface": "书记员：于初棠",
+        "where": "p1"
+      },
+      {
+        "surface": "2025年7月21日",
+        "where": "p2",
+        "box_px": [
+          586,
+          1350,
+          937,
+          1399
+        ]
+      },
+      {
+        "surface": "18,720.00元",
+        "where": "p2",
+        "box_px": [
+          586,
+          1571,
+          864,
+          1620
+        ]
+      }
+    ],
+    "scan": {
+      "page": 2,
+      "width": 1785,
+      "height": 2526,
+      "box_convention": "left, top, right, bottom in pixels at 216 dpi, origin top left, right and bottom exclusive"
+    }
+  },
+  "handover.docx": {
+    "targets": [
+      {
+        "surface": "浅涧苔泉园艺有限公司",
+        "where": "header1"
+      },
+      {
+        "surface": "ack8@paper.example.invalid",
+        "where": "footer1"
+      },
+      {
+        "surface": "南沄星湖实业有限公司",
+        "where": "document, styled runs"
+      },
+      {
+        "surface": "任雅岚",
+        "where": "document, table"
+      },
+      {
+        "surface": "梅书潭",
+        "where": "document, table"
+      },
+      {
+        "surface": "卓清野",
+        "where": "comments"
+      },
+      {
+        "surface": "proof9@folio.example.invalid",
+        "where": "comments"
+      },
+      {
+        "surface": "柳霜岚",
+        "where": "comments, author"
+      },
+      {
+        "surface": "rev3@copy.example.invalid",
+        "where": "document.xml.rels, mailto"
+      },
+      {
+        "surface": "龚如屿",
+        "where": "document, hidden"
+      },
+      {
+        "surface": "温溪珩",
+        "where": "docProps/core, creator"
+      }
+    ],
+    "keep": [
+      {
+        "surface": "2024年10月16日",
+        "where": "document"
+      },
+      {
+        "surface": "29,350.00元",
+        "where": "document, table"
+      }
+    ]
+  },
+  "ledger.xlsx": {
+    "targets": [
+      {
+        "surface": "郭岸澄",
+        "where": "docProps/core, creator"
+      },
+      {
+        "surface": "段若岚",
+        "where": "分期付款!D3"
+      },
+      {
+        "surface": "金荷初",
+        "where": "分期付款!D4, rich string"
+      },
+      {
+        "surface": "龚星榆",
+        "where": "分期付款!B8, formula and cache"
+      },
+      {
+        "surface": "plan6@term.example.invalid",
+        "where": "分期付款!F3, hidden column"
+      },
+      {
+        "surface": "邬诗桐",
+        "where": "分期付款!A10, hidden row"
+      },
+      {
+        "surface": "夏霁舟",
+        "where": "分期付款!C3, note"
+      },
+      {
+        "surface": "戴清晗",
+        "where": "分期付款!C3, note author"
+      },
+      {
+        "surface": "顾晓篱",
+        "where": "分期付款, printed footer"
+      },
+      {
+        "surface": "逸棠启帆文具有限公司",
+        "where": "chart1, title"
+      },
+      {
+        "surface": "柏汀服饰有限公司",
+        "where": "联系人底册!A2, hidden sheet"
+      },
+      {
+        "surface": "desk72@debt.example.invalid",
+        "where": "联系人底册!B2, hidden sheet"
+      },
+      {
+        "surface": "苏倚琛",
+        "where": "登记备份!A1, veryHidden sheet"
+      }
+    ],
+    "keep": [
+      {
+        "surface": "2025年9月16日",
+        "where": "分期付款!B3",
+        "value": "2025-09-16"
+      },
+      {
+        "surface": "48,352.75元",
+        "where": "分期付款!C3",
+        "value": 48352.75
+      },
+      {
+        "surface": "=SUM(C3:C4)",
+        "where": "分期付款!C5"
+      },
+      {
+        "surface": "2025年9月18日",
+        "where": "分期付款!A7"
+      },
+      {
+        "surface": "48,352.75元",
+        "where": "分期付款!C7"
+      }
+    ]
+  }
+}

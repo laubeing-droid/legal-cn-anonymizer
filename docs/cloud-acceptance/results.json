@@ -1,0 +1,1524 @@
+{
+  "date": "2026-12-29",
+  "status": "CANDIDATE_WITH_OPEN_FAILURES",
+  "productionRelease": false,
+  "syntheticOnly": true,
+  "baseline": "abbd7a81d17a0212bdeb65ff1c3c6d7607482fc4",
+  "packageRevision": "709c6f9c27b7014bb233fa3c3c627f993b76bb53",
+  "windows": {
+    "target": "win32-x64",
+    "sourceRevision": "709c6f9c27b7014bb233fa3c3c627f993b76bb53",
+    "workingTree": false,
+    "nodeVersion": "v26.15.1",
+    "runtimePin": "d2547f11d5f9b9d227c73ae32ce7c47ea9acfdf1fe77421268909c5e0c37de1e",
+    "nodeSha256": "b1ace379282a421fdd144e7b4b6870bec23daba268f8919e3405b307d7c5500e",
+    "dependencies": 296,
+    "unknownLicenses": [],
+    "perceptionFiles": 10,
+    "perceptionBytes": 63522902,
+    "ner": {
+      "sha256": "22182b3d3b7230ddd0a52eb4762a091466ca0493caa6e4547b465d43fde0546f",
+      "bytes": 152835832
+    },
+    "productionRelease": false,
+    "files": 13960,
+    "bytes": 597595942,
+    "archive": {
+      "sha256": "71fb2ee676ba649f450874cd423a735f926506f42ef4326adc331d59cc07ca30",
+      "bytes": 343202510,
+      "name": "legal-cn-anonymizer-win32-x64-709c6f9c.zip"
+    }
+  },
+  "linux": {
+    "target": "linux-x64",
+    "sourceRevision": "709c6f9c27b7014bb233fa3c3c627f993b76bb53",
+    "workingTree": false,
+    "nodeVersion": "v26.15.1",
+    "runtimePin": "382e7f8a496c242fcfa2063d23d7904cb5b0629a6cb059e26548f047511e41ae",
+    "nodeSha256": "6ed25b3b5f44fc7cc4802bd4e71535b0a55a0b693f4d60c7f134b0ee06042a33",
+    "dependencies": 297,
+    "unknownLicenses": [],
+    "perceptionFiles": 10,
+    "perceptionBytes": 63522902,
+    "ner": {
+      "sha256": "22182b3d3b7230ddd0a52eb4762a091466ca0493caa6e4547b465d43fde0546f",
+      "bytes": 152835832
+    },
+    "productionRelease": false,
+    "files": 13959,
+    "bytes": 620631674,
+    "archive": {
+      "sha256": "e49dc9801f7b1b27ac86f1737f1c368a084144f2721ee066d8d545f255de8d67",
+      "bytes": 350459915,
+      "name": "legal-cn-anonymizer-linux-x64-709c6f9c.tar.gz"
+    }
+  },
+  "dshArchive": {
+    "sha256": "09bf921147c425224fac5639da19ba2798262e879d9c8a0135a9858237d88002",
+    "bytes": 15364,
+    "name": "legal-cn-anonymizer-dsh-709c6f9c.zip"
+  },
+  "windowsArchiveCheckOnLinux": {
+    "target": "win32-x64",
+    "workingTree": false,
+    "crc": true,
+    "peX64": 10,
+    "nerBytes": 152835832,
+    "dsh": true,
+    "windowsExecution": false
+  },
+  "linuxPortableRuntime": {
+    "status": "pass",
+    "platform": "linux",
+    "productionRelease": false,
+    "sourceRevision": "709c6f9c27b7014bb233fa3c3c627f993b76bb53",
+    "checks": {
+      "packagedNode": true,
+      "nodeVersion": "v26.15.1",
+      "systemNodeOnPath": false,
+      "repositoryRuntimeDependenciesUsed": false,
+      "modelBytesVerifiedFromPackage": true,
+      "ocrFaceSignatureSealPinsVerifiedFromPackage": true,
+      "compiledCliHelp": true,
+      "actualNativeOrtLoaded": true,
+      "missingModelActuallyBlocks": true,
+      "packagedNeuralInference": true,
+      "actualCjkFontOfflineInstallAndPdfRender": true,
+      "actualSdkStdioFromPackage": true,
+      "studioLauncherAndPauseRecovery": true
+    },
+    "cleanWindows": "NOT_RUN",
+    "recognitionQualification": false,
+    "clipboardDataOperations": false
+  },
+  "browserChecks": [
+    "first view ms 4631",
+    "text, undo, signature, download, restore OK",
+    "checking docx",
+    "native verification OK",
+    "checking xlsx",
+    "native verification OK",
+    "checking md",
+    "native verification OK",
+    "checking doc",
+    "native verification OK",
+    "checking xls",
+    "native verification OK",
+    "checking visual jpg",
+    "visual signed download verified",
+    "checking visual pdf",
+    "visual signed download verified",
+    "altered ledger rejected",
+    "restart, history and signed download OK"
+  ],
+  "dsh": {
+    "mounted": "Cordis",
+    "sdk": true,
+    "browser": "Chromium",
+    "reviewed": 5,
+    "preSignDelivery": false,
+    "signedDelivery": true,
+    "signedDownload": true,
+    "exactRestore": true,
+    "folded": true,
+    "amountLexeme": true,
+    "alteredMapRejected": true,
+    "unmounted": true,
+    "externalHost": false
+  },
+  "reinstall": {
+    "platform": "linux-x64",
+    "from": "b734467",
+    "to": "709c6f9",
+    "browser": "Chromium",
+    "nodeOnPath": false,
+    "externalVault": false,
+    "previousOriginalAndCopy": true,
+    "previousUnsignedLedgerRejected": true,
+    "programRemovedAndExtractedAgain": true,
+    "signedCopyAndExactCodeRestore": true,
+    "phasesMs": [
+      [
+        "install 旧版",
+        20764
+      ],
+      [
+        "service ready",
+        3085
+      ],
+      [
+        "first paint and history",
+        3345
+      ],
+      [
+        "import through model and review",
+        10860
+      ],
+      [
+        "sign through download",
+        1900
+      ],
+      [
+        "exit",
+        6963
+      ],
+      [
+        "install 新版 复制",
+        25309
+      ],
+      [
+        "service ready",
+        3979
+      ],
+      [
+        "first paint and history",
+        4619
+      ],
+      [
+        "import through model and review",
+        8103
+      ],
+      [
+        "sign through download",
+        1205
+      ],
+      [
+        "exit",
+        6121
+      ],
+      [
+        "install 重新解压",
+        27952
+      ],
+      [
+        "service ready",
+        3182
+      ],
+      [
+        "first paint and history",
+        3665
+      ],
+      [
+        "exit",
+        6184
+      ]
+    ]
+  },
+  "visualBrowserDevelopment": {
+    "browser-image": [
+      {
+        "name": "models",
+        "ms": 41686,
+        "pages": 1,
+        "boxes": [
+          0
+        ]
+      },
+      {
+        "name": "preview",
+        "ms": 46482
+      },
+      {
+        "name": "syncedZoom",
+        "ms": 52915
+      },
+      {
+        "name": "allConfirmed",
+        "ms": 54221
+      },
+      {
+        "name": "saved",
+        "ms": 67098,
+        "signed": true,
+        "originalUnchanged": true,
+        "binaryLength": 100942
+      }
+    ],
+    "browser-pdf": [
+      {
+        "name": "models",
+        "ms": 32930,
+        "pages": 2,
+        "boxes": [
+          0,
+          0
+        ]
+      },
+      {
+        "name": "preview",
+        "ms": 37724
+      },
+      {
+        "name": "syncedZoom",
+        "ms": 44316
+      },
+      {
+        "name": "allConfirmed",
+        "ms": 50599
+      },
+      {
+        "name": "saved",
+        "ms": 126591,
+        "signed": true,
+        "originalUnchanged": true,
+        "binaryLength": 288203
+      }
+    ],
+    "iframe": [
+      {
+        "embeddedAccess": true,
+        "toggleOverlay": true,
+        "cancelBatch": true,
+        "keepCategory": true,
+        "undo": true,
+        "cancelNoOutput": true
+      }
+    ],
+    "jpeg-corners": [
+      {
+        "width": 113,
+        "height": 77,
+        "masked": 173,
+        "nonBlackMaskedPixels": 0
+      },
+      {
+        "width": 301,
+        "height": 100,
+        "masked": 148,
+        "nonBlackMaskedPixels": 0
+      },
+      {
+        "width": 158,
+        "height": 120,
+        "masked": 176,
+        "nonBlackMaskedPixels": 0
+      },
+      {
+        "width": 106,
+        "height": 93,
+        "masked": 138,
+        "nonBlackMaskedPixels": 0
+      }
+    ]
+  },
+  "performance": {
+    "cpuQuota": 4,
+    "ramLimitGiB": 32,
+    "paired": {
+      "method": "Same instance sequentially. Only baseline preloads onnxruntime-node to retain native runtime across workers. Both check model use on each call. PDF and spreadsheet runsRaw in ms. Their p95 is in seconds.",
+      "baseline": {
+        "ner": {
+          "verifiedCalls": 1345,
+          "releases": [
+            "26.11.28"
+          ]
+        },
+        "document": {
+          "docxChars": 3672,
+          "kiloChars": 1030,
+          "pdfChars": 42480,
+          "xlsxCellsScanned": 1272,
+          "synthetic": true
+        },
+        "environment": {
+          "node": "v26.15.1",
+          "platform": "linux x64",
+          "gcExposed": true
+        },
+        "config": {
+          "docx": {
+            "warmup": 2,
+            "runs": 5,
+            "strategy": "in_place"
+          },
+          "kiloChars": {
+            "warmup": 3,
+            "runs": 12
+          },
+          "pdf": {
+            "warmup": 1,
+            "runs": 5,
+            "burnRuns": 3,
+            "output": "dual"
+          },
+          "xlsx": {
+            "warmup": 1,
+            "runs": 5,
+            "strategy": "excel_model"
+          },
+          "percentile": "p95（ceil 口径）"
+        },
+        "results": {
+          "docxSingleFileSeconds": {
+            "runsRaw": [
+              6.068,
+              6.62,
+              7.892,
+              9.076,
+              7.377
+            ],
+            "p95": 9.076,
+            "spansPerRun": 240,
+            "chars": 3903
+          },
+          "memoryRssMb": {
+            "samplesRaw": [
+              588.293,
+              590.566,
+              589.059,
+              554.41,
+              555.867,
+              550.457,
+              555.145
+            ],
+            "p95": 590.566,
+            "gcBeforeSample": true
+          },
+          "kiloCharsMs": {
+            "runsRaw": [
+              1548.992,
+              698.589,
+              686.736,
+              1181.456,
+              682.24,
+              642.902,
+              1232.632,
+              720.245,
+              751.583,
+              1682.744,
+              710.666,
+              978.022
+            ],
+            "p95": 1682.744,
+            "spansPerCall": 50
+          },
+          "pdfDualSeconds": {
+            "runsRaw": [
+              2906.098,
+              2716.099,
+              4270.794,
+              3180.65,
+              2950.528
+            ],
+            "p95": 4.2707939999999995,
+            "pages": 10,
+            "spansPerRun": 540,
+            "redactionBoxes": 540,
+            "rssSamples": [
+              824.016,
+              821.27,
+              822.004,
+              803.676,
+              804.254,
+              803.684
+            ]
+          },
+          "pdfBurnSeconds": {
+            "runsRaw": [
+              1986.822,
+              1802.629,
+              1580.173
+            ],
+            "p95": 1.9868219999999999,
+            "gated": false
+          },
+          "xlsxSeconds": {
+            "runsRaw": [
+              5927.488,
+              4556.323,
+              5002.864,
+              4171.986,
+              4203.919
+            ],
+            "p95": 5.927488,
+            "cellsScanned": 1272,
+            "cellsChanged": 1063,
+            "rssSamples": [
+              798.332,
+              777.07,
+              777.195,
+              772.168,
+              772.168,
+              768.973
+            ]
+          }
+        },
+        "overGates": [],
+        "withinAllGates": true
+      },
+      "candidate": {
+        "ner": {
+          "verifiedCalls": 1345,
+          "releases": [
+            "26.11.28"
+          ]
+        },
+        "document": {
+          "docxChars": 3672,
+          "kiloChars": 1030,
+          "pdfChars": 42480,
+          "xlsxCellsScanned": 1272,
+          "synthetic": true
+        },
+        "environment": {
+          "node": "v26.15.1",
+          "platform": "linux x64",
+          "gcExposed": true
+        },
+        "config": {
+          "docx": {
+            "warmup": 2,
+            "runs": 5,
+            "strategy": "in_place"
+          },
+          "kiloChars": {
+            "warmup": 3,
+            "runs": 12
+          },
+          "pdf": {
+            "warmup": 1,
+            "runs": 5,
+            "burnRuns": 3,
+            "output": "dual"
+          },
+          "xlsx": {
+            "warmup": 1,
+            "runs": 5,
+            "strategy": "excel_model"
+          },
+          "percentile": "p95（ceil 口径）"
+        },
+        "results": {
+          "docxSingleFileSeconds": {
+            "runsRaw": [
+              6.82,
+              7.386,
+              7.343,
+              6.503,
+              6.587
+            ],
+            "p95": 7.386,
+            "spansPerRun": 240,
+            "chars": 3711
+          },
+          "memoryRssMb": {
+            "samplesRaw": [
+              576.59,
+              580.621,
+              580.957,
+              575.949,
+              544.473,
+              544.582,
+              544.137
+            ],
+            "p95": 580.957,
+            "gcBeforeSample": true
+          },
+          "kiloCharsMs": {
+            "runsRaw": [
+              897.46,
+              652.575,
+              622.048,
+              618.232,
+              896.445,
+              693.729,
+              627.113,
+              797.421,
+              681.145,
+              631.878,
+              862.249,
+              680.862
+            ],
+            "p95": 897.46,
+            "spansPerCall": 50
+          },
+          "pdfDualSeconds": {
+            "runsRaw": [
+              2439.498,
+              3736.694,
+              2198.961,
+              4487.163,
+              3411.542
+            ],
+            "p95": 4.487163,
+            "pages": 10,
+            "spansPerRun": 540,
+            "redactionBoxes": 540,
+            "rssSamples": [
+              795.648,
+              797.531,
+              802.223,
+              799.301,
+              799.543,
+              797.176
+            ]
+          },
+          "pdfBurnSeconds": {
+            "runsRaw": [
+              1829.282,
+              1422.511,
+              1933.723
+            ],
+            "p95": 1.9337229999999999,
+            "gated": false
+          },
+          "xlsxSeconds": {
+            "runsRaw": [
+              503.389,
+              1372.928,
+              570.88,
+              580.256,
+              1117.408
+            ],
+            "p95": 1.3729280000000001,
+            "cellsScanned": 1272,
+            "cellsChanged": 1063,
+            "rssSamples": [
+              805.207,
+              806.832,
+              806.832,
+              806.832,
+              806.613,
+              808.613
+            ]
+          }
+        },
+        "overGates": [],
+        "withinAllGates": true
+      }
+    },
+    "baselineWorkerDiagnostics": [
+      {
+        "i": 0,
+        "r": 0,
+        "ms": 6407,
+        "cpu": 4417,
+        "available": true,
+        "spans": 50,
+        "worker": 4041.541
+      },
+      {
+        "i": 0,
+        "r": 1,
+        "ms": 3132,
+        "cpu": 3005,
+        "available": true,
+        "spans": 50,
+        "worker": 3117.626
+      },
+      {
+        "i": 1,
+        "r": 0,
+        "ms": 795,
+        "cpu": 624,
+        "available": false,
+        "reason": "runtime_dependency_absent",
+        "spans": 30
+      },
+      {
+        "i": 1,
+        "r": 1,
+        "ms": 285,
+        "cpu": 182,
+        "available": false,
+        "reason": "runtime_dependency_absent",
+        "spans": 30
+      },
+      {
+        "i": 2,
+        "r": 0,
+        "ms": 395,
+        "cpu": 365,
+        "available": false,
+        "reason": "runtime_dependency_absent",
+        "spans": 30
+      },
+      {
+        "i": 2,
+        "r": 1,
+        "ms": 202,
+        "cpu": 159,
+        "available": false,
+        "reason": "runtime_dependency_absent",
+        "spans": 30
+      }
+    ],
+    "scan47": {
+      "method": "Synthetic input. Baseline requires packaged WASM. Includes three previews. Stops after recognition, before review or signing. Peak includes fixture generation.",
+      "baselineWithLocalWasm": [
+        {
+          "name": "open",
+          "pages": 47,
+          "wallMs": 985,
+          "cpuMs": 526,
+          "peakMiB": 273
+        },
+        {
+          "name": "panelReady",
+          "pages": 47,
+          "wallMs": 25243,
+          "cpuMs": 35329,
+          "peakMiB": 1211
+        },
+        {
+          "name": "preview",
+          "pages": 47,
+          "wallMs": 38176,
+          "cpuMs": 51390,
+          "peakMiB": 1307,
+          "avgMs": 4308
+        },
+        {
+          "name": "done",
+          "pages": 47,
+          "wallMs": 499011,
+          "cpuMs": 641610,
+          "peakMiB": 1415,
+          "boxes": [
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "geometryHash": "0b89d25ffad2c20153dc78727d4abb140a2e8eb38d7fbc8919e6480e0e20dfac"
+        }
+      ],
+      "intermediate": [
+        {
+          "name": "open",
+          "pages": 47,
+          "wallMs": 3081,
+          "cpuMs": 745,
+          "peakMiB": 279
+        },
+        {
+          "name": "panelReady",
+          "pages": 47,
+          "wallMs": 40425,
+          "cpuMs": 13442,
+          "peakMiB": 1150
+        },
+        {
+          "name": "preview",
+          "pages": 47,
+          "wallMs": 43938,
+          "cpuMs": 15651,
+          "peakMiB": 1176,
+          "avgMs": 1171
+        },
+        {
+          "name": "done",
+          "pages": 47,
+          "wallMs": 540847,
+          "cpuMs": 291285,
+          "peakMiB": 1462,
+          "boxes": [
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "geometryHash": "0b89d25ffad2c20153dc78727d4abb140a2e8eb38d7fbc8919e6480e0e20dfac"
+        }
+      ],
+      "candidate": [
+        {
+          "name": "open",
+          "pages": 47,
+          "wallMs": 2309,
+          "cpuMs": 1446,
+          "peakMiB": 581
+        },
+        {
+          "name": "panelReady",
+          "pages": 47,
+          "wallMs": 19988,
+          "cpuMs": 16427,
+          "peakMiB": 1124
+        },
+        {
+          "name": "preview",
+          "pages": 47,
+          "wallMs": 28688,
+          "cpuMs": 23617,
+          "peakMiB": 1271,
+          "avgMs": 2900
+        },
+        {
+          "name": "done",
+          "pages": 47,
+          "wallMs": 323616,
+          "cpuMs": 382286,
+          "peakMiB": 1512,
+          "boxes": [
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            4
+          ],
+          "geometryHash": "0b89d25ffad2c20153dc78727d4abb140a2e8eb38d7fbc8919e6480e0e20dfac"
+        }
+      ]
+    },
+    "sheet15005": {
+      "method": "Synthetic workbook. Single trial per stage. Input generation excluded from parsing and detection. Rendering does not include a signed export.",
+      "baseline": [
+        {
+          "stage": "cold",
+          "ms": 1291,
+          "cpu": 1583,
+          "rss": 479
+        },
+        {
+          "stage": "warm",
+          "ms": 30,
+          "cpu": 104,
+          "rss": 479
+        },
+        {
+          "stage": "sheet-generate",
+          "ms": 230,
+          "cpu": 455,
+          "rss": 525
+        },
+        {
+          "stage": "sheet-parse",
+          "ms": 647,
+          "cpu": 1164,
+          "rss": 592
+        }
+      ],
+      "baselineStopped": {
+        "stage": "sheet-detect",
+        "processSeconds": 602,
+        "cpuSeconds": 403
+      },
+      "candidate": [
+        {
+          "stage": "cold",
+          "ms": 6428,
+          "cpu": 6665,
+          "rss": 473
+        },
+        {
+          "stage": "warm",
+          "ms": 199,
+          "cpu": 742,
+          "rss": 474
+        },
+        {
+          "stage": "sheet-generate",
+          "ms": 323,
+          "cpu": 566,
+          "rss": 521
+        },
+        {
+          "stage": "sheet-parse",
+          "ms": 2102,
+          "cpu": 2994,
+          "rss": 599
+        },
+        {
+          "stage": "sheet-detect",
+          "ms": 17249,
+          "cpu": 33830,
+          "rss": 618,
+          "spans": 9000,
+          "digest": "f3fef6518438f3c2d7c1af59e427597a0695ea9e9c9a6babde347db8ff37fabe",
+          "ner": {
+            "modelSource": "master",
+            "modelReleaseTag": "26.11.28",
+            "modelSha256": "22182b3d3b7230ddd0a52eb4762a091466ca0493caa6e4547b465d43fde0546f",
+            "pass1": {
+              "segments": 3008,
+              "batches": 188,
+              "spans": 0,
+              "inferMs": 16036.396
+            },
+            "pass2": {
+              "windows": 0,
+              "batches": 0,
+              "spans": 0,
+              "inferMs": 0
+            },
+            "purityRejected": 0,
+            "continuationMerged": 0,
+            "totalMs": 16746.148
+          }
+        },
+        {
+          "stage": "sheet-session",
+          "ms": 119,
+          "cpu": 181,
+          "rss": 619,
+          "groups": 6001
+        },
+        {
+          "stage": "sheet-plan",
+          "ms": 71,
+          "cpu": 105,
+          "rss": 619
+        },
+        {
+          "stage": "sheet-render",
+          "ms": 1662,
+          "cpu": 2173,
+          "rss": 667,
+          "length": 94761
+        }
+      ],
+      "browser": {
+        "rows": 3000,
+        "cells": 15005,
+        "platform": "linux-x64",
+        "browser": "Chromium",
+        "noUnsignedDelivery": true,
+        "phasesMs": [
+          [
+            "service",
+            2938
+          ],
+          [
+            "open",
+            257
+          ],
+          [
+            "import to review",
+            22205
+          ],
+          [
+            "next segment",
+            221
+          ],
+          [
+            "find final row",
+            154
+          ],
+          [
+            "confirm and repaint",
+            780
+          ],
+          [
+            "change to full mask",
+            571
+          ],
+          [
+            "undo and repaint",
+            592
+          ]
+        ]
+      }
+    }
+  },
+  "v42": {
+    "scope": "Development regression data only",
+    "baseline": {
+      "ruler": "typescript-engine-eval-v1",
+      "benchmark": {
+        "id": "v42-synthetic",
+        "revision": "9916ed807f73aa068d501d7e049a9f486676281a4c5b45f19d3b8d7122748a55",
+        "sampleCount": 27,
+        "scoredScope": [
+          "person",
+          "org",
+          "location",
+          "project",
+          "contact",
+          "id"
+        ],
+        "overallRecall": {
+          "hitCount": 60,
+          "groundTruthCount": 98,
+          "value": 0.6122
+        },
+        "personRecall": {
+          "hitCount": 27,
+          "groundTruthCount": 34,
+          "value": 0.7941
+        },
+        "falsePositiveRate": {
+          "maskedNonSensitiveCharCount": 1,
+          "nonSensitiveCharCount": 870,
+          "value": 0.0011
+        },
+        "maskedSensitiveChars": 453,
+        "perCategory": {
+          "contact": {
+            "recall": {
+              "hitCount": 15,
+              "groundTruthCount": 15,
+              "value": 1
+            }
+          },
+          "id": {
+            "recall": {
+              "hitCount": 3,
+              "groundTruthCount": 3,
+              "value": 1
+            }
+          },
+          "location": {
+            "recall": {
+              "hitCount": 3,
+              "groundTruthCount": 18,
+              "value": 0.1667
+            }
+          },
+          "org": {
+            "recall": {
+              "hitCount": 11,
+              "groundTruthCount": 21,
+              "value": 0.5238
+            }
+          },
+          "person": {
+            "recall": {
+              "hitCount": 27,
+              "groundTruthCount": 34,
+              "value": 0.7941
+            }
+          },
+          "project": {
+            "recall": {
+              "hitCount": 1,
+              "groundTruthCount": 7,
+              "value": 0.1429
+            }
+          }
+        },
+        "latencyMsPerDoc": {
+          "p50": 198.3,
+          "p95": 475.3,
+          "warmupDocs": 5,
+          "measuredDocs": 22
+        },
+        "peakRssMb": 368.4,
+        "evaluatedAt": "2026-12-29T09:21:06Z"
+      },
+      "gates": {
+        "overallRecall>=90%": false,
+        "personRecall>=90%": false,
+        "falsePositiveRate<=5%": true
+      },
+      "ner": {
+        "available": true,
+        "modelSource": "master",
+        "modelReleaseTag": "26.11.28"
+      },
+      "modelAssetsAvailable": true
+    },
+    "candidate": {
+      "ruler": "typescript-engine-eval-v1",
+      "benchmark": {
+        "id": "v42-synthetic",
+        "revision": "9916ed807f73aa068d501d7e049a9f486676281a4c5b45f19d3b8d7122748a55",
+        "sampleCount": 27,
+        "scoredScope": [
+          "person",
+          "org",
+          "location",
+          "project",
+          "contact",
+          "id"
+        ],
+        "overallRecall": {
+          "hitCount": 91,
+          "groundTruthCount": 98,
+          "value": 0.9286
+        },
+        "personRecall": {
+          "hitCount": 32,
+          "groundTruthCount": 34,
+          "value": 0.9412
+        },
+        "falsePositiveRate": {
+          "maskedNonSensitiveCharCount": 1,
+          "nonSensitiveCharCount": 870,
+          "value": 0.0011
+        },
+        "maskedSensitiveChars": 674,
+        "perCategory": {
+          "contact": {
+            "recall": {
+              "hitCount": 15,
+              "groundTruthCount": 15,
+              "value": 1
+            }
+          },
+          "id": {
+            "recall": {
+              "hitCount": 3,
+              "groundTruthCount": 3,
+              "value": 1
+            }
+          },
+          "location": {
+            "recall": {
+              "hitCount": 17,
+              "groundTruthCount": 18,
+              "value": 0.9444
+            }
+          },
+          "org": {
+            "recall": {
+              "hitCount": 17,
+              "groundTruthCount": 21,
+              "value": 0.8095
+            }
+          },
+          "person": {
+            "recall": {
+              "hitCount": 32,
+              "groundTruthCount": 34,
+              "value": 0.9412
+            }
+          },
+          "project": {
+            "recall": {
+              "hitCount": 7,
+              "groundTruthCount": 7,
+              "value": 1
+            }
+          }
+        },
+        "latencyMsPerDoc": {
+          "p50": 214.9,
+          "p95": 777.6,
+          "warmupDocs": 5,
+          "measuredDocs": 22
+        },
+        "peakRssMb": 373.8,
+        "evaluatedAt": "2026-12-29T10:04:26Z"
+      },
+      "gates": {
+        "overallRecall>=90%": true,
+        "personRecall>=90%": true,
+        "falsePositiveRate<=5%": true
+      },
+      "ner": {
+        "available": true,
+        "modelSource": "master",
+        "modelReleaseTag": "26.11.28"
+      },
+      "modelAssetsAvailable": true
+    }
+  },
+  "canonSubset": {
+    "positiveChecks": 87,
+    "negativeChecks": 28,
+    "fpRate": 0,
+    "negativeViolations": 0,
+    "positiveFailures": 0
+  },
+  "canonGate": "ENOENT field-universe v1",
+  "isolatedLinuxClone": {
+    "revision": "b734467",
+    "success": false,
+    "counts": {
+      "tests": 679,
+      "failed": 8,
+      "passed": 670,
+      "cancelled": 0,
+      "skipped": 1,
+      "todo": 0,
+      "topLevel": 607,
+      "suites": 21
+    },
+    "duration_ms": 766559.344616
+  },
+  "additionalTests": {
+    "signedReview": {
+      "success": true,
+      "counts": {
+        "tests": 28,
+        "failed": 0,
+        "passed": 28,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "topLevel": 28,
+        "suites": 0
+      },
+      "duration_ms": 44068.883206
+    },
+    "sealPinnedLocal": {
+      "success": true,
+      "counts": {
+        "tests": 13,
+        "failed": 0,
+        "passed": 13,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "topLevel": 5,
+        "suites": 5
+      },
+      "duration_ms": 16168.874386
+    },
+    "mathProperties": {
+      "passed": 24,
+      "tests": 24
+    }
+  },
+  "hosted": [
+    {
+      "run": 52496159272,
+      "url": "https://github.com/laubeing-droid/legal-cn-anonymizer/actions/runs/52496159272",
+      "jobs": [
+        {
+          "job": 162406257569,
+          "name": "product (ubuntu-latest, linux-x64)",
+          "result": "success",
+          "revision": "709c6f9c27b7014bb233fa3c3c627f993b76bb53",
+          "started": "2026-12-29T09:58:44Z",
+          "ended": "2026-12-29T10:00:56Z"
+        },
+        {
+          "job": 162406258153,
+          "name": "product (windows-latest, win32-x64)",
+          "result": "success",
+          "revision": "709c6f9c27b7014bb233fa3c3c627f993b76bb53",
+          "started": "2026-12-29T09:58:32Z",
+          "ended": "2026-12-29T10:03:06Z"
+        }
+      ]
+    },
+    {
+      "run": 52496159445,
+      "url": "https://github.com/laubeing-droid/legal-cn-anonymizer/actions/runs/52496159445",
+      "jobs": [
+        {
+          "job": 162406258232,
+          "name": "regression (windows-latest, win32-x64)",
+          "result": "failure",
+          "revision": "709c6f9c27b7014bb233fa3c3c627f993b76bb53",
+          "started": "2026-12-29T09:58:33Z",
+          "ended": "2026-12-29T10:04:26Z",
+          "counts": {
+            "total": 661,
+            "passed": 654,
+            "failed": 7,
+            "cancelled": 0,
+            "skipped": 0
+          },
+          "failureSitesIncludingParentSuites": [
+            "checksum-candidate.test.ts:188",
+            "ledger-roundtrip.test.ts:458",
+            "ner-pipeline.test.ts:522",
+            "pdf-replace.test.ts:537",
+            "rules-canon.test.ts:167",
+            "rules-canon.test.ts:181",
+            "skeleton.test.ts:176"
+          ]
+        },
+        {
+          "job": 162406258731,
+          "name": "regression (ubuntu-latest, linux-x64)",
+          "result": "failure",
+          "revision": "709c6f9c27b7014bb233fa3c3c627f993b76bb53",
+          "started": "2026-12-29T09:58:37Z",
+          "ended": "2026-12-29T10:04:11Z",
+          "counts": {
+            "total": 679,
+            "passed": 666,
+            "failed": 12,
+            "cancelled": 0,
+            "skipped": 1
+          },
+          "failureSitesIncludingParentSuites": [
+            "checksum-candidate.test.ts:188",
+            "lapx-export.test.ts:61",
+            "ledger-roundtrip.test.ts:458",
+            "ner-pipeline.test.ts:522",
+            "pdf-replace.test.ts:537",
+            "rules-canon.test.ts:167",
+            "rules-canon.test.ts:181",
+            "seal-detect.test.ts:108",
+            "seal-detect.test.ts:60",
+            "seal-detect.test.ts:142",
+            "seal-detect.test.ts:141",
+            "seal-detect.test.ts:182",
+            "seal-detect.test.ts:181",
+            "seal-detect.test.ts:222",
+            "seal-detect.test.ts:221",
+            "skeleton.test.ts:176"
+          ]
+        }
+      ]
+    },
+    {
+      "run": 52497628663,
+      "url": "https://github.com/laubeing-droid/legal-cn-anonymizer/actions/runs/52497628663",
+      "jobs": [
+        {
+          "job": 162411143397,
+          "name": "product (ubuntu-latest, linux-x64)",
+          "result": "success",
+          "revision": "4f04a900ea3dffdcdb53ccdf95f719f3162887ff",
+          "started": "2026-12-29T10:07:21Z",
+          "ended": "2026-12-29T10:09:23Z"
+        },
+        {
+          "job": 162411144138,
+          "name": "product (windows-latest, win32-x64)",
+          "result": "success",
+          "revision": "4f04a900ea3dffdcdb53ccdf95f719f3162887ff",
+          "started": "2026-12-29T10:07:19Z",
+          "ended": "2026-12-29T10:11:49Z"
+        }
+      ]
+    },
+    {
+      "run": 52497628665,
+      "url": "https://github.com/laubeing-droid/legal-cn-anonymizer/actions/runs/52497628665",
+      "jobs": [
+        {
+          "job": 162411143257,
+          "name": "regression (ubuntu-latest, linux-x64)",
+          "result": "failure",
+          "revision": "4f04a900ea3dffdcdb53ccdf95f719f3162887ff",
+          "started": "2026-12-29T10:07:23Z",
+          "ended": "2026-12-29T10:14:22Z",
+          "counts": {
+            "total": 679,
+            "passed": 670,
+            "failed": 8,
+            "cancelled": 0,
+            "skipped": 1
+          },
+          "failureSitesIncludingParentSuites": [
+            "checksum-candidate.test.ts:188",
+            "lapx-export.test.ts:61",
+            "ledger-roundtrip.test.ts:458",
+            "ner-pipeline.test.ts:522",
+            "pdf-replace.test.ts:537",
+            "rules-canon.test.ts:167",
+            "rules-canon.test.ts:181",
+            "skeleton.test.ts:176"
+          ]
+        },
+        {
+          "job": 162411143735,
+          "name": "regression (windows-latest, win32-x64)",
+          "result": "failure",
+          "revision": "4f04a900ea3dffdcdb53ccdf95f719f3162887ff",
+          "started": "2026-12-29T10:07:18Z",
+          "ended": "2026-12-29T10:12:58Z",
+          "counts": {
+            "total": 661,
+            "passed": 654,
+            "failed": 7,
+            "cancelled": 0,
+            "skipped": 0
+          },
+          "failureSitesIncludingParentSuites": [
+            "checksum-candidate.test.ts:188",
+            "ledger-roundtrip.test.ts:458",
+            "ner-pipeline.test.ts:522",
+            "pdf-replace.test.ts:537",
+            "rules-canon.test.ts:167",
+            "rules-canon.test.ts:181",
+            "skeleton.test.ts:176"
+          ]
+        }
+      ]
+    }
+  ],
+  "mixedBatch": {
+    "platform": "linux-x64",
+    "browser": "Chromium",
+    "files": 3,
+    "corruptDocxBlocked": true,
+    "historyFilter": true,
+    "removeFailed": true,
+    "pauseRetry": true,
+    "signedDownloads": 2,
+    "originalsVerified": 2,
+    "phasesMs": [
+      [
+        "service ready",
+        3004
+      ],
+      [
+        "first paint and history",
+        3538
+      ],
+      [
+        "corrupt docx blocked",
+        3076
+      ],
+      [
+        "both valid documents ready",
+        9744
+      ],
+      [
+        "retry first valid to review",
+        4944
+      ],
+      [
+        "both valid review through signed downloads and exact snapshots",
+        4331
+      ],
+      [
+        "exit",
+        6125
+      ]
+    ]
+  },
+  "setupValidation": {
+    "node": "v26.15.1",
+    "enginePackages": 301,
+    "build": true,
+    "targetedTests": 14,
+    "targetedPassed": 14,
+    "chromium": [
+      "first view ms 2203",
+      "text, undo, signature, download, restore OK",
+      "checking docx",
+      "native verification OK",
+      "checking xlsx",
+      "native verification OK",
+      "checking md",
+      "native verification OK",
+      "checking doc",
+      "native verification OK",
+      "checking xls",
+      "native verification OK",
+      "checking visual jpg",
+      "visual signed download verified",
+      "checking visual pdf",
+      "visual signed download verified",
+      "altered ledger rejected",
+      "restart, history and signed download OK"
+    ]
+  }
+}

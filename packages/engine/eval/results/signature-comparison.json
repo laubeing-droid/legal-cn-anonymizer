@@ -1,0 +1,740 @@
+{
+  "schemaVersion": "signature-comparison-v1",
+  "fixtureSet": {
+    "generator": "eval/signature-fixtures.ts",
+    "positives": 10,
+    "negatives": 4,
+    "fixtures": [
+      {
+        "name": "p1-baseline",
+        "kind": "positive",
+        "gt": [
+          [
+            424,
+            893,
+            816,
+            980
+          ]
+        ],
+        "note": "cursive + rule line"
+      },
+      {
+        "name": "p2-name-overlap",
+        "kind": "positive",
+        "gt": [
+          [
+            474,
+            901,
+            826,
+            982
+          ]
+        ],
+        "note": "printed name overlaps ink"
+      },
+      {
+        "name": "p3-faint-ink",
+        "kind": "positive",
+        "gt": [
+          [
+            235,
+            837,
+            545,
+            905
+          ]
+        ],
+        "note": "faint gray-blue ink"
+      },
+      {
+        "name": "p4-small-scrawl",
+        "kind": "positive",
+        "gt": [
+          [
+            603,
+            952,
+            755,
+            1017
+          ]
+        ],
+        "note": "small compact scrawl"
+      },
+      {
+        "name": "p5-large-scrawl",
+        "kind": "positive",
+        "gt": [
+          [
+            304,
+            1516,
+            867,
+            1672
+          ]
+        ],
+        "note": "large sweep, A4 page"
+      },
+      {
+        "name": "p6-gray-scan",
+        "kind": "positive",
+        "gt": [
+          [
+            254,
+            1261,
+            626,
+            1342
+          ]
+        ],
+        "note": "gray scan background"
+      },
+      {
+        "name": "p7-seal-plus-signature",
+        "kind": "positive",
+        "gt": [
+          [
+            424,
+            902,
+            806,
+            986
+          ]
+        ],
+        "note": "seal left, signature right; GT = signature only"
+      },
+      {
+        "name": "p8-rotated",
+        "kind": "positive",
+        "gt": [
+          [
+            294,
+            911,
+            667,
+            1006
+          ]
+        ],
+        "note": "signature rotated 4°"
+      },
+      {
+        "name": "p9-two-signatures",
+        "kind": "positive",
+        "gt": [
+          [
+            294,
+            281,
+            686,
+            362
+          ],
+          [
+            493,
+            1106,
+            866,
+            1209
+          ]
+        ],
+        "note": "two signing spots"
+      },
+      {
+        "name": "p10-dense-table",
+        "kind": "positive",
+        "gt": [
+          [
+            530,
+            985,
+            846,
+            1080
+          ]
+        ],
+        "note": "table grid + compact scrawl"
+      },
+      {
+        "name": "n1-text-only",
+        "kind": "negative",
+        "gt": [],
+        "note": "text page, no ink, no seal"
+      },
+      {
+        "name": "n2-seal-only",
+        "kind": "negative",
+        "gt": [],
+        "note": "seal present, signature absent"
+      },
+      {
+        "name": "n3-blank",
+        "kind": "negative",
+        "gt": [],
+        "note": "blank"
+      },
+      {
+        "name": "n4-noise",
+        "kind": "negative",
+        "gt": [],
+        "note": "seeded noise"
+      }
+    ]
+  },
+  "iouMatch": 0.5,
+  "nmsIou": 0.5,
+  "areaRatioMax": 0.25,
+  "thresholds": [
+    0.2,
+    0.25,
+    0.3,
+    0.35,
+    0.4,
+    0.45,
+    0.5,
+    0.55,
+    0.6,
+    0.65,
+    0.7,
+    0.75,
+    0.8,
+    0.85,
+    0.9
+  ],
+  "decisionRule": "best F1 over the threshold sweep on the shared synthetic fixture set (IoU>=0.5 greedy matching, per-class NMS IoU 0.5, box area<=25%); ties (dF1<=0.05) broken by p95 latency then smaller file",
+  "candidates": [
+    {
+      "name": "yolos",
+      "decode": "yolos",
+      "license": "Apache-2.0 (HF mdefrance/yolos-tiny-signature-detection @ b788cf7, base hustvl/yolos-tiny)",
+      "source": "HF official channel, pinned revision, exported to fixed-shape ONNX [1,3,640,640]",
+      "perThreshold": [
+        {
+          "threshold": 0.2,
+          "tp": 8,
+          "fp": 3,
+          "fn": 3,
+          "precision": 0.7272727272727273,
+          "recall": 0.7272727272727273,
+          "f1": 0.7272727272727273
+        },
+        {
+          "threshold": 0.25,
+          "tp": 8,
+          "fp": 2,
+          "fn": 3,
+          "precision": 0.8,
+          "recall": 0.7272727272727273,
+          "f1": 0.761904761904762
+        },
+        {
+          "threshold": 0.3,
+          "tp": 8,
+          "fp": 2,
+          "fn": 3,
+          "precision": 0.8,
+          "recall": 0.7272727272727273,
+          "f1": 0.761904761904762
+        },
+        {
+          "threshold": 0.35,
+          "tp": 7,
+          "fp": 2,
+          "fn": 4,
+          "precision": 0.7777777777777778,
+          "recall": 0.6363636363636364,
+          "f1": 0.7000000000000001
+        },
+        {
+          "threshold": 0.4,
+          "tp": 7,
+          "fp": 1,
+          "fn": 4,
+          "precision": 0.875,
+          "recall": 0.6363636363636364,
+          "f1": 0.7368421052631579
+        },
+        {
+          "threshold": 0.45,
+          "tp": 7,
+          "fp": 0,
+          "fn": 4,
+          "precision": 1,
+          "recall": 0.6363636363636364,
+          "f1": 0.7777777777777778
+        },
+        {
+          "threshold": 0.5,
+          "tp": 7,
+          "fp": 0,
+          "fn": 4,
+          "precision": 1,
+          "recall": 0.6363636363636364,
+          "f1": 0.7777777777777778
+        },
+        {
+          "threshold": 0.55,
+          "tp": 7,
+          "fp": 0,
+          "fn": 4,
+          "precision": 1,
+          "recall": 0.6363636363636364,
+          "f1": 0.7777777777777778
+        },
+        {
+          "threshold": 0.6,
+          "tp": 6,
+          "fp": 0,
+          "fn": 5,
+          "precision": 1,
+          "recall": 0.5454545454545454,
+          "f1": 0.7058823529411764
+        },
+        {
+          "threshold": 0.65,
+          "tp": 5,
+          "fp": 0,
+          "fn": 6,
+          "precision": 1,
+          "recall": 0.45454545454545453,
+          "f1": 0.625
+        },
+        {
+          "threshold": 0.7,
+          "tp": 5,
+          "fp": 0,
+          "fn": 6,
+          "precision": 1,
+          "recall": 0.45454545454545453,
+          "f1": 0.625
+        },
+        {
+          "threshold": 0.75,
+          "tp": 5,
+          "fp": 0,
+          "fn": 6,
+          "precision": 1,
+          "recall": 0.45454545454545453,
+          "f1": 0.625
+        },
+        {
+          "threshold": 0.8,
+          "tp": 4,
+          "fp": 0,
+          "fn": 7,
+          "precision": 1,
+          "recall": 0.36363636363636365,
+          "f1": 0.5333333333333333
+        },
+        {
+          "threshold": 0.85,
+          "tp": 4,
+          "fp": 0,
+          "fn": 7,
+          "precision": 1,
+          "recall": 0.36363636363636365,
+          "f1": 0.5333333333333333
+        },
+        {
+          "threshold": 0.9,
+          "tp": 2,
+          "fp": 0,
+          "fn": 9,
+          "precision": 1,
+          "recall": 0.18181818181818182,
+          "f1": 0.3076923076923077
+        }
+      ],
+      "best": {
+        "threshold": 0.55,
+        "f1": 0.7777777777777778,
+        "precision": 1,
+        "recall": 0.6363636363636364,
+        "tp": 7,
+        "fp": 0,
+        "fn": 4
+      },
+      "latency": {
+        "warmups": 1,
+        "repsPerFixture": 5,
+        "runs": 70,
+        "meanMs": 304.766,
+        "p95Ms": 319.295,
+        "minMs": 292.686
+      },
+      "preprocessMeanMs": 33.516,
+      "sessionInitMs": 322.708,
+      "bytes": 26090660,
+      "sha256": "65c57ba21957e6e364baca1f94ead350cd341aa45f00a51f827305c3eb260d2b",
+      "detectionsAtOperating": [
+        {
+          "fixture": "p1-baseline",
+          "kind": "positive",
+          "detections": [
+            {
+              "score": 0.9669937067353376,
+              "box": [
+                440.03249555826187,
+                901.9965648651123,
+                822.9779943823814,
+                963.5344505310059
+              ]
+            }
+          ]
+        },
+        {
+          "fixture": "p2-name-overlap",
+          "kind": "positive",
+          "detections": [
+            {
+              "score": 0.989097419304109,
+              "box": [
+                481.3968390226364,
+                899.4996607303619,
+                832.7797919511795,
+                969.729083776474
+              ]
+            }
+          ]
+        },
+        {
+          "fixture": "p3-faint-ink",
+          "kind": "positive",
+          "detections": []
+        },
+        {
+          "fixture": "p4-small-scrawl",
+          "kind": "positive",
+          "detections": []
+        },
+        {
+          "fixture": "p5-large-scrawl",
+          "kind": "positive",
+          "detections": []
+        },
+        {
+          "fixture": "p6-gray-scan",
+          "kind": "positive",
+          "detections": []
+        },
+        {
+          "fixture": "p7-seal-plus-signature",
+          "kind": "positive",
+          "detections": [
+            {
+              "score": 0.8813082532970478,
+              "box": [
+                441.3991615176201,
+                907.6824724674225,
+                819.1837146878242,
+                976.5643537044525
+              ]
+            }
+          ]
+        },
+        {
+          "fixture": "p8-rotated",
+          "kind": "positive",
+          "detections": [
+            {
+              "score": 0.5565709457317761,
+              "box": [
+                300.1988410949707,
+                922.9620337486267,
+                657.7881574630737,
+                984.1486573219299
+              ]
+            }
+          ]
+        },
+        {
+          "fixture": "p9-two-signatures",
+          "kind": "positive",
+          "detections": [
+            {
+              "score": 0.8755334968963331,
+              "box": [
+                276.18789225816727,
+                300.16433000564575,
+                701.9536480307579,
+                376.91333293914795
+              ]
+            },
+            {
+              "score": 0.7700916490412457,
+              "box": [
+                510.7121407985687,
+                1093.4842020273209,
+                867.0166790485382,
+                1213.502511382103
+              ]
+            }
+          ]
+        },
+        {
+          "fixture": "p10-dense-table",
+          "kind": "positive",
+          "detections": [
+            {
+              "score": 0.6021540715500079,
+              "box": [
+                540.5157029628754,
+                979.1059076786041,
+                844.7697222232819,
+                1080.2727162837982
+              ]
+            }
+          ]
+        },
+        {
+          "fixture": "n1-text-only",
+          "kind": "negative",
+          "detections": []
+        },
+        {
+          "fixture": "n2-seal-only",
+          "kind": "negative",
+          "detections": []
+        },
+        {
+          "fixture": "n3-blank",
+          "kind": "negative",
+          "detections": []
+        },
+        {
+          "fixture": "n4-noise",
+          "kind": "negative",
+          "detections": []
+        }
+      ]
+    },
+    {
+      "name": "rtdetr",
+      "decode": "rtdetr",
+      "license": "Apache-2.0 label per vendor metadata (self-trained, redistribution authorization pending per asset ledger)",
+      "source": "vendor-packaged ONNX (whole-file copy, hash-pinned)",
+      "perThreshold": [
+        {
+          "threshold": 0.2,
+          "tp": 0,
+          "fp": 0,
+          "fn": 11,
+          "precision": null,
+          "recall": 0,
+          "f1": null
+        },
+        {
+          "threshold": 0.25,
+          "tp": 0,
+          "fp": 0,
+          "fn": 11,
+          "precision": null,
+          "recall": 0,
+          "f1": null
+        },
+        {
+          "threshold": 0.3,
+          "tp": 0,
+          "fp": 0,
+          "fn": 11,
+          "precision": null,
+          "recall": 0,
+          "f1": null
+        },
+        {
+          "threshold": 0.35,
+          "tp": 0,
+          "fp": 0,
+          "fn": 11,
+          "precision": null,
+          "recall": 0,
+          "f1": null
+        },
+        {
+          "threshold": 0.4,
+          "tp": 0,
+          "fp": 0,
+          "fn": 11,
+          "precision": null,
+          "recall": 0,
+          "f1": null
+        },
+        {
+          "threshold": 0.45,
+          "tp": 0,
+          "fp": 0,
+          "fn": 11,
+          "precision": null,
+          "recall": 0,
+          "f1": null
+        },
+        {
+          "threshold": 0.5,
+          "tp": 0,
+          "fp": 0,
+          "fn": 11,
+          "precision": null,
+          "recall": 0,
+          "f1": null
+        },
+        {
+          "threshold": 0.55,
+          "tp": 0,
+          "fp": 0,
+          "fn": 11,
+          "precision": null,
+          "recall": 0,
+          "f1": null
+        },
+        {
+          "threshold": 0.6,
+          "tp": 0,
+          "fp": 0,
+          "fn": 11,
+          "precision": null,
+          "recall": 0,
+          "f1": null
+        },
+        {
+          "threshold": 0.65,
+          "tp": 0,
+          "fp": 0,
+          "fn": 11,
+          "precision": null,
+          "recall": 0,
+          "f1": null
+        },
+        {
+          "threshold": 0.7,
+          "tp": 0,
+          "fp": 0,
+          "fn": 11,
+          "precision": null,
+          "recall": 0,
+          "f1": null
+        },
+        {
+          "threshold": 0.75,
+          "tp": 0,
+          "fp": 0,
+          "fn": 11,
+          "precision": null,
+          "recall": 0,
+          "f1": null
+        },
+        {
+          "threshold": 0.8,
+          "tp": 0,
+          "fp": 0,
+          "fn": 11,
+          "precision": null,
+          "recall": 0,
+          "f1": null
+        },
+        {
+          "threshold": 0.85,
+          "tp": 0,
+          "fp": 0,
+          "fn": 11,
+          "precision": null,
+          "recall": 0,
+          "f1": null
+        },
+        {
+          "threshold": 0.9,
+          "tp": 0,
+          "fp": 0,
+          "fn": 11,
+          "precision": null,
+          "recall": 0,
+          "f1": null
+        }
+      ],
+      "best": {
+        "threshold": 0.9,
+        "f1": 0,
+        "precision": null,
+        "recall": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 11
+      },
+      "latency": {
+        "warmups": 1,
+        "repsPerFixture": 5,
+        "runs": 70,
+        "meanMs": 249.052,
+        "p95Ms": 265.34,
+        "minMs": 231.723
+      },
+      "preprocessMeanMs": 33.516,
+      "sessionInitMs": 470.09,
+      "bytes": 80742533,
+      "sha256": "d315cb1d17423744dc44fb8127c3b41562d495e071c9f44fada2dedf50d70a92",
+      "detectionsAtOperating": [
+        {
+          "fixture": "p1-baseline",
+          "kind": "positive",
+          "detections": []
+        },
+        {
+          "fixture": "p2-name-overlap",
+          "kind": "positive",
+          "detections": []
+        },
+        {
+          "fixture": "p3-faint-ink",
+          "kind": "positive",
+          "detections": []
+        },
+        {
+          "fixture": "p4-small-scrawl",
+          "kind": "positive",
+          "detections": []
+        },
+        {
+          "fixture": "p5-large-scrawl",
+          "kind": "positive",
+          "detections": []
+        },
+        {
+          "fixture": "p6-gray-scan",
+          "kind": "positive",
+          "detections": []
+        },
+        {
+          "fixture": "p7-seal-plus-signature",
+          "kind": "positive",
+          "detections": []
+        },
+        {
+          "fixture": "p8-rotated",
+          "kind": "positive",
+          "detections": []
+        },
+        {
+          "fixture": "p9-two-signatures",
+          "kind": "positive",
+          "detections": []
+        },
+        {
+          "fixture": "p10-dense-table",
+          "kind": "positive",
+          "detections": []
+        },
+        {
+          "fixture": "n1-text-only",
+          "kind": "negative",
+          "detections": []
+        },
+        {
+          "fixture": "n2-seal-only",
+          "kind": "negative",
+          "detections": []
+        },
+        {
+          "fixture": "n3-blank",
+          "kind": "negative",
+          "detections": []
+        },
+        {
+          "fixture": "n4-noise",
+          "kind": "negative",
+          "detections": []
+        }
+      ]
+    }
+  ],
+  "winner": "yolos",
+  "winnerReason": "best F1 0.778 @thr 0.55 vs rtdetr 0.000 (ΔF1 0.778)",
+  "notes": {
+    "rtdetr-nofire": "Vendor RT-DETR export never fires on the synthetic fixture set: documented preprocessing (stretch 640, /255, ImageNet) max sigmoid(col0)=0.025 on positives; 17 additional preprocessing variants probed (raw255/div255/tanh/BGR/letterbox/border576/longside640/short-crop/Pascal raw) max 0.127 with negatives firing as high as positives — the synthetic set is out-of-distribution for this model. Probe scripts in the ticket-18 staging area; vendor self-reported held-out F1 0.502@0.7 applies to real handwriting pages, not synthetic ink.",
+    "yolos-seal-fp": "One false positive 0.359 on the seal-only negative at low thresholds, suppressed by the 0.5 operating gate."
+  }
+}

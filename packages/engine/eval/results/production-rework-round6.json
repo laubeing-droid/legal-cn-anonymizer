@@ -1,0 +1,43 @@
+{
+  "status": "partial",
+  "productionRelease": false,
+  "date": "2026-12-02",
+  "syntheticOnly": true,
+  "visual": {
+    "compiledCliPngBrowserLog": "workspace/施工门禁/prod-visual-cli-browser-second.log",
+    "actualInAppBrowser": true,
+    "actualPrimaryNerOcrFaceSealSignatureBarcodeCalls": true,
+    "positiveFaceSealSignatureBarcodeSamples": "not_run",
+    "actualManualDragAndReconfirmation": true,
+    "wholeBinaryAndPlanSigned": true,
+    "alteredBinaryRefused": true,
+    "sourceUnchanged": true,
+    "pngIndependentPixelAudit": {"maskedBlackPixels":78318,"outsideUnchangedPixels":581682},
+    "actualCliNormalExit": 0,
+    "compiledCliTwoPagePdf": {
+      "log":"workspace/施工门禁/prod-visual-pdf-browser-first.log",
+      "actualInAppBrowserAllPagesConfirmed":true,
+      "actualNormalExit":0,
+      "independentFinalPdfPixelLog":"workspace/施工门禁/prod-visual-pdf-independent-pixel.log",
+      "maskedBlackPixels":160231,
+      "outsideUnchangedPixels":1421369,
+      "pageSizesPreserved":[[550,300],[640,360]],
+      "hiddenAnnotationsAttachmentsMetadataRemoved":true,
+      "finalBinaryPagesActuallyRescanned":true,
+      "correction":"The browser diagnostic initially labelled signed-plan outside counts as independent for PDFs. Its original log is retained. The separate independent pixel tool then actually decoded final image streams and compared every outside pixel with a fresh source raster; this separate result supplies the independent evidence."
+    },
+    "actualMoneyMaskRefusalLog": "workspace/施工门禁/prod-visual-perception-second-child.log",
+    "maskedBirthDateAndPreservedLegalDateAndMoney": true,
+    "httpMechanismRound": "Actual HTTP review, separate from real browser round; overlapping claims are not summed.",
+    "affectedRegression": {"log":"workspace/施工门禁/prod-visual-cli-affected-regression.log","pass":10,"fail":0},
+    "pdfHiddenAndVisualRegression": {"log":"workspace/施工门禁/prod-visual-pdf-nonneural-regression.log","pass":10,"fail":0,"overlapsPriorRound":true},
+    "retainedFailures": ["first browser harness observed normal CLI exit before later UI witness flag; harness corrected and real UI rerun", "first perception diagnostic PID19628 has contradictory Windows process observations; final exit remains unknown"],
+    "unclosed": ["independent recognition qualification", "MCP image review and recovery integration", "positive visual entity coverage and final release regression"]
+  },
+  "pdfStandardFont": {
+    "before": {"log":"workspace/施工门禁/prod-pdf-standard-font-before.log","warning":true,"visibleDarkPixels":6022},
+    "after": {"log":"workspace/施工门禁/prod-pdf-standard-font-after.log","warning":false,"visibleDarkPixels":5956},
+    "change": "Resolve the installed pdfjs standard font directory locally; no system font dependency or download.",
+    "claim": "Both rounds rendered visible glyphs; this evidence does not establish that the prior warning caused blank content."
+  }
+}

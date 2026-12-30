@@ -1,0 +1,20 @@
+{
+  "status":"pass",
+  "workflow":"Local import, human corrections and confirmation, signed export; no automatic recognition-quality certification",
+  "productRevision":"e524ba0d1b4085dd5458afa8289a959515b1ffe6",
+  "directory":"workspace/交付/legal-cn-anonymizer-Windows-x64-e524ba0",
+  "files":13951,
+  "bytes":754966415,
+  "actualFileWorkflow":{"revision":"177577586a9bea4e927fa3425ca1bff157b4cea5","evidence":"workspace/施工门禁/production-multiformat-run-JVnLax/result.json","formats":9,"uniqueInputs":18,"successful":18,"eachFormat":2,"mcpExitCloseZeroWithoutKill":true,"operator":"synthetic gold-based operator; not a natural person or recognition-quality evaluation"},
+  "finalProductDifference":{"evidence":"workspace/施工门禁/prod-final-suite-ready-e524ba0/necessary-byte-diff.json","comparedFiles":124,"changed":["app/dist/verify/verify.js","使用说明.txt"],"unchangedDistFiles":96,"distFiles":97,"notWholeBundleHashCertification":true},
+  "actualFinalMoneyGuard":{"evidence":"workspace/施工门禁/prod-packaged-han-sign-rhJjBK/evidence.json","negativeCases":3,"allNegativeHttpStatus":422,"negativeOutputs":0,"negativeApprovals":0,"sameDetectionOriginalPositiveCases":3,"signaturesVerified":3,"actualPrimaryBatchesPerCase":2,"normalProcessExitCloseZeroWithoutKill":3},
+  "affectedRegression":{"evidence":"workspace/施工门禁/prod-final-suite-ready-e524ba0/affected-exit.json","files":4,"tapPassed":14,"tapTotal":14,"exit":0,"innerFormatCases":169,"innerConservationCases":16,"innerCasesNotAddedToTapDenominator":true},
+  "performance":{"evidence":"workspace/施工门禁/prod-final-local-perf.json","exit":0,"docxSeconds":7.424,"kiloCharsP95Ms":1037.968,"pdfP95Seconds":2.393735,"xlsxP95Seconds":4.065853,"allFourBlockingGatesPassed":true,"benchmarkRssP95MiB":374.18,"memoryBlocking":false,"historicalOtherWorkloadRssNotRewritten":[764.945,732.3516]},
+  "dualform":{"evidence":"workspace/施工门禁/prod-final-local-dualform.log","originalAssertions":35,"originalPassed":34,"originalFailed":1,"originalExit":1,"onlyFailure":"Outdated QA expectation of ORT1.31.1 after product was explicitly pinned to1.24.3","correction":"workspace/施工门禁/prod-final-local-dualform-runtime-pin-correction.json","correctedCheckPassed":1,"correctedCheckTotal":1,"actualInstalledArtifactOptionalOrt":"1.24.3","productChangedForCorrection":false,"wholeSuiteRepeated":false,"singleAllGreenRound":false,"combinedContractsSatisfied":true,"actualInAppBrowserStages":["installed-cli","installed-dsh","installed-dsh-restore"]},
+  "brands":{"evidence":"workspace/施工门禁/prod-final-local-brands.log","files":571,"hits":0,"exit":0},
+  "deliveredLauncher":{"evidence":"workspace/施工门禁/prod-final-delivery-doctor.json","actualLcaCmdExit":0,"node":"v26.13.1","nerIntegrity":"ok","nativeOrt":"present","shippingDirectoryContainsNoUserVault":true},
+  "fontFirstUse":{"evidence":"workspace/施工门禁/prod-final-delivery-font-first-use.json","actualLocalChannelInstallIntoEmptySyntheticVault":true,"bytes":16437364,"existingPinMatched":true,"network":false,"nn":false,"doctorAbsentExplained":"Doctor checks installed vault state only; original empty vault did not indicate bundled asset absence"},
+  "ownerCorrection":"Do not let self-added thousand-input, eight-hour, clean-VM or expanding research gates delay local human-reviewed use. Preserve those historical NOT_RUN and unqualified results, never relabel them pass.",
+  "notClaimed":["unattended zero-leak recognition","qualified independent semantic verification","native Microsoft Word acceptance","isolated clipboard or clean Windows acceptance","a new full71-file regression","1000-input or eight-hour workload"],
+  "externalPushPrOrPublication":false
+}

@@ -1,0 +1,27 @@
+{
+  "groups": 9,
+  "rows": 56,
+  "status": {
+    "rule": 42,
+    "delegated": 9,
+    "suspended": 5
+  },
+  "pass": true,
+  "missingInYaml": 0,
+  "extraInYaml": 0,
+  "uncoveredRuleFields": 0,
+  "coreWithoutCoverage": 0,
+  "suspendedWithoutReason": 0,
+  "tierStatusMismatches": 0,
+  "matrix": {
+    "pass": true,
+    "matrixCoveredFields": 44,
+    "delegatedRows": 6,
+    "lexiconRows": 1,
+    "suspendedRows": 5,
+    "unbudgetedRows": 0,
+    "provenanceMismatches": 0,
+    "defaultViolations": 0,
+    "danglingCategories": 0
+  }
+}

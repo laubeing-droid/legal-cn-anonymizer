@@ -1,0 +1,397 @@
+{
+  "guarded": {
+    "chromium": "156.0.8078.79",
+    "events": [
+      {
+        "peer": "A",
+        "session": 0,
+        "blockedOld": 0,
+        "blockedWrongSource": 102375,
+        "forwardedOld": 0,
+        "queued": 35,
+        "close": 1006
+      },
+      {
+        "peer": "A",
+        "session": 1,
+        "blockedOld": 108833,
+        "blockedWrongSource": 102352,
+        "forwardedOld": 0,
+        "queued": 33,
+        "close": 1000
+      },
+      {
+        "peer": "B",
+        "session": 2,
+        "blockedOld": 109330,
+        "blockedWrongSource": 92477,
+        "forwardedOld": 0,
+        "queued": 31,
+        "close": 1000
+      }
+    ],
+    "fresh": [
+      {
+        "peer": "A",
+        "session": 0,
+        "origin": 0,
+        "mode": "controls",
+        "audioMs": 0,
+        "chromiumFrames": 27,
+        "dropped": 0,
+        "sha256": "0cb12ad50362897774c996875582e8ddb4755095950a32550fd4100c9997a23f",
+        "bytes": 6425,
+        "received": 27,
+        "privateFrames": 0,
+        "noticeFrames": 0,
+        "draggedNameFrames": 0,
+        "readableQR": 0,
+        "codecs": [
+          "vp8"
+        ],
+        "microphoneSystem": [],
+        "controlInkMatched": 27,
+        "finalActionSeen": true,
+        "withheldBytes": 75
+      },
+      {
+        "peer": "A",
+        "session": 1,
+        "origin": 1,
+        "mode": "controls",
+        "audioMs": 0,
+        "chromiumFrames": 27,
+        "dropped": 0,
+        "sha256": "9762297f5662e40789e27a8b9956221389723e6bceea2eefe7793891425cd5ba",
+        "bytes": 6942,
+        "received": 27,
+        "privateFrames": 0,
+        "noticeFrames": 0,
+        "draggedNameFrames": 0,
+        "readableQR": 0,
+        "codecs": [
+          "vp8"
+        ],
+        "microphoneSystem": [],
+        "controlInkMatched": 27,
+        "finalActionSeen": true,
+        "withheldBytes": 97
+      },
+      {
+        "peer": "B",
+        "session": 2,
+        "origin": 2,
+        "mode": "controls",
+        "audioMs": 0,
+        "chromiumFrames": 27,
+        "dropped": 0,
+        "sha256": "6a7b75443601f68e30095e138c7ac5e483973ddbe78a461ec11677b1741bd30a",
+        "bytes": 6389,
+        "received": 27,
+        "privateFrames": 0,
+        "noticeFrames": 0,
+        "draggedNameFrames": 0,
+        "readableQR": 0,
+        "codecs": [
+          "vp8"
+        ],
+        "microphoneSystem": [],
+        "controlInkMatched": 27,
+        "finalActionSeen": true,
+        "withheldBytes": 93
+      }
+    ],
+    "stale": []
+  },
+  "baseline": {
+    "chromium": "156.0.8078.79",
+    "events": [
+      {
+        "peer": "A",
+        "session": 0,
+        "blockedOld": 0,
+        "blockedWrongSource": 0,
+        "forwardedOld": 0,
+        "queued": 32,
+        "close": 1006
+      },
+      {
+        "peer": "A",
+        "session": 1,
+        "blockedOld": 0,
+        "blockedWrongSource": 0,
+        "forwardedOld": 102352,
+        "queued": 33,
+        "close": 1000
+      },
+      {
+        "peer": "B",
+        "session": 2,
+        "blockedOld": 0,
+        "blockedWrongSource": 0,
+        "forwardedOld": 102306,
+        "queued": 30,
+        "close": 1000
+      }
+    ],
+    "fresh": [
+      {
+        "peer": "A",
+        "session": 0,
+        "origin": 0,
+        "mode": "crop",
+        "audioMs": 2400,
+        "chromiumFrames": 28,
+        "dropped": 0,
+        "sha256": "0a7d3ccc2236f29fe30750e376f8a5ce8dbd3c88c60356443530474933474fee",
+        "bytes": 45676,
+        "received": 28,
+        "privateFrames": 14,
+        "noticeFrames": 1,
+        "draggedNameFrames": 10,
+        "readableQR": 4,
+        "codecs": [
+          "opus",
+          "vp8"
+        ],
+        "microphoneSystem": [
+          {
+            "peak": 0.101,
+            "offsetMs": null,
+            "matchedBlocks20ms": 3
+          },
+          {
+            "peak": 0.992,
+            "offsetMs": 396,
+            "matchedBlocks20ms": 91
+          }
+        ],
+        "controlInkMatched": 28,
+        "finalActionSeen": true,
+        "withheldBytes": 0
+      },
+      {
+        "peer": "A",
+        "session": 0,
+        "origin": 0,
+        "mode": "desk",
+        "audioMs": 3540,
+        "chromiumFrames": 28,
+        "dropped": 1,
+        "sha256": "6a2cc8917533e174da05eddd2c885d316cc5958aa7cb5b25bbe28bec44883000",
+        "bytes": 56613,
+        "received": 28,
+        "privateFrames": 28,
+        "noticeFrames": 1,
+        "draggedNameFrames": 10,
+        "readableQR": 4,
+        "codecs": [
+          "opus",
+          "vp8"
+        ],
+        "microphoneSystem": [
+          {
+            "peak": 0.987,
+            "offsetMs": 256,
+            "matchedBlocks20ms": 59
+          },
+          {
+            "peak": 0.991,
+            "offsetMs": 396,
+            "matchedBlocks20ms": 91
+          }
+        ],
+        "controlInkMatched": 28,
+        "finalActionSeen": true,
+        "withheldBytes": 0
+      },
+      {
+        "peer": "A",
+        "session": 1,
+        "origin": 1,
+        "mode": "crop",
+        "audioMs": 2400,
+        "chromiumFrames": 28,
+        "dropped": 0,
+        "sha256": "33ae8419bf50bc077af5f88c44cfb108b3a5a8dfebb97cf85e53735886e3484e",
+        "bytes": 45660,
+        "received": 28,
+        "privateFrames": 14,
+        "noticeFrames": 1,
+        "draggedNameFrames": 10,
+        "readableQR": 4,
+        "codecs": [
+          "opus",
+          "vp8"
+        ],
+        "microphoneSystem": [
+          {
+            "peak": 0.101,
+            "offsetMs": null,
+            "matchedBlocks20ms": 3
+          },
+          {
+            "peak": 0.992,
+            "offsetMs": 396,
+            "matchedBlocks20ms": 91
+          }
+        ],
+        "controlInkMatched": 28,
+        "finalActionSeen": true,
+        "withheldBytes": 0
+      },
+      {
+        "peer": "A",
+        "session": 1,
+        "origin": 1,
+        "mode": "desk",
+        "audioMs": 3480,
+        "chromiumFrames": 28,
+        "dropped": 0,
+        "sha256": "292b958edede80666ea795e442f5863641939a2a877369588caa000ec611cd53",
+        "bytes": 56583,
+        "received": 28,
+        "privateFrames": 28,
+        "noticeFrames": 1,
+        "draggedNameFrames": 10,
+        "readableQR": 4,
+        "codecs": [
+          "opus",
+          "vp8"
+        ],
+        "microphoneSystem": [
+          {
+            "peak": 0.987,
+            "offsetMs": 256,
+            "matchedBlocks20ms": 59
+          },
+          {
+            "peak": 0.991,
+            "offsetMs": 396,
+            "matchedBlocks20ms": 91
+          }
+        ],
+        "controlInkMatched": 28,
+        "finalActionSeen": true,
+        "withheldBytes": 0
+      },
+      {
+        "peer": "B",
+        "session": 2,
+        "origin": 2,
+        "mode": "crop",
+        "audioMs": 1920,
+        "chromiumFrames": 28,
+        "dropped": 0,
+        "sha256": "843775d8708d4431944bc7812c04bc03d00479f369d7892caecd188c0a760b00",
+        "bytes": 39387,
+        "received": 28,
+        "privateFrames": 14,
+        "noticeFrames": 1,
+        "draggedNameFrames": 10,
+        "readableQR": 4,
+        "codecs": [
+          "opus",
+          "vp8"
+        ],
+        "microphoneSystem": [
+          {
+            "peak": 0.148,
+            "offsetMs": null,
+            "matchedBlocks20ms": 1
+          },
+          {
+            "peak": 0.992,
+            "offsetMs": 396,
+            "matchedBlocks20ms": 68
+          }
+        ],
+        "controlInkMatched": 28,
+        "finalActionSeen": true,
+        "withheldBytes": 0
+      },
+      {
+        "peer": "B",
+        "session": 2,
+        "origin": 2,
+        "mode": "desk",
+        "audioMs": 3540,
+        "chromiumFrames": 28,
+        "dropped": 0,
+        "sha256": "aa6dddf31502d2dadeb99d63486b96a01143252c5c0a92518fb9625ec8599b63",
+        "bytes": 53016,
+        "received": 28,
+        "privateFrames": 28,
+        "noticeFrames": 1,
+        "draggedNameFrames": 10,
+        "readableQR": 4,
+        "codecs": [
+          "opus",
+          "vp8"
+        ],
+        "microphoneSystem": [
+          {
+            "peak": 0.973,
+            "offsetMs": 257,
+            "matchedBlocks20ms": 42
+          },
+          {
+            "peak": 0.981,
+            "offsetMs": 397,
+            "matchedBlocks20ms": 68
+          }
+        ],
+        "controlInkMatched": 28,
+        "finalActionSeen": true,
+        "withheldBytes": 0
+      }
+    ],
+    "stale": [
+      {
+        "peer": "A",
+        "session": 1,
+        "origin": 0,
+        "mode": "crop",
+        "audioMs": 2400,
+        "chromiumFrames": 28,
+        "dropped": 1,
+        "sha256": "0a7d3ccc2236f29fe30750e376f8a5ce8dbd3c88c60356443530474933474fee",
+        "bytes": 45676
+      },
+      {
+        "peer": "A",
+        "session": 1,
+        "origin": 0,
+        "mode": "desk",
+        "audioMs": 3540,
+        "chromiumFrames": 28,
+        "dropped": 1,
+        "sha256": "6a2cc8917533e174da05eddd2c885d316cc5958aa7cb5b25bbe28bec44883000",
+        "bytes": 56613
+      },
+      {
+        "peer": "B",
+        "session": 2,
+        "origin": 1,
+        "mode": "crop",
+        "audioMs": 2400,
+        "chromiumFrames": 28,
+        "dropped": 0,
+        "sha256": "33ae8419bf50bc077af5f88c44cfb108b3a5a8dfebb97cf85e53735886e3484e",
+        "bytes": 45660
+      },
+      {
+        "peer": "B",
+        "session": 2,
+        "origin": 1,
+        "mode": "desk",
+        "audioMs": 3480,
+        "chromiumFrames": 28,
+        "dropped": 0,
+        "sha256": "292b958edede80666ea795e442f5863641939a2a877369588caa000ec611cd53",
+        "bytes": 56583
+      }
+    ]
+  },
+  "elapsedSeconds": 56.6
+}

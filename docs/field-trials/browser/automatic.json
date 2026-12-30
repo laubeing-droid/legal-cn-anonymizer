@@ -1,0 +1,222 @@
+{
+  "sha256": "677c6668a41f6f6e0e311c4e469c7bc8a7afb1a085de1a51aff06742ad895f63",
+  "browser": "156.0.8078.79",
+  "cases": [
+    {
+      "id": "goods_claim",
+      "ms": 11757,
+      "auto": {
+        "expected": 5,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 76,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      },
+      "manualTerms": 0,
+      "download": {
+        "expected": 5,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 76,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      }
+    },
+    {
+      "id": "transport_appeal",
+      "ms": 3442,
+      "auto": {
+        "expected": 5,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 81,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      },
+      "manualTerms": 0,
+      "download": {
+        "expected": 5,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 81,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      }
+    },
+    {
+      "id": "namesakes",
+      "ms": 3505,
+      "auto": {
+        "expected": 4,
+        "missed": 1,
+        "missedCategories": [
+          "姓名"
+        ],
+        "outsideChars": 90,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      },
+      "manualTerms": 1,
+      "download": {
+        "expected": 4,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 90,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      }
+    },
+    {
+      "id": "lease_handover",
+      "ms": 6025,
+      "auto": {
+        "expected": 4,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 90,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      },
+      "manualTerms": 0,
+      "download": {
+        "expected": 4,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 90,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      }
+    },
+    {
+      "id": "policy_dispute",
+      "ms": 5791,
+      "auto": {
+        "expected": 4,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 96,
+        "overmasked": 8,
+        "preservedTermsChanged": 1
+      },
+      "manualTerms": 0,
+      "download": {
+        "expected": 4,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 96,
+        "overmasked": 8,
+        "preservedTermsChanged": 1
+      }
+    },
+    {
+      "id": "service_election",
+      "ms": 3155,
+      "auto": {
+        "expected": 5,
+        "missed": 1,
+        "missedCategories": [
+          "联系方式"
+        ],
+        "outsideChars": 75,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      },
+      "manualTerms": 1,
+      "download": {
+        "expected": 5,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 75,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      }
+    },
+    {
+      "id": "work_arbitration",
+      "ms": 5604,
+      "auto": {
+        "expected": 5,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 103,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      },
+      "manualTerms": 0,
+      "download": {
+        "expected": 5,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 103,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      }
+    },
+    {
+      "id": "message_exhibit",
+      "ms": 3379,
+      "auto": {
+        "expected": 5,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 110,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      },
+      "manualTerms": 0,
+      "download": {
+        "expected": 5,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 110,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      }
+    },
+    {
+      "id": "construction_expert",
+      "ms": 4920,
+      "auto": {
+        "expected": 6,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 88,
+        "overmasked": 8,
+        "preservedTermsChanged": 2
+      },
+      "manualTerms": 0,
+      "download": {
+        "expected": 6,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 88,
+        "overmasked": 8,
+        "preservedTermsChanged": 2
+      }
+    },
+    {
+      "id": "settlement_clause",
+      "ms": 4125,
+      "auto": {
+        "expected": 4,
+        "missed": 1,
+        "missedCategories": [
+          "联系方式"
+        ],
+        "outsideChars": 102,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      },
+      "manualTerms": 1,
+      "download": {
+        "expected": 4,
+        "missed": 0,
+        "missedCategories": [],
+        "outsideChars": 102,
+        "overmasked": 0,
+        "preservedTermsChanged": 0
+      }
+    }
+  ]
+}

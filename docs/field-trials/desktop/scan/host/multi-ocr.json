@@ -1,0 +1,69 @@
+{
+  "synthetic": true,
+  "signed": "5b286e16f9056921a8402c63de5cf9d2726b5cd1e7c909d6558b512828b35ae1",
+  "unchanged": true,
+  "provider": "loopback",
+  "results": [
+    {
+      "scenario": "approved",
+      "status": "completed",
+      "requests": 12,
+      "uploaded": [
+        {
+          "page": 1,
+          "bytes": 220623,
+          "sha256": "f0928f6e39b9c50b9b20d1cae2bc01b68306a10927305d7c64caca6273798a75"
+        },
+        {
+          "page": 2,
+          "bytes": 167296,
+          "sha256": "5da394160d426f680f05dd9ae9be77633d9547a597684299a5a96c9086e44009"
+        },
+        {
+          "page": 3,
+          "bytes": 311981,
+          "sha256": "7176f7da4fa4cf388882d1b82af2f9979f5af7fee46add4e33c9e626c4dbc3a8"
+        }
+      ],
+      "ms": 2232
+    },
+    {
+      "scenario": "wrongPage",
+      "status": "partial",
+      "requests": 8,
+      "uploaded": [
+        {
+          "page": 1,
+          "bytes": 220623,
+          "sha256": "f0928f6e39b9c50b9b20d1cae2bc01b68306a10927305d7c64caca6273798a75"
+        },
+        {
+          "page": 3,
+          "bytes": 311981,
+          "sha256": "7176f7da4fa4cf388882d1b82af2f9979f5af7fee46add4e33c9e626c4dbc3a8"
+        }
+      ],
+      "ms": 1818
+    },
+    {
+      "scenario": "withdraw",
+      "status": "partial",
+      "requests": 5,
+      "uploaded": [
+        {
+          "page": 1,
+          "bytes": 220623,
+          "sha256": "f0928f6e39b9c50b9b20d1cae2bc01b68306a10927305d7c64caca6273798a75"
+        }
+      ],
+      "ms": 1474
+    },
+    {
+      "scenario": "wrongCase",
+      "status": "failed",
+      "requests": 0,
+      "uploaded": [],
+      "ms": 1343
+    }
+  ]
+}

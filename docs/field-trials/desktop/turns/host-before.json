@@ -1,0 +1,247 @@
+{
+  "beforeSuffixFix": {
+    "events": [
+      [
+        "pi",
+        "ok"
+      ],
+      [
+        "pi-payload",
+        "ok"
+      ],
+      [
+        "tool",
+        true
+      ],
+      [
+        "pi",
+        "ok"
+      ],
+      [
+        "pi-payload",
+        "ok"
+      ],
+      [
+        "pi",
+        "outbound_review_new_text"
+      ]
+    ],
+    "turns": [
+      {
+        "status": "completed",
+        "requests": 2,
+        "ms": 1651
+      },
+      {
+        "status": "failed",
+        "requests": 0,
+        "ms": 115
+      }
+    ]
+  },
+  "beforeTranscriptFix": {
+    "events": [
+      [
+        "pi",
+        "ok"
+      ],
+      [
+        "pi-payload",
+        "ok"
+      ],
+      [
+        "tool",
+        true
+      ],
+      [
+        "pi",
+        "ok"
+      ],
+      [
+        "pi-payload",
+        "ok"
+      ],
+      [
+        "pi",
+        "ok"
+      ],
+      [
+        "pi-payload",
+        "ok"
+      ],
+      [
+        "pi",
+        "ok"
+      ],
+      [
+        "pi-payload",
+        "ok"
+      ],
+      [
+        "pi",
+        "ok"
+      ],
+      [
+        "pi-payload",
+        "ok"
+      ],
+      [
+        "pi",
+        "ok"
+      ],
+      [
+        "pi-payload",
+        "ok"
+      ],
+      [
+        "pi",
+        "ok"
+      ],
+      [
+        "pi-payload",
+        "ok"
+      ],
+      [
+        "pi",
+        "ok"
+      ],
+      [
+        "pi-payload",
+        "ok"
+      ],
+      [
+        "pi",
+        "ok"
+      ],
+      [
+        "pi-payload",
+        "ok"
+      ],
+      [
+        "pi",
+        "ok"
+      ],
+      [
+        "pi-payload",
+        "ok"
+      ],
+      [
+        "pi",
+        "ok"
+      ],
+      [
+        "pi-payload",
+        "ok"
+      ],
+      [
+        "pi",
+        "ok"
+      ],
+      [
+        "pi-payload",
+        "ok"
+      ],
+      [
+        "pi",
+        "outbound_review_new_text"
+      ],
+      [
+        "pi",
+        "outbound_binding_mismatch"
+      ],
+      [
+        "pi",
+        "outbound_review_new_text"
+      ],
+      [
+        "pi",
+        "outbound_stale"
+      ]
+    ],
+    "turns": [
+      {
+        "status": "completed",
+        "requests": 2,
+        "ms": 1419
+      },
+      {
+        "status": "completed",
+        "requests": 1,
+        "ms": 109
+      },
+      {
+        "status": "completed",
+        "requests": 1,
+        "ms": 111
+      },
+      {
+        "status": "completed",
+        "requests": 1,
+        "ms": 111
+      },
+      {
+        "status": "completed",
+        "requests": 1,
+        "ms": 109
+      },
+      {
+        "status": "completed",
+        "requests": 1,
+        "ms": 131
+      },
+      {
+        "status": "completed",
+        "requests": 1,
+        "ms": 126
+      },
+      {
+        "status": "completed",
+        "requests": 1,
+        "ms": 110
+      },
+      {
+        "status": "completed",
+        "requests": 1,
+        "ms": 107
+      },
+      {
+        "status": "completed",
+        "requests": 1,
+        "ms": 122
+      },
+      {
+        "status": "completed",
+        "requests": 1,
+        "ms": 104
+      },
+      {
+        "status": "failed",
+        "requests": 0,
+        "ms": 91
+      },
+      {
+        "status": "failed",
+        "requests": 0,
+        "ms": 12
+      },
+      {
+        "status": "failed",
+        "requests": 0,
+        "ms": 21
+      },
+      {
+        "status": "failed",
+        "requests": 0,
+        "ms": 91
+      }
+    ]
+  },
+  "failedTurnTypes": [
+    "user_message",
+    "error"
+  ],
+  "failedTurnReason": [
+    "outbound_review_new_text"
+  ],
+  "persistenceOnly": "same failure, expected completed on resume"
+}

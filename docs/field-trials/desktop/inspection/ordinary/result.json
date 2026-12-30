@@ -1,0 +1,134 @@
+{
+  "source": "7e235a32bd83e736a9fc05b0b12c0f5699b07fab1fc5c2e43cd74bab7ddf54bb",
+  "revision": "c90aac6fd917973a222d82187670cebd596444c7",
+  "browser": "156.0.8078.79",
+  "specified": false,
+  "extra": false,
+  "events": [
+    {
+      "event": "studio",
+      "ms": 5154
+    },
+    {
+      "event": "chosen",
+      "ms": 5383
+    },
+    {
+      "event": "first",
+      "ms": 29375
+    },
+    {
+      "event": "reviewing",
+      "ms": 34223
+    },
+    {
+      "event": "accepted1",
+      "ms": 34786
+    },
+    {
+      "event": "accepted2",
+      "ms": 38507
+    },
+    {
+      "event": "accepted3",
+      "ms": 39850
+    },
+    {
+      "event": "signed",
+      "ms": 58181
+    },
+    {
+      "event": "downloaded",
+      "ms": 59450
+    },
+    {
+      "event": "closed",
+      "ms": 67367
+    }
+  ],
+  "boxes": [
+    4,
+    4,
+    3
+  ],
+  "rects": [
+    [
+      [
+        204,
+        300,
+        368,
+        35
+      ],
+      [
+        203,
+        372,
+        90,
+        38
+      ],
+      [
+        247,
+        448,
+        164,
+        35
+      ],
+      [
+        288,
+        1112,
+        90,
+        39
+      ]
+    ],
+    [
+      [
+        259,
+        384,
+        369,
+        31
+      ],
+      [
+        289,
+        512,
+        88,
+        35
+      ],
+      [
+        260,
+        643,
+        177,
+        35
+      ],
+      [
+        232,
+        1222,
+        91,
+        39
+      ]
+    ],
+    [
+      [
+        296,
+        745,
+        103,
+        46
+      ],
+      [
+        264,
+        840,
+        204,
+        42
+      ],
+      [
+        233,
+        1239,
+        91,
+        42
+      ]
+    ]
+  ],
+  "roleVisible": true,
+  "status": 200,
+  "downloaded": "24a119f6280acd87da6dab907c89a21a98311623ec22a3d03f050be3553977d4",
+  "unchanged": true,
+  "external": 0,
+  "pageErrors": 0
+}

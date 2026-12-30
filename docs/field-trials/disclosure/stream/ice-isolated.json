@@ -1,0 +1,17 @@
+{
+  "chromium": "156.0.8078.79",
+  "interfaces": [
+    "lo",
+    "demo",
+    "stub"
+  ],
+  "iceServers": [],
+  "samples": [
+    {
+      "second": 1,
+      "state": "complete",
+      "candidates": 0,
+      "errors": 0
+    }
+  ]
+}

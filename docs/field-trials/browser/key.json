@@ -1,0 +1,30 @@
+{
+  "browser": "156.0.8078.79",
+  "dpr": 2,
+  "tabs": {
+    "source": 5,
+    "q": 8,
+    "mark": 1,
+    "accept": 1,
+    "download": 0
+  },
+  "chars": 914,
+  "keyboardDownload": true,
+  "layout": [
+    {
+      "width": 640,
+      "scrollWidth": 640,
+      "clipped": []
+    },
+    {
+      "width": 375,
+      "scrollWidth": 375,
+      "clipped": []
+    },
+    {
+      "width": 1024,
+      "scrollWidth": 1024,
+      "clipped": []
+    }
+  ]
+}

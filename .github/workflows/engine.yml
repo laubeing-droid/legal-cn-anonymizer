@@ -1,0 +1,264 @@
+name: Local anonymizer
+
+on:
+  push:
+    branches: [codex/cloud-anonymizer-optimization]
+    paths-ignore: ['docs/**', 'README*.md']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  product:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: win32-x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: packages/engine
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          lfs: true
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 26.15.1
+      - run: npm ci --ignore-scripts --include=optional --no-audit --no-fund
+      - run: npm run build
+      - run: node tools/build-dsh-bundle.ts
+      - run: git diff --exit-code -- ../../dsh-bundle
+      - name: Use a short native build root
+        shell: bash
+        run: echo "LCA_BUILD_ROOT=$RUNNER_TEMP/lca" >> "$GITHUB_ENV"
+      - name: Package locked runtime and model assets
+        run: node --import ./tools/ci-diagnostics.mjs tools/build-windows-portable.ts ${{ matrix.target }}
+      - name: Extract and test offline inference, PDF and MCP
+        run: node --import ./tools/ci-diagnostics.mjs tools/verify-windows-portable.ts
+      - name: Run Windows launcher without system Node
+        if: runner.os == 'Windows'
+        run: node --import ./tools/ci-diagnostics.mjs tools/verify-portable-launcher.ts
+      - name: Sign, download and restore using Windows portable in Chrome
+        if: runner.os == 'Windows'
+        run: |
+          $session = Get-Content -Raw -LiteralPath (Join-Path $env:LCA_BUILD_ROOT "prod-windows-portable-session.json") | ConvertFrom-Json
+          $env:LCA_BROWSER_DEPS = Join-Path $env:RUNNER_TEMP "studio-browser"
+          npm install --prefix "$env:LCA_BROWSER_DEPS" --ignore-scripts --no-fund --no-audit playwright-core@1.66.1
+          $env:LCA_CHROMIUM = Join-Path $env:ProgramFiles "Google/Chrome/Application/chrome.exe"
+          $env:LCA_TEST_CLI = Join-Path $session.portable "app/dist/cli/lca.js"
+          $env:LCA_RELEASE_CHANNEL = Join-Path $session.portable "models"
+          & (Join-Path $session.portable "node.exe") --import ./tools/ci-diagnostics.mjs tools/verify-studio.ts
+      - name: Mount DSH plugin and exercise signed review in Chrome
+        run: |
+          $session = Get-Content -Raw (Join-Path $env:LCA_BUILD_ROOT "prod-windows-portable-session.json") | ConvertFrom-Json
+          $env:LCA_DSH_TEST_DEPS = Join-Path $env:RUNNER_TEMP "dsh-sdk"
+          $env:LCA_CHROMIUM = Join-Path $env:ProgramFiles "Google/Chrome/Application/chrome.exe"
+          npm install --prefix "$env:LCA_DSH_TEST_DEPS" --ignore-scripts --no-fund --no-audit '@deepseek-ai/dsh-tools@0.4.0-rc.2' '@deepseek-ai/cordis@4.3.0' esbuild@0.28.2 playwright-core@1.66.1 react@19.3.1 react-dom@19.3.1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:LCA_RELEASE_CHANNEL = Join-Path $session.portable "models"
+          & (Join-Path $session.portable 'node.exe') tools/verify-dsh-browser.ts $session.portable
+      - name: Start packaged studio, check undo and sign a three-page scan
+        if: ${{ !cancelled() }}
+        working-directory: docs/field-trials/desktop/scan
+        run: |
+          $session = Get-Content -Raw (Join-Path $env:LCA_BUILD_ROOT "prod-windows-portable-session.json") | ConvertFrom-Json
+          $env:LCA_RELEASE_CHANNEL = Join-Path $session.portable "models"
+          $env:LCA_CHROMIUM = Join-Path $env:ProgramFiles "Google/Chrome/Application/chrome.exe"
+          $env:PYTHONUTF8 = "1"
+          $result = Join-Path $env:RUNNER_TEMP "scan-review"
+          python -m venv "$env:RUNNER_TEMP/scan-python"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $python = "$env:RUNNER_TEMP/scan-python/Scripts/python.exe"
+          & $python -m pip install --disable-pip-version-check --only-binary=:all: playwright==1.62.0 Pillow==13.0.0 numpy==2.3.5 pypdf==6.21.4 pypdfium2==5.13.0 reportlab==4.4.9
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Write-Output "::notice title=Scan environment::Offline reader and browser driver installed"
+          & $python ui.py input.pdf $result --node (Join-Path $session.portable "node.exe") --cli (Join-Path $session.portable "app/dist/cli/lca.js")
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Check the embedded image and rendered pages of the signed scan
+        if: ${{ !cancelled() }}
+        working-directory: docs/field-trials/desktop/scan
+        run: |
+          $env:PYTHONUTF8 = "1"
+          $result = Join-Path $env:RUNNER_TEMP "scan-review"
+          if (!(Test-Path "$result/copy.pdf")) { throw "No signed scan to check" }
+          & "$env:RUNNER_TEMP/scan-python/Scripts/python.exe" scan.py check (Join-Path $result "copy.pdf") > (Join-Path $result "readback.json")
+          $exitCode = $LASTEXITCODE
+          $readback = Get-Content -Raw (Join-Path $result "readback.json") | ConvertFrom-Json
+          $ui = Get-Content -Raw (Join-Path $result "ui.json") | ConvertFrom-Json
+          if ($exitCode -or !$readback.passed -or ($ui.downloaded -ne $readback.output)) {
+            Write-Output "::error title=Scan recipient::exit $exitCode missing $($readback.missing) changed $($readback.changed) warnings $($readback.warnings -join ',')"
+            exit 1
+          }
+          Write-Output "::notice title=Windows scan::Signed download $($ui.downloaded), missing $($readback.missing), changed $($readback.changed), external requests $($ui.external), wall $($ui.events[-1].elapsedMs) ms"
+      - name: Review three project batches, reopen downloaded copies and restore wrapped fields
+        if: ${{ !cancelled() }}
+        working-directory: .
+        run: |
+          $session = Get-Content -Raw (Join-Path $env:LCA_BUILD_ROOT "prod-windows-portable-session.json") | ConvertFrom-Json
+          $env:LCA_CHROMIUM = Join-Path $env:ProgramFiles "Google/Chrome/Application/chrome.exe"
+          $env:PYTHONUTF8 = "1"
+          $python = "$env:RUNNER_TEMP/scan-python/Scripts/python.exe"
+          & $python -m pip install --disable-pip-version-check --only-binary=:all: psutil==7.2.2 python-docx==1.2.0 openpyxl==3.1.5
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $dir = "docs/field-trials/desktop/queue/batch"
+          foreach ($job in @("batch", "roundtrip", "agency")) {
+            $out = Join-Path $env:RUNNER_TEMP "review-$job"
+            if ($job -eq "agency") {
+              $hash = (Get-FileHash "docs/field-trials/desktop/agency/cases.json" -Algorithm SHA256).Hash
+              if ($hash -ne "b64119aa9caa6fd72d426afb30ac4c99c69fb49bf97bc16adcdb9d96941342a3") {
+                throw 'Frozen agency corpus differs from the original bytes'
+              }
+              & $python "$dir/roundtrip.py" $session.portable $out --agency
+            } else {
+              & $python "$dir/$job.py" $session.portable $out
+            }
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            $r = Get-Content -Raw "$out/result.json" | ConvertFrom-Json
+            Write-Output "::notice title=Windows $($job)::$($r.rows.Count) signed in $($r.elapsedMs) ms, decisions $(($r.rows | Measure-Object confirmations -Sum).Sum), grouped $(($r.rows.factPages | Measure-Object).Count), first $($r.rows[0].readyMs) ms, peak $($r.peakTreeMiB) MiB, sampled CPU $($r.sampledCpuMs) ms, restored $($r.restored.Count), unchanged $($r.originalsUnchanged), external $($r.externalHTTP), passed $($r.passed)"
+          }
+      - name: Locate image codes by keyboard, undo, sign and reopen Word and Excel
+        if: ${{ !cancelled() }}
+        working-directory: .
+        run: |
+          $session = Get-Content -Raw (Join-Path $env:LCA_BUILD_ROOT "prod-windows-portable-session.json") | ConvertFrom-Json
+          $env:LCA_RELEASE_CHANNEL = Join-Path $session.portable "models"
+          $env:LCA_TEST_CLI = Join-Path $session.portable "app/dist/cli/lca.js"
+          $env:LCA_CHROMIUM = Join-Path $env:ProgramFiles "Google/Chrome/Application/chrome.exe"
+          $env:PYTHONUTF8 = "1"
+          & "$env:RUNNER_TEMP/scan-python/Scripts/python.exe" docs/field-trials/desktop/office-next/exercise.py (Join-Path $env:RUNNER_TEMP "embedded") --codes --node (Join-Path $session.portable "node.exe")
+      - name: Compare startup before adding the desktop host on ACL changes
+        run: |
+          if (!(git diff --name-only HEAD~1 HEAD -- src/ledger/security.ts tools/desktop/Vault.cs)) { exit 0 }
+          $session = Get-Content -Raw (Join-Path $env:LCA_BUILD_ROOT "prod-windows-portable-session.json") | ConvertFrom-Json
+          & (Join-Path $session.portable 'node.exe') ../../docs/field-trials/desktop/machine/check.mjs --root $session.portable --out $env:RUNNER_TEMP --compare-start
+      - name: Compile WebView2 desktop host
+        if: ${{ !cancelled() }}
+        run: |
+          $session = Get-Content -Raw (Join-Path $env:LCA_BUILD_ROOT "prod-windows-portable-session.json") | ConvertFrom-Json
+          $messages = python tools/desktop/build.py --portable $session.portable --host-only 2>&1
+          if ($LASTEXITCODE) {
+            $errors = ([regex]::Matches(($messages -join ' '), 'CS[0-9]+|[A-Za-z]+Error|SHA-256 mismatch|HTTP [0-9]+') | ForEach-Object Value | Select-Object -Unique) -join ' '
+            Write-Output "::error title=Desktop compiler::$errors"
+            exit 1
+          }
+      - name: Verify packaged ACL policy with a restricted Windows token
+        run: |
+          $session = Get-Content -Raw (Join-Path $env:LCA_BUILD_ROOT "prod-windows-portable-session.json") | ConvertFrom-Json
+          & (Join-Path $session.portable 'node.exe') --import ./tools/ci-diagnostics.mjs tools/verify-private-vault.ts --desktop
+      - name: Build Windows installer
+        if: ${{ !cancelled() }}
+        run: |
+          $session = Get-Content -Raw (Join-Path $env:LCA_BUILD_ROOT "prod-windows-portable-session.json") | ConvertFrom-Json
+          if (!(Test-Path "${env:ProgramFiles(x86)}/NSIS/makensis.exe")) {
+            choco install nsis -y --no-progress
+            if (!(Test-Path "${env:ProgramFiles(x86)}/NSIS/makensis.exe")) {
+              $nsis = Join-Path $env:RUNNER_TEMP "nsis"
+              $url = "https://github.com/electron-userland/electron-builder-binaries/releases/download/nsis-3.0.5.0/nsis-3.0.5.0.7z"
+              Invoke-WebRequest -Uri $url -OutFile "$nsis.7z"
+              if ((Get-FileHash "$nsis.7z").Hash -ne '44755ffcf6401ef358369fa80fb4351d7d0d649d8d3deda39a8d29035cbb9747') {throw "NSIS archive mismatch"}
+              7z x "$nsis.7z" "-o$nsis" -y | Out-Null
+              $env:NSISDIR = $nsis
+              $env:Path = "$nsis/Bin;$env:Path"
+            }
+          }
+          $setup = Join-Path $env:LCA_BUILD_ROOT 'Setup.exe'
+          $messages = python tools/desktop/build.py --portable $session.portable --installer-only --out $setup 2>&1
+          if ($LASTEXITCODE) {
+            $errors = ([regex]::Matches(($messages -join ' '), 'line [0-9]+|[A-Za-z]+Error|WinError [0-9]+|missing|Invalid desktop build input tree') | ForEach-Object Value | Select-Object -Unique) -join ' '
+            Write-Output "::error title=Desktop installer::$errors"
+            exit 1
+          }
+      - name: Install, open the native window, upgrade, remove and check retention
+        if: ${{ !cancelled() }}
+        run: |
+          $setup = Join-Path $env:LCA_BUILD_ROOT 'Setup.exe'
+          try { & ./tools/desktop/smoke.ps1 -Installer $setup -EvidenceDirectory (Join-Path $env:RUNNER_TEMP "lca-synthetic") }
+          catch {
+            $code = [regex]::Match($_.Exception.Message, 'desktop_[a-z_0-9-]+').Value
+            Write-Output "::error title=Desktop actions::$code line $($_.InvocationInfo.ScriptLineNumber) $($_.Exception.GetType().Name)"
+            exit 1
+          }
+      - name: Keep the two synthetic WebView2 screenshots only
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: desktop-synthetic
+          path: ${{ runner.temp }}/lca-synthetic/desktop-*.png
+          retention-days: 3
+          if-no-files-found: error
+      - name: Exercise the home measurement kit
+        if: ${{ !cancelled() }}
+        run: |
+          $session = Get-Content -Raw (Join-Path $env:LCA_BUILD_ROOT "prod-windows-portable-session.json") | ConvertFrom-Json
+          & (Join-Path $session.portable 'node.exe') ../../docs/field-trials/desktop/machine/check.mjs --root $session.portable --out $env:RUNNER_TEMP --compare-start
+      - name: Review a folded agreement workbook and verify both downloads after reopening
+        if: ${{ !cancelled() }}
+        working-directory: docs/field-trials/desktop/accounts
+        run: |
+          $session = Get-Content -Raw (Join-Path $env:LCA_BUILD_ROOT "prod-windows-portable-session.json") | ConvertFrom-Json
+          $env:KIT = $session.portable
+          $env:LCA_CHROMIUM = Join-Path $env:ProgramFiles "Google/Chrome/Application/chrome.exe"
+          $env:PYTHONUTF8 = "1"
+          $python = "$env:RUNNER_TEMP/scan-python/Scripts/python.exe"
+          $failures = 0
+          foreach ($mode in @('default','specified')) {
+            $output = Join-Path $env:RUNNER_TEMP "accounts-$mode"
+            $flags = if ($mode -eq 'specified') { '--specified' } else { '--align' }
+            & $python run.py $output $flags
+            if ($LASTEXITCODE -or !(Test-Path "$output/evidence.xlsx")) { $failures++; continue }
+            & $python receive.py evidence.xlsx "$output/evidence.xlsx" > "$output/readback.json"
+            if ($LASTEXITCODE) { $failures++; continue }
+            & $python check.py $output
+            if ($LASTEXITCODE) { $failures++ }
+          }
+          if ($failures) { throw "workbook acceptance failed: $failures" }
+      - name: Review a mixed PDF and reopen the signed download with independent readers
+        if: ${{ !cancelled() }}
+        working-directory: docs/field-trials/desktop/inspection
+        run: |
+          $session = Get-Content -Raw (Join-Path $env:LCA_BUILD_ROOT "prod-windows-portable-session.json") | ConvertFrom-Json
+          $env:LCA_CHROMIUM = Join-Path $env:ProgramFiles "Google/Chrome/Application/chrome.exe"
+          $env:PYTHONUTF8 = "1"
+          $python = "$env:RUNNER_TEMP/scan-python/Scripts/python.exe"
+          $out = Join-Path $env:RUNNER_TEMP 'mixed-inspection'
+          & $python submit.py $session.portable $out --small
+          if ($LASTEXITCODE) { throw 'mixed PDF review or download failed' }
+          & $python receive.py $out
+          if ($LASTEXITCODE) { throw 'mixed PDF readback failed' }
+          $ui = Get-Content -Raw (Join-Path $out 'result.json') | ConvertFrom-Json
+          Write-Output "::notice title=Windows mixed inspection::Signed $($ui.downloaded), first review $($ui.events[2].ms) ms, closed $($ui.events[-1].ms) ms, external $($ui.external), 11 masked and 27 retained"
+          foreach ($case in @('delayed','disconnect')) {
+            if ($case -eq 'disconnect') {
+              $result = & $python ../drain/slow.py $session.portable --disconnect
+              $expected = 'failed'
+            } else {
+              $result = & $python ../drain/slow.py $session.portable
+              $expected = '200'
+            }
+            if ($LASTEXITCODE) { throw "review response $case failed" }
+            $receipt = $result | ConvertFrom-Json
+            if ($receipt.events[0][0] -ne $expected) { throw "unexpected response for $case" }
+            Write-Output "::notice title=Signed $case receipt::$result"
+          }
+      - name: Test Windows clipboard on a separate window station
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        shell: powershell
+        run: |
+          $tool = (Resolve-Path "tools/run-isolated-clipboard.ps1").Path
+          $testFile = (Resolve-Path "test/cli-full.test.ts").Path
+          $log = "$env:RUNNER_TEMP\clipboard.log"
+          & $tool -NodePath (Get-Command node.exe).Source -TestPath $testFile -LogPath $log
+          $code = $LASTEXITCODE
+          if ($code -and (Test-Path $log)) {
+            $matchesFound = Select-String -Path $log -Pattern 'cli-full\.test\.ts:\d+|[a-z]+(?:_[a-z]+){2,}|ERR_[A-Z_]+' -AllMatches
+            $reasons = ($matchesFound.Matches.Value | Sort-Object -Unique | Select-Object -First 20) -join ' '
+            Write-Output "::error title=Isolated clipboard tests::$reasons"
+          }
+          exit $code

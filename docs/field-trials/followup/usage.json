@@ -1,0 +1,12 @@
+{
+  "cpus": [
+    0,
+    1
+  ],
+  "samples": 255,
+  "peakPssMiB": 1626,
+  "peakSummedRssMiB": 2061,
+  "sampledCpuSeconds": 91.17,
+  "elapsedSeconds": 116.69,
+  "extractedBytes": 267162164
+}

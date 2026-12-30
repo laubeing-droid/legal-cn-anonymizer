@@ -1,0 +1,2 @@
+{"name": "arbitration.docx", "specified": false, "stage": "downloaded_twice", "readyMs": 29683, "suggestedImageRegions": 1, "decisions": 12, "copySha256": "3795e7983f53ea199bf4f5ff6fd51bfad6c07493e2dfa6f01419a30a64a980bb", "signedMs": 54133, "redownloadIdentical": true, "sourceUnchanged": true}
+{"name": "retainer.xlsx", "specified": false, "stage": "sign", "readyMs": 22550, "suggestedImageRegions": 1, "decisions": 12, "failure": "review_request_failed", "sourceUnchanged": true}

@@ -1,0 +1,9 @@
+﻿{
+    "implementation":  "f853960",
+    "passed":  4,
+    "ticket":  "F17",
+    "ancestorExit":  0,
+    "command":  "node --test test/gateway-mcp.test.ts",
+    "failed":  0,
+    "log":  "workspace 施工门禁/codex-f17-tests.log"
+}

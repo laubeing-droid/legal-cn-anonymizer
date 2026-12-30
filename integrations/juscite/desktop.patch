@@ -1,0 +1,146 @@
+diff --git a/plugins/dsh-engine/workspace/client/ws-parts/privacy-core.js b/plugins/dsh-engine/workspace/client/ws-parts/privacy-core.js
+index 0295a3b..384ef47 100644
+--- a/plugins/dsh-engine/workspace/client/ws-parts/privacy-core.js
++++ b/plugins/dsh-engine/workspace/client/ws-parts/privacy-core.js
+@@ -92,7 +92,8 @@ export async function changePrivacy(enabled) {
+ export async function openPrivacyUrl(value) {
+   const parsed = new URL(value)
+   if (parsed.protocol !== 'http:' || parsed.hostname !== '127.0.0.1' || parsed.username || parsed.password) throw new Error('复核与还原只允许打开本机地址')
+-  await window.dsGui.openExternal(parsed.href)
++  const result = await window.dsGui.openExternal(parsed.href)
++  if (result?.ok === false) throw new Error('本机链接已失效或被阻止。请刷新任务后重试。')
+ }
+
+ export const downloadPrivateBytes = (bytes, name) => {
+diff --git a/plugins/dsh-engine/workspace/infra/privacy/doc-reviews.js b/plugins/dsh-engine/workspace/infra/privacy/doc-reviews.js
+index 054e913..c9d32e3 100644
+--- a/plugins/dsh-engine/workspace/infra/privacy/doc-reviews.js
++++ b/plugins/dsh-engine/workspace/infra/privacy/doc-reviews.js
+@@ -280,8 +280,27 @@ function reviewedCopyOf(ctx, id, actor) {
+   return { fileName: 'sanitized' + task.outputExtension, bytes: readFileSync(task.output) }
+ }
+
++// LCA keeps the signed review server alive for the standalone UI.
++// Finish only a matching, published review; pinning still requires exit 0.
++async function finishSignedReview(ctx, task) {
++  if (task.visual || task.exited || task.cancelled || !task.url || !existsSync(task.output)) return
++  if (task.finishing) return task.finishing
++  task.finishing = (async () => {
++    const state = await reviewRequest(ctx, task.id)
++    if (state.applied !== true || state.outPath !== task.output || task.exited || task.cancelled) return
++    const response = await fetch(new URL('/api/shutdown', task.url), {
++      method: 'POST', headers: { origin: new URL(task.url).origin, 'x-lca-review': '1', connection: 'close' },
++      redirect: 'error', signal: AbortSignal.timeout(3000),
++    })
++    await response.arrayBuffer()
++    if (!response.ok) fail('privacy_review_owner_unavailable', 503)
++  })()
++  try { await task.finishing } finally { task.finishing = null }
++}
++
+ async function collectDocument(ctx, id, options = {}) {
+   const task = getTask(ctx, id)
++  await finishSignedReview(ctx, task)
+   if (task.visual && !task.cancelled && options?.confirm === true) await confirmVisual(ctx, task, options)
+   const value = snapshot(task)
+   if (!value.deliveryAvailable) return task.visual && !task.cancelled && !task.visualFailed ? { ...value, confirmRequired: task.visualConfirmed !== true } : value
+@@ -327,6 +346,7 @@ export function createDocumentReviews(configuration) {
+     async status(id, retryCleanup) {
+       const task = getTask(ctx, id)
+       if (retryCleanup === true && task.cleanupFailed) { await closeTasks(ctx, id); return { documentId: id, status: 'cleaned', deliveryAvailable: false } }
++      await finishSignedReview(ctx, task)
+       return snapshot(task)
+     },
+     reviewState: id => reviewRequest(ctx, id),
+diff --git a/shell-source/src/main/ipc/local-review.ts b/shell-source/src/main/ipc/local-review.ts
+new file mode 100644
+index 0000000..c96d0ac
+--- /dev/null
++++ b/shell-source/src/main/ipc/local-review.ts
+@@ -0,0 +1,39 @@
++import type { IpcMainInvokeEvent } from 'electron';
++
++// Only the originating frame may consume an exact, fresh link returned by
++// a local review service. Never trust a renderer-supplied localhost URL.
++const grants = new WeakMap<object, Map<string, number>>();
++const routes = /^\/v1\/dsh\/plugin-api\/api\/(?:juscite-workspace\/privacy\/(?:source-review|job-review|job-collect|document-status|document-collect|document-restore|pending-review|pending-collect|scrub|collect|rehydrate)|legal-cn-anonymizer\/(?:scrub|rehydrate))$/;
++const target = /^http:\/\/127\.0\.0\.1:([1-9]\d{3,4})(?:\/(?:[a-f0-9]{64}\/|[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\/)?)?$/;
++
++export function rememberReview(event: IpcMainInvokeEvent | undefined, path: string, body: string) {
++  const frame = event?.senderFrame;
++  if (!frame || !routes.test(path)) return;
++  let value;
++  try { value = JSON.parse(body); } catch { return; }
++  if (value?.ok !== true) return;
++  const links = grants.get(frame) ?? new Map<string, number>();
++  const now = Date.now();
++  for (const [link, until] of links) if (until <= now) links.delete(link);
++  for (const record of [value, value.review, value.delivery]) {
++    for (const url of [record?.reviewUrl, record?.restoreUrl, record?.downloadUrl]) {
++      if (typeof url !== 'string') continue;
++      const match = target.exec(url);
++      if (!match || Number(match[1]) < 1024 || Number(match[1]) > 65535) continue;
++      const link = new URL(url).href;
++      links.delete(link);
++      if (links.size >= 32) links.delete(links.keys().next().value!);
++      links.set(link, now + 60_000);
++    }
++  }
++  if (links.size) grants.set(frame, links);
++}
++
++export function consumeReview(event: IpcMainInvokeEvent | undefined, url: string): boolean {
++  const frame = event?.senderFrame;
++  const links = frame && grants.get(frame);
++  if (!links) return false;
++  const until = links.get(url);
++  links.delete(url);
++  return until !== undefined && until > Date.now();
++}
+diff --git a/shell-source/src/main/ipc/models-editors.ts b/shell-source/src/main/ipc/models-editors.ts
+index bf6ea2e..790aac6 100644
+--- a/shell-source/src/main/ipc/models-editors.ts
++++ b/shell-source/src/main/ipc/models-editors.ts
+@@ -1,3 +1,4 @@
++import { consumeReview } from "./local-review.js";
+ /** Upstream model catalog/probing (reusing shared SSOT presets/URLs), external editors, and desktop command IPC. */
+ import { app, BrowserWindow, shell } from 'electron';
+ import { execFile } from 'node:child_process';
+@@ -300,9 +301,9 @@ function registerEditorDesktopHandlers(ctx: ShellContext, put: PutFn, isAllowedE
+       editorId: typeof p.editorId === 'string' ? p.editorId : undefined
+     });
+   });
+-  put('shell:open-external', async (payload) => {
++  put('shell:open-external', async (payload, event) => {
+     const url = requireString(payload, 'url');
+-    if (!isAllowedExternalUrl(url)) {
++    if (!isAllowedExternalUrl(url) && !consumeReview(event, url)) {
+       ctx.logs.append({ category: 'shell', message: 'open-external rejected: EXTERNAL_URL_NOT_ALLOWED' });
+       return { ok: false, message: 'EXTERNAL_URL_NOT_ALLOWED' };
+     }
+diff --git a/shell-source/src/main/ipc/runtime-plumbing.ts b/shell-source/src/main/ipc/runtime-plumbing.ts
+index a4fe7f3..8b23357 100644
+--- a/shell-source/src/main/ipc/runtime-plumbing.ts
++++ b/shell-source/src/main/ipc/runtime-plumbing.ts
+@@ -1,3 +1,4 @@
++import { rememberReview } from "./local-review.js";
+ /** Runtime request/SSE plumbing, airplane gate, logs, updater, compliance, claw IM, and material extraction IPC. */
+ import { app } from 'electron';
+ import { basename } from 'node:path';
+@@ -38,7 +39,7 @@ async function pollDocumentExtractJob(ctx: ShellContext, intakeRoot: string, fil
+ }
+
+ function registerRuntimeTransportHandlers({ ctx, put }: IpcRegistrarDeps): void {
+-  put('runtime:request', async (payload) => {
++  put('runtime:request', async (payload, event) => {
+     const p = (payload ?? {}) as { path?: unknown; method?: unknown; body?: unknown };
+     if (typeof p.path !== 'string' || !p.path.startsWith('/')) throw new Error('runtime:request requires an absolute runtime path');
+     const method = typeof p.method === 'string' && p.method ? p.method.toUpperCase() : 'GET';
+@@ -51,6 +52,7 @@ function registerRuntimeTransportHandlers({ ctx, put }: IpcRegistrarDeps): void
+         if (offline) return offline;
+       }
+       const result = await ctx.runtime.request(p.path, method, body);
++      if (result.ok && method === 'POST') rememberReview(event, p.path, result.body);
+       ctx.logs.append({ category: 'req', message: `${method} ${p.path} -> ${result.status} ok=${result.ok} ${Date.now() - startedAt}ms len=${result.body.length}` });
+       return result;
+     } catch (error) {

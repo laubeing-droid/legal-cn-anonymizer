@@ -1,0 +1,7 @@
+{"name":"first","ms":10751,"cpu":15097,"peak":1084}
+{"name":"ready","ms":16646,"cpu":24502,"peak":1299,"auto":[4,8,3],"states":["clean","clean","clean"],"lengths":[203,189,179]}
+{"name":"view-1","ms":16766,"cpu":24667,"peak":1301}
+{"name":"view-2","ms":23792,"cpu":26725,"peak":1310}
+{"name":"view-3","ms":30838,"cpu":31715,"peak":1344}
+{"name":"viewed","ms":36946,"cpu":34372,"peak":1353,"injectedWaitMs":18000}
+{"name":"delivered","ms":42810,"cpu":43332,"peak":1409,"rescan":[["same_revision_identical_render","identical_decoded_pixels_after_pdf_render"],["same_revision_identical_render","identical_decoded_pixels_after_pdf_render"],["export","identical_decoded_pixels_after_pdf_render"]],"bytes":589752,"sourceIntact":true}

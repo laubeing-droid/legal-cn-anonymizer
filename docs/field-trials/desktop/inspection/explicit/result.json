@@ -1,0 +1,55 @@
+{
+  "source": "7e235a32bd83e736a9fc05b0b12c0f5699b07fab1fc5c2e43cd74bab7ddf54bb",
+  "revision": "d00f7a3f72add414946a770724993a7ca4ad2f58",
+  "browser": "156.0.8078.79",
+  "specified": true,
+  "extra": true,
+  "events": [
+    {
+      "event": "studio",
+      "ms": 4191
+    },
+    {
+      "event": "chosen",
+      "ms": 4770
+    },
+    {
+      "event": "first",
+      "ms": 25864
+    },
+    {
+      "event": "reviewing",
+      "ms": 33176
+    },
+    {
+      "event": "accepted1",
+      "ms": 33687
+    },
+    {
+      "event": "accepted2",
+      "ms": 35503
+    },
+    {
+      "event": "accepted3",
+      "ms": 37213
+    }
+  ],
+  "boxes": [
+    4,
+    4,
+    3
+  ],
+  "status": 409,
+  "keys": [
+    "error",
+    "pages"
+  ],
+  "error": "visual_perception_residual_requires_review",
+  "failure": "AssertionError",
+  "at": [
+    73
+  ],
+  "unchanged": true,
+  "external": 0,
+  "pageErrors": 0
+}

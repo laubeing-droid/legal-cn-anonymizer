@@ -1,0 +1,11 @@
+{
+  "txt": "128b72f395f0f150f3c54a902fd239bb250b1f8be019a35ffeb8b7e20e9818e0",
+  "docx": {
+    "[Content_Types].xml": "be93955457110f3ebc23e1adae61d6f74f304482e1a2de069aa44e7804fcd0c6",
+    "_rels/": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "_rels/.rels": "22c01d12e912dc45bdf191c382dd5b80cdeca1a9e95af86a477798a9f7e541e9",
+    "word/": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "word/document.xml": "e460550ca696f8a916b75512feafb4ec528d90adcf7a4f69e839122d87b1ef6b"
+  },
+  "pdf": "d7f77cdbc4f036ce6b941aa6e224213a7668484d15c945db4484be9cd5c012e5"
+}

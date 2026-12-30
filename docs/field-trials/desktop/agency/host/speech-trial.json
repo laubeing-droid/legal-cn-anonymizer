@@ -1,0 +1,30 @@
+{
+  "transport": "loopback",
+  "speech": "local espeak-ng Mandarin / FFmpeg MP3",
+  "control": {
+    "posts": 2,
+    "exposedSource": 2,
+    "staleAudioForChangedPhrase": true,
+    "mp3Decoded": 2
+  },
+  "candidate": {
+    "posts": 3,
+    "exposedSource": 0,
+    "staleAudioForChangedPhrase": false,
+    "mp3Decoded": 3,
+    "blocked": [
+      "revision",
+      "voice",
+      "unknown",
+      "identity",
+      "transport",
+      "changedDuringKeyLookup",
+      "revokedDuringKeyLookup"
+    ],
+    "hostCheckCalls": 18,
+    "hostCheckMs": 6.4,
+    "matchedApprovedText": true,
+    "auditWithoutMarkers": true,
+    "legacyCacheIgnored": true
+  }
+}

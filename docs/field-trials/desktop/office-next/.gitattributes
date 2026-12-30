@@ -1,0 +1,5 @@
+*.docx -text
+*.xlsx -text
+make.py text eol=lf
+frozen/labels.json text eol=lf
+SHA256SUMS text eol=lf

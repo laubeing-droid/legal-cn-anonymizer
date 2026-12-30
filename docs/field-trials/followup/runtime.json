@@ -1,0 +1,24 @@
+{
+  "status": "pass",
+  "platform": "linux",
+  "productionRelease": false,
+  "sourceRevision": "ff0badd3790d3b225f65132107358cf317c5b8ac",
+  "checks": {
+    "packagedNode": true,
+    "nodeVersion": "v26.15.1",
+    "systemNodeOnPath": false,
+    "repositoryRuntimeDependenciesUsed": false,
+    "modelBytesVerifiedFromPackage": true,
+    "ocrFaceSignatureSealPinsVerifiedFromPackage": true,
+    "compiledCliHelp": true,
+    "actualNativeOrtLoaded": true,
+    "missingModelActuallyBlocks": true,
+    "packagedNeuralInference": true,
+    "actualCjkFontOfflineInstallAndPdfRender": true,
+    "actualSdkStdioFromPackage": true,
+    "studioLauncherAndPauseRecovery": true
+  },
+  "cleanWindows": "NOT_RUN",
+  "recognitionQualification": false,
+  "clipboardDataOperations": false
+}

@@ -1,0 +1,62 @@
+﻿ℹ [2/6] Built AnonMathVerify.PriorityChain (2.1s)
+info: AnonMathVerify/PriorityChain.lean:260:0: 'LegalAnonymizer.Spec.PriorityChain.universe_miss_not_imply_absent' does not depend on any axioms
+info: AnonMathVerify/PriorityChain.lean:261:0: 'LegalAnonymizer.Spec.PriorityChain.concrete_universe_miss_not_imply_absent' depends on axioms: [propext]
+info: AnonMathVerify/PriorityChain.lean:262:0: 'LegalAnonymizer.Spec.PriorityChain.universe_miss_never_vetoes_confident_model' does not depend on any axioms
+info: AnonMathVerify/PriorityChain.lean:263:0: 'LegalAnonymizer.Spec.PriorityChain.one_way_override_preserves_protection' depends on axioms: [propext]
+info: AnonMathVerify/PriorityChain.lean:264:0: 'LegalAnonymizer.Spec.PriorityChain.universe_hit_always_protects' depends on axioms: [propext]
+info: AnonMathVerify/PriorityChain.lean:265:0: 'LegalAnonymizer.Spec.PriorityChain.structured_rule_always_wins' does not depend on any axioms
+info: AnonMathVerify/PriorityChain.lean:266:0: 'LegalAnonymizer.Spec.PriorityChain.semantic_model_wins_when_confident' does not depend on any axioms
+info: AnonMathVerify/PriorityChain.lean:267:0: 'LegalAnonymizer.Spec.PriorityChain.universe_hit_overrides_hesitant' does not depend on any axioms
+info: AnonMathVerify/PriorityChain.lean:268:0: 'LegalAnonymizer.Spec.PriorityChain.hesitant_lightweight_masks_default' does not depend on any axioms
+info: AnonMathVerify/PriorityChain.lean:269:0: 'LegalAnonymizer.Spec.PriorityChain.receipt_provenance_honest' depends on axioms: [propext, Quot.sound]
+ℹ [3/6] Built AnonMathVerify.DistillationBound (2.1s)
+info: AnonMathVerify/DistillationBound.lean:265:0: 'LegalAnonymizer.Spec.DistillationBound.brier_excess_identity_scaled' depends on axioms: [propext, Quot.sound]
+info: AnonMathVerify/DistillationBound.lean:266:0: 'LegalAnonymizer.Spec.DistillationBound.distillation_pointwise_triangle' depends on axioms: [propext, Quot.sound]
+info: AnonMathVerify/DistillationBound.lean:267:0: 'LegalAnonymizer.Spec.DistillationBound.listL1_triangle' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: AnonMathVerify/DistillationBound.lean:268:0: 'LegalAnonymizer.Spec.DistillationBound.distillation_payoff_error' depends on axioms: [propext, Quot.sound]
+info: AnonMathVerify/DistillationBound.lean:269:0: 'LegalAnonymizer.Spec.DistillationBound.distillation_decision_regret' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+info: AnonMathVerify/DistillationBound.lean:270:0: 'LegalAnonymizer.Spec.DistillationBound.pure_silver_blindspot_floor' depends on axioms: [propext, Quot.sound]
+info: AnonMathVerify/DistillationBound.lean:271:0: 'LegalAnonymizer.Spec.DistillationBound.gold_mixture_shrinks_blindspot_bias' depends on axioms: [propext, Quot.sound]
+info: AnonMathVerify/DistillationBound.lean:272:0: 'LegalAnonymizer.Spec.DistillationBound.finite_class_erm_soft_oracle' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+ℹ [4/6] Built AnonMathVerify.SingleLedger (2.1s)
+info: AnonMathVerify/SingleLedger.lean:828:0: 'LegalAnonymizer.Spec.SingleLedger.counterexample_disjointInjective_not_reversible' depends on axioms: [propext]
+info: AnonMathVerify/SingleLedger.lean:829:0: 'LegalAnonymizer.Spec.SingleLedger.surface_roundtrip_of_disjointInjective' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+info: AnonMathVerify/SingleLedger.lean:830:0: 'LegalAnonymizer.Spec.SingleLedger.reversible_iff_outside_splitTag_none' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+info: AnonMathVerify/SingleLedger.lean:831:0: 'LegalAnonymizer.Spec.SingleLedger.reversible_of_complete_and_disjointInjective' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+info: AnonMathVerify/SingleLedger.lean:832:0: 'LegalAnonymizer.Spec.SingleLedger.fwd_injective' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: AnonMathVerify/SingleLedger.lean:833:0: 'LegalAnonymizer.Spec.SingleLedger.bwd_injective' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: AnonMathVerify/SingleLedger.lean:834:0: 'LegalAnonymizer.Spec.SingleLedger.checkLedgerDisjointBool_iff' depends on axioms: [propext, Quot.sound]
+info: AnonMathVerify/SingleLedger.lean:835:0: 'LegalAnonymizer.Spec.SingleLedger.homonym_split_distinct_ids' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+info: AnonMathVerify/SingleLedger.lean:836:0: 'LegalAnonymizer.Spec.SingleLedger.homonym_split_roundtrip_and_render' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+info: AnonMathVerify/SingleLedger.lean:837:0: 'LegalAnonymizer.Spec.SingleLedger.homonym_without_splitTag_collapses' does not depend on any axioms
+info: AnonMathVerify/SingleLedger.lean:838:0: 'LegalAnonymizer.Spec.SingleLedger.clean_of_complete_and_disjointInjective' depends on axioms: [propext, Quot.sound]
+info: AnonMathVerify/SingleLedger.lean:839:0: 'LegalAnonymizer.Spec.SingleLedger.complete_of_clean' depends on axioms: [propext, Quot.sound]
+info: AnonMathVerify/SingleLedger.lean:840:0: 'LegalAnonymizer.Spec.SingleLedger.scrub_slots_closed_in_ledger' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+info: AnonMathVerify/SingleLedger.lean:841:0: 'LegalAnonymizer.Spec.SingleLedger.register_fresh_preserves_disjointInjective' depends on axioms: [propext]
+info: AnonMathVerify/SingleLedger.lean:842:0: 'LegalAnonymizer.Spec.LedgerRepresentations.lnDoc_isClosed_iff_renderNominal_isSome' depends on axioms: [propext,
+ Quot.sound]
+info: AnonMathVerify/SingleLedger.lean:843:0: 'LegalAnonymizer.Spec.LedgerRepresentations.lnDoc_instantiate_isSome_of_isClosed' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+info: AnonMathVerify/SingleLedger.lean:844:0: 'LegalAnonymizer.Spec.DualLedgerUpstreamAnon.restoreSeparated_upstream_is_lossy' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+✔ [5/6] Built AnonMathVerify (728ms)
+Build completed successfully (6 jobs).
+

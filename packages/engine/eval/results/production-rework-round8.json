@@ -1,0 +1,40 @@
+{
+  "date":"2026-12-02",
+  "status":"partial",
+  "productionRelease":false,
+  "syntheticOnly":true,
+  "dualForm":{
+    "sourceBase":"4f47031",
+    "runtimePatch":"Pass the core configured vaultRoot to the primary NER worker",
+    "testedRuntimeBlob":"9e7950ae707a156f6d2b6311bd743dbe74e83fa4",
+    "sourceBinding":"workspace/施工门禁/prod-dualform-source-binding.json",
+    "firstRound":{"log":"workspace/施工门禁/prod-dualform-production-first.log","exit":1,"observedPassedAssertions":24,"notRunPlannedAssertions":11,"unexpectedFailure":true,"actualUiFailure":"delivery_blocked: ner_model_unavailable","cause":"The installed plugin's configured private model vault did not reach the NER worker. A repository master fallback concealed this during repository runs.","misleadingLegacyDiagnostic":"The first finally block wrote partial/0 assertion failures before an unexpected error; overall exit1 and the actual UI refusal govern the round. The new diagnostic records completed=false/failed on abort."},
+    "secondRound":{
+      "log":"workspace/施工门禁/prod-dualform-production-second.log",
+      "evidence":"C:/Users/being/AppData/Local/Temp/lca-dualform-NU8ycy/evidence.json",
+      "assertions":35,"pass":35,"fail":0,"exit":0,
+      "actualNpmTarballBytes":328000,"actualTarMembers":100,
+      "actualGlobalInstallAndCliShim":true,
+      "actualInstalledCliPrimaryNerAndInAppBrowserSignature":true,
+      "actualInstalledPluginMountedByJusciteHost":true,
+      "actualPrivateModelInstalledThroughReleaseCommit":true,
+      "actualPluginInAppBrowserSignatureAndReceipt":true,
+      "actualInAppBrowserPrivateRestoreObserved":true,
+      "rawRestorationAbsentFromToolPayload":true,
+      "actualMissingModelAndMissingRuntimeRefusedWithoutOutput":true,
+      "actualOfficialSdkThirteenToolMcp":true,
+      "actualChannelTamperingAndWriterLockRefusal":true,
+      "brandHits":0,
+      "scope":"Actual packaging/install/entry/review/retrieval/restoration contracts; no recognition-quality or whole-production certificate."
+    },
+    "strictToolTypecheck":{"log":"workspace/施工门禁/prod-dualform-tools-typecheck-second.log","exit":0,"earlierFailureRetained":"first command used ES2022 libraries despite source findLast, and the old manifest annotation omitted dependencies; command and annotation corrected without weakening assertions"}
+  },
+  "ownerMemoryDisposition":{
+    "instruction":"问题不大，以后还要蒸馏ner",
+    "originalLimitMiB":730,"originalLimitMet":false,
+    "firstMeasuredP95MiB":764.945,"laterExactBinaryMeasuredP95MiB":732.3516,
+    "blocksThisDelivery":false,"furtherMemoryTuning":"stopped",
+    "nerDistillation":"later work","recognitionQualification":"not implied"
+  },
+  "unclosed":["MCP image signed delivery and recovery under construction", "independent final quality", "all remaining native-format obligations", "clean offline Windows and isolated clipboard", "1000 realistic multi-format documents and eight-hour endurance", "final source-frozen full regression"]
+}

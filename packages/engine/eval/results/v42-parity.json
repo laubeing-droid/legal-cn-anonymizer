@@ -1,0 +1,46 @@
+{
+  "schemaVersion": "v42-parity-v1",
+  "comparedAt": "2026-12-01T03:23:36Z",
+  "config": "D:\\Codex\\1.法律工作区\\legal-cn-anonymizer工作区\\legal-cn-anonymizer\\packages\\engine\\eval\\fixtures\\v42-cnrules-parity.json",
+  "dataset": "D:\\Codex\\1.法律工作区\\legal-cn-anonymizer工作区\\legal-cn-anonymizer\\eval\\fixtures\\v42-synthetic.jsonl",
+  "fixtureIdentity": {
+    "pinnedRevisionSha256": "9916ed807f73aa068d501d7e049a9f486676281a4c5b45f19d3b8d7122748a55",
+    "datasetRevisionSha256": "9916ed807f73aa068d501d7e049a9f486676281a4c5b45f19d3b8d7122748a55",
+    "rawWorkingTreeSha256": "9916ed807f73aa068d501d7e049a9f486676281a4c5b45f19d3b8d7122748a55",
+    "note": "dataset normalized to the committed LF byte form; raw working-tree hash records the checkout EOL artifact"
+  },
+  "pythonReport": {
+    "path": "D:\\Codex\\1.法律工作区\\legal-cn-anonymizer工作区\\legal-cn-anonymizer\\packages\\engine\\eval\\results\\v42-parity-python.json",
+    "sha256": "5a466ea6ccb2f096634f9922c741846367001130d9b13fbd5f69a25153e1dfec",
+    "ruler": "legacy-python-eval/evaluate_release.py"
+  },
+  "typescriptReport": {
+    "path": "D:\\Codex\\1.法律工作区\\legal-cn-anonymizer工作区\\legal-cn-anonymizer\\packages\\engine\\eval\\results\\v42-parity-ts.json",
+    "sha256": "b2b4dbd3e77c2c1f7610d2ac509a10fed30b6e67553353ce9d3212f6e76ae808"
+  },
+  "comparedFields": [
+    "revision",
+    "sampleCount",
+    "scoredScope",
+    "perCategory",
+    "overallRecall",
+    "personRecall",
+    "falsePositiveRate",
+    "maskedSensitiveChars",
+    "misses",
+    "gates"
+  ],
+  "match": {
+    "revision": true,
+    "sampleCount": true,
+    "scoredScope": true,
+    "perCategory": true,
+    "overallRecall": true,
+    "personRecall": true,
+    "falsePositiveRate": true,
+    "maskedSensitiveChars": true,
+    "misses": true,
+    "gates": true
+  },
+  "allMatch": true
+}

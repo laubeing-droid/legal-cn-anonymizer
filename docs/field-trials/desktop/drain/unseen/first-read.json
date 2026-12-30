@@ -1,0 +1,54 @@
+{
+  "cases": [
+    {
+      "number": 1,
+      "sha256": "d0105d66168912d60c8d9f65768e90114c5467a0dff2068328ae989565ed16c9",
+      "targets": 5,
+      "residual": 0,
+      "keep": 15,
+      "lost": 2,
+      "added": 0
+    },
+    {
+      "number": 2,
+      "sha256": "6ade9af01e2a1c06c658843ee2966997eb0e90493bacea09004c5af1e17d3987",
+      "targets": 7,
+      "residual": 0,
+      "keep": 10,
+      "lost": 1,
+      "added": 0
+    },
+    {
+      "number": 3,
+      "sha256": "0c16c1458ed7e3e3ad7e05ff1b6f24f88215b62c636069dcfa9e5db5875e5798",
+      "targets": 5,
+      "residual": 0,
+      "keep": 10,
+      "lost": 0,
+      "added": 4
+    },
+    {
+      "number": 4,
+      "sha256": "99c1c62e62594fcf65607b4f8b89a2984fb9f738692f4cabb0dbba20d2b3f7df",
+      "targets": 6,
+      "residual": 0,
+      "keep": 8,
+      "lost": 1,
+      "added": 0
+    },
+    {
+      "number": 5,
+      "sha256": "b2f2f12c1acecc789166b97e1a9434f7213762f474177387f7b5969506ca26fc",
+      "targets": 7,
+      "residual": 0,
+      "keep": 14,
+      "lost": 0,
+      "added": 0
+    }
+  ],
+  "targets": 30,
+  "residual": 0,
+  "keep": 57,
+  "lost": 4,
+  "added": 4
+}

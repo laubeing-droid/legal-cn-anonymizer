@@ -1,0 +1,122 @@
+{
+  "platform": "linux",
+  "node": "v26.15.1",
+  "loopback": true,
+  "entry": "startReviewedRuntime",
+  "userClicks": true,
+  "toolPolicy": "none",
+  "memoryPolicy": "none",
+  "turns": [
+    {
+      "elapsedMs": 9435,
+      "bytes": 45931,
+      "privatePixels": 6523,
+      "factPixels": 9876
+    },
+    {
+      "elapsedMs": 253,
+      "bytes": 46065,
+      "privatePixels": 6523,
+      "factPixels": 9876
+    },
+    {
+      "elapsedMs": 4573,
+      "bytes": 46140,
+      "privatePixels": 6523,
+      "factPixels": 9876
+    }
+  ],
+  "readyMs": 40311,
+  "electron": "45.5.0",
+  "input": "Ctrl+V, Enter, follow-up, application restart, follow-up, changed image",
+  "probes": 2,
+  "previewPixelsExact": true,
+  "storedBytesExact": true,
+  "beforeEnterPosts": 0,
+  "restartMs": 26952,
+  "changedPhotoBlocked": true,
+  "assistantReplyVisible": true,
+  "posts": 3,
+  "checked": [
+    [
+      "composer",
+      1,
+      63,
+      3
+    ],
+    [
+      "ocr",
+      7951,
+      3,
+      19756,
+      776696,
+      4616,
+      543420416,
+      537239552
+    ],
+    [
+      "juscite-pi",
+      "pi",
+      "ok"
+    ],
+    [
+      "juscite-pi",
+      "pi-payload",
+      "ok"
+    ],
+    [
+      "composer",
+      1,
+      63,
+      5
+    ],
+    [
+      "juscite-pi",
+      "pi",
+      "ok"
+    ],
+    [
+      "juscite-pi",
+      "pi-payload",
+      "ok"
+    ],
+    [
+      "composer",
+      1,
+      63,
+      7
+    ],
+    [
+      "ocr",
+      3844,
+      3,
+      19756,
+      817468,
+      4304,
+      565313536,
+      574328832
+    ],
+    [
+      "juscite-pi",
+      "pi",
+      "ok"
+    ],
+    [
+      "juscite-pi",
+      "pi-payload",
+      "ok"
+    ],
+    [
+      "composer",
+      2,
+      63,
+      9
+    ],
+    [
+      "juscite-pi",
+      "pi",
+      "outbound_image_review"
+    ]
+  ],
+  "elapsedMs": 100765
+}

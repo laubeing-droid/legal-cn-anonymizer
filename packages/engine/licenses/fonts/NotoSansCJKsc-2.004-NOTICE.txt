@@ -1,0 +1,12 @@
+Noto Sans CJK SC Regular 2.004
+© 2014-2021 Adobe (http://www.adobe.com/).
+Noto is a trademark of Google Inc.
+
+This exact unmodified font file is licensed under SIL Open Font License 1.1.
+The complete upstream license is retained in NotoSansCJKsc-2.004-OFL.txt.
+Bundled filename: NotoSansSC-Regular.otf
+Upstream filename: Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf
+SHA-256: 2c76254f6fc379fddfce0a7e84fb5385bb135d3e399294f6eeb6680d0365b74b
+Official tag: https://github.com/notofonts/noto-cjk/tree/Sans2.004
+Official license: https://raw.githubusercontent.com/notofonts/noto-cjk/Sans2.004/LICENSE
+Copyright and trademark lines above are copied from the actual font name table.

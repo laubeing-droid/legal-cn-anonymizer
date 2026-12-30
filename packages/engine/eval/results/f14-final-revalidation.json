@@ -1,0 +1,9 @@
+﻿{
+    "implementation":  "f8b2d93",
+    "passed":  16,
+    "ticket":  "F14",
+    "ancestorExit":  0,
+    "command":  "node --test test/mcp-face.test.ts",
+    "failed":  0,
+    "log":  "workspace 施工门禁/codex-f14-tests.log"
+}

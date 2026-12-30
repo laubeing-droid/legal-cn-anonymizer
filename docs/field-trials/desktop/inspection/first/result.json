@@ -1,0 +1,50 @@
+{
+  "source": "7e235a32bd83e736a9fc05b0b12c0f5699b07fab1fc5c2e43cd74bab7ddf54bb",
+  "revision": "d00f7a3f72add414946a770724993a7ca4ad2f58",
+  "browser": "156.0.8078.79",
+  "specified": false,
+  "extra": false,
+  "events": [
+    {
+      "event": "studio",
+      "ms": 4127
+    },
+    {
+      "event": "chosen",
+      "ms": 4458
+    },
+    {
+      "event": "first",
+      "ms": 29858
+    },
+    {
+      "event": "reviewing",
+      "ms": 43374
+    },
+    {
+      "event": "accepted1",
+      "ms": 43777
+    },
+    {
+      "event": "accepted2",
+      "ms": 47127
+    },
+    {
+      "event": "accepted3",
+      "ms": 50278
+    }
+  ],
+  "boxes": [
+    5,
+    4,
+    4
+  ],
+  "status": 409,
+  "failure": "AssertionError",
+  "at": [
+    65
+  ],
+  "unchanged": true,
+  "external": 0,
+  "pageErrors": 0
+}

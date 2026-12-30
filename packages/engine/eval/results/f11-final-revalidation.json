@@ -1,0 +1,9 @@
+﻿{
+    "implementation":  "c71b57d",
+    "passed":  18,
+    "ticket":  "F11",
+    "ancestorExit":  0,
+    "command":  "node --test test/delivery-check.test.ts",
+    "failed":  0,
+    "log":  "workspace 施工门禁/codex-f11-tests.log"
+}

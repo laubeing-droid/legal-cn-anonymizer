@@ -1,0 +1,76 @@
+{
+  "ticket": "3",
+  "date": "2026-12-01",
+  "scope": "千字 p95 实测留数（性能门在波末验收把关，开发期只记录）：规则+NER 全链路（ner-worker）与管线归因两层口径",
+  "document": {
+    "chars": 1030,
+    "synthetic": true,
+    "shape": "判决书式合成段落×2（人名/机构/地址/电话/证件/案号）"
+  },
+  "environment": {
+    "node": "v26.13.1",
+    "platform": "win32 x64",
+    "modelSource": "master",
+    "modelReleaseTag": "26.11.28"
+  },
+  "config": {
+    "warmup": 3,
+    "runs": 12,
+    "secondPass": true,
+    "batch": 16
+  },
+  "pipelineOnly": {
+    "spansPerCall": 25,
+    "p50Ms": 657.633,
+    "p95Ms": 793.776,
+    "meanMs": 681.199,
+    "maxMs": 793.776,
+    "runsMsRaw": [
+      618.438,
+      725.208,
+      657.633,
+      669.79,
+      712.496,
+      687.335,
+      727.313,
+      636.337,
+      650.222,
+      793.776,
+      656.879,
+      638.967
+    ]
+  },
+  "engineEndToEnd": {
+    "nerAvailable": true,
+    "modelSource": "master",
+    "spansPerCall": 50,
+    "p50Ms": 756.222,
+    "p95Ms": 1242.589,
+    "meanMs": 818.17,
+    "maxMs": 1242.589,
+    "runsMsRaw": [
+      1242.589,
+      1002.79,
+      1054.594,
+      775.321,
+      702.769,
+      625.083,
+      665.893,
+      700.167,
+      792.027,
+      719.178,
+      781.41,
+      756.222
+    ]
+  },
+  "gate": {
+    "definition": "千字 p95 ≤ 2s（波末验收把关）",
+    "gateMeasure": "engineEndToEnd.p95Ms",
+    "charsPerCall": 1030,
+    "withinGate": true
+  },
+  "notes": [
+    "数字只记录不判绿：双门只在波末验收把关（施工单 §0 铁律 7）。",
+    "engineEndToEnd 含 ner-worker 线程往返与规则层，是验收口径；pipelineOnly 用于归因。"
+  ]
+}

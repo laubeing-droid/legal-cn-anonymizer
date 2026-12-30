@@ -1,0 +1,59 @@
+{
+  "schemaVersion": "ticketF9-int8fold-revalidation-v1",
+  "ranAt": "2026-12-01",
+  "session": "票F9 int8bq 人脸模型可执行 独立复验收口（复验留数刷新，零代码改动零新增依赖，钦定 hermes node v26.13.1 通道）",
+  "implementationProvenance": {
+    "ticketF9Commit": "c7e9e91",
+    "ticketF9CommitFull": "c7e9e9183f6aaf5c7891af67c4c86e1f9d598ba8",
+    "isAncestorOfHead": true,
+    "headAtRevalidation": "cbb8576",
+    "headAtRevalidationFull": "cbb8576f0fe963e185098211e4dcbdc3265d7f27",
+    "verificationCommand": "git merge-base --is-ancestor c7e9e91 HEAD → ANCESTOR-OF-HEAD",
+    "driftAudit": "c7e9e91..HEAD 对 F9 核心件（src/face/{onnx,int8fold,models,yunet,redact}.ts、test/face-{int8fold,detect}.test.ts、eval/face-fold.ts、models/manifest.json、models/face_detection_yunet_2023mar_int8bq_folded.onnx）git diff --stat 实核：唯一触碰=yunet.ts +9/-2 与 face-detect.test.ts +29（8f1d7a7 票17 复验收口 letterbox 非方形缺口根因修复——fixed640 变体族含 int8bq 同享该修复，折叠语义面零触碰，其新增第 9 断言本轮串行复跑绿）；其余 F9 文件零 diff。判定=F9 实现本体在当前树原样在场",
+    "worktreeAtStart": "clean（仅会话前既有 crashpad 瞬态 packages/engine/debug.log，历轮惯例不入库、提交前移除）"
+  },
+  "ticketFace": {
+    "ruling": "业主裁决 A6=「要让它真能跑」（int8bq 必须真跑推理，不满足于入库留证）；路线=TS 离线反量化折叠（零新语言/零原生边车/零新增 npm 依赖）",
+    "point1_fold": "解析 int8bq ONNX 的 DequantizeLinear(block_size) 节点、按 ONNX DequantizeLinear-21 算子语义折叠 y=(x−zero_point)·scale（scale/zero_point 沿 axis 按 floor(坐标/block_size) 分块索引、经自身 strides 取数，Math.fround 单次舍入对齐）→ float ONNX 派生资产。实测：foldedDqNodes=64、elementsFolded=52638、blockSizes={9,16,27,32,64}、axes={0,1}、双折叠逐字节相同 deterministic=true、foldMs=14.1",
+    "point2_manifestBind": "manifest 记衍生关系+双向 SHA256：int8bq pin 带 derived 记录（repo_path/sha256/fold）、folded pin 带 derived_from+source_sha256+fold。实测 pinMatchesDerived=true、derivedFrom=true，派生件 sha256=9f4f73b653c1bc57ffaee36036f0b42b7633aed566026aee7e2d9b96111a4475 与钉纹逐位一致；派生件管理三态机测（缺席→重算对钉后落盘/在场→验纹直用/篡改·源失配·过版→face_model_fold_mismatch·source_mismatch·stale 具名拒）全绿",
+    "point3_runtimeSwap": "运行时优先原生执行：int8bq 建会话+canary 试跑——onnxruntime 1.31.1 CPU EP 实跑复现 create-ok-run-fails（DequantizeLinear 内核拒：block_size must be 0 for per-tensor quantization，原文留数）→ 不可执行即自动换装派生件，face_model_variant_folded 具名注记+foldReason 留原生失败原文；float 主件（fixed640）保持 native、注记 null；face-redaction-receipt-v1 透传 modelResolvedVia/modelFoldNote（additive 不破 schema）；旧 face_model_variant_unsupported 具名拒退役",
+    "point4_detectionComparison": "合成图样夹具派生件检出实测 vs float 主件对照留数（无真人影像，程序化画脸）：single-face-480 folded=1/float=1 IoU=0.9763 Δscore=0.0001、pair-800 2/2 IoU=0.9925 Δ0.0011、blank-480 0/0、noise-480 0/0——与实现提交留数逐位一致",
+    "point5_weightTruth": "折叠数值正确性地面真值：64/64 折叠张量与 float 主件（2023mar）同名 initializer 逐元素对照，meanRelL2=0.005302、worstRelL2=0.009294（worst=bbox_head.multi_level_kps.1.conv1.weight）<0.02 断言过=教科书级 int8 量化误差，钉死分块索引映射无误（NaN Number.isFinite 逐元素断言在场）"
+  },
+  "evidence": [
+    "git merge-base --is-ancestor c7e9e91 HEAD → ANCESTOR-OF-HEAD（实现本体在库祖先行）",
+    "git diff --stat c7e9e91 HEAD -- <F9核心件12面> → 仅 yunet.ts +9/-2 与 face-detect.test.ts +29（8f1d7a7 letterbox 修复），折叠语义面零漂移",
+    "node eval/face-fold.ts → derivedSha256=9f4f73b6…4475 与 manifest 钉纹一致、deterministic=true、compared=64、meanRelL2=0.005302、worstRelL2=0.009294、nativeVerdict=create-ok-run-fails(block_size must be 0…)、resolvedVia=folded、foldNote=face_model_variant_folded、检出对照 single 1/1 IoU 0.9763 Δ0.0001、pair 2/2 IoU 0.9925 Δ0.0011、blank/noise 0/0；eval/results/face-int8fold.json 随跑刷新（diff 仅机器本性数字：时间戳/foldMs 27.8→14.1/逐夹具推理耗时；语义数字零漂移）",
+    "node --test test/face-int8fold.test.ts → tests 10 / pass 10 / fail 0",
+    "node --test test/face-detect.test.ts → tests 9 / pass 9 / fail 0（int8bq 换装契约+float 主件 native+pin 完整性在内）",
+    "npm run build（hermes npm → tsc -p tsconfig.json）→ exit 0",
+    "node 施工门禁/gate.mjs brands legal-cn-anonymizer（工作区根执行）→ scannedFiles=423 / hitCount=0 / exit 0（全域零命中）",
+    "node --test --test-concurrency=1 test/{face-detect,face-int8fold,ner-pipeline,cli-full,gateway,mcp-face}.test.ts → tests 89 / pass 89 / fail 0 / exit 0（全量轮 12 个资源性挂点全数隔离转绿，含 F9 换装断言本体）"
+  ],
+  "gateRounds": {
+    "round1": {
+      "command": "门禁复跑 全量 node --test test/（默认并发，21 文件并发进程隔离）",
+      "result": "tests 401 / pass 389 / fail 12 / exit 1",
+      "failingTests": "cli-full×2（cli contract --rules / default mode light tier）、face-detect×1（int8bq auto-swap）、gateway×2（E2E resident daemon / connector entry）、mcp-face×1（entry ① lca mcp）、ner-pipeline×6",
+      "failureDetail": "全部 12 挂为资源耗尽签名非断言回归：ner-pipeline=Load model …model_int8pc.onnx failed: bad allocation（ORT 会话创建 OOM，实读 log:821）；face-detect int8bq 用例=Error: vips_image_write_to_memory: out of memory -- size == 1MB（sharp 解码阶段 OOM，实读 log:713，挂死于图像解码非折叠/换装逻辑）；gateway/mcp-face=McpError -32000 Connection closed（spawn 的子服务死于同源内存压力）",
+      "rootCause": "21 个并发测试子进程各自加载 152MB NER+OCR+face 模型与 ORT arena，整内存超限；与票F5（9de5143）/票F6（7ae770c）/票F8（cbb8576）首轮环境性失败同签名族",
+      "verdict": "环境性（机器内存耗尽），非代码回归——隔离复跑裁决见 round2"
+    },
+    "round2": {
+      "command": "隔离复跑 node --test --test-concurrency=1 test/face-detect.test.ts test/face-int8fold.test.ts test/ner-pipeline.test.ts test/cli-full.test.ts test/gateway.test.ts test/mcp-face.test.ts（串行消解内存并发压力）",
+      "result": "tests 89 / pass 89 / fail 0 / exit 0",
+      "verdict": "全数 12 个 round1 挂点 + F9 票面两套件在无资源竞争下全绿——round1 挂因定性为环境性成立；F9 换装断言本体（int8bq auto-swap）在 round1 的挂死点=vips OOM 图像解码、round2 串行过=非代码回归双重实证"
+    },
+    "round3": {
+      "command": "全量 node --test test/ 第二轮（内存回 12.3GB 空闲后，干净捕获 SUITE_EXIT=node 本体退出码）",
+      "result": "tests 401 / suites 21 / pass 401 / fail 0 / exit 0",
+      "verdict": "全量全绿收官——与票F8 收口基线 401/401 逐数持平（用例清单数零漂移），round1 的 12 挂环境性定性终证；gateRounds 三段显式对账（round1 fail 环境 / round2 隔离 89/89 / round3 全量 401/401），防单轮绿单独当全绿口径"
+    }
+  },
+  "honestNotes": [
+    "本会话零代码改动零新增依赖：唯一产出=本工件+eval/results/face-int8fold.json 复验刷新（仅机器本性数字）；F9 实现本体=c7e9e91 已在 HEAD 祖先链原样在场",
+    "票面「DequantizeLinear(block_size=64)」与资产实况的措辞差如实留痕：资产内 64 个 blocked DQ 节点的 block_size 实为 {9,16,27,32,64} 五种（64 为 manifest 旧注记主导值），折叠按节点属性泛化处理不硬编码 64——实现提交与 manifest note 已载，无语义分歧",
+    "onnxruntime 已由票F1 升 1.31.1（本票工件 runtime.onnxruntimeVersion=1.31.1 实读）；原生拒的裁决原文为本会话实跑复现非转录",
+    "round1 的 12 挂全部具名留数（/tmp 日志实读行号 713/821），不掩盖不定性为 PASS；隔离串行转绿后仍如实记三段 gateRounds"
+  ]
+}

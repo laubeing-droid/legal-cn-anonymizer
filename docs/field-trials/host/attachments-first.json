@@ -1,0 +1,28 @@
+{
+  "platform": "linux",
+  "host": "e02b580828ccc4905f5ae89376ff9e1311b0d3dc",
+  "lca": "4669f83a",
+  "entry": "startReviewedRuntime",
+  "electron": false,
+  "loopback": true,
+  "images": 1,
+  "reviewedImage": true,
+  "reviewedPrompt": true,
+  "statuses": [
+    "failed",
+    "failed"
+  ],
+  "checkedStages": [
+    [
+      "juscite-pi",
+      "pi",
+      "outbound_review_new_text"
+    ],
+    [
+      "juscite-pi",
+      "pi",
+      "outbound_review_new_text"
+    ]
+  ],
+  "piPosts": 0
+}

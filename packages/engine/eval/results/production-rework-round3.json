@@ -1,0 +1,55 @@
+{
+  "status": "partial",
+  "productionRelease": false,
+  "date": "2026-12-02",
+  "parentCheckpoint": "49f42ce",
+  "accounting": "Each round is separate; overlapping checks are never added into a fictional combined pass.",
+  "rounds": [
+    {
+      "evidence": "workspace/施工门禁/prod-native-review-opc-affected-final.log",
+      "passed": 40,
+      "tests": 40,
+      "scope": "Affected DOCX/XLSX mechanism regression, not recognition qualification."
+    },
+    {
+      "evidence": "workspace/施工门禁/prod-xlsx-reviewed-browser-fourth.log",
+      "scope": "Actual compiled CLI, in-app browser 11 confirmations and distinct A3 keep, signed complete binary, compatible Office reopen, 13 planned Boolean checks, protected originals absent from XML/rels, unchanged input; normal CLI exit."
+    },
+    {
+      "evidence": "workspace/施工门禁/prod-docx-opc-after.log",
+      "cases": 3,
+      "scope": "Actual compatible Office input/output reopen for canonical, namespace/quote and paired-element OPC relationships; removed protected links and kept visible text."
+    },
+    {
+      "evidence": "workspace/施工门禁/prod-mcp-gateway-signed-plan-final.log",
+      "passed": 30,
+      "tests": 30,
+      "qualification": "Before the later gateway host import and fixture cleanup changes; current positive rerun still required."
+    },
+    {
+      "evidence": "workspace/施工门禁/prod-gateway-error-boundary-13-final.log",
+      "passed": 13,
+      "tests": 13,
+      "scope": "Explicit non-NER cases and actual public transport error boundaries; overlaps the earlier 30."
+    },
+    {
+      "evidence": "workspace/施工门禁/prod-cli-nonclipboard-13-final.log",
+      "passed": 13,
+      "tests": 13,
+      "scope": "No clipboard data operations; five actual clipboard contracts remain blocked."
+    },
+    {
+      "evidence": "workspace/施工门禁/prod-distribution-pack-integrity-actual.log",
+      "checks": 11,
+      "assetBytes": 169390862,
+      "scope": "Actual model/font bytes, packaging and install tamper rejection; same host only."
+    }
+  ],
+  "knownFailuresAndLimits": [
+    "Clipboard restoration after terminating a hung test worker is UNKNOWN; no clipboard history was read and WinSta0 data operations stopped.",
+    "Private station creation and least-privilege S4U were actually denied; five clipboard cases are blocked, not passed.",
+    "Recognition and independent verification quality and the 730 MiB gate are not qualified; old incomplete blind rounds remain archived.",
+    "XLSX visual/active payloads and special defined names still require additional implementation.",
+    "All-format production review, clean offline Windows, realistic 1000 multiformat documents, 8-hour endurance and final frozen full regression remain unclosed."
+  ]
+}

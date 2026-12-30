@@ -1,0 +1,307 @@
+{
+  "piDelegateSha256": "5e43beb8cdeeec9888e263be2de68ee26fbf1d9bbe72455dff9a5bfada9b03ef",
+  "input": "DOCX",
+  "chars": 7230,
+  "verifiedCopyChars": 6173,
+  "rejectedPromptKeptLocally": true,
+  "bytes": 38489,
+  "turns": [
+    {
+      "status": "completed",
+      "requests": 2,
+      "ms": 1104
+    },
+    {
+      "status": "completed",
+      "requests": 1,
+      "ms": 122
+    },
+    {
+      "status": "completed",
+      "requests": 1,
+      "ms": 98
+    },
+    {
+      "status": "completed",
+      "requests": 1,
+      "ms": 297
+    },
+    {
+      "status": "completed",
+      "requests": 1,
+      "ms": 272
+    },
+    {
+      "status": "completed",
+      "requests": 1,
+      "ms": 237
+    },
+    {
+      "status": "completed",
+      "requests": 1,
+      "ms": 103
+    },
+    {
+      "status": "completed",
+      "requests": 1,
+      "ms": 99
+    },
+    {
+      "status": "completed",
+      "requests": 1,
+      "ms": 158
+    },
+    {
+      "status": "completed",
+      "requests": 1,
+      "ms": 141
+    },
+    {
+      "status": "completed",
+      "requests": 1,
+      "ms": 152
+    },
+    {
+      "status": "failed",
+      "requests": 0,
+      "ms": 41
+    },
+    {
+      "status": "completed",
+      "requests": 1,
+      "ms": 136
+    },
+    {
+      "status": "failed",
+      "requests": 0,
+      "ms": 35
+    },
+    {
+      "status": "failed",
+      "requests": 1,
+      "ms": 113
+    },
+    {
+      "status": "failed",
+      "requests": 0,
+      "ms": 92
+    }
+  ],
+  "events": [
+    [
+      "pi",
+      "ok"
+    ],
+    [
+      "pi-payload",
+      "ok"
+    ],
+    [
+      "tool",
+      true
+    ],
+    [
+      "pi",
+      "ok"
+    ],
+    [
+      "pi-payload",
+      "ok"
+    ],
+    [
+      "pi",
+      "ok"
+    ],
+    [
+      "pi-payload",
+      "ok"
+    ],
+    [
+      "pi",
+      "ok"
+    ],
+    [
+      "pi-payload",
+      "ok"
+    ],
+    [
+      "pi",
+      "ok"
+    ],
+    [
+      "pi-payload",
+      "ok"
+    ],
+    [
+      "pi",
+      "ok"
+    ],
+    [
+      "pi-payload",
+      "ok"
+    ],
+    [
+      "pi",
+      "ok"
+    ],
+    [
+      "pi-payload",
+      "ok"
+    ],
+    [
+      "pi",
+      "ok"
+    ],
+    [
+      "pi-payload",
+      "ok"
+    ],
+    [
+      "pi",
+      "ok"
+    ],
+    [
+      "pi-payload",
+      "ok"
+    ],
+    [
+      "pi",
+      "ok"
+    ],
+    [
+      "pi-payload",
+      "ok"
+    ],
+    [
+      "pi",
+      "ok"
+    ],
+    [
+      "pi-payload",
+      "ok"
+    ],
+    [
+      "pi",
+      "ok"
+    ],
+    [
+      "pi-payload",
+      "ok"
+    ],
+    [
+      "pi",
+      "outbound_review_new_text"
+    ],
+    [
+      "pi",
+      "ok"
+    ],
+    [
+      "pi-payload",
+      "ok"
+    ],
+    [
+      "pi",
+      "outbound_binding_mismatch"
+    ],
+    [
+      "pi",
+      "ok"
+    ],
+    [
+      "pi-payload",
+      "ok"
+    ],
+    [
+      "tool",
+      "blocked"
+    ],
+    [
+      "pi",
+      "outbound_tool_reference"
+    ],
+    [
+      "pi",
+      "outbound_stale"
+    ]
+  ],
+  "packets": [
+    {
+      "bytes": 1111,
+      "calls": 0,
+      "results": 0
+    },
+    {
+      "bytes": 15132,
+      "calls": 1,
+      "results": 1
+    },
+    {
+      "bytes": 15286,
+      "calls": 1,
+      "results": 1
+    },
+    {
+      "bytes": 15443,
+      "calls": 1,
+      "results": 1
+    },
+    {
+      "bytes": 15600,
+      "calls": 1,
+      "results": 1
+    },
+    {
+      "bytes": 15763,
+      "calls": 1,
+      "results": 1
+    },
+    {
+      "bytes": 15926,
+      "calls": 1,
+      "results": 1
+    },
+    {
+      "bytes": 16086,
+      "calls": 1,
+      "results": 1
+    },
+    {
+      "bytes": 16246,
+      "calls": 1,
+      "results": 1
+    },
+    {
+      "bytes": 16400,
+      "calls": 1,
+      "results": 1
+    },
+    {
+      "bytes": 16563,
+      "calls": 1,
+      "results": 1
+    },
+    {
+      "bytes": 16708,
+      "calls": 1,
+      "results": 1
+    },
+    {
+      "bytes": 16587,
+      "calls": 1,
+      "results": 1
+    },
+    {
+      "bytes": 16732,
+      "calls": 1,
+      "results": 1
+    }
+  ],
+  "otherThreadStatus": 403,
+  "localResultRows": 2,
+  "streamRows": 1,
+  "localResultChars": 5076,
+  "localCarrierTruncated": true,
+  "originalsUnchanged": true,
+  "totalMs": 4684
+}

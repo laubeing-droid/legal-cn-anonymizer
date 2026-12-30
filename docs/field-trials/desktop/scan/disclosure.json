@@ -1,0 +1,66 @@
+{
+  "syntheticSignedCopy": "5b286e16f9056921a8402c63de5cf9d2726b5cd1e7c909d6558b512828b35ae1",
+  "ledger": 8,
+  "httpTurns": [
+    {
+      "who": "A",
+      "chat": "1",
+      "field": "receipt1",
+      "pngBytes": 5741,
+      "single": 4,
+      "before": 8,
+      "after": 4,
+      "noNewInformation": false,
+      "roundTripMs": 178
+    },
+    {
+      "who": "A",
+      "chat": "1",
+      "field": "sum1",
+      "pngBytes": 5974,
+      "single": 4,
+      "before": 4,
+      "after": 2,
+      "noNewInformation": false,
+      "roundTripMs": 202
+    },
+    {
+      "who": "A",
+      "chat": "2",
+      "field": "price",
+      "pngBytes": 7151,
+      "single": 4,
+      "before": 2,
+      "after": 1,
+      "noNewInformation": false,
+      "roundTripMs": 152
+    },
+    {
+      "who": "A",
+      "chat": "2",
+      "field": "price",
+      "pngBytes": 7151,
+      "single": 4,
+      "before": 1,
+      "after": 1,
+      "noNewInformation": true,
+      "roundTripMs": 212
+    },
+    {
+      "who": "B",
+      "chat": "3",
+      "field": "price",
+      "pngBytes": 7151,
+      "single": 4,
+      "before": 8,
+      "after": 4,
+      "noNewInformation": false,
+      "roundTripMs": 268
+    }
+  ],
+  "localOnlySum": {
+    "correct": true,
+    "ms": 508,
+    "requests": 0
+  }
+}

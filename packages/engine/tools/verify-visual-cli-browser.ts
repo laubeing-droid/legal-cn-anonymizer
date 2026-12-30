@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import{spawn}from'node:child_process';
+import{mkdtempSync,readFileSync,writeFileSync,openSync,closeSync,existsSync}from'node:fs';
+import{join,resolve}from'node:path';
+import sharp from'sharp';
+import {PDFDocument,PDFName,PDFDict,PDFRawStream,decodePDFRawStream} from '@cantoo/pdf-lib';
+import {inspectPdfHidden} from '../src/writeback/pdf.ts';
+import {openPdf} from '../src/writeback/pdf-read.ts';
+import{verifyReviewApproval}from'../src/review/approval.ts';
+const input=resolve(process.argv[2]);assert.ok(/\.(png|pdf)$/.test(input));const pdf=input.endsWith('.pdf');
+const original=readFileSync(input),root=mkdtempSync(resolve('施工门禁/visual-cli-browser-')),vault=join(root,'vault'),output=join(root,pdf?'synthetic.reviewed.pdf':'synthetic.reviewed.png'),log=join(root,'cli.log');
+const fd=openSync(log,'wx'),child=spawn(process.execPath,[resolve(import.meta.dirname,'../dist/cli/lca.js'),'review','--matter','visual-cli','--in',input,'--out',output,'--mode','full'],{env:{...process.env,LCA_VAULT_ROOT:vault},stdio:['ignore',fd,fd],windowsHide:true});closeSync(fd);
+const exit=new Promise<number|null>(resolve=>child.once('exit',(code,signal)=>{writeFileSync(join(root,'process-exit.json'),JSON.stringify({pid:child.pid,code,signal}));resolve(code);}));
+const pause=(ms:number)=>new Promise(resolve=>setTimeout(resolve,ms));
+try{
+ let url='';const deadline=Date.now()+120000;
+ while(!url){const match=/review panel: (http:\/\/127\.0\.0\.1:\d+\/[a-f0-9]+\/)/.exec(readFileSync(log,'utf8'));if(match)url=match[1];else{if(child.exitCode!==null)throw Error('visual_cli_exited_before_panel');if(Date.now()>deadline)throw Error('visual_cli_panel_timeout');await pause(300);}}
+ assert.equal(existsSync(output),false);writeFileSync(resolve('施工门禁/prod-visual-cli-ui-session.json'),JSON.stringify({root,vault,input,output,url,pid:child.pid}));console.log(JSON.stringify({phase:'awaiting-in-app-visual-review',url,root,pid:child.pid}));
+ const reviewDeadline=Date.now()+600000;while(!existsSync(join(root,'ui-observed.flag'))){if(child.exitCode!==null&&child.exitCode!==0)throw Error('visual_cli_failed_before_observed_review');if(Date.now()>reviewDeadline)throw Error('visual_browser_timeout');await pause(300);}
+ const bytes=readFileSync(output),approval=verifyReviewApproval(vault,original,bytes,undefined,'visual-cli');assert.ok(approval.body.plan);const plan=JSON.parse(approval.body.plan);
+ assert.equal(plan.verification.status,'pass');assert.equal(plan.verification.productionQualification,false);assert.ok(plan.pages.every((page:any)=>page.revision===page.confirmedRevision));assert.ok(plan.pages[0].boxes.some((box:any)=>box.kind==='manual'));
+ const expectedKinds=process.argv[3]?.split(',')??[];
+ if(expectedKinds.length)assert.equal(plan.verification.reports.length,expectedKinds.length);
+ for(const [page,kind] of expectedKinds.entries()){assert.ok(['face','seal','signature','barcode'].includes(kind));assert.ok(plan.verification.reports[page].initial[kind].count>0,`actual_positive_page_${page}_${kind}_not_detected`);}
+ const altered=Buffer.from(bytes);altered[altered.length-1]^=1;assert.throws(()=>verifyReviewApproval(vault,original,altered,undefined,'visual-cli'));assert.equal(readFileSync(input).equals(original),true);
+ let masked=0,outside=0;
+ if(!pdf){const source=await sharp(original).removeAlpha().raw().toBuffer({resolveWithObject:true}),actual=await sharp(bytes).removeAlpha().raw().toBuffer({resolveWithObject:true});assert.deepEqual(actual.info,source.info);
+ const covered=new Uint8Array(source.info.width*source.info.height);for(const box of plan.pages[0].boxes.filter((box:any)=>box.decision==='mask'))for(let y=Math.floor(box.y);y<Math.ceil(box.y+box.height);y++)covered.fill(1,y*source.info.width+Math.floor(box.x),y*source.info.width+Math.ceil(box.x+box.width));
+ for(let p=0;p<covered.length;p++){const at=p*3;if(covered[p]){masked++;assert.equal(actual.data[at]|actual.data[at+1]|actual.data[at+2],0);}else{outside++;assert.equal(actual.data.subarray(at,at+3).equals(source.data.subarray(at,at+3)),true);}}}
+ else{const document=await PDFDocument.load(bytes,{updateMetadata:false}),source=await openPdf(bytes);try{const originalDocument=await PDFDocument.load(original,{updateMetadata:false});assert.equal(source.pageCount,originalDocument.getPageCount());assert.equal(source.joinedText.trim(),'');assert.deepEqual(source.pages.map(page=>[page.width,page.height]),originalDocument.getPages().map(page=>[page.getWidth(),page.getHeight()]));for(let i=0;i<source.pageCount;i++){const page=document.getPage(i);assert.equal(page.node.has(PDFName.of('Annots')),false);const images=page.node.Resources()!.lookup(PDFName.of('XObject'),PDFDict).entries();assert.equal(images.length,1);const image=document.context.lookup(images[0][1]);assert.ok(image instanceof PDFRawStream);const raw=decodePDFRawStream(image).decode(),width=plan.pages[i].width;for(const box of plan.pages[i].boxes.filter((box:any)=>box.decision==='mask'))for(let y=Math.floor(box.y);y<Math.ceil(box.y+box.height);y++)for(let x=Math.floor(box.x);x<Math.ceil(box.x+box.width);x++){const at=(y*width+x)*3;assert.equal(raw[at]|raw[at+1]|raw[at+2],0);masked++;}const raster=await source.rasterizePage(i,[],{scale:2,jpegQuality:100});assert.ok((await sharp(raster).stats()).channels.some(channel=>channel.min<30&&channel.max>230));assert.equal(plan.verification.reports[i].finalBinaryPageRescan.utility.status,'pass');outside+=plan.verification.reports[i].pixels.outsidePixels;}const hidden=await inspectPdfHidden(bytes);assert.equal(Object.values(hidden).some(value=>Array.isArray(value)?value.length>0:typeof value==='number'?value>0:value===true),false);}finally{await source.destroy();}}
+ const exitDeadline=Date.now()+60000;while(child.exitCode===null){if(Date.now()>exitDeadline)throw Error('visual_cli_close_timeout');await pause(200);}assert.equal(await exit,0);
+ const result={actualCompiledCli:true,actualInAppBrowser:true,actualPerceptionAndPrimaryNer:true,actualManualBoxInSignedPlan:true,wholeBinaryAndPlanSignature:true,tamperedBinaryRefused:true,sourceUnchanged:true,pixelAudit:{...(!pdf?{masked}:{maskedPixelVisitsIncludingOverlaps:masked}),outside,uncoveredMaskPixels:0,outsideComparisonIndependent:!pdf,...(!pdf?{outsideChanged:0}:{outsideSource:'signed plan reports; separate verify-visual-pdf-output independently compares final embedded pixels'})},actualProcessExit:child.exitCode,verification:plan.verification,productionRelease:false};writeFileSync(join(root,'evidence.json'),JSON.stringify(result,null,2));console.log(JSON.stringify(result));
+}finally{if(child.exitCode===null)child.kill();child.unref();}

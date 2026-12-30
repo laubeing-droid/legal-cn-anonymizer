@@ -1,0 +1,82 @@
+[
+  {
+    "number": 1,
+    "targets": 7,
+    "protected": 9,
+    "downloaded": true,
+    "sha256": "a3344ac4de45776be4909482a7c9217dfee8a3f694500bc2ae74d9aaa775bb72",
+    "misses": [],
+    "completeMiss": [],
+    "changed": [],
+    "excess": 2,
+    "partial": 0,
+    "boundaries": [
+      [
+        54,
+        67
+      ]
+    ],
+    "lineBreaks": true,
+    "literalFound": []
+  },
+  {
+    "number": 2,
+    "targets": 4,
+    "protected": 10,
+    "downloaded": true,
+    "sha256": "0c14c73f12ebdd6f6fa75a0b69511236afb150ea3375aed078a1b8f6c28b4736",
+    "misses": [],
+    "completeMiss": [],
+    "changed": [],
+    "excess": 0,
+    "partial": 0,
+    "boundaries": [],
+    "lineBreaks": true,
+    "literalFound": []
+  },
+  {
+    "number": 3,
+    "targets": 5,
+    "protected": 11,
+    "downloaded": true,
+    "sha256": "10d3a0cfdbbe683439ad98abe841743d08c827c45e40dcdce0256f4130dc964c",
+    "misses": [],
+    "completeMiss": [],
+    "changed": [],
+    "excess": 0,
+    "partial": 0,
+    "boundaries": [],
+    "lineBreaks": true,
+    "literalFound": []
+  },
+  {
+    "number": 4,
+    "targets": 5,
+    "protected": 7,
+    "downloaded": true,
+    "sha256": "9cc6ac79fe23dd1af4d12c257ce2957a3c0825167752c97051f4d70e93e67379",
+    "misses": [],
+    "completeMiss": [],
+    "changed": [],
+    "excess": 0,
+    "partial": 0,
+    "boundaries": [],
+    "lineBreaks": true,
+    "literalFound": []
+  },
+  {
+    "number": 5,
+    "targets": 6,
+    "protected": 11,
+    "downloaded": true,
+    "sha256": "721afa8d6f866babcbff137341d6bf8e5837a85fba0db87de9b7fbee81732c0c",
+    "misses": [],
+    "completeMiss": [],
+    "changed": [],
+    "excess": 0,
+    "partial": 0,
+    "boundaries": [],
+    "lineBreaks": true,
+    "literalFound": []
+  }
+]

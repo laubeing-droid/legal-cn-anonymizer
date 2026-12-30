@@ -61,7 +61,7 @@ def test_default_registry_includes_rules_and_cluener():
 @requires_ner
 def test_cluener_span_offsets_on_synthetic_case():
     ner = PresidioCnNerRecognizer()
-    text = "王某在深圳某公司签约，李明担任华宇集团董事长。"
+    text = "王某在深圳某公司签约，李明担任云岭集团董事长。"
     dets = ner.detect(text)
     assert dets, "model must produce detections on the card's worked example"
     for d in dets:
