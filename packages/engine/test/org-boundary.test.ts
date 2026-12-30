@@ -100,3 +100,38 @@ test('只连接一个单元格内有完整候选的同类机构片段，不跨�
   for (const other of [{...last,track:'keep' as const},{...last,type:'name'},{...last,role:'原告'}])
     assert.deepEqual(joinCellCompanies(text,[first,other],regions),[first,other]);
 });
+
+test('demand letters leave the operative clause and job title only with a matching company proposal', () => {
+  const canon = loadCanon();
+  const name = '宁川新桥商贸有限公司';
+  for (const [lead, clause, tail] of [
+    ['我方', '就买卖合同事宜向买受人', '致函。'],
+    ['核实后，', '用人单位', '的负责人出庭。'],
+    ['留存。', '原始凭证由', '经办人保管。'],
+  ]) {
+    const text = lead + clause + name + tail;
+    const start = lead.length + clause.length;
+    const end = start + name.length;
+    const scan = (proposal: number) => scanCanon(text, canon, {
+      organizationSpans: [{start:proposal, end}]
+    }).find(s => s.ruleId === 'org.suffix.cn')!;
+    assert.equal(scan(start).start,start);
+    // A model that missed the first character must never make the rule drop it.
+    assert.ok(scan(start + 1).start <= start);
+  }
+});
+
+test('counsel after a litigation role and the assigned judge keep their distinct defaults', async () => {
+  const text = '委托诉讼代理人郑晓岚律师已向承办法官苏锦文提交凭证。';
+  for (const maskCounsel of [false,true]) {
+    const engine = createEngine({mode:'alias', maskCounsel});
+    try {
+      const result = await engine.scrubText(text);
+      assert.ok(result.receipt.ner.available);
+      assert.equal(result.text.includes('郑晓岚'),!maskCounsel);
+      assert.ok(result.text.includes('承办法官苏锦文'));
+      const agent = await engine.scrubText('委托诉讼代理人郑晓岚，系当事人姐姐。');
+      assert.ok(!agent.text.includes('郑晓岚'));
+    } finally { await engine.dispose(); }
+  }
+});

@@ -1,4 +1,5 @@
 {
+ "untunedLetters":{"initial":{"product":"376952b1","targets":30,"additionalCharacters":24,"lost":4,"keep":57},"after":"not blind","evidence":"docs/field-trials/desktop/drain/unseen","windowsDisconnect":"prior run did not disconnect"},
  "parallelReviewAndImageJob":{"desktopChanges":"CLI shared vault state","previousFullRegression":[765,765],"syntheticBatch":"text and image disconnected after submit, third delivered","images":{"host":"e02b580","localReceiver":true,"png":true,"blocked":7}},
  "studioDrain":{"before":"response dropped after 1350 ms","change":"wait for reviewer exit after HTTP drain","preflight":["delayed 200","disconnect recovered"],"windows":"pending"},
  "mixedInspectionC90":{"product":"c90aac6f","hostPatch":"3facb871","windows":[52640921599,52642236301],"secondRun":"apply timeout","cloudRegression":[765,765]},

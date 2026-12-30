@@ -235,9 +235,16 @@ jobs:
           $ui = Get-Content -Raw (Join-Path $out 'result.json') | ConvertFrom-Json
           Write-Output "::notice title=Windows mixed inspection::Signed $($ui.downloaded), first review $($ui.events[2].ms) ms, closed $($ui.events[-1].ms) ms, external $($ui.external), 11 masked and 27 retained"
           foreach ($case in @('delayed','disconnect')) {
-            $flags = if ($case -eq 'disconnect') { @('--disconnect') } else { @() }
-            $result = & $python ../drain/slow.py $session.portable @flags
+            if ($case -eq 'disconnect') {
+              $result = & $python ../drain/slow.py $session.portable --disconnect
+              $expected = 'failed'
+            } else {
+              $result = & $python ../drain/slow.py $session.portable
+              $expected = '200'
+            }
             if ($LASTEXITCODE) { throw "review response $case failed" }
+            $receipt = $result | ConvertFrom-Json
+            if ($receipt.events[0][0] -ne $expected) { throw "unexpected response for $case" }
             Write-Output "::notice title=Signed $case receipt::$result"
           }
       - name: Test Windows clipboard on a separate window station

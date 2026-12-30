@@ -1,0 +1,6 @@
+{"sha256": "83a1e9d1e3ac5db29f66c2fa29cb844e5b63c7cf660685b3b2198f9cdd9edf5c"}
+{"expected": 5, "missed": [], "over": [135, 136, 137, 151, 152, 153, 155, 156, 157], "changed": 2, "readyMs": 5120, "applied": "pass", "ner": true, "matchesPreview": true}
+{"expected": 7, "missed": [], "over": [15, 16, 17, 18], "changed": 1, "readyMs": 5848, "applied": "pass", "ner": true, "matchesPreview": true}
+{"expected": 5, "missed": [], "over": [], "changed": 0, "readyMs": 8955, "applied": "pass", "ner": true, "matchesPreview": true}
+{"expected": 6, "missed": [], "over": [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20], "changed": 1, "readyMs": 7473, "applied": "pass", "ner": true, "matchesPreview": true}
+{"expected": 7, "missed": [], "over": [], "changed": 0, "readyMs": 7393, "applied": "pass", "ner": true, "matchesPreview": true}

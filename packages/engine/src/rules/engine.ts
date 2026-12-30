@@ -298,7 +298,7 @@ export function scanCanon(
       /^[ \t　、]+$/.test(text.slice(priorJudgeEnd, person.start)) &&
       /^[ \t　]*(?:\r?\n|$)/.test(text.slice(person.end));
     priorJudgeEnd = /(?:审判员|人民陪审员)[ \t　:：]*$/.test(prefix) ? person.end : -1;
-    const judicial = /(?:审判长|审判员|代理审判员|助理审判员|人民陪审员|书记员|检察员|公诉人|承办检察员|主审法官|执行法官|执行员|律师)\s*[:：]?\s*$/.test(prefix);
+    const judicial = /(?:审判长|审判员|代理审判员|助理审判员|人民陪审员|书记员|检察员|公诉人|承办检察员|承办法官|主审法官|执行法官|执行员|律师)\s*[:：]?\s*$/.test(prefix);
     const lawyer = /(?:委托诉讼代理人|诉讼代理人|委托代理人)\s*[:：]?\s*$/.test(prefix) && /^[，,（(]\s*[^，。；\n]{0,50}律师(?:[，。；\s）)]|$)/.test(text.slice(person.end, person.end + 70));
     const category = canon.categories.get("court_actor");
     if ((judicial || lawyer || panelMember) && category?.enabled && category.track === "keep") hits.push({start:person.start,end:person.end,type:"court_actor",track:"keep",provenance:"rule",ruleId:"court.actor.ner-role",codeLabel:category.label});

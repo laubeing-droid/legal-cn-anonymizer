@@ -42,6 +42,14 @@ export function companyClauseStart(text: string, start: number, end: number, pro
       /^(?:支付|移交|提交|交付|返还|赔偿|清偿)/.test(after)) return proposed;
   if (prefix === "委托" && /(?:原告|被告|申请人|委托人|[甲乙丙丁]方)$/.test(before) &&
       /^(?:代为|办理|负责|代理)/.test(after)) return proposed;
+  // The rule can absorb a whole introductory phrase before a named entity.
+  // Keep the role and the operative verb only at a corroborated ORG start.
+  if (prefix === "用人单位" && /(?:^|[，,。；;：:])$/.test(before) &&
+      /^的?(?:人事|经理|主管|员工|职工|负责人|法定代表人|劳动合同)/.test(after)) return proposed;
+  if (/^(?:原件|副本|原始凭证|合同原件|发票原件)由$/.test(prefix) &&
+      /(?:^|[，,。；;])$/.test(before) && /^的?(?:财务|人事|经办人|工作人员|保管|保存|持有|提供)/.test(after)) return proposed;
+  if (/^(?:我方|本所|现)?就[\p{Script=Han}]{1,12}事宜向(?:承租人|出租人|买受人|出卖人|债务人|债权人)?$/u.test(prefix) &&
+      /(?:^|[，,。；;]|本所|我方|现)$/.test(before) && /^(?:发函|致函|送达|发出)/.test(after)) return proposed;
   if (/^(?:被执行人|申请执行人|执行申请人|托运人|承运人|收货人|发货人|出租人|承租人|买受人|出卖人)$/.test(prefix)) return proposed;
   if (/^请(?:冻结|扣留|查封)应?付给$/.test(prefix) && after.startsWith("的")) return proposed;
   if (/^(?:经|后经)$/.test(prefix) && /^(?:与|回复|审核|确认|转交|同意|批准|核实)/.test(after)) return proposed;

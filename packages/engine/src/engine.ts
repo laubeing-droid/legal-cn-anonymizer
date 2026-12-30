@@ -433,6 +433,10 @@ function scanRoleTag(words: readonly string[], text: string, start: number): str
 const SENTENCE_BREAKS = "。！？；\n\r";
 
 function lawyerNameKeep(text: string, span: { start: number; end: number }): boolean {
+  // A named litigation agent explicitly styled as a lawyer needs no firm
+  // in the same sentence. A fee or a document title isn't a qualification.
+  if (/(?:委托诉讼代理人|诉讼代理人|委托代理人)[ \t　:：]*$/.test(text.slice(Math.max(0, span.start - 20), span.start)) &&
+      /^[ \t　]*律师(?:[，。；：、,.(（)）\s]|已|将|于|向|在|出庭|代理|提交|签署|$)/.test(text.slice(span.end))) return true;
   let sentenceStart = 0;
   for (let i = span.start - 1; i >= 0; i -= 1) {
     if (SENTENCE_BREAKS.includes(text[i]!)) {
